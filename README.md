@@ -1,0 +1,85 @@
+# Code Odyssey
+
+An offline desktop learning game for software engineering. You explore a map of 214 connected topics across 12 modules. Each topic unlocks once you have mastered its prerequisites by passing practical work: code labs in a sandbox, a simulated terminal, debugging incidents, drag-and-drop exercises and assessments built on prediction.
+
+It needs no accounts, internet connection or AI services. Progress stays on the computer, and you can export and import it as a file.
+
+## Status
+
+| Area | State |
+|---|---|
+| Windows desktop app (Tauri 2) | **Built and verified.** 3.2 MB NSIS installer and 3.8 MB MSI. 46/46 end-to-end checks pass inside the packaged app. See [`src-tauri/README.md`](src-tauri/README.md). |
+| Web app (React 19, TypeScript strict mode, Vite) | 78 unit tests, and 45/45 end-to-end checks in Microsoft Edge. See [verification report](docs/implementation/verification-report.md). |
+| Curriculum map | 12 modules, 214 topics, with prerequisites |
+| Fully authored lessons | 11 topics, written for complete beginners: no forward references, short sentences, an analogy and an animated walk-through or diagram in each. These rules are checked by `npm test`; see the [content style guide](docs/product/content-style-guide.md). Unauthored topics are shown as *outline only*. |
+
+## Commands
+
+Requires Node 20 or later (developed on Node 24) and a Chromium-based browser for development.
+
+```powershell
+npm install
+npm run dev          # development server at http://localhost:5173
+npm run build        # type check, then production build into dist/
+npm run preview      # serve dist/ at http://localhost:4173
+npm test             # unit tests (run from PowerShell or cmd; Vitest fails under Git Bash because of drive-letter casing)
+npm run test:e2e     # after `npm run build`: end-to-end run in headless Microsoft Edge
+npm run typecheck
+node scripts/gen-curriculum-map.ts   # regenerate docs/product/curriculum-map.md
+```
+
+`test:e2e` uses the installed Microsoft Edge through `playwright-core` and blocks every non-localhost request. It writes results to `test-results/e2e-results.json` and screenshots to `test-results/screens/`.
+
+Desktop app (needs Rust and the MSVC Build Tools; see [`src-tauri/README.md`](src-tauri/README.md)):
+
+```powershell
+npm run desktop:dev      # desktop window with hot reload
+npm run desktop:build    # src-tauri/target/release/code-odyssey.exe + NSIS and MSI installers
+$env:E2E_APP = "$PWD\src-tauri\target\release\code-odyssey.exe"; npm run test:e2e   # E2E inside the packaged app
+```
+
+## Project layout
+
+```
+src/
+  app/          store, router, settings and the application shell
+  content/      typed curriculum, authored lessons, achievements, validator, concept lexicon and beginner lint
+  engine/
+    progress/   pure progress engine (mastery, XP, reviews, weak topics) and schema
+    grading/    quiz, ordering and matching graders
+    terminal/   virtual filesystem, allowlisted shell, mission objectives
+    sandbox/    client for the isolated code-execution iframe
+  persistence/  IndexedDB → localStorage → memory stores, repository, backups
+  features/     map, lesson, activities, profile, settings screens
+  ui/           shared components (rich text, code blocks, motion)
+  styles/       design system with dark and light themes
+public/sandbox.html   sandbox document with its own CSP, which starts a Worker per run
+scripts/              end-to-end runner, curriculum-map generator, release script
+src-tauri/            Tauri 2 shell (least privilege: core:default + the official updater)
+release-notes/        what changed in each version (shown in the app's update banner)
+docs/                 research, product, architecture and implementation documents
+```
+
+## Documentation
+
+- **Research:** [technology comparison](docs/research/technology-comparison.md) and [decision](docs/research/technology-decision.md).
+- **Product:** [requirements](docs/product/product-requirements.md), [user flows](docs/product/user-flows.md), [game design](docs/product/game-design.md), [interaction design](docs/product/interaction-design.md) and [curriculum map](docs/product/curriculum-map.md).
+- **Architecture:** [system](docs/architecture/system-architecture.md), [data model](docs/architecture/data-model.md), [security](docs/architecture/security-design.md) and [edge cases](docs/architecture/edge-case-matrix.md).
+- **Implementation:** [roadmap](docs/implementation/implementation-roadmap.md) and [verification report](docs/implementation/verification-report.md).
+
+## Safety model in brief
+
+- **Learner code** runs only in an opaque-origin, sandboxed iframe. That iframe has its own CSP with `connect-src 'none'`. Each run gets a disposable Worker, which is terminated on timeout. The code has no access to the DOM, storage, the network or the parent window.
+- **The terminal is entirely simulated.** It is an in-memory filesystem with an allowlisted command set. No operating-system shell is reachable from the app.
+- **The desktop shell** grants only Tauri's `core:default` capability plus the official updater: no filesystem, shell, HTTP or process plugins.
+- **Updates** come only from this project's GitHub releases, and only if they are signed with the project's updater key.
+
+## Releasing an update
+
+1. Write `release-notes/<version>.md` in plain words. Lines starting with "- " become a list in the app.
+2. Run `npm run release -- <version>`. Add `--dry-run` to build without uploading.
+   - The script sets the version in all four files, runs the tests, builds and signs the installer, writes `latest.json` and creates the GitHub release.
+   - It needs the GitHub CLI logged in (`gh auth login`) and the updater key at `%USERPROFILE%\.tauri\code-odyssey-updater.key`.
+3. Installed apps offer the update the next time they start while online. New users download the installer from the repository's Releases page.
+
+**Never lose the updater key.** Without it, installed apps cannot accept any further update and everyone must reinstall by hand.

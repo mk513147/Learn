@@ -1,0 +1,86 @@
+# Content style guide
+
+How to write a lesson for Code Odyssey. Its readers are complete beginners: people who may never have written a line of code. Read this before you write or edit a lesson. `npm test` checks the rules marked **(checked)**. You have to check the others yourself.
+
+## 1. Never use what has not been taught **(checked)**
+
+Each lesson may only use the ideas a learner has already met:
+
+- ideas taught by the topic itself;
+- ideas taught by its prerequisites, and their prerequisites (all the way back);
+- words the lesson defines in its `newTerms` list.
+
+This applies to **everything the learner sees**: explanations, code examples, captions, quiz prompts, answer options, feedback, hints, test names, tickets, logs and diagram text.
+
+The checker is `src/content/lint.ts`. It uses the concept lexicon in `src/content/concepts.ts`. Each concept records:
+
+- the topic that teaches it;
+- what it looks like in code (for example `if`, `=>` or `obj.prop`);
+- what it looks like in prose (for example the words "function", "server" or "parse").
+
+Code is checked as code. Strings and comments are checked as words. When the checker flags a sentence, you have three options:
+
+1. **Rephrase** without the idea. This is usually best: "the program stops" instead of "throws an exception".
+2. **Define it** in `newTerms` when the lesson needs it now. For example, the request-lifecycle lesson needs "DNS" before the DNS topic. Give the term a `concept` id so the checker knows it is covered.
+3. **Move the topic later** by adding a prerequisite. Do this when the lesson really depends on the idea.
+
+Never weaken a pattern in the lexicon just to silence a warning. The patterns catch exactly the jargon that loses beginners.
+
+When you add a new idea to the curriculum, add it to the lexicon too.
+
+## 2. Short, plain sentences **(checked: at most 26 words)**
+
+- Aim for 8–15 words per sentence. The check fails a sentence over 26 words.
+- Write one idea per sentence. Split sentences at "and", "which" and semicolons.
+- Use everyday words: "stops" not "terminates", "gives back" not "yields", "store" not "persist".
+- Use the second person ("you") and the active voice.
+- Lists (`- item`) and short paragraphs are better than long blocks of text.
+
+## 3. Define every new word **(checked for [[links]])**
+
+- List each new word in `newTerms` with a one- or two-sentence plain definition. They appear in a **New words** box at the top of the lesson.
+- In the text, write `[[word]]` (or `[[word|shown text]]`) the first time the word appears. It is underlined, and hovering or focusing it shows the definition. Every `[[...]]` must resolve to a new word or to a concept the learner already knows. The checker fails links that do not.
+- Define a word **before** you rely on it. If an explanation needs a term, say what it means in the same sentence, or the one before.
+
+## 4. Every lesson has these parts **(checked)**
+
+| Part | Section kind | Purpose |
+|---|---|---|
+| An everyday comparison | `analogy` | Connects the idea to something the learner already knows. Pairs each everyday thing with the idea it stands for. Its `limits` text says where the comparison stops working, so it doesn't mislead. |
+| Something to watch | `trace` or `diagram` | A `trace` runs a short program one line at a time. It highlights the current line and shows the variables (changed values flash) and the output. A `diagram` is an interactive picture. |
+| The few things to remember | `summary` | Three to five plain sentences. Shown as "In plain words". |
+
+A trace's steps must point at real lines of its code (checked). Hide the variables panel by leaving out `vars` before the Variables lesson.
+
+## 5. Shape of a lesson
+
+1. **Analogy first.** Start from something familiar.
+2. **The idea in plain words.** Two or three short paragraphs.
+3. **One small example.** Code under eight lines, with comments that say what each line does.
+4. **Watch it run.** A trace or a diagram.
+5. **Warnings and tips.** One callout for the most common trap.
+6. **Summary.**
+
+Then add common mistakes (what goes wrong, why, and what to do instead), real-world uses and the activities.
+
+## 6. Activities
+
+- Quizzes test understanding. They are not trivia. Prefer "what does this print?" and "what is wrong here?".
+- Every wrong option that a learner might pick gets `feedback` explaining why it is wrong.
+- Code labs give numbered steps in comments. Test names say what is checked, in plain words.
+- An activity uses only what its lesson teaches (checked, like the lesson text).
+
+## 7. Accessibility
+
+- Diagrams and traces must work with the keyboard. Narration goes in an `aria-live` region.
+- Don't rely on colour alone. Changed values also get screen-reader text.
+- Animations respect the reduced-motion setting (the global rule in `global.css`).
+- Emoji in analogies must be single characters that Windows 10 can draw. Avoid newer combined emoji such as 🧑‍💼, which appear as two overlapping pictures.
+
+## 8. Checklist before you commit
+
+- [ ] `npm test` passes: forward references, sentence length, term links, lesson parts.
+- [ ] You read the lesson aloud. Any sentence you stumbled on is now shorter.
+- [ ] Each quiz answer appears in the lesson. Nothing assumes a later topic.
+- [ ] The trace's narration matches what the code really does. Run it in the code lab if unsure.
+- [ ] `node scripts/gen-curriculum-map.ts` has been run, if you authored a new lesson.

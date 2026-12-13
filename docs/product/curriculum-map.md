@@ -1,0 +1,307 @@
+# Curriculum map
+
+> Generated from `src/content/curriculum.ts` by `node scripts/gen-curriculum-map.ts`. Do not edit by hand.
+
+**12 modules · 214 topics · 11 fully authored lessons.**
+
+Tiers: **F** foundation · **C** core · **A** advanced · **X** capstone. ✅ = lesson, exercises and assessment authored; ◌ = outlined (title, summary, prerequisites) and shown honestly as "outline only" in the app.
+
+Prerequisites are *mastery* requirements: a topic unlocks only when every prerequisite has been mastered through its practical work and assessment. Cross-module prerequisites are shown in *italics*.
+
+## 1. Programming Fundamentals
+
+What code is, how it runs, and the building blocks every program is made from.
+
+| | Topic | Tier | Prerequisites | Summary |
+|---|---|---|---|---|
+| ✅ | What Programming Actually Is | F | — | Programs are precise instructions that transform data; the computer follows them literally. |
+| ✅ | How Source Code Executes | F | What Programming Actually Is | What happens between pressing Run and seeing a result, and the two kinds of error. |
+| ✅ | Variables, Values & Types | F | How Source Code Executes | Give values names, change them, and tell the kinds of value apart. |
+| ✅ | Operators & Expressions | F | Variables, Values & Types | Do sums, compare values and combine true/false answers. |
+| ✅ | Conditional Statements | F | Operators & Expressions | Make the program choose: run some code only when something is true. |
+| ◌ | Loops | F | Conditional Statements | for, while, for…of and the off-by-one family of bugs. |
+| ✅ | Functions & Scope | C | Operators & Expressions | Name a set of instructions, give it inputs and get a result back. |
+| ◌ | Lexical Scope in Depth | C | Functions & Scope | Block scope, shadowing and the scope chain. |
+| ◌ | Closures | A | Lexical Scope in Depth | Functions that remember the scope they were created in. |
+| ◌ | Arrays | C | Loops | Ordered collections, mutation versus map/filter/reduce. |
+| ✅ | Objects | C | Variables, Values & Types | Group related values under one name, and share them safely. |
+| ◌ | Memory & References | C | Objects, Arrays | Stack versus heap, aliasing and accidental shared mutation. |
+| ◌ | Recursion | A | Functions & Scope, Conditional Statements | Functions that call themselves, base cases and stack depth. |
+| ◌ | Error Handling | C | Functions & Scope | throw, try/catch/finally and designing for failure. |
+| ◌ | Data Structures | A | Arrays, Objects | Maps, sets, stacks, queues and trees — choosing the right shape. |
+| ◌ | Algorithms & Complexity | A | Data Structures, Recursion | Searching, sorting and Big-O reasoning. |
+| ◌ | Debugging Fundamentals | C | Error Handling, How Source Code Executes | Reproduce, isolate, hypothesise, verify. |
+
+## 2. JavaScript & TypeScript Deep Dive
+
+The engine room: execution contexts, the event loop, memory and the type system.
+
+| | Topic | Tier | Prerequisites | Summary |
+|---|---|---|---|---|
+| ◌ | Execution Context | C | *How Source Code Executes*, *Lexical Scope in Depth* | The environment record, this-binding and outer reference created for each call. |
+| ◌ | The Call Stack | C | Execution Context | How nested calls are tracked, and what a stack overflow is. |
+| ◌ | Heap Memory & Garbage Collection | A | The Call Stack, *Memory & References* | Where objects live and how unreachable ones are reclaimed. |
+| ◌ | Hoisting & the TDZ | C | Execution Context | Declarations are processed before execution; let/const live in a temporal dead zone. |
+| ◌ | Callback Functions | C | *Functions & Scope* | Passing behaviour as a value. |
+| ◌ | The Event Loop | A | The Call Stack, Callback Functions | One thread, a task queue and why long tasks freeze the UI. |
+| ◌ | Microtasks vs Macrotasks | A | The Event Loop | Why promise callbacks run before setTimeout callbacks. |
+| ◌ | Promises | A | Callback Functions, The Event Loop | Values that arrive later, chaining and error propagation. |
+| ◌ | Async / Await | A | Promises | Sequential-looking asynchronous code and its pitfalls. |
+| ◌ | Closures in Practice | A | *Closures*, Execution Context | Memoisation, private state and stale closures. |
+| ◌ | Prototypes | A | *Objects* | Property lookup along the prototype chain; what class desugars to. |
+| ◌ | The this Keyword | A | Execution Context, Prototypes | Call-site binding, arrow functions and lost context. |
+| ◌ | Modules | C | *Lexical Scope in Depth* | import/export, module scope and dependency graphs. |
+| ◌ | Shallow vs Deep Copying | C | *Memory & References* | Spread copies one level; structuredClone copies the graph. |
+| ◌ | Immutability | C | Shallow vs Deep Copying | Updating data without mutating it, and why UIs depend on it. |
+| ◌ | TypeScript Types & Interfaces | C | *Objects*, *Functions & Scope* | Describing the shape of data so the compiler can check it. |
+| ◌ | Generics | A | TypeScript Types & Interfaces | Types parameterised by other types. |
+| ◌ | Type Narrowing | C | TypeScript Types & Interfaces | typeof, in, instanceof and control-flow analysis. |
+| ◌ | Discriminated Unions | A | Type Narrowing | Modelling states that cannot be mixed up. |
+| ◌ | Runtime Validation | A | Discriminated Unions, *Error Handling* | Types vanish at runtime — validate data at the boundaries. |
+
+## 3. How the Web Works
+
+Follow a request from the address bar to a server and back again.
+
+| | Topic | Tier | Prerequisites | Summary |
+|---|---|---|---|---|
+| ✅ | Client–Server Architecture | F | — | Who asks, who answers, and what travels between them. |
+| ✅ | The Life of a Request | C | Client–Server Architecture | Every stage from clicking a button to seeing the result. |
+| ◌ | IP Addresses | F | Client–Server Architecture | How machines are addressed on a network. |
+| ◌ | DNS | C | IP Addresses | Turning names into addresses, and why it is cached everywhere. |
+| ◌ | TCP | C | IP Addresses | Reliable, ordered byte streams and the handshake. |
+| ◌ | TLS & HTTPS | C | TCP | Encryption, certificates and trust. |
+| ◌ | HTTP | C | TCP, The Life of a Request | The text protocol of the web: requests and responses. |
+| ◌ | HTTP Methods | C | HTTP | GET, POST, PUT, PATCH, DELETE — safety and idempotency. |
+| ◌ | HTTP Status Codes | C | HTTP | 2xx, 3xx, 4xx, 5xx — what each family promises. |
+| ◌ | Headers | C | HTTP | Metadata that controls caching, content and security. |
+| ◌ | Cookies | C | Headers | Server-set state the browser sends back automatically. |
+| ◌ | Sessions | C | Cookies | Remembering a user between stateless requests. |
+| ◌ | Local & Session Storage | C | Cookies | Browser key–value storage and its security limits. |
+| ◌ | CORS | A | Headers, HTTP Methods | The same-origin policy and how servers relax it. |
+| ◌ | How Browsers Work | C | Client–Server Architecture | Processes, the networking stack and the rendering engine. |
+| ◌ | The DOM | C | How Browsers Work | The live object tree built from HTML. |
+| ◌ | The CSSOM | C | How Browsers Work | Parsed styles and how they combine with the DOM. |
+| ◌ | The Rendering Pipeline | A | The DOM, The CSSOM | Style, layout, paint, composite — and what triggers each. |
+| ◌ | Browser Networking | A | HTTP, TLS & HTTPS | Connection reuse, HTTP/2 multiplexing and priorities. |
+| ◌ | HTTP Caching | A | Headers | Cache-Control, ETags and stale data. |
+| ◌ | CDNs | A | HTTP Caching, DNS | Serving content from the edge. |
+| ◌ | WebSockets | A | HTTP | Long-lived bidirectional connections. |
+
+## 4. HTML, CSS & Frontend Fundamentals
+
+Structure, layout, accessibility and the DOM.
+
+| | Topic | Tier | Prerequisites | Summary |
+|---|---|---|---|---|
+| ◌ | HTML Structure | F | — | Elements, attributes and the document tree. |
+| ◌ | Semantic HTML | F | HTML Structure | Elements that describe meaning, not appearance. |
+| ◌ | CSS Selectors | F | HTML Structure | Targeting elements precisely. |
+| ◌ | Specificity & the Cascade | C | CSS Selectors | Why your style did not apply. |
+| ◌ | The Box Model | C | CSS Selectors | Content, padding, border, margin and box-sizing. |
+| ◌ | CSS Positioning | C | The Box Model | static, relative, absolute, fixed, sticky and stacking contexts. |
+| ◌ | Flexbox | C | The Box Model | One-dimensional layout. |
+| ◌ | CSS Grid | C | The Box Model | Two-dimensional layout. |
+| ◌ | Responsive Design | C | Flexbox, CSS Grid | Fluid layouts, media and container queries. |
+| ◌ | Accessibility | C | Semantic HTML | Keyboard, screen readers, contrast and ARIA used correctly. |
+| ◌ | DOM Manipulation | C | *The DOM*, *Functions & Scope* | Querying and updating the page from JavaScript. |
+| ◌ | Browser Events | C | DOM Manipulation | Bubbling, capturing, delegation and default actions. |
+| ◌ | Forms | C | Semantic HTML, Browser Events | Inputs, labels, submission and form data. |
+| ◌ | Form Validation | C | Forms | Constraint validation and good error messages. |
+| ◌ | Frontend Performance | A | *The Rendering Pipeline*, DOM Manipulation | Loading, rendering and interaction cost. |
+| ◌ | Browser Compatibility | A | Responsive Design | Feature detection, progressive enhancement and polyfills. |
+
+## 5. React Engineering
+
+Components, rendering, state and the architecture of real React apps.
+
+| | Topic | Tier | Prerequisites | Summary |
+|---|---|---|---|---|
+| ◌ | Components | C | *DOM Manipulation*, *Modules* | UI as functions of data. |
+| ◌ | Props | C | Components | Passing data down the tree. |
+| ◌ | State | C | Props | Data that changes over time and triggers re-renders. |
+| ◌ | Rendering | C | State | What a render is and when it happens. |
+| ◌ | Reconciliation & Keys | A | Rendering | How React decides what to change in the DOM. |
+| ◌ | Hooks | C | State, *Closures* | The rules of hooks and why they exist. |
+| ◌ | Effects | A | Hooks | Synchronising with systems outside React — and cleaning up. |
+| ◌ | Refs | C | Hooks | Mutable values and DOM access that do not trigger renders. |
+| ◌ | Context | C | Props, Hooks | Sharing values without prop drilling. |
+| ◌ | Component Composition | C | Props | children, slots and inversion of control. |
+| ◌ | Routing | C | Components | Mapping URLs to screens. |
+| ◌ | Forms in React | C | State, *Forms* | Controlled and uncontrolled inputs. |
+| ◌ | API Integration | A | Effects, *Async / Await* | Fetching, loading and error states, cancellation. |
+| ◌ | Server State vs Local State | A | API Integration | Cached remote data is not the same as UI state. |
+| ◌ | State Management | A | Context, Server State vs Local State | Where state should live as apps grow. |
+| ◌ | React Query | A | Server State vs Local State | Caching, invalidation and background refetching. |
+| ◌ | Error Boundaries | C | Components, *Error Handling* | Containing render failures. |
+| ◌ | Lazy Loading & Code Splitting | A | Routing | Loading code only when it is needed. |
+| ◌ | React Performance | A | Reconciliation & Keys, Refs | Measuring before memoising. |
+| ◌ | Component Architecture | X | Component Composition, State Management, React Performance | Designing a maintainable React codebase. |
+
+## 6. Backend Engineering
+
+Node.js servers, middleware pipelines, APIs and jobs.
+
+| | Topic | Tier | Prerequisites | Summary |
+|---|---|---|---|---|
+| ◌ | Node.js Architecture | C | *The Event Loop*, *Modules* | V8, libuv and the server-side event loop. |
+| ◌ | Express | C | Node.js Architecture, *HTTP Methods* | A minimal HTTP framework. |
+| ◌ | Routing | C | Express | Matching method + path to handlers. |
+| ◌ | Middleware Pipelines | C | Routing, *The Life of a Request* | Ordered functions that see every request. |
+| ◌ | Controllers, Services & Repositories | C | Middleware Pipelines | Separating HTTP, business rules and data access. |
+| ◌ | REST API Design | C | Routing, *HTTP Status Codes* | Resources, verbs, status codes and versioning. |
+| ◌ | Request Validation | C | Controllers, Services & Repositories, *Runtime Validation* | Never trust the client. |
+| ◌ | Error Handling | C | Middleware Pipelines, *Error Handling* | Central error middleware and safe error responses. |
+| ◌ | Authentication | C | Middleware Pipelines, *Sessions* | Proving who the caller is. |
+| ◌ | Authorization | C | Authentication | Deciding what the caller may do. |
+| ◌ | JWT | A | Authentication | Signed tokens, expiry and revocation trade-offs. |
+| ◌ | File Uploads | A | Middleware Pipelines | Streaming, limits and storage. |
+| ◌ | Background Jobs | A | Controllers, Services & Repositories, *Async / Await* | Moving slow work out of the request. |
+| ◌ | Scheduled Jobs | A | Background Jobs | Cron-style work and overlapping runs. |
+| ◌ | Rate Limiting | A | Middleware Pipelines | Protecting resources from overuse. |
+| ◌ | Pagination, Filtering & Sorting | C | REST API Design | Returning large collections safely. |
+| ◌ | Logging | C | Middleware Pipelines | Structured logs and correlation ids. |
+| ◌ | API Documentation | C | REST API Design | Contracts that clients can rely on. |
+
+## 7. Database Engineering
+
+Relational design, SQL, indexes, transactions and recovery.
+
+| | Topic | Tier | Prerequisites | Summary |
+|---|---|---|---|---|
+| ◌ | Relational Databases | F | *Objects* | Tables, rows and why relations beat ad-hoc files. |
+| ◌ | SQL Fundamentals | F | Relational Databases | SELECT, INSERT, UPDATE, DELETE and WHERE. |
+| ◌ | PostgreSQL | C | SQL Fundamentals | A production relational database and its tooling. |
+| ◌ | Tables, Columns & Keys | C | SQL Fundamentals | Choosing types, constraints and primary keys. |
+| ◌ | Foreign Keys & Relationships | C | Tables, Columns & Keys | One-to-many, many-to-many and referential integrity. |
+| ◌ | Normalisation | A | Foreign Keys & Relationships | Removing duplication that causes anomalies. |
+| ◌ | Joins | C | Foreign Keys & Relationships | Combining rows across tables. |
+| ◌ | Indexes | A | Joins | B-trees, selectivity and write cost. |
+| ◌ | Query Execution Plans | A | Indexes | Reading EXPLAIN output. |
+| ◌ | Transactions & ACID | A | SQL Fundamentals | All-or-nothing changes. |
+| ◌ | Concurrency & Locks | A | Transactions & ACID | Row locks, deadlocks and contention. |
+| ◌ | Isolation Levels | A | Concurrency & Locks | Read committed, repeatable read, serializable. |
+| ◌ | Race Conditions | A | Isolation Levels | Lost updates and how to prevent them. |
+| ◌ | Migrations | C | Tables, Columns & Keys | Versioned, reviewable schema changes. |
+| ◌ | Connection Pooling | A | PostgreSQL, *Node.js Architecture* | Reusing scarce database connections. |
+| ◌ | Backups & Recovery | C | PostgreSQL | Dumps, point-in-time recovery and restore drills. |
+
+## 8. Authentication & Security
+
+How systems are attacked, and the controls that stop it.
+
+| | Topic | Tier | Prerequisites | Summary |
+|---|---|---|---|---|
+| ◌ | Authentication vs Authorization | F | *Sessions* | Who you are versus what you may do. |
+| ◌ | Password Hashing | C | Authentication vs Authorization | Slow, salted hashes — never encryption, never plain text. |
+| ◌ | Secure Cookies & Sessions | C | Authentication vs Authorization, *Cookies* | HttpOnly, Secure, SameSite and session fixation. |
+| ◌ | JWT Security | C | Secure Cookies & Sessions | Algorithm confusion, expiry and storage. |
+| ◌ | SQL Injection | C | *SQL Fundamentals*, *Request Validation* | Why parameterised queries are non-negotiable. |
+| ◌ | Cross-Site Scripting (XSS) | C | *DOM Manipulation* | Untrusted data rendered as code. |
+| ◌ | CSRF | A | Secure Cookies & Sessions | Requests forged from another site using your cookies. |
+| ◌ | IDOR | A | *Authorization* | Guessing another user's ids. |
+| ◌ | Broken Access Control | A | IDOR | Authorization checked in the wrong place, or not at all. |
+| ◌ | Brute Force & Rate Limiting | C | Password Hashing | Throttling, lockouts and credential stuffing. |
+| ◌ | Input Validation | C | *Request Validation* | Allow-lists, canonicalisation and size limits. |
+| ◌ | Secure File Uploads | A | *File Uploads* | Content sniffing, path traversal and storage isolation. |
+| ◌ | Secrets Management | C | *Environment Variables* | Keeping keys out of code and logs. |
+| ◌ | Permission Models | A | Broken Access Control | RBAC, ABAC and least privilege. |
+| ◌ | Audit Logs | A | *Logging* | Tamper-evident records of who did what. |
+| ◌ | Security Headers | C | *Headers* | CSP, HSTS, X-Content-Type-Options and friends. |
+| ◌ | Data Retention | A | Audit Logs | Keeping only what you need, for only as long as you need it. |
+
+## 9. Testing & Software Quality
+
+Proving software works, and finding out quickly when it does not.
+
+| | Topic | Tier | Prerequisites | Summary |
+|---|---|---|---|---|
+| ◌ | Unit Testing | C | *Functions & Scope* | Fast tests for small units of behaviour. |
+| ◌ | Mocking & Test Doubles | C | Unit Testing | Stubs, spies, fakes — and over-mocking. |
+| ◌ | Integration Testing | C | Unit Testing, *Express* | Testing components together with real boundaries. |
+| ◌ | End-to-End Testing | A | Integration Testing | Driving the real app like a user. |
+| ◌ | Regression Testing | C | Unit Testing | Bugs that stay fixed. |
+| ◌ | Negative Testing | C | Unit Testing | Testing what must fail. |
+| ◌ | Edge-Case Identification | C | Negative Testing | Boundaries, empties, duplicates and time. |
+| ◌ | Test Coverage | C | Unit Testing | What coverage measures — and what it does not. |
+| ◌ | Logging for Diagnosis | C | *Debugging Fundamentals* | Logs that answer questions. |
+| ◌ | Systematic Debugging | A | *Debugging Fundamentals*, Logging for Diagnosis | Bisecting, tracing and proving the root cause. |
+| ◌ | Monitoring | A | Logging for Diagnosis | Metrics, dashboards and alerts. |
+| ◌ | Error Reporting | A | Monitoring | Capturing, grouping and triaging errors. |
+
+## 10. Deployment & Infrastructure
+
+The command line, Git, builds, servers and shipping safely.
+
+| | Topic | Tier | Prerequisites | Summary |
+|---|---|---|---|---|
+| ✅ | The Command Line | F | — | Navigating and changing a filesystem with a shell. |
+| ◌ | Git Fundamentals | F | The Command Line | Snapshots, the staging area and history. |
+| ◌ | GitHub | C | Git Fundamentals | Remotes, pushing and collaboration. |
+| ◌ | Branches & Merging | C | Git Fundamentals | Parallel lines of work and conflicts. |
+| ◌ | Pull Requests & Code Review | C | Branches & Merging, GitHub | Proposing, reviewing and merging changes. |
+| ◌ | Build Systems | C | The Command Line, *Modules* | Bundling, transpiling and reproducible builds. |
+| ◌ | Environment Variables | C | The Command Line | Configuration that changes per environment. |
+| ◌ | Development vs Production | C | Environment Variables, Build Systems | Why "works on my machine" is not enough. |
+| ◌ | Domains & DNS Configuration | C | *DNS* | A, CNAME and TXT records in practice. |
+| ◌ | Hosting | C | Development vs Production | Where code runs: VMs, containers and platforms. |
+| ◌ | SSL/TLS Certificates | C | *TLS & HTTPS*, Domains & DNS Configuration | Issuing, renewing and terminating TLS. |
+| ◌ | Reverse Proxies | A | Hosting | Routing, TLS termination and buffering. |
+| ◌ | Docker | A | Hosting, The Command Line | Images, containers and reproducible environments. |
+| ◌ | CI/CD | A | Pull Requests & Code Review, Build Systems, *Unit Testing* | Automated checks and deployments. |
+| ◌ | Deployment Strategies | A | CI/CD | Rolling, blue-green and canary releases. |
+| ◌ | Migrations During Deployment | A | Deployment Strategies, *Migrations* | Expand–contract and zero-downtime schema changes. |
+| ◌ | Rollbacks | A | Deployment Strategies | Getting back to a known-good state quickly. |
+| ◌ | Production Monitoring & Backups | A | *Monitoring*, Hosting, *Backups & Recovery* | Health checks, alerts and backup verification. |
+
+## 11. System Design & Architecture
+
+Trade-offs at scale: caching, queues, scaling and consistency.
+
+| | Topic | Tier | Prerequisites | Summary |
+|---|---|---|---|---|
+| ◌ | Monolithic Architecture | C | *Controllers, Services & Repositories* | One deployable unit — and why that is often right. |
+| ◌ | Layered Architecture | C | *Controllers, Services & Repositories* | Presentation, domain and data layers. |
+| ◌ | Modular Monolith | A | Monolithic Architecture, Layered Architecture | Strong internal boundaries, one deployment. |
+| ◌ | Microservices | A | Modular Monolith | Independent services and their operational cost. |
+| ◌ | API Gateways | A | Microservices | One front door for many services. |
+| ◌ | Application Caching | A | *HTTP Caching*, Layered Architecture | Cache-aside, invalidation and stampedes. |
+| ◌ | Queues & Background Processing | A | *Background Jobs* | Decoupling work in time. |
+| ◌ | Object Storage | C | *File Uploads* | Storing files outside the database. |
+| ◌ | Vertical vs Horizontal Scaling | C | Monolithic Architecture | Bigger machines or more machines. |
+| ◌ | Load Balancing | A | Vertical vs Horizontal Scaling | Spreading traffic and detecting unhealthy nodes. |
+| ◌ | Database Scaling | A | *Indexes*, *Connection Pooling*, Vertical vs Horizontal Scaling | Replicas, partitioning and connection limits. |
+| ◌ | High Availability | A | Load Balancing | Removing single points of failure. |
+| ◌ | Reliability & Fault Tolerance | A | High Availability | Timeouts, circuit breakers and graceful degradation. |
+| ◌ | Event-Driven Architecture | A | Queues & Background Processing | Publishing facts and reacting to them. |
+| ◌ | Distributed Systems | A | Microservices, Queues & Background Processing | Partial failure, clocks and the network is not reliable. |
+| ◌ | Data Consistency | A | Distributed Systems, *Transactions & ACID* | Strong, eventual and causal consistency. |
+| ◌ | Architectural Trade-offs | X | Data Consistency, Reliability & Fault Tolerance, Modular Monolith | Choosing deliberately and writing down why. |
+
+## 12. Real-World Engineering
+
+How production systems fail — and how engineers prevent it.
+
+| | Topic | Tier | Prerequisites | Summary |
+|---|---|---|---|---|
+| ✅ | Incident: Expired Sessions Accepted | C | *Functions & Scope*, *Conditional Statements*, *Objects*, *The Life of a Request* | A login system keeps letting in users whose sessions expired. Find out why. |
+| ◌ | Duplicate Submissions | C | *REST API Design* | Double clicks, retries and idempotency keys. |
+| ◌ | Concurrent User Updates | A | *Race Conditions* | Two users, one record, lost changes. |
+| ◌ | Database Failure | A | *Error Handling*, *Connection Pooling* | What your app does when the database disappears. |
+| ◌ | Network Interruptions | C | *API Integration* | Requests that never finish. |
+| ◌ | Slow APIs | A | Network Interruptions | Timeouts, spinners and cascading slowness. |
+| ◌ | Invalid Tokens | C | *JWT Security* | Tampered, expired and revoked credentials. |
+| ◌ | Permission Violations | A | *Broken Access Control* | Users reaching data they should not. |
+| ◌ | Stale Frontend Data | A | *React Query* | The UI shows something that is no longer true. |
+| ◌ | File Upload Failures | A | *Secure File Uploads* | Half-uploaded files and orphaned records. |
+| ◌ | Corrupted Files | A | File Upload Failures | Checksums and validating what you store. |
+| ◌ | Retries, Backoff & Idempotency | A | Network Interruptions | Retrying safely without making things worse. |
+| ◌ | Partial Transactions | A | *Transactions & ACID* | Half-applied changes across systems. |
+| ◌ | Failed Payments (Simulated) | A | Duplicate Submissions, Retries, Backoff & Idempotency, Partial Transactions | Charging once, exactly once, even when things fail. |
+| ◌ | Data Inconsistency | A | *Data Consistency* | Two sources of truth that disagree. |
+| ◌ | Memory Leaks | A | *Heap Memory & Garbage Collection*, *Effects* | Listeners, timers and caches that never let go. |
+| ◌ | Performance Bottlenecks | A | *Query Execution Plans*, *Monitoring* | Finding the slow part with evidence. |
+| ◌ | Deployment Failures | A | *Rollbacks* | Bad releases and fast recovery. |
+| ◌ | Incorrect Database Migrations | A | *Migrations During Deployment* | Migrations that lock tables or lose data. |
+| ◌ | Backup Restoration Drill | A | *Production Monitoring & Backups* | A backup you have never restored is a hope, not a backup. |
+| ◌ | Data Recovery | X | Backup Restoration Drill, Data Inconsistency | Reconstructing the truth after an incident. |

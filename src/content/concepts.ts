@@ -1,0 +1,155 @@
+import type { ConceptId, TopicId } from './types';
+
+/**
+ * The concept lexicon: every idea a lesson might lean on, the topic that
+ * teaches it, and how to recognise it in code and in prose.
+ *
+ * The forward-reference checker (forwardRefs.ts) uses this to guarantee that a
+ * lesson never relies on something the learner has not met yet: a concept may
+ * appear only if it is taught by the lesson's own topic, by one of its
+ * prerequisites (transitively), or is defined in the lesson's `newTerms`.
+ *
+ * Patterns are deliberately conservative. When a pattern flags a sentence that
+ * is fine, prefer plainer wording over weakening the pattern: the words these
+ * patterns catch are exactly the jargon that loses beginners.
+ */
+export interface Concept {
+  id: ConceptId;
+  label: string;
+  /** The topic (or topics, in different modules) that teach this concept properly. */
+  taughtIn: TopicId | TopicId[];
+  /** Beginner definition, used as a reminder tooltip in later lessons. */
+  plain?: string;
+  /** Matched against JavaScript with strings and comments removed. */
+  code?: RegExp[];
+  /** Matched against explanatory text (outside `code spans`). */
+  prose?: RegExp[];
+}
+
+/** Built-in namespaces that are not "property access on your own object". */
+const BUILTIN_NAMESPACES = 'console|Math|JSON|Object|Array|Number|String|Date|Promise|Symbol|Reflect|Intl';
+
+export const concepts: Concept[] = [
+  /* ---------------- 1. What programming is ---------------- */
+  { id: 'console-log', label: 'console.log', taughtIn: 'fund.what-is-programming', plain: 'An instruction that prints a value so you can see it.', code: [/\bconsole\.log\b/] },
+
+  /* ---------------- How code executes ---------------- */
+  { id: 'syntax-error', label: 'syntax error', taughtIn: 'fund.how-code-executes', plain: 'A spelling or grammar mistake in code. The program cannot start until it is fixed.', prose: [/\bSyntaxError\b/, /\bsyntax errors?\b/i] },
+  { id: 'runtime-error-names', label: 'TypeError / ReferenceError', taughtIn: 'fund.how-code-executes', plain: 'Names of errors that happen while a program is running.', prose: [/\b(TypeError|ReferenceError|RangeError)\b/] },
+  { id: 'js-engine', label: 'JavaScript engine', taughtIn: 'fund.how-code-executes', plain: 'The program inside a browser or Node that reads your code and runs it.', prose: [/\bengines?\b/i, /\b(V8|SpiderMonkey)\b/] },
+  { id: 'parsing', label: 'parsing', taughtIn: 'fund.how-code-executes', plain: 'Reading code and checking its grammar before running it.', prose: [/\bpars(e|es|ed|er|ers|ing)\b/i] },
+  { id: 'compilation', label: 'bytecode / compiling', taughtIn: 'fund.how-code-executes', prose: [/\b(bytecode|AST|abstract syntax tree|JIT|machine code|compil\w*)\b/i] },
+
+  /* ---------------- Variables ---------------- */
+  { id: 'variable', label: 'variable', taughtIn: 'fund.variables', plain: 'A name that points to a value, so you can use the value later.', prose: [/\bvariables?\b/i] },
+  { id: 'let', label: 'let', taughtIn: 'fund.variables', plain: 'Creates a variable whose value can be changed later.', code: [/\blet\b/] },
+  { id: 'const', label: 'const', taughtIn: 'fund.variables', plain: 'Creates a variable that always points to the same value.', code: [/\bconst\b/] },
+  { id: 'var', label: 'var', taughtIn: 'fund.variables', code: [/\bvar\b/] },
+  { id: 'undefined', label: 'undefined', taughtIn: 'fund.variables', plain: 'The value JavaScript uses for "nothing has been put here".', code: [/\bundefined\b/], prose: [/\bundefined\b/] },
+  { id: 'null', label: 'null', taughtIn: 'fund.variables', plain: 'A value you set on purpose to mean "empty" or "no value".', code: [/\bnull\b/], prose: [/\bnull\b/] },
+  { id: 'boolean', label: 'true / false', taughtIn: 'fund.variables', plain: 'The two yes/no values: true and false.', code: [/\b(true|false)\b/], prose: [/\bbooleans?\b/i] },
+  { id: 'typeof', label: 'typeof', taughtIn: 'fund.variables', plain: 'Tells you what kind of value something is, such as "number" or "string".', code: [/\btypeof\b/] },
+  { id: 'data-types', label: 'types of value', taughtIn: 'fund.variables', plain: 'The kinds of value: text (string), number, true/false (boolean), and a few more.', prose: [/\bprimitives?\b/i, /\bdata types?\b/i] },
+
+  /* ---------------- Operators ---------------- */
+  { id: 'comparison', label: 'comparison (===, <, >)', taughtIn: 'fund.operators', plain: 'Compares two values and gives true or false.', code: [/===|!==|(?<![=!<>])==(?!=)|!=(?!=)|<=|>=|(?<![=\-])>(?!=)|<(?![=<])/], prose: [/\bstrict equality\b/i, /\bcomparison operators?\b/i] },
+  { id: 'logical', label: 'logical operators (&&, ||, !)', taughtIn: 'fund.operators', plain: '&& means "and", || means "or", ! means "not".', code: [/&&|\|\||!(?!=)/], prose: [/\blogical operators?\b/i] },
+  { id: 'remainder', label: 'remainder (%)', taughtIn: 'fund.operators', code: [/%/] },
+  { id: 'compound-assignment', label: '+= and ++', taughtIn: 'fund.operators', plain: 'Shortcuts: x += 2 means x = x + 2, and x++ adds one.', code: [/[+\-*/%]=|\+\+|--/] },
+  { id: 'coercion', label: 'type coercion', taughtIn: 'fund.operators', prose: [/\bcoerc\w+/i] },
+
+  /* ---------------- Conditionals ---------------- */
+  { id: 'if-else', label: 'if / else', taughtIn: 'fund.conditionals', plain: 'Runs some code only when a condition is true.', code: [/\bif\b|\belse\b/], prose: [/\bif statements?\b/i, /\bif\/else\b/i] },
+  { id: 'ternary', label: 'condition ? a : b', taughtIn: 'fund.conditionals', code: [/(^|[^?.])\?(?![.?])/] },
+  { id: 'switch', label: 'switch', taughtIn: 'fund.conditionals', code: [/\bswitch\b/] },
+  { id: 'truthiness', label: 'truthy / falsy', taughtIn: 'fund.conditionals', plain: 'Values that act like true or false inside an if.', prose: [/\b(truthy|falsy)\b/i] },
+
+  /* ---------------- Loops ---------------- */
+  { id: 'loops', label: 'loops', taughtIn: 'fund.loops', plain: 'Code that repeats a block of instructions.', code: [/\b(for|while|do)\b/], prose: [/\bloops?\b/i, /\biterat\w*/i] },
+
+  /* ---------------- Functions ---------------- */
+  { id: 'function', label: 'function', taughtIn: 'fund.functions', plain: 'A named, reusable set of instructions. You give it inputs and it can give back a result.', code: [/\bfunction\b|=>/], prose: [/\bfunctions?\b/i] },
+  { id: 'return', label: 'return', taughtIn: 'fund.functions', plain: 'Sends a result back out of a function.', code: [/\breturn\b/], prose: [/\breturn values?\b/i] },
+  { id: 'parameters', label: 'parameters', taughtIn: 'fund.functions', plain: 'The input names a function declares in its brackets.', prose: [/\bparameters?\b/i] },
+  { id: 'math', label: 'Math.round and friends', taughtIn: 'fund.functions', plain: 'Ready-made functions for numbers, such as Math.round.', code: [/\bMath\.\w+/] },
+  { id: 'side-effects', label: 'pure functions / side effects', taughtIn: 'fund.functions', prose: [/\bpure functions?\b/i, /\bside[- ]effects?\b/i] },
+  { id: 'scope', label: 'scope', taughtIn: 'fund.functions', plain: 'The part of the code where a name can be used.', prose: [/\bscopes?\b/i] },
+  { id: 'shadowing', label: 'shadowing', taughtIn: 'fund.scope', prose: [/\bshadow(s|ed|ing)?\b/i] },
+  { id: 'lexical-scope', label: 'lexical / block scope', taughtIn: 'fund.scope', prose: [/\blexical\w*/i, /\bscope chain\b/i, /\bblock[- ]scop\w*/i] },
+  { id: 'closures', label: 'closures', taughtIn: 'fund.closures', prose: [/\bclosures?\b/i] },
+  { id: 'recursion', label: 'recursion', taughtIn: 'fund.recursion', prose: [/\brecurs\w*/i] },
+
+  /* ---------------- Arrays & objects ---------------- */
+  { id: 'arrays', label: 'arrays', taughtIn: 'fund.arrays', plain: 'An ordered list of values, written in square brackets.', code: [/\[/, /\bArray\.\w+/, /\.(push|pop|shift|unshift|map|filter|reduce|forEach|find|some|every|sort|slice|splice|join|indexOf|length)\b/], prose: [/\barrays?\b/i] },
+  { id: 'objects', label: 'objects', taughtIn: 'fund.objects', plain: 'A group of named values, like a form with labelled fields: { name: "Ada", age: 36 }.', code: [/\{\s*[A-Za-z_$][\w$]*\s*[:,}]/, new RegExp(`(?<![\\w$.])(?!(?:${BUILTIN_NAMESPACES})\\b)[A-Za-z_$][\\w$]*\\??\\.(?!\\.)[A-Za-z_$]`), /\bObject\.\w+/], prose: [/\bobjects?\b/i, /\bpropert(y|ies)\b/i] },
+  { id: 'references', label: 'references', taughtIn: 'fund.objects', plain: 'Two variables can point to the same object; a change through one is seen through the other.', prose: [/\breferences?\b/i, /\bmutat\w*/i] },
+  { id: 'memory', label: 'stack and heap', taughtIn: 'fund.memory-references', prose: [/\bheap\b/i, /\baliasing\b/i] },
+  { id: 'error-handling', label: 'throw / try / catch', taughtIn: 'fund.error-handling', code: [/\b(try|catch|finally|throw)\b/], prose: [/\b(throws?|thrown|exceptions?)\b/i] },
+  { id: 'map-set', label: 'Map and Set', taughtIn: 'fund.data-structures', code: [/\bnew\s+(Map|Set)\b/] },
+
+  /* ---------------- JavaScript deep dive ---------------- */
+  { id: 'callbacks', label: 'callbacks', taughtIn: 'js.callbacks', prose: [/\bcallbacks?\b/i] },
+  { id: 'event-loop', label: 'event loop', taughtIn: 'js.event-loop', prose: [/\bevent loop\b/i] },
+  { id: 'call-stack', label: 'call stack', taughtIn: 'js.call-stack', prose: [/\bcall stack\b/i, /\bstack overflow\b/i] },
+  { id: 'execution-context', label: 'execution context', taughtIn: 'js.execution-context', prose: [/\bexecution contexts?\b/i] },
+  { id: 'hoisting', label: 'hoisting', taughtIn: 'js.hoisting', prose: [/\bhoist\w*/i] },
+  { id: 'promises', label: 'promises', taughtIn: 'js.promises', code: [/\bPromise\b|\.then\(/], prose: [/\bpromises?\b/i, /\basynchronous\w*/i] },
+  { id: 'async-await', label: 'async / await', taughtIn: 'js.async-await', code: [/\b(async|await)\b/], prose: [/\basync\b/i, /\bawait\b/i] },
+  { id: 'classes', label: 'classes and new', taughtIn: 'js.prototypes', code: [/\bclass\s+\w/, /\bnew\s+(?!Map\b|Set\b|Date\b)[A-Z]/], prose: [/\bprototypes?\b/i] },
+  { id: 'this', label: 'this', taughtIn: 'js.this', code: [/\bthis\b/] },
+  { id: 'modules', label: 'modules (import / export)', taughtIn: 'js.modules', code: [/\b(import|export|require)\b/] },
+  { id: 'copying', label: 'spread and copying', taughtIn: 'js.copying', code: [/\.\.\.(?=[\w$[{(])/, /\bstructuredClone\b/], prose: [/\b(shallow|deep) cop(y|ies)\b/i, /\bspread\b/i] },
+  { id: 'immutability', label: 'immutability', taughtIn: 'js.immutability', code: [/\bObject\.freeze\b/], prose: [/\bimmutab\w*/i, /\bfreez\w*/i] },
+  { id: 'typescript', label: 'TypeScript', taughtIn: 'js.ts-types', prose: [/\bTypeScript\b/] },
+  { id: 'dates', label: 'timestamps and Date', taughtIn: 'real.session-expiry', plain: 'A timestamp is a moment in time stored as one big number of seconds or milliseconds.', code: [/\bDate\b/], prose: [/\bDate\.now\b/, /\btimestamps?\b/i, /\bepoch\b/i] },
+
+  /* ---------------- The web ---------------- */
+  { id: 'client-server', label: 'client and server', taughtIn: 'web.client-server', plain: 'The client asks for something; the server answers.', prose: [/\bclients?\b/i, /\bservers?\b/i] },
+  { id: 'request-response', label: 'request and response', taughtIn: 'web.client-server', plain: 'A request is the message a client sends; the response is the reply.', prose: [/\brequests?\b/i, /\bresponses?\b/i] },
+  { id: 'status-codes', label: 'status codes', taughtIn: ['web.request-lifecycle', 'web.status-codes'], plain: 'A three-digit number in every response that says how it went, such as 200 (OK) or 404 (not found).', prose: [/\bstatus codes?\b/i, /\b[2-5]xx\b/i] },
+  { id: 'http', label: 'HTTP', taughtIn: 'web.http', plain: 'The agreed format for messages between browsers and servers.', prose: [/\bHTTP\b/] },
+  { id: 'http-methods', label: 'GET / POST / PUT', taughtIn: 'web.http-methods', prose: [/\b(GET|POST|PUT|PATCH|DELETE)\b/] },
+  { id: 'json', label: 'JSON', taughtIn: 'web.http', plain: 'A text format for sending data, which looks like JavaScript objects.', code: [/\bJSON\.\w+/], prose: [/\bJSON\b/] },
+  { id: 'ip', label: 'IP address', taughtIn: 'web.ip-addresses', plain: 'The number that identifies a computer on a network, like a street address.', prose: [/\bIP\b/] },
+  { id: 'dns', label: 'DNS', taughtIn: 'web.dns', plain: 'The internet\'s address book: it turns a name like example.com into an IP address.', prose: [/\bDNS\b/] },
+  { id: 'tcp', label: 'TCP', taughtIn: 'web.tcp', plain: 'A reliable connection between two computers that delivers data in order.', prose: [/\bTCP\b/] },
+  { id: 'tls', label: 'TLS / HTTPS', taughtIn: 'web.tls', plain: 'Encryption that keeps a connection private, shown as the padlock and https://.', prose: [/\b(TLS|SSL|HTTPS)\b/] },
+  { id: 'headers', label: 'headers', taughtIn: 'web.headers', prose: [/\bheaders?\b/i] },
+  { id: 'cookies', label: 'cookies', taughtIn: 'web.cookies', plain: 'A small piece of data the browser stores and sends back to the same website with every request.', prose: [/\bcookies?\b/i] },
+  { id: 'sessions', label: 'sessions', taughtIn: 'web.sessions', plain: 'The server\'s record that you are signed in, which lasts for a while.', prose: [/\bsessions?\b/i] },
+  { id: 'browser-internals', label: 'DevTools / DOM', taughtIn: 'web.how-browsers-work', prose: [/\bDevTools\b/, /\bDOM\b/] },
+  { id: 'caching', label: 'caching / CDN', taughtIn: ['web.caching', 'arch.caching'], prose: [/\bcach(e|es|ed|ing)\b/i, /\bCDNs?\b/] },
+  { id: 'curl', label: 'curl', taughtIn: 'web.http', prose: [/\bcurl\b/] },
+
+  /* ---------------- Frontend & React ---------------- */
+  { id: 'html-css', label: 'HTML and CSS', taughtIn: 'fe.html-structure', prose: [/\bHTML\b/, /\bCSS\b/] },
+  { id: 'validation', label: 'validation', taughtIn: ['fe.validation', 'be.validation', 'js.runtime-validation'], plain: 'Checking that input is acceptable before using it.', prose: [/\bvalidat\w*/i] },
+  { id: 'react', label: 'React', taughtIn: 'react.components', prose: [/\bReact\b/, /\bRedux\b/, /\bprops\b/] },
+
+  /* ---------------- Backend, data, security ---------------- */
+  { id: 'node', label: 'Node.js', taughtIn: 'be.node-architecture', prose: [/\bNode(\.js)?\b/] },
+  { id: 'express', label: 'Express', taughtIn: 'be.express', code: [/\bapp\.(use|get|post|put|patch|delete)\(/], prose: [/\bExpress\b/] },
+  { id: 'middleware', label: 'middleware', taughtIn: 'be.middleware', prose: [/\bmiddleware\b/i] },
+  { id: 'api', label: 'API', taughtIn: 'be.rest-design', plain: 'The set of requests a server agrees to answer, and how to ask them.', prose: [/\bAPIs?\b/, /\bendpoints?\b/i] },
+  { id: 'database', label: 'database', taughtIn: 'db.relational', plain: 'A program that stores an app\'s data safely so it can be found again later.', prose: [/\bdatabases?\b/i] },
+  { id: 'sql', label: 'SQL', taughtIn: 'db.sql-basics', prose: [/\bSQL\b/, /\b(SELECT|UPDATE|INSERT INTO|DELETE FROM)\b/] },
+  { id: 'authn-authz', label: 'authentication and authorization', taughtIn: ['sec.authn-vs-authz', 'be.authn'], plain: 'Authentication checks who you are; authorization checks what you are allowed to do.', prose: [/\bauthenticat\w*/i, /\bauthori[sz]\w*/i] },
+  { id: 'jwt', label: 'JWT', taughtIn: ['sec.jwt', 'be.jwt'], prose: [/\bJWTs?\b/, /\bjsonwebtoken\b/] },
+  { id: 'owasp', label: 'OWASP', taughtIn: 'sec.access-control', prose: [/\bOWASP\b/] },
+  { id: 'automated-testing', label: 'unit tests', taughtIn: 'qa.unit-testing', prose: [/\bunit tests?\b/i, /\btest suites?\b/i, /\bmock\w*/i, /\bregression\b/i] },
+  { id: 'edge-cases', label: 'edge and boundary cases', taughtIn: 'qa.edge-cases', plain: 'Inputs right at the limit, such as exactly at the expiry time, where bugs like to hide.', prose: [/\bedge cases?\b/i, /\bboundar(y|ies)\b/i] },
+  { id: 'logging', label: 'logging and monitoring', taughtIn: ['qa.logging', 'be.logging'], plain: 'A log is a running diary a program writes about what it did.', prose: [/\blogging\b/i, /\blog (files?|lines?|levels?)\b/i, /\bmonitoring\b/i, /\balerts?\b/i] },
+  { id: 'postmortem', label: 'postmortem', taughtIn: 'qa.monitoring', prose: [/\bpostmortems?\b/i, /\bon-call\b/i] },
+
+  /* ---------------- Tools & operations ---------------- */
+  { id: 'terminal', label: 'terminal / shell', taughtIn: 'ops.command-line', plain: 'A window where you type commands for the computer instead of clicking.', prose: [/\bterminals?\b/i, /\bshells?\b/i, /\bcommand line\b/i] },
+  { id: 'git', label: 'Git', taughtIn: 'ops.git', prose: [/\bgit\b/i, /\bGitHub\b/] },
+  { id: 'build-tools', label: 'npm and build tools', taughtIn: 'ops.build-systems', prose: [/\bnpm\b/, /\bVite\b/, /\bbundl\w*/i, /\blint(er|ers|ing)?\b/i] },
+  { id: 'env-vars', label: 'environment variables', taughtIn: 'ops.env-vars', prose: [/\benvironment variables?\b/i, /\benv vars?\b/i] },
+  { id: 'deployment', label: 'deploying and servers', taughtIn: 'ops.hosting', prose: [/\bdeploy\w*/i, /\bSSH\b/, /\bproduction\b/i] },
+  { id: 'docker', label: 'Docker / containers', taughtIn: 'ops.docker', prose: [/\bDocker\b/, /\bcontainers?\b/i] },
+  { id: 'ci', label: 'CI pipelines', taughtIn: 'ops.ci-cd', prose: [/\bCI(\/CD)?\b/] },
+  { id: 'scaling', label: 'load balancers and scaling', taughtIn: 'arch.scaling', prose: [/\bload balanc\w*/i, /\bmicroservices?\b/i, /\bscalab\w*/i] },
+];
+
+export const conceptById = new Map(concepts.map((c) => [c.id, c]));

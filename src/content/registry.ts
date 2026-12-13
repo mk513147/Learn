@@ -1,0 +1,85 @@
+import { modules, topicOutline } from './curriculum';
+import { conditionals, functions, howCodeExecutes, objects, operators, variables, whatIsProgramming } from './lessons/fundamentals';
+import { commandLine } from './lessons/ops';
+import { sessionExpiry } from './lessons/real-world';
+import { clientServer, requestLifecycle } from './lessons/web';
+import { glossaryFor } from './lint';
+import type { Glossary } from '../ui/RichText';
+import type { Achievement, Activity, Course, CourseModule, Lesson, Topic, TopicId } from './types';
+
+/** Authored lessons, keyed by topic id. Adding a lesson = adding one line here. */
+const authoredLessons: Record<TopicId, Lesson> = {
+  'fund.what-is-programming': whatIsProgramming,
+  'fund.how-code-executes': howCodeExecutes,
+  'fund.variables': variables,
+  'fund.operators': operators,
+  'fund.conditionals': conditionals,
+  'fund.functions': functions,
+  'fund.objects': objects,
+  'web.client-server': clientServer,
+  'web.request-lifecycle': requestLifecycle,
+  'ops.command-line': commandLine,
+  'real.session-expiry': sessionExpiry,
+};
+
+/** Non-blocking "related topic" links, kept separate from prerequisites. */
+const relatedLinks: Record<TopicId, TopicId[]> = {
+  'fund.what-is-programming': ['fund.how-code-executes', 'fund.debugging'],
+  'fund.how-code-executes': ['fund.debugging', 'fund.error-handling'],
+  'fund.variables': ['fund.operators', 'fund.objects'],
+  'fund.operators': ['fund.conditionals', 'fund.functions'],
+  'fund.conditionals': ['fund.loops', 'fund.functions'],
+  'fund.functions': ['fund.scope', 'fund.closures', 'qa.unit-testing'],
+  'fund.objects': ['fund.memory-references', 'js.copying', 'js.immutability'],
+  'web.client-server': ['web.http', 'be.validation', 'sec.authn-vs-authz'],
+  'web.request-lifecycle': ['be.middleware', 'web.status-codes', 'web.dns', 'web.tls'],
+  'ops.command-line': ['ops.git', 'ops.env-vars'],
+  'real.session-expiry': ['sec.cookies-sessions', 'be.jwt', 'qa.negative-testing'],
+};
+
+export const topics: Topic[] = topicOutline.map((t) => ({
+  ...t,
+  related: relatedLinks[t.id] ?? t.related,
+  lesson: authoredLessons[t.id],
+}));
+
+export const course: Course = { id: 'code-odyssey', title: 'Code Odyssey', modules };
+
+const topicIndex = new Map(topics.map((t) => [t.id, t]));
+const moduleIndex = new Map(modules.map((m) => [m.id, m]));
+
+export function getTopic(id: TopicId): Topic | undefined {
+  return topicIndex.get(id);
+}
+
+export function getModule(id: string): CourseModule | undefined {
+  return moduleIndex.get(id);
+}
+
+export function getActivity(topicId: TopicId, activityId: string): Activity | undefined {
+  return topicIndex.get(topicId)?.lesson?.activities.find((a) => a.id === activityId);
+}
+
+export const achievements: Achievement[] = [
+  { id: 'first-steps', title: 'First Steps', description: 'Pass your first activity.', icon: '◈' },
+  { id: 'first-mastery', title: 'Concept Mastered', description: 'Master your first topic.', icon: '✦' },
+  { id: 'no-hints', title: 'Unassisted', description: 'Pass a difficulty-3+ activity without using a hint.', icon: '◉' },
+  { id: 'debugger', title: 'Root Cause Found', description: 'Fix a bug in the debugging simulator.', icon: '⚑' },
+  { id: 'shell-navigator', title: 'Shell Navigator', description: 'Complete a terminal mission.', icon: '❯' },
+  { id: 'architect-of-order', title: 'Pipeline Architect', description: 'Assemble a pipeline in the right order on your first try.', icon: '⇶' },
+  { id: 'persistent', title: 'Learning From Mistakes', description: 'Pass an activity after failing it at least twice.', icon: '↻' },
+  { id: 'reviewer', title: 'Spaced Repetition', description: 'Complete a scheduled review.', icon: '⟳' },
+  { id: 'cross-discipline', title: 'Cross-Discipline', description: 'Master topics in three different modules.', icon: '✶' },
+];
+
+const glossaries = new Map<TopicId, Glossary>();
+
+/** Definitions for a topic's [[term]] links: its new words plus reminders of what it builds on. */
+export function topicGlossary(topic: Topic): Glossary {
+  let g = glossaries.get(topic.id);
+  if (!g) {
+    g = glossaryFor(topic, topicIndex);
+    glossaries.set(topic.id, g);
+  }
+  return g;
+}

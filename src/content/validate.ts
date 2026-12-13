@@ -1,0 +1,112 @@
+import type { CourseModule, Topic } from './types';
+
+/**
+ * Structural validation of curriculum content. Run in unit tests (so broken
+ * content fails CI) and at startup (so a broken content build degrades
+ * gracefully instead of crashing the map).
+ */
+export function validateCurriculum(modules: CourseModule[], topics: Topic[]): string[] {
+  const errors: string[] = [];
+  const moduleIds = new Set(modules.map((m) => m.id));
+  const ids = new Set<string>();
+
+  for (const t of topics) {
+    if (ids.has(t.id)) errors.push(`Duplicate topic id: ${t.id}`);
+    ids.add(t.id);
+    if (!moduleIds.has(t.moduleId)) errors.push(`${t.id}: unknown module ${t.moduleId}`);
+  }
+
+  for (const t of topics) {
+    for (const p of t.prerequisites) {
+      if (!ids.has(p)) errors.push(`${t.id}: unknown prerequisite ${p}`);
+      if (p === t.id) errors.push(`${t.id}: depends on itself`);
+    }
+    for (const r of t.related ?? []) if (!ids.has(r)) errors.push(`${t.id}: unknown related topic ${r}`);
+
+    const lesson = t.lesson;
+    if (!lesson) continue;
+    const activityIds = new Set<string>();
+    for (const a of lesson.activities) {
+      if (activityIds.has(a.id)) errors.push(`${t.id}: duplicate activity id ${a.id}`);
+      activityIds.add(a.id);
+      errors.push(...validateActivity(t.id, a));
+    }
+    if (lesson.masteryRequires.length === 0) errors.push(`${t.id}: masteryRequires is empty`);
+    for (const req of lesson.masteryRequires) {
+      if (!activityIds.has(req)) errors.push(`${t.id}: masteryRequires unknown activity ${req}`);
+    }
+    if (lesson.objectives.length === 0) errors.push(`${t.id}: lesson has no learning objectives`);
+  }
+
+  errors.push(...findCycles(topics));
+  return errors;
+}
+
+function validateActivity(topicId: string, a: NonNullable<Topic['lesson']>['activities'][number]): string[] {
+  const errs: string[] = [];
+  const at = `${topicId}/${a.id}`;
+  switch (a.kind) {
+    case 'quiz': {
+      if (a.questions.length === 0) errs.push(`${at}: quiz has no questions`);
+      const qIds = new Set<string>();
+      for (const q of a.questions) {
+        if (qIds.has(q.id)) errs.push(`${at}: duplicate question ${q.id}`);
+        qIds.add(q.id);
+        if (q.type === 'choice') {
+          const optIds = new Set(q.options.map((o) => o.id));
+          if (q.correct.length === 0) errs.push(`${at}/${q.id}: no correct option`);
+          for (const c of q.correct) if (!optIds.has(c)) errs.push(`${at}/${q.id}: correct option ${c} missing`);
+        } else if (q.accept.length === 0) {
+          errs.push(`${at}/${q.id}: fill question accepts nothing`);
+        }
+      }
+      break;
+    }
+    case 'order': {
+      const itemIds = new Set(a.items.map((i) => i.id));
+      if (a.items.length < 3) errs.push(`${at}: order activity needs at least 3 items`);
+      for (const r of a.orderingRules) {
+        if (!itemIds.has(r.before) || !itemIds.has(r.after)) errs.push(`${at}: ordering rule references unknown item`);
+      }
+      break;
+    }
+    case 'match': {
+      const targetIds = new Set(a.targets.map((t) => t.id));
+      for (const c of a.cards) if (!targetIds.has(c.targetId)) errs.push(`${at}: card ${c.id} targets unknown ${c.targetId}`);
+      break;
+    }
+    case 'code':
+    case 'debug':
+      if (a.tests.length === 0) errs.push(`${at}: no tests`);
+      break;
+    case 'terminal': {
+      if (!((a.startDirectory.endsWith('/') ? a.startDirectory : `${a.startDirectory}/`) in a.filesystem)) {
+        errs.push(`${at}: start directory not in filesystem`);
+      }
+      if (a.objectives.length === 0) errs.push(`${at}: no objectives`);
+      break;
+    }
+  }
+  return errs;
+}
+
+/** Detects prerequisite cycles (which would make topics impossible to unlock). */
+function findCycles(topics: Topic[]): string[] {
+  const byId = new Map(topics.map((t) => [t.id, t]));
+  const state = new Map<string, 'visiting' | 'done'>();
+  const errors: string[] = [];
+
+  const visit = (id: string, path: string[]): void => {
+    const s = state.get(id);
+    if (s === 'done') return;
+    if (s === 'visiting') {
+      errors.push(`Prerequisite cycle: ${[...path, id].join(' → ')}`);
+      return;
+    }
+    state.set(id, 'visiting');
+    for (const p of byId.get(id)?.prerequisites ?? []) visit(p, [...path, id]);
+    state.set(id, 'done');
+  };
+  for (const t of topics) visit(t.id, []);
+  return errors;
+}

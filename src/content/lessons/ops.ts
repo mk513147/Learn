@@ -1,0 +1,152 @@
+import type { Lesson } from '../types';
+
+export const commandLine: Lesson = {
+  estimatedMinutes: 30,
+  objectives: [
+    { id: 'o1', text: 'Move around folders using full (absolute) and relative paths.' },
+    { id: 'o2', text: 'Create, read, search and delete files and folders by typing commands.' },
+    { id: 'o3', text: 'Explain what `.`, `..`, `~` and `/` mean in a path.' },
+  ],
+  newTerms: [
+    { term: 'terminal', plain: 'A window where you type commands for the computer, instead of clicking.' },
+    { term: 'shell', plain: 'The program inside the terminal that reads each command you type and runs it.' },
+    { term: 'directory', plain: 'Another word for a folder.' },
+    { term: 'path', plain: 'The route to a file or folder, written with slashes: `/home/learner/notes.txt`.' },
+    { term: 'current directory', plain: 'The folder you are "standing in" right now. Relative paths start from here. `pwd` prints it.' },
+  ],
+  sections: [
+    {
+      kind: 'analogy',
+      title: 'Finding your way around a building',
+      intro: 'The files on a computer are arranged like rooms in a big building. Typing commands is like giving exact directions.',
+      pairs: [
+        { icon: '🏢', everyday: 'A building with floors, and rooms on each floor', idea: 'The filesystem: folders inside folders' },
+        { icon: '📍', everyday: 'A "You are here" sign', idea: 'The [[current directory]], printed by `pwd`' },
+        { icon: '🗺️', everyday: 'A full address from the front door: "Floor 2, Room 5"', idea: 'An absolute [[path]]. It starts at the top, `/`.' },
+        { icon: '👣', everyday: '"Go up one floor, then into Room 5"', idea: 'A relative path. It starts where you are. `..` means up one level.' },
+        { icon: '🗣️', everyday: 'Telling a helper exactly what to do', idea: 'Typing a command in the [[terminal]]' },
+      ],
+      limits: 'A helper would ask "are you sure?" before throwing something away. The `rm` command does not. Deleted files do not go to a recycle bin.',
+    },
+    {
+      kind: 'text',
+      heading: 'Why programmers type commands',
+      body: 'Clicking is great for exploring. Typing commands is **exact and repeatable**: the same command does the same thing every time. Many programming tools can only be used this way.\n\nThe [[shell]] reads each line you type. The first word is the **command**. The rest are its **arguments**: extra details, such as which file to use.',
+    },
+    { kind: 'diagram', diagramId: 'filesystem-tree', caption: 'Folders form a tree. Every path is a route through it. Use Next to try four examples.' },
+    {
+      kind: 'code',
+      heading: 'Reading a path',
+      language: 'shell',
+      code: '/home/learner/projects   # absolute: starts at the top, /\nprojects/odyssey         # relative: starts where you are\n.                        # the folder you are in\n..                       # the folder above it\n~                        # your home folder (/home/learner)',
+      caption: 'Everything after `#` is a comment for people. The shell ignores it.',
+    },
+    {
+      kind: 'code',
+      heading: 'The commands you will use most',
+      language: 'shell',
+      code: 'pwd                     # print where you are\nls                      # list what is in this folder\ncd projects             # go into the projects folder\ncd ..                   # go up one folder\nmkdir -p app/src        # make folders (-p: make the parents too)\ntouch notes.txt         # make an empty file\necho "hello" > a.txt    # write text into a file (replaces it)\necho "more" >> a.txt    # add text to the end of a file\ncat a.txt               # show what is in a file\ngrep PORT config.env    # show the lines that contain PORT\nrm old.txt              # delete a file, for good',
+    },
+    {
+      kind: 'callout',
+      tone: 'warning',
+      title: 'rm is permanent',
+      body: 'A real shell does not ask "are you sure?". `rm -r` on the wrong folder deletes everything inside it. Run `pwd` and `ls` before deleting. The terminal in this app is simulated, so experiment freely here.',
+    },
+    {
+      kind: 'summary',
+      points: [
+        'Files live in folders inside folders: a tree. `/` is the top.',
+        'You are always "standing in" one folder. `pwd` shows which; `cd` moves you.',
+        'Absolute paths start with `/`. Relative paths start from where you are. `..` means up one level.',
+        '`>` replaces a file\'s contents. `>>` adds to the end. `rm` deletes for good.',
+      ],
+    },
+  ],
+  commonMistakes: [
+    { mistake: 'Mixing up absolute and relative paths.', why: '`cd projects` depends on where you are. `cd /home/learner/projects` does not.', fix: 'Run `pwd` when unsure where you are.' },
+    { mistake: 'Using `>` when you meant `>>`.', why: '`>` replaces the whole file.', fix: 'Use `>>` to add to the end.' },
+    { mistake: 'Forgetting quotes around text with spaces.', why: 'The shell splits a line into separate words at every space.', fix: 'Use quotes: `echo "hello world"`.' },
+  ],
+  realWorld: [
+    'Most programming tools are started by typing a command in a terminal.',
+    '`grep` can search thousands of files for one word in a moment. Programmers use it to find where something is mentioned.',
+    'Typed commands can be saved in a file and run again later. That makes repeated jobs quick and exactly the same each time.',
+  ],
+  activities: [
+    {
+      kind: 'terminal',
+      id: 'project-setup',
+      title: 'Mission: Tidy Up the Workspace',
+      brief: 'A teammate left the workspace in a mess. Use the terminal to set up a clean project folder and look inside a settings file.',
+      difficulty: 2,
+      xp: 120,
+      hints: [
+        'Use `mkdir -p` to make folders inside folders with one command.',
+        'To write text into a file: echo "Code Odyssey" > README.md',
+        'grep takes the word to find first, then the file: grep PORT config/app.env',
+        'Use `rm` to delete a file, then `ls` to check it has gone.',
+      ],
+      filesystem: {
+        '/home/learner/': '',
+        '/home/learner/notes.txt': 'Remember: the app\'s port number is in config/app.env\n',
+        '/home/learner/config/': '',
+        '/home/learner/config/app.env': 'APP_NAME=odyssey\nPORT=3000\nTHEME=dark\n',
+        '/home/learner/tmp/': '',
+        '/home/learner/tmp/old-build.log': 'old output, safe to delete\n',
+        '/home/learner/projects/': '',
+      },
+      startDirectory: '/home/learner',
+      objectives: [
+        { id: 'ob1', text: 'Print the folder you are in', check: 'ranCommand', command: 'pwd' },
+        { id: 'ob2', text: 'Make the folder projects/odyssey/src', check: 'dirExists', path: '/home/learner/projects/odyssey/src' },
+        { id: 'ob3', text: 'Make projects/odyssey/README.md containing the text "Code Odyssey"', check: 'fileContains', path: '/home/learner/projects/odyssey/README.md', needle: 'Code Odyssey' },
+        { id: 'ob4', text: 'Use grep to find the port number in config/app.env', check: 'ranCommand', command: 'grep', outputIncludes: 'PORT=3000' },
+        { id: 'ob5', text: 'Delete the old file tmp/old-build.log', check: 'pathMissing', path: '/home/learner/tmp/old-build.log' },
+        { id: 'ob6', text: 'Finish inside the projects/odyssey folder', check: 'cwdIs', path: '/home/learner/projects/odyssey' },
+      ],
+    },
+    {
+      kind: 'quiz',
+      id: 'paths-check',
+      title: 'Path Finder',
+      brief: 'Work out where each path leads before the shell does.',
+      difficulty: 1,
+      xp: 50,
+      passThreshold: 0.8,
+      hints: ['`..` always means "one level up from where I am now".'],
+      questions: [
+        {
+          id: 'q1', type: 'fill', style: 'predict-output',
+          prompt: 'You are in /home/learner/projects/app. You run `cd ../..`. What does `pwd` print?',
+          accept: ['/home/learner'],
+          explanation: 'Each `..` goes up one level: app → projects → learner.',
+        },
+        {
+          id: 'q2', type: 'choice', style: 'concept',
+          prompt: 'What does `echo "x" > notes.txt` do if notes.txt already has 100 lines?',
+          options: [
+            { id: 'a', text: 'Adds "x" as line 101', feedback: 'That is what `>>` does.' },
+            { id: 'b', text: 'Replaces the whole file with "x"' },
+            { id: 'c', text: 'Refuses, because the file exists', feedback: 'The shell replaces files without asking.' },
+          ],
+          correct: ['b'],
+          explanation: '`>` empties the file first, then writes. `>>` adds to the end.',
+        },
+        {
+          id: 'q3', type: 'choice', style: 'concept',
+          prompt: 'Which path is absolute?',
+          options: [
+            { id: 'a', text: 'projects/app' },
+            { id: 'b', text: './projects' },
+            { id: 'c', text: '/home/learner/notes.txt' },
+            { id: 'd', text: '../config' },
+          ],
+          correct: ['c'],
+          explanation: 'Absolute paths start at the top, `/`. They lead to the same place wherever you are.',
+        },
+      ],
+    },
+  ],
+  masteryRequires: ['project-setup', 'paths-check'],
+};

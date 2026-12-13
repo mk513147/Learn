@@ -1,0 +1,920 @@
+/**
+ * End-to-end verification of the PRODUCTION build in a real Chromium engine
+ * (the installed Microsoft Edge — the same engine as WebView2).
+ *
+ *   npm run build && npm run test:e2e
+ *
+ * Drives the complete learning path a learner would take, and checks
+ * persistence, sandbox isolation, offline behaviour, recovery and resource use.
+ */
+import { spawn } from 'node:child_process';
+import { chromium } from 'playwright-core';
+import { readFileSync, writeFileSync, mkdtempSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+/*
+ * Two targets:
+ *  - default: `vite preview` of dist/ in headless Microsoft Edge;
+ *  - E2E_APP=<path to code-odyssey.exe>: the packaged Tauri app itself. The exe is
+ *    started with WebView2 remote debugging on a local port and Playwright attaches
+ *    to its real window. Results go to test-results/tauri/.
+ */
+const APP = process.env.E2E_APP;
+const TAURI = Boolean(APP);
+const PORT = 4173;
+const CDP_PORT = 9333;
+const BASE = TAURI ? 'http://tauri.localhost/' : `http://localhost:${PORT}/`;
+const OUT = TAURI ? 'test-results/tauri' : 'test-results';
+const results = [];
+const metrics = {};
+
+async function step(name, fn) {
+  const t0 = Date.now();
+  try {
+    await Promise.race([fn(), new Promise((_, rej) => setTimeout(() => rej(new Error('step timed out after 30s')), 30_000))]);
+    results.push({ name, ok: true, ms: Date.now() - t0 });
+    console.log(`  ✓ ${name} (${Date.now() - t0} ms)`);
+  } catch (e) {
+    results.push({ name, ok: false, ms: Date.now() - t0, error: e.message });
+    try {
+      mkdirSync(OUT, { recursive: true });
+      await page.screenshot({ path: `${OUT}/fail-${results.length}.png` });
+    } catch { /* page may be gone */ }
+    console.log(`  ✗ ${name}\n      ${e.message.split('\n')[0]}`);
+  }
+}
+function assert(cond, msg) {
+  if (!cond) throw new Error(msg);
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function waitForUrl(url, what) {
+  for (let i = 0; i < 120; i++) {
+    try {
+      const r = await fetch(url);
+      if (r.ok) return;
+    } catch { /* retry */ }
+    await sleep(250);
+  }
+  throw new Error(`${what} did not start`);
+}
+
+let server, browser, context, page, cdp, appProc;
+
+/* ------- network & console monitoring ------- */
+const externalRequests = [];
+const ipcRequests = [];
+const consoleErrors = [];
+const isIpc = (url) => url.startsWith('http://ipc.localhost/') || url.startsWith('ipc:');
+
+async function attach() {
+  page.setDefaultTimeout(10_000);
+  await context.route('**/*', (route) => {
+    const url = route.request().url();
+    if (isIpc(url)) ipcRequests.push(url);
+    if (url.startsWith(BASE) || url.startsWith('blob:') || url.startsWith('data:') || (TAURI && isIpc(url))) return route.continue();
+    externalRequests.push(url);
+    return route.abort(); // simulate "no internet": anything external fails
+  });
+  page.on('console', (m) => {
+    if (m.type() === 'error') consoleErrors.push(m.text());
+  });
+  page.on('pageerror', (e) => consoleErrors.push(`pageerror: ${e.message}`));
+  cdp = await context.newCDPSession(page);
+  await cdp.send('Performance.enable');
+}
+
+/** Errors that a deliberate security probe is expected to log are set aside, not hidden. */
+const expectedErrors = [];
+async function expectingErrors(fn) {
+  const n = consoleErrors.length;
+  try {
+    return await fn();
+  } finally {
+    await sleep(200);
+    expectedErrors.push(...consoleErrors.splice(n));
+  }
+}
+
+/* ------- packaged desktop app (Tauri) ------- */
+async function launchApp() {
+  appProc = spawn(APP, [], {
+    stdio: 'ignore',
+    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${CDP_PORT}` },
+  });
+  await waitForUrl(`http://127.0.0.1:${CDP_PORT}/json/version`, 'WebView2 debugging endpoint');
+  browser = await chromium.connectOverCDP(`http://127.0.0.1:${CDP_PORT}`);
+  context = browser.contexts()[0];
+  page = context.pages().find((p) => p.url().startsWith(BASE)) ?? context.pages()[0] ?? (await context.waitForEvent('page'));
+  await attach();
+}
+
+async function quitApp() {
+  await browser.close().catch(() => {}); // over CDP this only disconnects
+  const exited = new Promise((r) => appProc.once('exit', r));
+  appProc.kill(); // abrupt, like a crash or power-off of the app: saved data must already be durable
+  await exited;
+  // WebView2's own processes shut down after their host; wait until the debugging port is free.
+  for (let i = 0; i < 80; i++) {
+    try { await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`); } catch { return; }
+    await sleep(250);
+  }
+  throw new Error('WebView2 did not shut down');
+}
+
+if (TAURI) {
+  // Start from a clean profile, but never wipe real learner progress by accident.
+  await launchApp();
+  await page.locator('#root > *').first().waitFor({ timeout: 20_000 });
+  const existingXp = await page.evaluate(() => new Promise((res) => {
+    const r = indexedDB.open('code-odyssey');
+    r.onerror = () => res(0);
+    r.onsuccess = () => {
+      const db = r.result;
+      if (!db.objectStoreNames.contains('kv')) { db.close(); return res(0); }
+      const g = db.transaction('kv').objectStore('kv').get('progress');
+      g.onsuccess = () => { db.close(); res(Number(g.result?.xp) || 0); };
+      g.onerror = () => { db.close(); res(0); };
+    };
+  }));
+  if (existingXp > 0 && process.env.E2E_RESET_APP_DATA !== '1') {
+    console.error(`The installed app already holds learner progress (${existingXp} XP). Refusing to wipe it.\nSet E2E_RESET_APP_DATA=1 to allow the test to reset it.`);
+    await quitApp();
+    process.exit(2);
+  }
+  await cdp.send('Storage.clearDataForOrigin', { origin: BASE.slice(0, -1), storageTypes: 'all' });
+  await quitApp();
+} else {
+  server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'pipe' });
+  await waitForUrl(BASE, 'preview server');
+  browser = await chromium.launch({ channel: 'msedge', headless: true });
+  context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+  page = await context.newPage();
+  await attach();
+}
+async function perf() {
+  const { metrics: m } = await cdp.send('Performance.getMetrics');
+  return Object.fromEntries(m.map((x) => [x.name, x.value]));
+}
+async function gcAndMeasure() {
+  await cdp.send('HeapProfiler.collectGarbage');
+  await page.waitForTimeout(200);
+  await cdp.send('HeapProfiler.collectGarbage');
+  return perf();
+}
+
+const shot = (name) => page.screenshot({ path: `${OUT}/screens/${name}.png` });
+mkdirSync(`${OUT}/screens`, { recursive: true });
+const go = (hash) => page.evaluate((h) => { location.hash = h; }, hash);
+const xp = async () => Number((await page.locator('.xp-text').textContent()).replace(/\D/g, ''));
+const nodeClass = (id) => page.locator(`g.node[data-topic="${id}"]`).getAttribute('class');
+
+async function answerQuiz(answers) {
+  for (const [qid, ans] of Object.entries(answers)) {
+    const card = page.locator(`#q-${qid}`);
+    // Fill-in questions have a text box; choice answers are option letters ("a", "abd").
+    if (await card.locator('input[type="text"]').count()) await card.locator('input[type="text"]').fill(ans);
+    else for (const letter of ans) await card.locator('label.option').nth(letter.charCodeAt(0) - 97).click();
+  }
+  await page.getByRole('button', { name: 'Check answers' }).click();
+  await page.locator('.result-summary').waitFor();
+  return (await page.locator('.result-summary').getAttribute('class')).includes('pass');
+}
+
+async function setEditor(code) {
+  const content = page.locator('.cm-content');
+  await content.waitFor();
+  await content.click();
+  await page.keyboard.press('Control+A');
+  await page.keyboard.press('Delete');
+  await page.keyboard.insertText(code);
+}
+async function runCode() {
+  await page.getByRole('button', { name: /Run tests/ }).click();
+  await page.locator('.run-output').waitFor();
+  await page.waitForFunction(() => !document.querySelector('.lab-toolbar .btn.primary')?.disabled);
+}
+
+console.log(`\nCode Odyssey - end-to-end verification (${TAURI ? `packaged Tauri app: ${APP}` : 'Microsoft Edge, production build'})\n`);
+
+/* ================================================================== */
+await step('cold start: app boots and renders the full knowledge map', async () => {
+  const t0 = Date.now();
+  if (TAURI) await launchApp(); // measured from process start: window, WebView2 and app
+  else await page.goto(BASE);
+  await page.locator('g.node').first().waitFor({ timeout: 20_000 });
+  metrics.coldStartToMapMs = Date.now() - t0;
+  if (TAURI) {
+    metrics.appOrigin = new URL(page.url()).origin;
+    assert(metrics.appOrigin === BASE.slice(0, -1), `unexpected app origin ${metrics.appOrigin}`);
+  }
+  metrics.bootMs = Math.round(await page.evaluate(() => window.__bootMs));
+  const nodes = await page.locator('g.node').count();
+  metrics.mapNodes = nodes;
+  assert(nodes > 200, `expected >200 nodes, got ${nodes}`);
+  assert((await page.locator('path.edge').count()) > 250, 'edges missing');
+  const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+  assert(csp.includes("script-src 'self'") && !csp.includes('unsafe-eval'), 'strict CSP not applied to the app document');
+  const m = await perf();
+  metrics.initialHeapMB = +(m.JSHeapUsedSize / 1048576).toFixed(1);
+  metrics.initialDomNodes = m.Nodes;
+  await shot('01-map-fresh');
+});
+
+await step('fresh learner: entry topics available, dependent topics locked', async () => {
+  assert((await nodeClass('fund.what-is-programming')).includes('state-available'), 'entry topic not available');
+  assert((await nodeClass('fund.variables')).includes('state-locked'), 'dependent topic not locked');
+  assert((await xp()) === 0, 'XP should start at 0');
+});
+
+await step('map: click a node opens the topic panel; locked topic explains why', async () => {
+  await page.locator('g.node[data-topic="fund.functions"]').click();
+  await page.locator('.topic-panel').waitFor();
+  const reason = await page.locator('.locked-reason').textContent();
+  assert(reason.includes('Operators & Expressions'), `unexpected lock reason: ${reason}`);
+  await page.keyboard.press('Escape');
+  await page.locator('.topic-panel').waitFor({ state: 'detached' });
+});
+
+await step('map: search finds a topic and flies to it', async () => {
+  await page.locator('.map-search input').fill('closur');
+  await page.locator('.search-results li').first().waitFor();
+  await page.keyboard.press('Enter');
+  await page.locator('#panel-title').filter({ hasText: 'Closures' }).waitFor();
+  await page.keyboard.press('Escape');
+});
+
+await step('map: wheel zoom and drag pan change the viewport (and keep working)', async () => {
+  const world = page.locator('.map-svg > g');
+  const before = await world.getAttribute('transform');
+  await page.mouse.move(700, 450);
+  await page.mouse.wheel(0, -400);
+  await page.waitForTimeout(200);
+  const zoomed = await world.getAttribute('transform');
+  assert(zoomed !== before, 'wheel did not zoom');
+  await page.mouse.move(900, 600);
+  await page.mouse.down();
+  await page.mouse.move(700, 500, { steps: 8 });
+  await page.mouse.up();
+  const panned = await world.getAttribute('transform');
+  assert(panned !== zoomed, 'drag did not pan');
+  await page.locator('.map-controls button[aria-label="Fit whole map"]').click();
+  await page.waitForTimeout(600);
+  assert((await page.locator('.skill-map').getAttribute('class')).includes('zoom-far'), 'fit should show the far zoom level');
+});
+
+await step('keyboard: Tab reaches map nodes and Enter opens the panel', async () => {
+  await page.locator('.skill-map').focus();
+  await page.keyboard.press('Tab');
+  const focused = await page.evaluate(() => document.activeElement?.getAttribute('data-topic'));
+  assert(focused, 'Tab did not focus a node');
+  await page.keyboard.press('Enter');
+  await page.locator('.topic-panel').waitFor();
+  await page.keyboard.press('Escape');
+});
+
+await step('lesson: opens with all sections, new words, analogy, walk-through and summary', async () => {
+  await go('#/map/fund.what-is-programming');
+  await page.getByRole('button', { name: 'Start lesson' }).click();
+  await page.locator('#lesson-title').waitFor();
+  for (const id of ['objectives', 'prerequisites', 'concept', 'mistakes', 'real-world', 'assessment', 'related', 'notes']) {
+    assert(await page.locator(`#${id}`).count(), `missing section ${id}`);
+  }
+  assert((await page.locator('.new-words dt').count()) === 4, 'new words box missing');
+  await page.locator('.analogy').scrollIntoViewIfNeeded();
+  await page.locator('.analogy.in-view').waitFor();
+  assert((await page.locator('.analogy-pairs li').count()) === 5, 'analogy pairs missing');
+  assert(await page.locator('.summary-box li').count(), 'summary missing');
+  // Glossary term: keyboard focus reveals the definition.
+  const term = page.locator('.term-word', { hasText: 'program' }).first();
+  await term.focus();
+  await page.waitForFunction(() => { const t = document.activeElement?.nextElementSibling; return t && getComputedStyle(t).visibility === 'visible'; });
+  // Walk-through: step forward, back, and the output panel follows.
+  const trace = page.locator('.trace').first();
+  await trace.scrollIntoViewIfNeeded();
+  assert((await trace.locator('.trace-panel-title', { hasText: 'Variables' }).count()) === 0, 'variables panel shown before variables are taught');
+  await trace.getByRole('button', { name: 'Next step' }).click();
+  await trace.getByRole('button', { name: 'Next step' }).click();
+  assert((await trace.locator('.trace-line.active .trace-ln').textContent()) === '2', 'current line not highlighted');
+  assert((await trace.locator('.trace-output').textContent()).includes('One book costs:1250'), 'output did not accumulate');
+  await trace.getByRole('button', { name: 'Previous step' }).click();
+  assert(!(await trace.locator('.trace-output').textContent()).includes('1250'), 'stepping back did not undo output');
+  await trace.getByRole('button', { name: 'Play' }).click();
+  await trace.locator('.trace-output', { hasText: '3750' }).waitFor({ timeout: 15_000 });
+  assert(await trace.getByRole('button', { name: 'Replay' }).count(), 'play did not finish');
+  await shot('03-lesson');
+});
+
+await step('assessment: empty submission is rejected without recording an attempt', async () => {
+  await go('#/topic/fund.what-is-programming/activity/trace-check');
+  await page.getByRole('button', { name: 'Check answers' }).click();
+  await page.locator('.form-warning').waitFor();
+  assert((await xp()) === 0, 'XP changed on empty submission');
+});
+
+await step('assessment: wrong answers fail, show explanations, and are recorded', async () => {
+  const passed = await answerQuiz({ q1: '25', q2: 'a', q3: 'a', q4: 'b', q5: '7', q6: 'a' });
+  await shot('04-quiz-feedback');
+  assert(!passed, 'should not pass with 1/6');
+  assert((await page.locator('.q-feedback').count()) === 6, 'explanations missing');
+  assert((await page.locator('.option-feedback').count()) >= 1, 'option-specific feedback missing');
+});
+
+await step('assessment: correct answers pass, award XP and master the topic', async () => {
+  await page.getByRole('button', { name: 'Try again' }).click();
+  const passed = await answerQuiz({ q1: '100', q2: 'b', q3: 'b', q4: 'a', q5: '3 * 4', q6: 'a' });
+  assert(passed, 'quiz did not pass');
+  await page.locator('.outcome-banner').waitFor();
+  assert((await page.locator('.outcome-banner').textContent()).includes('mastered'), 'mastery banner missing');
+  assert((await xp()) === 60, `expected 60 XP, got ${await xp()}`);
+});
+
+await step('unlock: mastering a topic unlocks its dependants on the map', async () => {
+  await go('#/map');
+  await page.locator('g.node[data-topic="fund.how-code-executes"]').waitFor();
+  assert((await nodeClass('fund.what-is-programming')).includes('state-mastered'), 'not mastered on map');
+  assert((await nodeClass('fund.how-code-executes')).includes('state-available'), 'next topic did not unlock');
+  assert((await nodeClass('fund.variables')).includes('state-locked'), 'variables unlocked too early');
+});
+
+await step(`persistence: progress survives an application restart (${TAURI ? 'app process killed and relaunched' : 'reload'})`, async () => {
+  await page.waitForFunction(() => document.querySelector('.save-indicator')?.textContent?.includes('Saved'));
+  if (TAURI) {
+    await quitApp();
+    const t0 = Date.now();
+    await launchApp();
+    await page.locator('g.node').first().waitFor({ timeout: 20_000 });
+    metrics.relaunchToMapMs = Date.now() - t0;
+  } else {
+    await page.reload();
+  }
+  await page.locator('g.node').first().waitFor();
+  assert((await xp()) === 60, 'XP lost after reload');
+  assert((await nodeClass('fund.how-code-executes')).includes('state-available'), 'unlock lost after reload');
+});
+
+await step('diagram + assessment: How Code Executes (pipeline diagram, error walk-through) unlocks Variables', async () => {
+  await go('#/topic/fund.how-code-executes');
+  await page.locator('#lesson-title').waitFor();
+  await page.locator('.pipeline-stages button').nth(2).click();
+  assert((await page.locator('.pipeline-detail').textContent()).includes('SyntaxError'), 'diagram step did not change');
+  const trace = page.locator('.trace').first();
+  for (let i = 0; i < 3; i++) await trace.getByRole('button', { name: 'Next step' }).click();
+  assert((await trace.locator('.trace-output').textContent()).includes('ReferenceError'), 'error walk-through did not reach the error');
+  await go('#/topic/fund.how-code-executes/activity/execution-check');
+  assert(await answerQuiz({ q1: 'b', q2: 'a', q3: 'b', q4: '2', q5: 'a' }), 'execution quiz failed');
+  await page.locator('.outcome-banner', { hasText: 'mastered' }).waitFor();
+});
+
+await step('code lab: runs code, reports failing tests, then passes with a correct solution', async () => {
+  await go('#/topic/fund.variables/activity/make-variables');
+  await runCode();
+  const failing = await page.locator('.test-list li.fail').count();
+  assert(failing === 2, `starter code should fail exactly 2 tests, failed ${failing}`);
+  assert((await page.locator('.console').textContent()).includes('Ada'), 'console.log output missing');
+  await setEditor('let heroName = "Ada";\nlet lives = 2;\nlet hasKey = false;');
+  await runCode();
+  assert((await page.locator('.test-list li.fail').count()) === 1, 'const check did not catch a let');
+  await setEditor('const heroName = "Ada";\nlet lives = 3;\nlives = lives - 1;\nlet hasKey = false;');
+  await runCode();
+  assert((await page.locator('.test-list li.pass').count()) === 5, 'solution did not pass all tests');
+  await shot('05-code-lab');
+});
+
+await step('sandbox: infinite loop is terminated and the UI stays responsive', async () => {
+  await setEditor('while (true) {}');
+  const t0 = Date.now();
+  await page.getByRole('button', { name: /Run tests/ }).click();
+  // The main thread must stay responsive while the loop runs.
+  const responsive = await page.evaluate(() => new Promise((r) => setTimeout(() => r(true), 50)));
+  assert(responsive, 'main thread blocked');
+  await page.locator('.run-error', { hasText: 'Stopped after' }).waitFor({ timeout: 8000 });
+  metrics.infiniteLoopStoppedAfterMs = Date.now() - t0;
+});
+
+await step('sandbox: learner code has no network, storage, DOM or parent access', async () => {
+  await setEditor(`
+console.log('fetch:' + typeof fetch, 'xhr:' + typeof XMLHttpRequest, 'ws:' + typeof WebSocket, 'idb:' + typeof indexedDB, 'import:' + typeof importScripts);
+console.log('document:' + typeof document, 'localStorage:' + typeof localStorage, 'window:' + typeof window);
+try { const proto = Object.getPrototypeOf(self); console.log('protoFetch:' + typeof proto.fetch); } catch (e) { console.log('proto error'); }
+console.log('tauri:' + typeof __TAURI_INTERNALS__, 'ipc:' + typeof ipc);`);
+  await runCode();
+  const out = await page.locator('.console').textContent();
+  for (const expected of ['fetch:undefined', 'xhr:undefined', 'ws:undefined', 'idb:undefined', 'import:undefined', 'document:undefined', 'localStorage:undefined', 'window:undefined', 'protoFetch:undefined', 'tauri:undefined', 'ipc:undefined']) {
+    assert(out.includes(expected), `sandbox leak: expected "${expected}" in: ${out}`);
+  }
+});
+
+const sandboxFrame = () => {
+  const f = page.frames().find((x) => x.url().includes('sandbox.html'));
+  if (!f) throw new Error('sandbox frame not found');
+  return f;
+};
+
+await step('CSP: the app window refuses eval and injected inline scripts', async () => {
+  const r = await expectingErrors(() => page.evaluate(async () => {
+    // Run in a fresh task, outside the debugger's own evaluation (which may bypass CSP).
+    const evalResult = await new Promise((res) => setTimeout(() => {
+      try { (0, eval)('1'); res('allowed'); } catch (e) { res(e.name); }
+    }, 0));
+    window.__inlineRan = false;
+    const s = document.createElement('script');
+    s.textContent = 'window.__inlineRan = true';
+    document.head.appendChild(s);
+    s.remove();
+    await new Promise((res) => setTimeout(res, 50));
+    return { evalResult, inlineRan: window.__inlineRan, meta: Boolean(document.querySelector('meta[http-equiv="Content-Security-Policy"]')) };
+  }));
+  assert(r.meta, 'CSP meta tag missing from the app document');
+  assert(r.evalResult === 'EvalError', `eval was not blocked: ${r.evalResult}`);
+  assert(r.inlineRan === false, 'an injected inline script ran');
+});
+
+await step('CSP: the sandbox frame itself has an opaque origin and no network', async () => {
+  const r = await expectingErrors(() => sandboxFrame().evaluate(async () => {
+    const net = await new Promise((res) => setTimeout(() => {
+      fetch(location.href.split('#')[0]).then(() => res('allowed'), (e) => res(`blocked (${e.name})`));
+    }, 0));
+    let parentAccess;
+    try { parentAccess = typeof parent.document.body; } catch (e) { parentAccess = e.name; }
+    let storage;
+    try { storage = typeof localStorage.length; } catch (e) { storage = e.name; }
+    return { origin: self.origin, net, parentAccess, storage };
+  }));
+  metrics.sandboxFrame = r;
+  assert(r.origin === 'null', `sandbox frame origin is ${r.origin}`);
+  assert(r.net.startsWith('blocked'), `sandbox frame network: ${r.net}`);
+  assert(r.parentAccess === 'SecurityError', `sandbox frame reached the parent document: ${r.parentAccess}`);
+  assert(r.storage === 'SecurityError', `sandbox frame reached storage: ${r.storage}`);
+});
+
+if (TAURI) {
+  await step('desktop shell: IPC grants no file system, shell or custom commands; the sandbox frame cannot use IPC', async () => {
+    const main = await expectingErrors(() => page.evaluate(async () => {
+      const t = window.__TAURI_INTERNALS__;
+      if (!t) return { present: false };
+      const attempt = (cmd, args) => Promise.race([
+        t.invoke(cmd, args).then((v) => `ALLOWED: ${JSON.stringify(v)}`, (e) => `denied: ${String(e?.message ?? e).slice(0, 160)}`),
+        new Promise((r) => setTimeout(() => r('no response'), 3000)),
+      ]);
+      return {
+        present: true,
+        fsRead: await attempt('plugin:fs|read_text_file', { path: 'C:\\Windows\\win.ini' }),
+        shellExec: await attempt('plugin:shell|execute', { program: 'cmd', args: ['/c', 'echo', 'hi'] }),
+        customCommand: await attempt('run_command', { cmd: 'whoami' }),
+        coreAppVersion: await attempt('plugin:app|version', {}),
+        // The one native capability the app does have: the signed-update check.
+        updaterCheck: await attempt('plugin:updater|check', { timeout: 15000 }),
+        // ...but no other plugin (process control / opening URLs) is reachable.
+        processRestart: await attempt('plugin:process|restart', {}),
+        openerOpen: await attempt('plugin:opener|open_url', { url: 'https://example.com' }),
+      };
+    }));
+    metrics.tauriIpcFromAppWindow = main;
+    if (main.present) {
+      for (const k of ['fsRead', 'shellExec', 'customCommand', 'processRestart', 'openerOpen']) assert(!main[k].startsWith('ALLOWED'), `${k} was allowed: ${main[k]}`);
+      // Allowed means "the permission exists"; a network failure is also an answer from the plugin.
+      assert(!/not allowed|denied: .*permission/i.test(main.updaterCheck), `updater check was refused: ${main.updaterCheck}`);
+    }
+    const sb = await expectingErrors(() => sandboxFrame().evaluate(async () => {
+      const t = window.__TAURI_INTERNALS__;
+      if (!t) return 'not injected';
+      return Promise.race([
+        t.invoke('plugin:app|version', {}).then((v) => `ALLOWED: ${JSON.stringify(v)}`, (e) => `denied: ${String(e?.message ?? e).slice(0, 160)}`),
+        new Promise((r) => setTimeout(() => r('no response'), 3000)),
+      ]);
+    }));
+    metrics.tauriIpcFromSandboxFrame = sb;
+    assert(!sb.startsWith('ALLOWED'), `the sandbox frame could call native code: ${sb}`);
+  });
+}
+
+await step('sandbox: syntax and runtime errors are reported with line numbers', async () => {
+  await setEditor('const heroName = ("Ada";');
+  await runCode();
+  assert((await page.locator('.run-error').textContent()).includes('SyntaxError'), 'syntax error not reported');
+  await setEditor("const x = 1;\nconst y = null;\nconsole.log(y.name);");
+  await runCode();
+  const err = await page.locator('.run-error').first().textContent();
+  assert(err.includes('TypeError') && err.includes('line 3'), `runtime error not mapped to line 3: ${err}`);
+});
+
+await step('code lab: draft survives navigating away (interrupted exercise)', async () => {
+  await setEditor('// my unfinished work\nconst heroName = "Grace";');
+  await page.waitForTimeout(600);
+  await go('#/map');
+  await go('#/topic/fund.variables/activity/make-variables');
+  await page.locator('.cm-content').waitFor();
+  assert((await page.locator('.cm-content').textContent()).includes('my unfinished work'), 'draft lost');
+  assert(await page.locator('text=Your previous draft was restored').count(), 'restore notice missing');
+});
+
+await step('assessment + mastery: Variables topic mastered', async () => {
+  await go('#/topic/fund.variables/activity/variables-check');
+  assert(await answerQuiz({ q1: '2', q2: '30', q3: 'b', q4: 'ac', q5: 'b', q6: 'a' }), 'variables quiz failed');
+  await page.locator('.outcome-banner', { hasText: 'mastered' }).waitFor();
+});
+
+await step('walk-through: variable values flash when they change (Variables lesson)', async () => {
+  await go('#/topic/fund.variables');
+  const trace = page.locator('.trace').first();
+  await trace.scrollIntoViewIfNeeded();
+  for (let i = 0; i < 3; i++) await trace.getByRole('button', { name: 'Next step' }).click();
+  assert((await trace.locator('.trace-vars tr.changed th').textContent()) === 'coins', 'changed variable not marked');
+  assert((await trace.locator('.trace-vars tr.changed td').textContent()).startsWith('3'), 'changed value wrong');
+  await shot('03b-walkthrough');
+});
+
+await step('assessment + mastery: Operators, Conditionals and Objects', async () => {
+  await go('#/topic/fund.operators/activity/operators-check');
+  assert(await answerQuiz({ q1: '14', q2: '2', q3: 'b', q4: 'b', q5: 'a', q6: '3' }), 'operators quiz failed');
+  await page.locator('.outcome-banner', { hasText: 'mastered' }).waitFor();
+  await go('#/topic/fund.conditionals/activity/conditionals-check');
+  assert(await answerQuiz({ q1: 'B', q2: 'b', q3: 'a', q4: 'abd', q5: 'adult' }), 'conditionals quiz failed');
+  await page.locator('.outcome-banner', { hasText: 'mastered' }).waitFor();
+  await go('#/topic/fund.objects/activity/objects-check');
+  assert(await answerQuiz({ q1: '5', q2: 'cat', q3: 'c', q4: 'a', q5: 'Rex has 3 legs' }), 'objects quiz failed');
+  await page.locator('.outcome-banner', { hasText: 'mastered' }).waitFor();
+});
+
+await step('Functions & Scope: scope diagram, quiz, pure-function lab', async () => {
+  await go('#/topic/fund.functions');
+  await page.locator('#lesson-title').waitFor();
+  await page.locator('.scope-name', { hasText: 'secret' }).click();
+  assert((await page.locator('.scope .diagram-note').textContent()).includes('ReferenceError'), 'scope diagram did not resolve');
+  await go('#/topic/fund.functions/activity/scope-check');
+  assert(await answerQuiz({ q1: '10', q2: 'b', q3: 'c', q4: '0', q5: 'a', q6: 'b' }), 'scope quiz failed');
+  await go('#/topic/fund.functions/activity/price-with-tax');
+  await setEditor('function priceWithTax(priceInCents, taxRate) {\n  return Math.round(priceInCents * (1 + taxRate));\n}');
+  await runCode();
+  assert((await page.locator('.test-list li.pass').count()) === 5, 'price with tax failed');
+  await page.locator('.outcome-banner', { hasText: 'mastered' }).waitFor();
+});
+
+await step('terminal: helpful errors, path-traversal clamped, mission completes', async () => {
+  await go('#/topic/ops.command-line/activity/project-setup');
+  const input = page.locator('#term-input');
+  await input.waitFor();
+  const run = async (cmd) => { await input.fill(cmd); await input.press('Enter'); };
+  await run('frobnicate');
+  assert(await page.locator('.term-line.err', { hasText: 'command not found' }).count(), 'no unknown-command error');
+  await run('cd ../../../../../..');
+  await run('pwd');
+  assert(await page.locator('.term-line.out', { hasText: /^\/$/ }).count(), 'traversal not clamped to /');
+  await run('cd ~');
+  for (const cmd of ['pwd', 'mkdir -p projects/odyssey/src', 'echo "Code Odyssey" > projects/odyssey/README.md', 'grep PORT config/app.env', 'rm tmp/old-build.log', 'cd projects/odyssey']) await run(cmd);
+  await page.locator('.mission-panel .result-summary.pass').waitFor();
+  assert((await page.locator('.objective-checklist li.done').count()) === 6, 'not all objectives complete');
+  await shot('06-terminal');
+  // history recall
+  await input.press('ArrowUp');
+  assert((await input.inputValue()) === 'cd projects/odyssey', 'history recall failed');
+  await input.fill('');
+});
+
+await step('terminal: session is restored after restart by replaying commands', async () => {
+  await page.reload();
+  await page.locator('#term-input').waitFor();
+  assert(await page.locator('.term-line.info', { hasText: 'Session restored' }).count(), 'session not restored');
+  assert((await page.locator('.objective-checklist li.done').count()) === 6, 'restored state incomplete');
+});
+
+await step('terminal: long sessions keep a bounded scrollback', async () => {
+  const input = page.locator('#term-input');
+  for (let i = 0; i < 110; i++) { await input.fill('tree /'); await input.press('Enter'); }
+  const lines = await page.locator('.term-line').count();
+  metrics.terminalLinesAfter110Trees = lines; // ~1,300 lines produced
+  assert(lines <= 1000 && lines >= 990, `scrollback not capped at 1000: ${lines}`);
+  await go('#/topic/ops.command-line/activity/paths-check');
+  assert(await answerQuiz({ q1: '/home/learner', q2: 'b', q3: 'c' }), 'paths quiz failed');
+});
+
+await step('client-server: message diagram animates; assessment passes (unlocks request lifecycle)', async () => {
+  await go('#/topic/web.client-server');
+  await page.locator('.exchange-bubble').waitFor();
+  const first = await page.locator('.exchange-bubble').textContent();
+  await page.locator('.exchange').getByRole('button', { name: /Next/ }).click();
+  assert((await page.locator('.exchange-bubble').textContent()) !== first, 'message diagram did not advance');
+  await go('#/topic/web.client-server/activity/client-server-check');
+  assert(await answerQuiz({ q1: 'b', q2: 'b', q3: 'acd', q4: 'a' }), 'client-server quiz failed');
+});
+
+await step('drag & drop (order): wrong order explains dependencies; real pointer drag + keyboard reorder pass', async () => {
+  await go('#/topic/web.request-lifecycle/activity/lifecycle-order');
+  await page.locator('.order-item').first().waitFor();
+  await page.getByRole('button', { name: 'Check order' }).click();
+  await page.locator('.result-summary.fail').waitFor();
+  await shot('07-order-feedback');
+  assert((await page.locator('.violation-list li').count()) > 0, 'no dependency explanations');
+  const labels = ['Browser writes the request', 'DNS looks up the address', 'A TCP connection is opened', 'TLS makes the connection private', 'Server reads the request', 'Server checks who is asking', 'Server checks permission', 'Server saves the change in the database', 'Server sends the response', 'Browser updates the page'];
+  // 1) one genuine pointer drag: move the first label to the top
+  const item = page.locator('.order-item', { hasText: labels[0] });
+  const top = page.locator('.order-item').first();
+  if ((await top.textContent()).includes(labels[0]) === false) {
+    const a = await item.boundingBox();
+    const b = await top.boundingBox();
+    await page.mouse.move(a.x + 12, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + 12, b.y + 4, { steps: 12 });
+    await page.mouse.up();
+    assert((await page.locator('.order-item').first().textContent()).includes(labels[0]), 'pointer drag did not reorder');
+  }
+  // 2) keyboard: pick up with Space, move with arrows, drop with Space
+  for (let target = 1; target < labels.length; target++) {
+    const items = await page.locator('.order-item .order-text strong').allTextContents();
+    const from = items.indexOf(labels[target]);
+    if (from === target) continue;
+    const el = page.locator('.order-item', { hasText: labels[target] });
+    await el.focus();
+    await page.keyboard.press('Space');
+    for (let i = 0; i < from - target; i++) await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Space');
+  }
+  // 3) focus survives moving DOWN (React then moves the focused element itself): rapid presses, then back.
+  await page.locator('.order-item').first().focus();
+  for (const key of ['Space', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'Space']) await page.keyboard.press(key);
+  const finalOrder = await page.locator('.order-item .order-text strong').allTextContents();
+  assert(JSON.stringify(finalOrder) === JSON.stringify(labels), `keyboard reorder lost focus or presses: ${finalOrder.join(' | ')}`);
+  await page.getByRole('button', { name: 'Check order' }).click();
+  await page.locator('.result-summary.pass').waitFor();
+});
+
+await step('drag & drop (match): pointer drag and click-to-place; wrong matches get specific feedback', async () => {
+  await go('#/topic/web.request-lifecycle/activity/status-match');
+  const map = { 'A new user account was created': '201', 'The request has no sign-in cookie at all': '401', "A signed-in user tries to delete someone else's invoice": '403', 'The sign-up form was sent without the required email': '400', 'Someone asks for order 999, which does not exist': '404', 'Sign-up with an email that is already registered': '409', "The server's code crashed with an unexpected error": '500', 'A profile page loaded successfully': '200' };
+  const entries = Object.entries(map);
+  // deliberately wrong first card via pointer drag
+  const [firstLabel] = entries[1];
+  const card = page.locator('.match-card', { hasText: firstLabel });
+  const target = page.locator('[data-target="403"]');
+  const a = await card.boundingBox();
+  const b = await target.boundingBox();
+  await page.mouse.move(a.x + 10, a.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 40, b.y + 40, { steps: 10 });
+  await page.mouse.up();
+  assert(await page.locator('[data-target="403"] .match-card').count(), 'pointer drop failed');
+  for (const [label, t] of entries) {
+    if (label === firstLabel) continue;
+    await page.locator('.match-card', { hasText: label }).click();
+    await page.locator(`[data-target="${t}"]`).click({ position: { x: 20, y: 20 } });
+  }
+  await page.getByRole('button', { name: 'Check matches' }).click();
+  await page.locator('.result-summary.fail').waitFor();
+  assert((await page.locator('.violation-list').textContent()).includes('please sign in'), 'specific feedback missing');
+  await shot('08-match-feedback');
+  // move the wrong card: select it, then click the correct target
+  await page.locator('.match-card', { hasText: firstLabel }).click();
+  await page.locator('[data-target="401"]').click({ position: { x: 20, y: 20 } });
+  await page.getByRole('button', { name: 'Check matches' }).click();
+  await page.locator('.result-summary.pass').waitFor();
+  await page.locator('.outcome-banner', { hasText: 'mastered' }).waitFor();
+});
+
+await step('debugging simulator: reproduce, fix the expired-session bug, see root cause', async () => {
+  await go('#/topic/real.session-expiry/activity/fix-session-check');
+  await page.locator('.ticket').waitFor();
+  await runCode();
+  const failing = await page.locator('.test-list li.fail').count();
+  assert(failing === 4, `buggy code should fail 4 tests, failed ${failing}`);
+  await setEditor("function isSessionValid(session, nowMs) {\n  if (!session || !session.userId) return false;\n  if (session.revoked) return false;\n  if (typeof session.exp !== 'number') return false;\n  return session.exp > Math.floor(nowMs / 1000);\n}");
+  await runCode();
+  assert((await page.locator('.test-list li.pass').count()) === 7, 'fix did not pass');
+  await page.locator('.root-cause').waitFor();
+  await shot('09-debugger');
+  await go('#/topic/real.session-expiry/activity/session-postmortem');
+  assert(await answerQuiz({ q1: 'true', q2: 'a', q3: 'b', q4: 'abc' }), 'postmortem quiz failed');
+  await page.locator('.outcome-banner', { hasText: 'mastered' }).waitFor();
+});
+
+await step('profile: achievements, mistake journal and module progress are shown', async () => {
+  await go('#/profile');
+  await page.locator('.achievement-grid').waitFor();
+  const earned = await page.locator('.achievement-grid li.earned').count();
+  metrics.achievementsEarned = earned;
+  assert(earned >= 5, `expected several achievements, got ${earned}`);
+  assert((await page.locator('.data-table tbody tr').count()) > 0, 'mistake journal empty');
+  metrics.finalXp = await xp();
+  await shot('10-journey');
+  await go('#/map/real.session-expiry');
+  await page.locator('.topic-panel').waitFor();
+  await page.waitForTimeout(700);
+  // A deep link to a topic brings it into view, clear of the side panel.
+  const box = await page.locator('g.node[data-topic="real.session-expiry"]').boundingBox();
+  const panel = await page.locator('.topic-panel').boundingBox();
+  const vp = await page.evaluate(() => ({ w: innerWidth, h: innerHeight }));
+  assert(box && box.x > 0 && box.x + box.width < panel.x && box.y > 0 && box.y + box.height < vp.h, `deep-linked topic not in view: ${JSON.stringify(box)}`);
+  await shot('02-map-progress-panel');
+});
+
+await step('notes: personal notes persist', async () => {
+  await go('#/topic/fund.functions');
+  await page.locator('.notes textarea').fill('Pure functions: same input, same output, no side effects.');
+  await page.locator('text=Saved locally').waitFor();
+  await page.reload();
+  await page.locator('.notes textarea').waitFor();
+  assert((await page.locator('.notes textarea').inputValue()).startsWith('Pure functions'), 'note lost');
+});
+
+await step('settings: light theme and reduced motion apply and persist', async () => {
+  await go('#/settings');
+  await page.locator('label', { hasText: 'Light' }).click();
+  await page.locator('label', { hasText: 'Reduced' }).click();
+  assert((await page.evaluate(() => document.documentElement.dataset.theme)) === 'light', 'theme not applied');
+  // Settings are written to IndexedDB asynchronously. Reloading at once can abort the
+  // write in the real WebView2, so wait until the stored copy has both changes.
+  await page.waitForFunction(() => new Promise((resolve) => {
+    const req = indexedDB.open('code-odyssey');
+    req.onerror = () => resolve(false);
+    req.onsuccess = () => {
+      try {
+        const get = req.result.transaction('kv', 'readonly').objectStore('kv').get('settings');
+        get.onsuccess = () => { const v = typeof get.result === 'string' ? JSON.parse(get.result) : get.result; req.result.close(); resolve(v?.theme === 'light' && v?.motion === 'reduced'); };
+        get.onerror = () => { req.result.close(); resolve(false); };
+      } catch { req.result.close(); resolve(false); }
+    };
+  }), null, { timeout: 5000 });
+  await page.reload();
+  await page.locator('.settings').waitFor();
+  assert((await page.evaluate(() => document.documentElement.dataset.theme)) === 'light', 'theme not persisted');
+  assert((await page.evaluate(() => document.documentElement.dataset.motion)) === 'reduced', 'reduced motion not applied');
+  await page.locator('label', { hasText: 'Dark' }).click();
+  await page.locator('label', { hasText: 'Follow Windows' }).click();
+});
+
+await step(`updates: Settings shows the Updates card (${TAURI ? 'desktop: manual check answers' : 'browser: explains updates come with the desktop app'})`, async () => {
+  await go('#/settings');
+  const card = page.getByTestId('updates-card');
+  await card.waitFor();
+  const text = await card.textContent();
+  assert(/You have version \d+\.\d+\.\d+/.test(text), `version missing: ${text}`);
+  if (!TAURI) {
+    assert(text.includes('cannot update itself'), `browser explanation missing: ${text}`);
+    return;
+  }
+  const box = card.getByRole('checkbox', { name: /Check for updates when the app starts/ });
+  assert(await box.isChecked(), 'automatic update check should be on by default');
+  await card.getByRole('button', { name: /Check for updates now/ }).click();
+  // The answer depends on the network: latest, an available version, or a plain-language error.
+  await page.waitForFunction(() => {
+    const t = document.querySelector('[data-testid="updates-card"]')?.textContent ?? '';
+    return /latest version|is available|update server|update check failed/.test(t);
+  }, null, { timeout: 40_000 });
+  metrics.updateCheck = (await card.locator('[role="status"]').first().textContent())?.trim();
+});
+
+await step('reduced motion: OS preference is honoured', async () => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForTimeout(100);
+  assert((await page.evaluate(() => document.documentElement.dataset.motion)) === 'reduced', 'OS reduced-motion ignored');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+});
+
+let backupPath;
+await step('backup: export downloads a valid backup file', async () => {
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export progress backup' }).click()]);
+  const dir = mkdtempSync(join(tmpdir(), 'odyssey-'));
+  backupPath = join(dir, download.suggestedFilename());
+  await download.saveAs(backupPath);
+  const data = JSON.parse(readFileSync(backupPath, 'utf8'));
+  assert(data.format === 'code-odyssey-backup' && data.progress.xp === metrics.finalXp, 'backup content wrong');
+});
+
+await step('backup: invalid import is rejected with a clear message; valid import restores', async () => {
+  const bad = join(tmpdir(), 'not-a-backup.json');
+  writeFileSync(bad, '{"hello": "world"}');
+  await page.locator('input[type="file"]').setInputFiles(bad);
+  await page.locator('.form-warning', { hasText: 'not a Code Odyssey backup' }).waitFor();
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Reset progress' }).click();
+  await page.waitForFunction(() => document.querySelector('.xp-text')?.textContent?.startsWith('0'));
+  await page.locator('input[type="file"]').setInputFiles(backupPath);
+  await page.getByRole('button', { name: 'Replace progress' }).click();
+  await page.waitForFunction((x) => document.querySelector('.xp-text')?.textContent?.startsWith(String(x)), metrics.finalXp);
+});
+
+await step('recovery: corrupted saved progress is recovered from backup, not silently lost', async () => {
+  await page.reload(); // creates the known-good backup snapshot
+  await page.locator('g.node, .settings').first().waitFor();
+  await page.evaluate(() => new Promise((res, rej) => {
+    const r = indexedDB.open('code-odyssey');
+    r.onsuccess = () => {
+      const tx = r.result.transaction('kv', 'readwrite');
+      tx.objectStore('kv').put({ schemaVersion: 1, xp: 'corrupted!' }, 'progress');
+      tx.oncomplete = () => { r.result.close(); res(); };
+      tx.onerror = () => rej(tx.error);
+    };
+  }));
+  await page.reload();
+  await page.locator('.notice', { hasText: 'restored from backup' }).waitFor();
+  assert((await xp()) === metrics.finalXp, 'progress not recovered');
+});
+
+await step('navigation edge cases: unknown route, unknown topic, locked activity, unauthored lesson', async () => {
+  await go('#/nowhere/at/all');
+  await page.locator('h1', { hasText: 'Page not found' }).waitFor();
+  await go('#/topic/does.not-exist');
+  await page.locator('h1', { hasText: 'Unknown topic' }).waitFor();
+  await go('#/topic/arch.trade-offs/activity/x');
+  await page.locator('h1', { hasText: 'Unknown activity' }).waitFor();
+  await go('#/topic/fund.loops');
+  await page.locator('h1', { hasText: 'not authored yet' }).waitFor();
+});
+
+await step('window resizing: layout adapts without errors', async () => {
+  await go('#/map');
+  for (const [w, h] of [[1024, 640], [800, 600], [1920, 1080]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.waitForTimeout(150);
+    assert(await page.locator('g.node').count(), 'map vanished on resize');
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+});
+
+await step('resource cleanup: 30× open/close lesson + activity does not leak', async () => {
+  await go('#/map');
+  await page.waitForTimeout(300);
+  const before = await gcAndMeasure();
+  for (let i = 0; i < 30; i++) {
+    await go('#/topic/fund.functions');
+    await page.locator('#lesson-title').waitFor();
+    await go('#/topic/fund.functions/activity/scope-check');
+    await page.locator('.quiz').waitFor();
+    await go('#/map');
+    await page.locator('g.node').first().waitFor();
+  }
+  const after = await gcAndMeasure();
+  metrics.heapBeforeCyclesMB = +(before.JSHeapUsedSize / 1048576).toFixed(1);
+  metrics.heapAfterCyclesMB = +(after.JSHeapUsedSize / 1048576).toFixed(1);
+  metrics.listenersBefore = before.JSEventListeners;
+  metrics.listenersAfter = after.JSEventListeners;
+  metrics.domNodesBefore = before.Nodes;
+  metrics.domNodesAfter = after.Nodes;
+  assert(after.JSHeapUsedSize < before.JSHeapUsedSize * 1.5 + 5 * 1048576, `heap grew from ${metrics.heapBeforeCyclesMB} to ${metrics.heapAfterCyclesMB} MB`);
+  assert(after.JSEventListeners <= before.JSEventListeners + 50, `listeners grew ${before.JSEventListeners} → ${after.JSEventListeners}`);
+});
+
+await step('resource cleanup: 20 code-lab runs do not accumulate workers or memory', async () => {
+  await go('#/topic/fund.variables/activity/make-variables');
+  await page.locator('.cm-content').waitFor();
+  const before = await gcAndMeasure();
+  for (let i = 0; i < 20; i++) await runCode();
+  const after = await gcAndMeasure();
+  metrics.heapBeforeRunsMB = +(before.JSHeapUsedSize / 1048576).toFixed(1);
+  metrics.heapAfterRunsMB = +(after.JSHeapUsedSize / 1048576).toFixed(1);
+  assert(after.JSHeapUsedSize < before.JSHeapUsedSize + 15 * 1048576, 'memory grew across runs');
+  assert((await page.locator('iframe[sandbox]').count()) === 1, 'sandbox iframes accumulated');
+});
+
+await step('map rendering performance: 120 programmatic pan frames', async () => {
+  await go('#/map');
+  await page.locator('g.node').first().waitFor();
+  const r = await page.evaluate(async () => {
+    const el = document.querySelector('.skill-map');
+    const rect = el.getBoundingClientRect();
+    const times = [];
+    let last = performance.now();
+    const ev = (type, x, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: x, clientY: y, button: 0, buttons: 1, isPrimary: true }));
+    ev('pointerdown', rect.left + 600, rect.top + 400);
+    for (let i = 0; i < 120; i++) {
+      await new Promise((res) => requestAnimationFrame(res));
+      ev('pointermove', rect.left + 600 - i * 4, rect.top + 400 - i * 2);
+      const now = performance.now();
+      times.push(now - last);
+      last = now;
+    }
+    ev('pointerup', rect.left + 120, rect.top + 160);
+    times.sort((a, b) => a - b);
+    return { median: times[60], p95: times[114] };
+  });
+  metrics.panFrameMedianMs = +r.median.toFixed(1);
+  metrics.panFrameP95Ms = +r.p95.toFixed(1);
+  assert(r.p95 < 50, `pan frames too slow: p95 ${r.p95} ms`);
+});
+
+await step('offline: zero requests left the machine during the whole session', async () => {
+  assert(externalRequests.length === 0, `external requests: ${externalRequests.join(', ')}`);
+});
+
+await step('no unexpected console errors or CSP violations', async () => {
+  const unexpected = consoleErrors.filter((e) => !e.includes('Screen crashed'));
+  metrics.expectedProbeErrors = expectedErrors.length;
+  metrics.ipcRequests = ipcRequests.length;
+  assert(unexpected.length === 0, unexpected.slice(0, 5).join(' | '));
+});
+
+if (TAURI) await quitApp();
+else {
+  await browser.close();
+  server.kill();
+}
+
+const failed = results.filter((r) => !r.ok);
+console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
+console.log('\nMetrics:', JSON.stringify(metrics, null, 2));
+mkdirSync(OUT, { recursive: true });
+writeFileSync(`${OUT}/e2e-results.json`, JSON.stringify({ date: new Date().toISOString(), target: TAURI ? `tauri: ${APP}` : 'edge + vite preview', results, metrics, expectedProbeErrors: expectedErrors }, null, 2));
+process.exit(failed.length ? 1 : 0);
+

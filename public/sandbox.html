@@ -1,0 +1,260 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  Code Odyssey execution sandbox.
+
+  Isolation layers (see docs/architecture/security-design.md):
+   1. Loaded in <iframe sandbox="allow-scripts"> WITHOUT allow-same-origin, so this
+      document has an opaque origin: no access to the app's DOM, IndexedDB,
+      localStorage or cookies.
+   2. This CSP blocks all network access (connect-src 'none', default-src 'none').
+      'unsafe-eval' is granted ONLY here, never to the main application document.
+   3. Learner code runs in a fresh dedicated Worker per run (no DOM at all), which
+      the parent terminates on timeout — infinite loops cannot freeze the app.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; connect-src 'none'; img-src 'none'; style-src 'none'; form-action 'none'; base-uri 'none'">
+<title>sandbox</title>
+</head>
+<body>
+<script>
+(function () {
+  'use strict';
+
+  // ------------------------------------------------------------------
+  // Worker source: runs learner code. Kept as a function so it is real,
+  // syntax-checked code; serialised into a Blob URL.
+  // ------------------------------------------------------------------
+  function workerMain() {
+    var post = self.postMessage.bind(self);
+    var realSetTimeout = self.setTimeout.bind(self);
+    var realClearTimeout = self.clearTimeout.bind(self);
+    var realSetInterval = self.setInterval.bind(self);
+    var realClearInterval = self.clearInterval.bind(self);
+
+    // Defence in depth: remove capabilities learner code never needs.
+    // (CSP connect-src 'none' already blocks the network.)
+    var blocked = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'indexedDB',
+      'caches', 'BroadcastChannel', 'Worker', 'SharedWorker', 'WebTransport', 'RTCPeerConnection'];
+    var protos = [self];
+    var proto = Object.getPrototypeOf(self);
+    while (proto && proto !== Object.prototype) { protos.push(proto); proto = Object.getPrototypeOf(proto); }
+    blocked.forEach(function (name) {
+      protos.forEach(function (target) {
+        try { delete target[name]; } catch (e) { /* ignore */ }
+      });
+      try { Object.defineProperty(self, name, { value: undefined, writable: false, configurable: false }); } catch (e) { /* ignore */ }
+    });
+
+    var MAX_LOG_LINES = 200;
+    var MAX_LINE = 2000;
+    var logCount = 0;
+
+    function inspect(value, depth, seen) {
+      depth = depth || 0;
+      seen = seen || [];
+      var t = typeof value;
+      if (value === null) return 'null';
+      if (t === 'undefined') return 'undefined';
+      if (t === 'string') return depth === 0 ? value : JSON.stringify(value);
+      if (t === 'number' || t === 'boolean') return String(value);
+      if (t === 'bigint') return String(value) + 'n';
+      if (t === 'symbol') return value.toString();
+      if (t === 'function') return '[Function' + (value.name ? ': ' + value.name : ' (anonymous)') + ']';
+      if (value instanceof Error) return value.name + ': ' + value.message;
+      if (seen.indexOf(value) !== -1) return '[Circular]';
+      if (depth > 3) return Array.isArray(value) ? '[Array]' : '[Object]';
+      seen = seen.concat([value]);
+      try {
+        if (Array.isArray(value)) {
+          var items = value.slice(0, 50).map(function (v) { return inspect(v, depth + 1, seen); });
+          if (value.length > 50) items.push('… ' + (value.length - 50) + ' more');
+          return '[ ' + items.join(', ') + ' ]';
+        }
+        if (value instanceof Map) return 'Map(' + value.size + ') ' + inspect(Object.fromEntries(value), depth + 1, seen);
+        if (value instanceof Set) return 'Set(' + value.size + ') ' + inspect(Array.from(value), depth + 1, seen);
+        if (value instanceof Date) return value.toISOString();
+        var keys = Object.keys(value).slice(0, 50);
+        var body = keys.map(function (k) { return k + ': ' + inspect(value[k], depth + 1, seen); });
+        var name = value.constructor && value.constructor.name && value.constructor.name !== 'Object' ? value.constructor.name + ' ' : '';
+        return name + '{ ' + body.join(', ') + ' }';
+      } catch (e) {
+        return '[Uninspectable]';
+      }
+    }
+
+    function log(level, args) {
+      logCount++;
+      if (logCount > MAX_LOG_LINES) {
+        if (logCount === MAX_LOG_LINES + 1) post({ type: 'log', level: 'warn', text: '… further console output suppressed (limit ' + MAX_LOG_LINES + ' lines)' });
+        return;
+      }
+      var text = Array.prototype.map.call(args, function (a) { return inspect(a); }).join(' ');
+      if (text.length > MAX_LINE) text = text.slice(0, MAX_LINE) + ' …';
+      post({ type: 'log', level: level, text: text });
+    }
+
+    self.console = {
+      log: function () { log('log', arguments); },
+      info: function () { log('info', arguments); },
+      debug: function () { log('log', arguments); },
+      warn: function () { log('warn', arguments); },
+      error: function () { log('error', arguments); },
+      table: function (d) { log('log', [d]); },
+    };
+
+    // Discover how many lines new Function() adds, so errors map to learner lines.
+    var LINE_OFFSET = (function () {
+      try { new Function('"use strict";\nthrow new Error("x")')(); } catch (e) {
+        var m = /<anonymous>:(\d+):\d+/.exec(String(e.stack));
+        if (m) return Number(m[1]) - 1;
+      }
+      return 0;
+    })();
+
+    function describeError(err) {
+      if (!(err instanceof Error)) return { name: 'Thrown value', message: inspect(err), line: null };
+      var m = /<anonymous>:(\d+):(\d+)/.exec(String(err.stack));
+      var line = m ? Number(m[1]) - LINE_OFFSET : null;
+      return { name: err.name, message: err.message, line: line && line > 0 ? line : null };
+    }
+
+    // Track pending timers so "done" waits for asynchronous code to finish.
+    var pending = 0;
+    var finished = false;
+    var onIdle = null;
+    function checkIdle() {
+      realSetTimeout(function () { if (pending === 0 && onIdle && !finished) { var cb = onIdle; onIdle = null; cb(); } }, 0);
+    }
+    var asyncErrors = [];
+    var timeouts = new Set();
+    self.setTimeout = function (cb, ms) {
+      var args = Array.prototype.slice.call(arguments, 2);
+      pending++;
+      var id = realSetTimeout(function () {
+        if (timeouts.delete(id)) pending--;
+        try { if (typeof cb === 'function') cb.apply(null, args); } catch (e) { asyncErrors.push(describeError(e)); }
+        checkIdle();
+      }, ms);
+      timeouts.add(id);
+      return id;
+    };
+    self.clearTimeout = function (id) {
+      if (timeouts.delete(id)) pending--;
+      realClearTimeout(id);
+      checkIdle();
+    };
+    var intervals = new Set();
+    self.setInterval = function (cb, ms) {
+      var args = Array.prototype.slice.call(arguments, 2);
+      pending++;
+      var id = realSetInterval(function () {
+        try { if (typeof cb === 'function') cb.apply(null, args); } catch (e) { asyncErrors.push(describeError(e)); }
+      }, ms);
+      intervals.add(id);
+      return id;
+    };
+    self.clearInterval = function (id) {
+      if (intervals.has(id)) { intervals.delete(id); pending--; }
+      realClearInterval(id);
+      checkIdle();
+    };
+    self.addEventListener('unhandledrejection', function (e) {
+      e.preventDefault();
+      asyncErrors.push(describeError(e.reason));
+    });
+
+    self.onmessage = function (event) {
+      var code = String(event.data.code);
+      var tests = Array.isArray(event.data.tests) ? event.data.tests : [];
+      var started = Date.now();
+      var thunks = null;
+      var error = null;
+
+      var body = '"use strict";\n' + code + '\n;return [' +
+        tests.map(function (t) { return 'function () { return (' + t.assert + '); }'; }).join(',\n') + '];';
+      var fn;
+      try {
+        fn = new Function(body);
+      } catch (e) {
+        var d = describeError(e);
+        post({ type: 'done', phase: 'compile', error: { name: d.name, message: d.message, line: null }, results: [], asyncErrors: [], durationMs: 0 });
+        return;
+      }
+      try {
+        thunks = fn();
+      } catch (e) {
+        error = describeError(e);
+      }
+
+      onIdle = function () {
+        finished = true;
+        var results = tests.map(function (t, i) {
+          if (!thunks) return { id: t.id, passed: false, message: 'Not run: your code threw an error before the tests could run.' };
+          try {
+            var v = thunks[i]();
+            return { id: t.id, passed: v === true, message: v === true ? '' : 'Expected true but the check returned ' + inspect(v, 1) };
+          } catch (e) {
+            var d = describeError(e);
+            return { id: t.id, passed: false, message: d.name + ': ' + d.message };
+          }
+        });
+        post({ type: 'done', phase: 'run', error: error, results: results, asyncErrors: asyncErrors, durationMs: Date.now() - started });
+      };
+      checkIdle();
+    };
+  }
+
+  var workerUrl = URL.createObjectURL(new Blob(['(' + workerMain.toString() + ')();'], { type: 'text/javascript' }));
+  var current = null;
+
+  window.addEventListener('message', function (event) {
+    if (event.source !== window.parent) return;
+    var msg = event.data;
+    if (!msg || msg.type !== 'run' || typeof msg.runId !== 'string') return;
+
+    if (current) current.stop('superseded');
+    var logs = [];
+    var worker;
+    try {
+      worker = new Worker(workerUrl);
+    } catch (e) {
+      parent.postMessage({ type: 'result', runId: msg.runId, status: 'unsupported', logs: [], error: { name: 'SandboxError', message: 'Web Workers are not available: ' + e.message, line: null }, results: [] }, '*');
+      return;
+    }
+    var timeoutMs = Math.min(Math.max(Number(msg.timeoutMs) || 2000, 200), 10000);
+    var done = false;
+    var run = {
+      stop: function (status, payload) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        worker.terminate();
+        if (current === run) current = null;
+        var p = payload || {};
+        parent.postMessage({
+          type: 'result', runId: msg.runId, status: status, logs: logs,
+          error: p.error || null, results: p.results || [], asyncErrors: p.asyncErrors || [], durationMs: p.durationMs || timeoutMs, phase: p.phase || 'run',
+        }, '*');
+      },
+    };
+    current = run;
+    var timer = setTimeout(function () { run.stop('timeout'); }, timeoutMs);
+    worker.onmessage = function (e) {
+      var d = e.data || {};
+      if (d.type === 'log') { if (logs.length < 220) logs.push({ level: String(d.level), text: String(d.text) }); }
+      else if (d.type === 'done') run.stop('done', d);
+    };
+    worker.onerror = function (e) {
+      e.preventDefault();
+      run.stop('done', { error: { name: 'Error', message: e.message || 'Worker error', line: null } });
+    };
+    worker.postMessage({ code: msg.code, tests: msg.tests });
+  });
+
+  parent.postMessage({ type: 'ready' }, '*');
+})();
+</script>
+</body>
+</html>

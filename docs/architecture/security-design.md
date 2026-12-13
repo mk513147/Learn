@@ -1,0 +1,110 @@
+# Security design
+
+## 1. Threat model
+
+This is a single-user, offline desktop app, so the main risks are not remote attackers. They are:
+
+1. **Learner-written code** (or pasted code) that:
+   - freezes the app;
+   - reads or corrupts progress data;
+   - reaches the network;
+   - reaches native APIs.
+2. **Imported files**, such as a malicious or corrupted backup.
+3. **Lesson content** rendered as HTML, which would be an XSS-style injection if content were ever user-supplied.
+4. **Over-privileged native shell:** for example, a webview that can run OS commands or read arbitrary files.
+
+**Out of scope:** an attacker who already controls the user's Windows account.
+
+## 2. Controls
+
+### 2.1 Application document (`index.html`)
+
+The production build injects this CSP (see `vite.config.ts → cspPlugin`):
+
+```
+default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:;
+font-src 'self'; connect-src 'self'; frame-src 'self'; worker-src 'self' blob:; object-src 'none';
+base-uri 'none'; form-action 'none'
+```
+
+- **No `unsafe-eval` and no inline scripts.** `style-src 'unsafe-inline'` is needed only because CodeMirror injects `<style>` elements.
+- **Lesson text is never rendered as HTML.** `RichText` turns a small Markdown subset into React elements. The code highlighter produces React spans, not `innerHTML`. There is no `dangerouslySetInnerHTML` anywhere in `src/`.
+
+### 2.2 Code execution sandbox
+
+Learner code runs through three nested isolation layers.
+
+| Layer | Mechanism | What it prevents | Verified by E2E |
+|---|---|---|---|
+| Opaque origin | `<iframe sandbox="allow-scripts">` **without** `allow-same-origin` | Access to the app's DOM, IndexedDB, localStorage and cookies, and to any Tauri bridge in the parent | ✓ `document`, `window` and `localStorage` are undefined in learner code |
+| Network block | `sandbox.html` CSP: `default-src 'none'; connect-src 'none'` | `fetch`, XHR and WebSocket, even if a reference were recovered | ✓ the CSP is present; the APIs are also deleted |
+| Capability removal | The worker deletes `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts`, `indexedDB`, `caches`, `BroadcastChannel`, `Worker` and others **from the global and its prototype chain** before running learner code | Defence in depth | ✓ all `undefined`, including through `Object.getPrototypeOf(self)` |
+| Worker per run + `terminate()` | Fresh Worker for every run. The iframe kills it at the timeout (0.5–10 s; default 2 s). A parent watchdog rebuilds the iframe if it ever stops answering. | Infinite loops, runaway timers, state leaking between runs | ✓ `while(true){}` stopped at ~2.5 s with the UI responsive |
+| Output limits | 200 console lines × 2,000 chars; 50,000-char code limit; results coerced to plain strings in the parent | Memory flooding, and injection through results | Unit and E2E |
+| `unsafe-eval` scope | Granted **only** in `sandbox.html`'s CSP, never in the app document | Prevents eval anywhere privileged | ✓ the app's CSP is checked in E2E |
+
+**Residual risks (accepted, documented):**
+
+- **No precise memory cap:** learner code can allocate a lot of memory within the timeout. A worker that crashes from running out of memory is reported as an error, and the watchdog recovers.
+- **Faked test results:** learner code can call the worker's `postMessage` to fake test results. It's the learner's own code in a single-player app, so the only person affected is the one cheating.
+- **Upgrade path:** QuickJS compiled to WASM, using `memoryLimitBytes` and interrupt handlers, if deterministic limits become necessary.
+
+### 2.3 Terminal simulator
+
+- **No operating-system shell exists anywhere in the app.**
+  - The terminal is a TypeScript interpreter over an in-memory `VirtualFileSystem`.
+  - Commands come from an explicit allowlist looked up with `hasOwnProperty`, so names like `constructor` cannot reach prototype methods. A unit test covers this.
+- **Path normalisation clamps `..` at the virtual root.**
+  - Windows paths such as `C:\…` are just non-existent names.
+  - NUL bytes and paths over 1,024 characters are rejected.
+  - `rm -r /` is refused.
+- **Limits** cap file size at 100 KB, the node count at 5,000, input at 2,000 characters, output at 500 lines per command, and scrollback at 1,000 lines.
+- Network, editor and `sudo` commands return an educational message.
+
+**If a real terminal is ever considered** (not built; this is a requirement for any future proposal):
+
+- Run commands in a Rust sidecar, never through the webview's shell plugin with free-form input.
+- Use a strict allowlist of `{program, fixed argument patterns}`.
+- Pass arguments as an array, never through a concatenated string.
+- Run inside a dedicated, disposable working directory under the app's data folder.
+- Use no inherited environment secrets, and enforce time and output limits.
+- Grant a Tauri capability scoped to that sidecar only.
+
+Even then, prefer a container or WASM toolchain over host execution.
+
+### 2.4 Imports and storage
+
+- Backups are size-limited, parsed as JSON and validated structurally before use. They never execute anything.
+- Corrupted progress is quarantined, not deleted, and recovery is announced in the UI.
+
+### 2.5 Tauri capabilities (built and verified 2026-12-12; see `src-tauri/README.md`)
+
+- **Only `core:default` and `updater:default` are granted to the `main` window.** The app uses no fs, shell, http, sql, dialog, opener or process plugins, and registers no custom `invoke` commands. The updater is covered in §2.6.
+  - **Verified in the packaged app:** `plugin:fs|read_text_file` and `plugin:shell|execute` are rejected as *"not allowed by ACL"*, and unknown commands as *"not found"*.
+- **The Tauri-managed CSP is intentionally `null`.** The two meta-tag policies above remain in force; a Tauri-injected policy would also cover `sandbox.html` and break it.
+  - **Verified in WebView2:**
+    - The app window refuses `eval` and injected inline scripts.
+    - The sandbox frame has an opaque origin, and cannot fetch, reach its parent or read storage.
+- **Tauri injects its IPC object into the sandbox iframe as well.** Two layers keep it out of reach:
+  - the iframe's `connect-src 'none'` blocks the IPC transport, so calls never get a response;
+  - learner code runs in a Worker, which has no IPC object at all.
+
+  Both are asserted by the E2E suite against the packaged app.
+- **The app document's `connect-src`** allows only `'self'` and Tauri's IPC channel (`ipc:`, `http://ipc.localhost`), so even a compromised dependency cannot exfiltrate data from the page.
+
+### 2.6 Automatic updates (added 2026-12-13)
+
+- **Mechanism:** Tauri's official `tauri-plugin-updater`. No custom download or install code.
+- **One fixed endpoint:** `https://github.com/Shresthasagun960/code-odyssey/releases/latest/download/latest.json`, set in `tauri.conf.json`. The page cannot choose another URL, and plain HTTP is refused.
+- **Signed updates only:** every installer is signed with the project's updater key (minisign). The public key is built into the app, and the plugin refuses an installer whose signature does not match. A compromised GitHub account alone cannot push a working update; the private key is also needed.
+- **The private key** lives outside the repository, at `%USERPROFILE%\.tauri\code-odyssey-updater.key`. Its file permissions are limited to the owner's Windows account. It has **no password** at the moment, so anyone who can read that file can sign updates. Back it up offline: if it is lost, installed apps can never update again.
+- **The download happens natively, not in the page.** The page only calls `plugin:updater|check` and `download_and_install` over IPC; the web document still cannot reach the network.
+- **Before installing,** the app writes progress to storage and refuses to start the update if that fails.
+- **The sandbox frame cannot call the updater.** Its `connect-src 'none'` blocks the IPC transport, as in §2.5.
+- **This is not code signing.** Windows SmartScreen still warns on the first manual install until the app has an Authenticode certificate.
+
+## 3. Privacy
+
+- The app has no accounts, no telemetry, no analytics and no remote fonts or CDNs.
+- **The one outgoing request** is the update check: a GET to GitHub for `latest.json`, sent from the native side, a few seconds after start-up and only when online. It carries no progress or personal data; GitHub sees the usual request details, such as the IP address. Learners can turn it off in Settings → Updates.
+- The E2E suite records every request **the web page** makes during a full session and asserts that **zero** leave `localhost`. The native update check is outside the page, so this suite does not see it.

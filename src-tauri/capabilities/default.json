@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Least privilege: no file system, shell, general network or process access. Tauri's core defaults plus the official updater (check / download / install a signed update from the one endpoint fixed in tauri.conf.json).",
+  "windows": ["main"],
+  "permissions": ["core:default", "updater:default"]
+}

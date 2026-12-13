@@ -1,0 +1,57 @@
+# Interaction design
+
+## Visual language
+
+- **Palette:**
+  - Deep navy base (`#060a15`).
+  - Accents: teal-cyan (`#5eead4`), sky (`#38bdf8`) and violet (`#a78bfa`).
+  - Each module has its own hue, used for its constellation region, chips and node gradients.
+  - Status colours: green = mastered, cyan = available, sky = in progress, slate = locked, amber = review or warning, red = error.
+- **Depth:** layered translucent panels, soft shadows, radial node gradients with a glow halo, a parallax starfield and a perspective grid plane. All of it is static, with no idle animation.
+- **Type:** Segoe UI Variable for the interface and Cascadia Code or Consolas for code. Both are Windows system fonts, so nothing is downloaded.
+- **Light theme:** the same structure with higher-contrast inks.
+
+## Knowledge map
+
+| Interaction | Mouse | Keyboard |
+|---|---|---|
+| Pan | Drag the background | Arrow keys (map focused) |
+| Zoom | Wheel (zooms around the cursor) | `+` / `−`; `0` fits the whole map |
+| Select a node | Click | `Tab` to a node, then `Enter` or `Space` |
+| Close the panel | × button | `Esc` |
+| Search | Click the search box | `/` focuses it; `↑`/`↓` move; `Enter` flies to the node |
+| Navigate | Click or drag on the minimap | — |
+
+Visual behaviour:
+
+- **Level of detail:**
+  - Zoomed out: only large module names and nodes are shown.
+  - Mid zoom: labels for foundation, available and in-progress nodes.
+  - Zoomed in: everything.
+- **Selection:** the chosen node's prerequisite and unlock edges are highlighted in violet, and unrelated nodes dim.
+- **Node glyphs:** a lock (locked), a progress arc (in progress), a check (mastered), a dashed ring plus a centre dot (outline only), and an amber dot (review due).
+- **Unlock:** the node pops and its halo pulses once, about 1.6 s. This is skipped with reduced motion.
+
+## Activities
+
+| Activity | Interactions |
+|---|---|
+| **Ordering** | Drag by pointer; or focus an item, press `Space` to pick it up, `↑`/`↓` to move, and `Space` to drop. Screen-reader announcements for each move; ↑/↓ buttons for mouse users who prefer clicking. |
+| **Matching** | Drag a card onto a target with a floating ghost; or click (or press `Enter` on) a card, then the target. Drag a placed card back to the pool, or select it and click the pool. |
+| **Code lab** | `Ctrl+Enter` runs. `Esc` then `Tab` leaves the editor. Reset asks for confirmation. Results are announced through a live region. |
+| **Terminal** | `↑`/`↓` history, `Tab` path completion, `Ctrl+L` clear, `Ctrl+C` cancel the line. Clicking anywhere focuses the input. |
+| **Quizzes** | Native radio buttons and checkboxes inside `fieldset`/`legend`. All questions are checked at once. Each question then shows correct/wrong, option-specific feedback and the explanation. |
+
+## Feedback principles
+
+1. **Say why, not just whether.** Ordering mistakes cite the violated dependency. Wrong options carry their own misconception feedback. Failing tests show their assertion messages.
+2. **Never punish exploration.** Running code, resetting and reshuffling are free; only the first pass awards XP.
+3. **Make state visible.** The save indicator, mastery meter, objectives checklist and hint counter are always on screen.
+
+## Accessibility
+
+- Skip link; focus moves to the panel or page heading on navigation.
+- Visible `:focus-visible` rings.
+- ARIA roles: `application` (map), `button` (nodes), `log` (terminal), `status`/`alert` (results), `combobox`/`listbox` (search).
+- Colour is never the only signal: glyphs, text labels and ✓/✗ marks accompany it.
+- Reduced motion follows the Windows animation setting, with an in-app override.

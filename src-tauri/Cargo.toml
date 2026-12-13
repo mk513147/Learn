@@ -1,0 +1,29 @@
+[package]
+name = "code-odyssey"
+version = "0.2.0"
+description = "Offline-first software engineering learning RPG"
+edition = "2021"
+
+[lib]
+name = "code_odyssey_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# One plugin only: the official updater. The app needs no fs/shell/sql/http access.
+# Add plugins only with a matching, minimal capability.
+tauri = { version = "2", features = [] }
+# Needed by tauri::generate_context! once plugin settings live in tauri.conf.json.
+serde_json = "1"
+
+[target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
+tauri-plugin-updater = "2.14.1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

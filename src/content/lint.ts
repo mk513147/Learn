@@ -1,0 +1,335 @@
+import { concepts, type Concept } from './concepts';
+import type { Activity, DiagramId, Lesson, Topic, TopicId } from './types';
+
+/** The text each interactive diagram shows (exported by the diagram components). */
+export type DiagramText = Partial<Record<DiagramId, string[]>>;
+
+/**
+ * Content lint for beginner-friendliness. Three checks, all run by the unit
+ * tests so a lesson that breaks them cannot ship:
+ *
+ * 1. Forward references: a lesson may only use concepts its learner has met,
+ *    i.e. those taught by the topic itself or one of its (transitive)
+ *    prerequisites, or defined in the lesson's `newTerms`.
+ * 2. Glossary links: every [[term]] in a lesson must have a definition.
+ * 3. Readability: no sentence in explanatory text runs past MAX_SENTENCE_WORDS.
+ */
+
+export const MAX_SENTENCE_WORDS = 26;
+
+export interface TopicLookup { get(id: TopicId): Topic | undefined }
+
+type Mode = 'prose' | 'js' | 'auto';
+interface Piece { where: string; text: string; mode: Mode }
+
+/* ------------------------------------------------------------------ */
+/* Collecting every string a learner can see                           */
+/* ------------------------------------------------------------------ */
+
+export function lessonPieces(lesson: Lesson, diagrams: DiagramText = {}): Piece[] {
+  const out: Piece[] = [];
+  const add = (where: string, text: string | undefined, mode: Mode) => { if (text) out.push({ where, text, mode }); };
+
+  lesson.objectives.forEach((o, i) => add(`objective ${i + 1}`, o.text, 'prose'));
+  lesson.newTerms?.forEach((t) => add(`new word "${t.term}"`, t.plain, 'prose'));
+  lesson.sections.forEach((s, i) => {
+    const at = `section ${i + 1} (${s.kind})`;
+    switch (s.kind) {
+      case 'text': add(at, s.heading, 'prose'); add(at, s.body, 'prose'); break;
+      case 'code':
+        add(at, s.heading, 'prose'); add(at, s.caption, 'prose');
+        add(at, s.code, s.language === 'js' || s.language === 'ts' ? 'js' : 'prose');
+        break;
+      case 'callout': add(at, s.title, 'prose'); add(at, s.body, 'prose'); break;
+      case 'diagram': add(at, s.caption, 'prose'); for (const t of diagrams[s.diagramId] ?? []) add(`${at} ${s.diagramId}`, t, 'prose'); break;
+      case 'steps': add(at, s.heading, 'prose'); s.steps.forEach((st) => { add(at, st.title, 'prose'); add(at, st.detail, 'prose'); }); break;
+      case 'analogy':
+        add(at, s.title, 'prose'); add(at, s.intro, 'prose'); add(at, s.limits, 'prose');
+        s.pairs.forEach((p) => { add(at, p.everyday, 'prose'); add(at, p.idea, 'prose'); });
+        break;
+      case 'trace':
+        add(at, s.heading, 'prose'); add(at, s.intro, 'prose'); add(at, s.code, 'js');
+        s.steps.forEach((st, j) => {
+          add(`${at} step ${j + 1}`, st.say, 'prose');
+          add(`${at} step ${j + 1}`, st.out, 'prose');
+          for (const v of Object.values(st.vars ?? {})) add(`${at} step ${j + 1}`, v, 'auto');
+        });
+        break;
+      case 'summary': s.points.forEach((p) => add(at, p, 'prose')); break;
+    }
+  });
+  lesson.commonMistakes.forEach((m, i) => { add(`mistake ${i + 1}`, m.mistake, 'prose'); add(`mistake ${i + 1}`, m.why, 'prose'); add(`mistake ${i + 1}`, m.fix, 'prose'); });
+  lesson.realWorld.forEach((r, i) => add(`real world ${i + 1}`, r, 'prose'));
+  lesson.activities.forEach((a) => out.push(...activityPieces(a)));
+  return out;
+}
+
+function activityPieces(a: Activity): Piece[] {
+  const out: Piece[] = [];
+  const at = a.id;
+  const add = (where: string, text: string | undefined, mode: Mode) => { if (text) out.push({ where, text, mode }); };
+  add(at, a.title, 'prose');
+  add(at, a.brief, 'prose');
+  a.hints.forEach((h) => add(`${at} hint`, h, 'prose'));
+  switch (a.kind) {
+    case 'quiz':
+      for (const q of a.questions) {
+        const w = `${at}/${q.id}`;
+        add(w, q.prompt, 'prose'); add(w, q.code, 'js'); add(w, q.explanation, 'prose');
+        if (q.type === 'choice') for (const o of q.options) { add(w, o.text, 'auto'); add(w, o.feedback, 'prose'); }
+      }
+      break;
+    case 'order':
+      for (const i of a.items) { add(at, i.label, 'auto'); add(at, i.detail, 'prose'); }
+      for (const r of a.orderingRules) add(at, r.reason, 'prose');
+      break;
+    case 'match':
+      for (const t of a.targets) { add(at, t.label, 'auto'); add(at, t.detail, 'prose'); }
+      for (const c of a.cards) { add(at, c.label, 'auto'); add(at, c.wrongFeedback, 'prose'); }
+      break;
+    case 'code':
+      add(at, a.starterCode, 'js'); add(at, a.solution, 'js');
+      for (const t of a.tests) add(`${at} test`, t.description, 'prose');
+      break;
+    case 'debug':
+      add(at, a.ticket.title, 'prose'); add(at, a.ticket.body, 'prose');
+      for (const e of a.evidence) { add(at, e.label, 'prose'); add(at, e.content, 'prose'); }
+      add(at, a.buggyCode, 'js'); add(at, a.solution, 'js'); add(at, a.rootCause, 'prose');
+      for (const t of a.tests) add(`${at} test`, t.description, 'prose');
+      break;
+    case 'terminal':
+      for (const [path, content] of Object.entries(a.filesystem)) { add(at, path, 'prose'); add(at, content, 'prose'); }
+      for (const o of a.objectives) add(at, o.text, 'prose');
+      break;
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* Splitting text into code and prose                                   */
+/* ------------------------------------------------------------------ */
+
+const CODE_LIKE = /[;{}[\]]|[^=!<>]=[^=]|=>|\w\(|^\s*(let|const|var|function|return|if|for|while|typeof|console)\b|^(true|false|null|undefined)$/;
+
+/** Is a short snippet (an option, an `inline` span) JavaScript rather than words? */
+export function looksLikeCode(s: string): boolean {
+  return CODE_LIKE.test(s.trim());
+}
+
+/**
+ * Splits JavaScript into the code a learner reads as syntax and the text they
+ * read as words (comments and string contents). String literals are replaced
+ * with "" so their contents cannot trigger code patterns.
+ */
+export function splitJs(src: string): { code: string; words: string } {
+  let code = '';
+  let words = '';
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i];
+    const n = src[i + 1];
+    if (c === '/' && n === '/') {
+      const end = src.indexOf('\n', i);
+      const stop = end === -1 ? src.length : end;
+      words += ` ${src.slice(i + 2, stop)}\n`;
+      i = stop;
+    } else if (c === '/' && n === '*') {
+      const end = src.indexOf('*/', i + 2);
+      const stop = end === -1 ? src.length : end + 2;
+      words += ` ${src.slice(i + 2, stop - 2)}\n`;
+      i = stop;
+    } else if (c === '"' || c === "'" || c === '`') {
+      let j = i + 1;
+      let text = '';
+      while (j < src.length && src[j] !== c) {
+        if (src[j] === '\\') { text += src[j + 1] ?? ''; j += 2; continue; }
+        if (c === '`' && src[j] === '$' && src[j + 1] === '{') {
+          // Template substitution: its contents are code.
+          let depth = 1;
+          let k = j + 2;
+          while (k < src.length && depth > 0) { if (src[k] === '{') depth++; else if (src[k] === '}') depth--; k++; }
+          code += ` ${src.slice(j + 2, k - 1)} `;
+          j = k;
+          continue;
+        }
+        text += src[j];
+        j++;
+      }
+      words += ` ${text}\n`;
+      code += '""';
+      i = j + 1;
+    } else {
+      code += c;
+      i++;
+    }
+  }
+  return { code, words };
+}
+
+/** Splits prose into plain words and `inline code` spans; [[term]] marks are unwrapped. */
+function splitProse(text: string): { code: string[]; words: string } {
+  const parts = text.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, term: string, shown?: string) => shown ?? term).split('`');
+  const code: string[] = [];
+  let words = '';
+  parts.forEach((p, i) => {
+    if (i % 2 === 1 && looksLikeCode(p)) code.push(p);
+    else words += ` ${p}`;
+  });
+  return { code, words };
+}
+
+/* ------------------------------------------------------------------ */
+/* Check 1: forward references                                         */
+/* ------------------------------------------------------------------ */
+
+function taughtIn(c: Concept): TopicId[] {
+  return Array.isArray(c.taughtIn) ? c.taughtIn : [c.taughtIn];
+}
+
+/** The topic itself and every topic it transitively depends on. */
+export function knownTopics(topic: Topic, byId: TopicLookup): Set<TopicId> {
+  const seen = new Set<TopicId>();
+  const stack = [topic.id];
+  while (stack.length) {
+    const id = stack.pop()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    stack.push(...(byId.get(id)?.prerequisites ?? []));
+  }
+  return seen;
+}
+
+/** Concepts a learner of this topic is allowed to meet. */
+export function allowedConcepts(topic: Topic, byId: TopicLookup): Set<string> {
+  const known = knownTopics(topic, byId);
+  const allowed = new Set<string>();
+  for (const c of concepts) if (taughtIn(c).some((t) => known.has(t))) allowed.add(c.id);
+  for (const t of topic.lesson?.newTerms ?? []) if (t.concept) allowed.add(t.concept);
+  return allowed;
+}
+
+interface Hit { concept: Concept; match: string }
+
+function scan(text: string, mode: Mode, blocked: Concept[]): Hit[] {
+  const hits: Hit[] = [];
+  const test = (src: string, kind: 'code' | 'prose') => {
+    for (const c of blocked) {
+      for (const re of (kind === 'code' ? c.code : c.prose) ?? []) {
+        const m = re.exec(src);
+        if (m) { hits.push({ concept: c, match: m[0].trim() || m[0] }); break; }
+      }
+    }
+  };
+  const scanJs = (src: string) => {
+    const { code, words } = splitJs(src);
+    test(code, 'code');
+    test(words, 'prose');
+  };
+  if (mode === 'js' || (mode === 'auto' && looksLikeCode(text))) {
+    scanJs(text);
+  } else {
+    const { code, words } = splitProse(text);
+    test(words, 'prose');
+    for (const c of code) scanJs(c);
+  }
+  return hits;
+}
+
+export function checkForwardReferences(topics: Topic[], diagrams: DiagramText = {}): string[] {
+  const byId = new Map(topics.map((t) => [t.id, t]));
+  const problems: string[] = [];
+  for (const topic of topics) {
+    if (!topic.lesson) continue;
+    const allowed = allowedConcepts(topic, byId);
+    const blocked = concepts.filter((c) => !allowed.has(c.id));
+    const reported = new Set<string>();
+    for (const piece of lessonPieces(topic.lesson, diagrams)) {
+      for (const hit of scan(piece.text, piece.mode, blocked)) {
+        const key = `${piece.where}|${hit.concept.id}`;
+        if (reported.has(key)) continue;
+        reported.add(key);
+        problems.push(`${topic.id} › ${piece.where}: uses "${hit.concept.label}" (matched "${hit.match}"), which is taught later in ${taughtIn(hit.concept).join(' / ')}`);
+      }
+    }
+  }
+  return problems;
+}
+
+/* ------------------------------------------------------------------ */
+/* Check 2: [[term]] links resolve                                     */
+/* ------------------------------------------------------------------ */
+
+export interface GlossaryEntry { term: string; plain: string }
+
+/**
+ * Definitions available to a lesson: its own new words, plus a reminder for
+ * every already-taught concept that has a plain definition.
+ */
+export function glossaryFor(topic: Topic, byId: TopicLookup): Map<string, GlossaryEntry> {
+  const g = new Map<string, GlossaryEntry>();
+  const allowed = allowedConcepts(topic, byId);
+  for (const c of concepts) {
+    if (c.plain && allowed.has(c.id)) {
+      g.set(c.id.toLowerCase(), { term: c.label, plain: c.plain });
+      g.set(c.label.toLowerCase(), { term: c.label, plain: c.plain });
+    }
+  }
+  for (const t of topic.lesson?.newTerms ?? []) g.set(t.term.toLowerCase(), { term: t.term, plain: t.plain });
+  return g;
+}
+
+export const TERM_LINK = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
+
+export function checkTermLinks(topics: Topic[], diagrams: DiagramText = {}): string[] {
+  const byId = new Map(topics.map((t) => [t.id, t]));
+  const problems: string[] = [];
+  for (const topic of topics) {
+    if (!topic.lesson) continue;
+    const glossary = glossaryFor(topic, byId);
+    for (const piece of lessonPieces(topic.lesson, diagrams)) {
+      for (const m of piece.text.matchAll(TERM_LINK)) {
+        const term = m[1] ?? '';
+        if (!glossary.has(term.trim().toLowerCase())) problems.push(`${topic.id} › ${piece.where}: [[${term}]] has no definition (add it to newTerms)`);
+      }
+    }
+    for (const t of topic.lesson.newTerms ?? []) {
+      if (t.concept && !concepts.some((c) => c.id === t.concept)) problems.push(`${topic.id}: new word "${t.term}" names unknown concept ${t.concept}`);
+    }
+  }
+  return problems;
+}
+
+/* ------------------------------------------------------------------ */
+/* Check 3: readability                                                */
+/* ------------------------------------------------------------------ */
+
+/** Splits explanatory text into sentences; inline code counts as one word. */
+export function sentences(text: string): string[] {
+  const flat = text
+    .replace(/`[^`]*`/g, 'CODE')
+    .replace(TERM_LINK, (_, term: string, shown?: string) => shown ?? term)
+    .replace(/\*\*|\*/g, '');
+  return flat
+    .split(/(?<=[.!?:])\s+|\n+/)
+    .map((s) => s.replace(/^\s*([-•]|\d+\.)\s+/, '').trim())
+    .filter((s) => /[A-Za-z]/.test(s));
+}
+
+export function wordCount(sentence: string): number {
+  return sentence.split(/\s+/).filter((w) => /[A-Za-z0-9]/.test(w)).length;
+}
+
+export function checkReadability(topics: Topic[], diagrams: DiagramText = {}): string[] {
+  const problems: string[] = [];
+  for (const topic of topics) {
+    if (!topic.lesson) continue;
+    for (const piece of lessonPieces(topic.lesson, diagrams)) {
+      if (piece.mode !== 'prose') continue;
+      for (const s of sentences(piece.text)) {
+        const n = wordCount(s);
+        if (n > MAX_SENTENCE_WORDS) problems.push(`${topic.id} › ${piece.where}: ${n}-word sentence: "${s.slice(0, 80)}…"`);
+      }
+    }
+  }
+  return problems;
+}

@@ -1,0 +1,9 @@
+node_modules
+dist
+*.local
+.vite
+src-tauri/target
+test-results
+test-results.json
+src-tauri/gen/schemas
+release-out
