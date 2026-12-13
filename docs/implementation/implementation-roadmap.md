@@ -69,7 +69,7 @@ Each phase is finished only when its exit criteria pass. A feature is not counte
 
 ## Phase 4.1: Automatic updates ✅ (2026-12-13)
 
-- Tauri's official updater, with signed installers published to GitHub Releases (`Shresthasagun960/code-odyssey`, public, releases only).
+- Tauri's official updater, with signed installers published to GitHub Releases (`mk513147/Learn`, the public project repository).
 - An update banner with release notes, and a Settings → Updates card with an on/off switch and a manual check.
 - Progress is saved before installing; the update is not started if saving fails.
 - `npm run release -- <version>` does the whole release.

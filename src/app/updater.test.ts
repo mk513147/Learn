@@ -105,6 +105,7 @@ describe('updater', () => {
     expect(formatBytes(512)).toBe('512 B');
     expect(formatBytes(3_400_000)).toBe('3.2 MB');
     expect(friendlyError(new Error('operation timed out'))).toMatch(/took too long/);
+    expect(friendlyError(new Error('Could not fetch a valid release JSON from the remote'))).toMatch(/No update information/);
   });
 
   it('keeps automatic checks on by default and respects a saved "off"', () => {

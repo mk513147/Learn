@@ -760,7 +760,7 @@ await step(`updates: Settings shows the Updates card (${TAURI ? 'desktop: manual
   // The answer depends on the network: latest, an available version, or a plain-language error.
   await page.waitForFunction(() => {
     const t = document.querySelector('[data-testid="updates-card"]')?.textContent ?? '';
-    return /latest version|is available|update server|update check failed/.test(t);
+    return /latest version|is available|update server|update information|update check failed/.test(t);
   }, null, { timeout: 40_000 });
   metrics.updateCheck = (await card.locator('[role="status"]').first().textContent())?.trim();
 });

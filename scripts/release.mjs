@@ -155,8 +155,8 @@ if (dryRun) {
 
 step(`Publishing to github.com/${repo}`);
 if (run(gh, ['repo', 'view', repo], { capture: true, allowFail: true }).status !== 0) {
-  console.log(`  Creating public repository ${repo} (releases only; no source code is uploaded)`);
-  run(gh, ['repo', 'create', repo, '--public', '--add-readme', '--description', 'Code Odyssey desktop app releases (installer and automatic updates)']);
+  console.log(`  Creating public repository ${repo} `);
+  run(gh, ['repo', 'create', repo, '--public', '--add-readme', '--description', 'Code Odyssey']);
 }
 run(gh, [
   'release', 'create', `v${version}`,

@@ -45,7 +45,7 @@ $env:E2E_APP = "$PWD\src-tauri\target\release\code-odyssey.exe"; npm run test:e2
 | `ActivityScreen-*.js` | 38 KB | — | Lazily |
 | `index-*.css` | 43 KB | 9.7 KB | At startup |
 
-## 3. Unit tests: Vitest, 78 tests, all passing
+## 3. Unit tests: Vitest, 78 tests, all passing (88 after §8)
 
 | File | Tests | What it covers |
 |---|---|---|
@@ -214,9 +214,23 @@ Found and fixed during the review:
 
 **Not verified:** whether the rewritten lessons are actually easier for beginners. Sentence length and forward references were measured. Comprehension was not, because no learners have tried the new text yet.
 
-## 8. Not verified
+## 8. Automatic updates (2026-12-13, version 0.2.0)
 
-- **Running the installers.** The NSIS and MSI installers were built, but install, upgrade and uninstall behaviour have not been tested, because that changes the machine.
+| Check | Result |
+|---|---|
+| Unit tests | 88/88 pass, including 10 updater tests with a fake backend: unsupported in the browser, up to date, update available, "Later", a quiet automatic check when offline, plain-language errors, saving progress before installing, refusing to install when saving fails, and a failed signature |
+| Browser E2E | 46/46 pass. The Updates card explains that the browser version cannot update itself |
+| Desktop E2E (0.2.0 exe) | 47/47 pass |
+| IPC permissions in the desktop app | `plugin:updater\|check` is reachable. `plugin:fs`, `plugin:shell`, `plugin:process\|restart` and `plugin:opener\|open_url` are *not allowed by ACL*, and the sandbox frame gets no IPC response |
+| Signed build | `tauri build` produced `…_x64-setup.exe.sig`; `latest.json` carries that signature and the `mk513147/Learn` download URL |
+| **Upgrade over a real 0.1.0 install** | The user's per-user NSIS install of 0.1.0, holding 290 XP and 3 mastered topics, was upgraded with the 0.2.0 installer (`/S`, exit code 0). Afterwards the app reports 0.2.0, and **the same 290 XP and 3 mastered topics** are stored and shown. Its data folder was backed up beforehand |
+| Manual check before anything was published | It answered with a plain-language "no update information" message, and the app carried on |
+
+**Not verified yet:** the full automatic update, where an installed app finds a newer published release, downloads it, checks its signature, installs and restarts. That needs a release on GitHub and then a newer one.
+
+## 9. Not verified
+
+- **Uninstalling, and the MSI installer.** Upgrading with the NSIS installer was tested (§8); uninstalling and the MSI were not.
 - **Code signing.** The installers are unsigned, so SmartScreen will warn on install.
 - **Screen readers.** Keyboard navigation, focus order and ARIA roles were tested, but not NVDA or Narrator.
 - **A hard memory cap for learner code.** The sandbox terminates on timeout, but a fast allocation loop could use a lot of memory within the 2 s window. Browsers expose no per-worker memory limit.

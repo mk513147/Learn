@@ -151,6 +151,8 @@ export function friendlyError(e: unknown): string {
   if (msg.includes('timed out') || msg.includes('timeout')) return 'The update server took too long to answer. Check your internet connection and try again.';
   if (msg.includes('dns') || msg.includes('connect') || msg.includes('network') || msg.includes('offline') || msg.includes('error sending request'))
     return 'Could not reach the update server. Check your internet connection and try again. Learning works fine offline.';
+  if (msg.includes('release json') || msg.includes('status code') || msg.includes('404'))
+    return 'No update information is available from the server right now. Try again later. Learning works fine without updates.';
   return `The update check failed (${raw.slice(0, 160)}). Learning works fine without updates.`;
 }
 

@@ -95,7 +95,7 @@ Even then, prefer a container or WASM toolchain over host execution.
 ### 2.6 Automatic updates (added 2026-12-13)
 
 - **Mechanism:** Tauri's official `tauri-plugin-updater`. No custom download or install code.
-- **One fixed endpoint:** `https://github.com/Shresthasagun960/code-odyssey/releases/latest/download/latest.json`, set in `tauri.conf.json`. The page cannot choose another URL, and plain HTTP is refused.
+- **One fixed endpoint:** `https://github.com/mk513147/Learn/releases/latest/download/latest.json`, set in `tauri.conf.json`. The page cannot choose another URL, and plain HTTP is refused.
 - **Signed updates only:** every installer is signed with the project's updater key (minisign). The public key is built into the app, and the plugin refuses an installer whose signature does not match. A compromised GitHub account alone cannot push a working update; the private key is also needed.
 - **The private key** lives outside the repository, at `%USERPROFILE%\.tauri\code-odyssey-updater.key`. Its file permissions are limited to the owner's Windows account. It has **no password** at the moment, so anyone who can read that file can sign updates. Back it up offline: if it is lost, installed apps can never update again.
 - **The download happens natively, not in the page.** The page only calls `plugin:updater|check` and `download_and_install` over IPC; the web document still cannot reach the network.
