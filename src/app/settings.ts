@@ -1,4 +1,25 @@
-export type Theme = 'dark' | 'light';
+export type Theme = 'dark' | 'light' | 'ocean' | 'forest' | 'sunset' | 'paper';
+export type ColorScheme = 'dark' | 'light';
+
+/**
+ * Colour themes. Each one is a palette of CSS variables in global.css
+ * ([data-theme='…']). `scheme` says whether it is a dark or light design, which
+ * switches the few light-only rules ([data-scheme='light']) and the native
+ * scrollbars. `swatch` (background, main accent, second accent) previews the
+ * theme in Settings; a test checks it matches the CSS.
+ */
+export const THEMES: readonly { id: Theme; label: string; scheme: ColorScheme; swatch: readonly [string, string, string] }[] = [
+  { id: 'dark', label: 'Dark', scheme: 'dark', swatch: ['#060a15', '#5eead4', '#a78bfa'] },
+  { id: 'light', label: 'Light', scheme: 'light', swatch: ['#eef2f9', '#0f766e', '#7c3aed'] },
+  { id: 'ocean', label: 'Ocean', scheme: 'dark', swatch: ['#04121c', '#38bdf8', '#818cf8'] },
+  { id: 'forest', label: 'Forest', scheme: 'dark', swatch: ['#07120c', '#4ade80', '#facc15'] },
+  { id: 'sunset', label: 'Sunset', scheme: 'dark', swatch: ['#140a14', '#fb923c', '#f472b6'] },
+  { id: 'paper', label: 'Paper', scheme: 'light', swatch: ['#f6f0e4', '#b45309', '#9d174d'] },
+];
+
+export function themeScheme(theme: Theme): ColorScheme {
+  return THEMES.find((t) => t.id === theme)?.scheme ?? 'dark';
+}
 export type MotionPreference = 'system' | 'reduced' | 'full';
 
 export interface Settings {
@@ -28,7 +49,7 @@ export function parseSettings(raw: unknown): Settings {
   const clamp = (v: unknown, min: number, max: number, fallback: number) =>
     typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
   return {
-    theme: r.theme === 'light' || r.theme === 'dark' ? r.theme : defaultSettings.theme,
+    theme: THEMES.some((t) => t.id === r.theme) ? (r.theme as Theme) : defaultSettings.theme,
     motion: r.motion === 'reduced' || r.motion === 'full' || r.motion === 'system' ? r.motion : defaultSettings.motion,
     editorFontSize: clamp(r.editorFontSize, 11, 22, defaultSettings.editorFontSize),
     sandboxTimeoutMs: clamp(r.sandboxTimeoutMs, 500, 10_000, defaultSettings.sandboxTimeoutMs),

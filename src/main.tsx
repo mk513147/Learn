@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
 import { loadSettings, store } from './app/store';
+import { themeScheme } from './app/settings';
 import { connectUpdater, updater } from './app/updater';
 import { openBestStore } from './persistence/kvStore';
 import { ProgressRepository } from './persistence/progressRepository';
@@ -19,6 +20,7 @@ async function boot() {
   const [loaded, settings] = await Promise.all([new ProgressRepository(kv).load(), loadSettings(kv)]);
   store.init(kv, loaded, settings);
   document.documentElement.dataset.theme = settings.theme;
+  document.documentElement.dataset.scheme = themeScheme(settings.theme);
   connectUpdater(store.saveNow);
 
   // Ask the browser/webview not to evict our storage under disk pressure (best effort).

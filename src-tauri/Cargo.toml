@@ -1,6 +1,6 @@
 [package]
 name = "code-odyssey"
-version = "0.2.0"
+version = "0.2.1"
 description = "Offline-first software engineering learning RPG"
 edition = "2021"
 

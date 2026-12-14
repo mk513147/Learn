@@ -4,6 +4,7 @@ import { LessonScreen } from '../features/lesson/LessonScreen';
 import { levelFromXp } from '../engine/progress/engine';
 import { navigate, parseRoute, useHash, type Route } from './router';
 import { store, useAppState } from './store';
+import { themeScheme } from './settings';
 import { usePrefersReducedMotion } from '../ui/motion';
 import { UpdateBanner } from '../features/updates/UpdateViews';
 
@@ -20,6 +21,7 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.scheme = themeScheme(theme);
     document.documentElement.dataset.motion = reduced ? 'reduced' : 'full';
   }, [theme, reduced]);
 

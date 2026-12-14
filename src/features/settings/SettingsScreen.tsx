@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { THEMES } from '../../app/settings';
 import { store, useAppState } from '../../app/store';
 import { UpdatesCard } from '../updates/UpdateViews';
 import { backupFileName, createBackup, MAX_BACKUP_BYTES, parseBackup, type BackupFile } from '../../persistence/backup';
@@ -60,11 +61,15 @@ export function SettingsScreen() {
         <h2>Appearance</h2>
         <fieldset className="field">
           <legend>Theme</legend>
-          <div className="segmented">
-            {(['dark', 'light'] as const).map((t) => (
-              <label key={t} className={settings.theme === t ? 'active' : ''}>
-                <input type="radio" name="theme" checked={settings.theme === t} onChange={() => store.updateSettings({ theme: t })} />
-                {t === 'dark' ? 'Dark' : 'Light'}
+          <div className="theme-grid">
+            {THEMES.map((t) => (
+              <label key={t.id} className={`theme-option${settings.theme === t.id ? ' active' : ''}`}>
+                <input type="radio" name="theme" checked={settings.theme === t.id} onChange={() => store.updateSettings({ theme: t.id })} />
+                <span className="theme-swatch" aria-hidden="true" style={{ background: t.swatch[0] }}>
+                  <i style={{ background: t.swatch[1] }} />
+                  <i style={{ background: t.swatch[2] }} />
+                </span>
+                <span className="theme-name">{t.label}</span>
               </label>
             ))}
           </div>

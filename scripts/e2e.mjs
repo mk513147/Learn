@@ -744,6 +744,17 @@ await step('settings: light theme and reduced motion apply and persist', async (
   await page.locator('label', { hasText: 'Follow Windows' }).click();
 });
 
+await step('settings: every colour theme applies its palette and light/dark scheme', async () => {
+  await go('#/settings');
+  const expected = { ocean: ['dark', '#04121c'], forest: ['dark', '#07120c'], sunset: ['dark', '#140a14'], paper: ['light', '#f6f0e4'], dark: ['dark', '#060a15'] };
+  for (const [id, [scheme, bg]] of Object.entries(expected)) {
+    await page.locator('.theme-option', { hasText: new RegExp('^' + id + '$', 'i') }).click();
+    const got = await page.evaluate(() => ({ theme: document.documentElement.dataset.theme, scheme: document.documentElement.dataset.scheme, bg: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() }));
+    assert(got.theme === id && got.scheme === scheme && got.bg === bg, 'theme ' + id + ': ' + JSON.stringify(got));
+    if (id !== 'dark') await page.screenshot({ path: OUT + '/theme-' + id + '.png' });
+  }
+});
+
 await step(`updates: Settings shows the Updates card (${TAURI ? 'desktop: manual check answers' : 'browser: explains updates come with the desktop app'})`, async () => {
   await go('#/settings');
   const card = page.getByTestId('updates-card');
