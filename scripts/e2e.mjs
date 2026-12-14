@@ -823,6 +823,50 @@ await step('recovery: corrupted saved progress is recovered from backup, not sil
   assert((await xp()) === metrics.finalXp, 'progress not recovered');
 });
 
+const FUNDAMENTALS = [
+  'fund.what-is-programming', 'fund.how-code-executes', 'fund.variables', 'fund.operators', 'fund.conditionals',
+  'fund.functions', 'fund.objects', 'fund.loops', 'fund.scope', 'fund.closures', 'fund.recursion', 'fund.arrays',
+  'fund.memory-references', 'fund.data-structures', 'fund.algorithms', 'fund.error-handling', 'fund.debugging',
+];
+await step('fundamentals: a backup with the whole module mastered unlocks every lesson', async () => {
+  const data = JSON.parse(readFileSync(backupPath, 'utf8'));
+  const now = new Date().toISOString();
+  for (const id of FUNDAMENTALS) data.progress.topics[id] = { ...data.progress.topics[id], startedAt: now, masteredAt: now };
+  const unlocked = join(mkdtempSync(join(tmpdir(), 'odyssey-')), 'fundamentals-unlocked.json');
+  writeFileSync(unlocked, JSON.stringify(data));
+  await go('#/settings');
+  await page.locator('input[type="file"]').setInputFiles(unlocked);
+  await page.getByRole('button', { name: 'Replace progress' }).click();
+  await page.getByRole('button', { name: 'Replace progress' }).waitFor({ state: 'detached' });
+  await go('#/map');
+  for (const id of FUNDAMENTALS) assert((await nodeClass(id)).includes('state-mastered'), `${id} not unlocked`);
+});
+
+metrics.fundamentalsActivitiesOpened = 0;
+for (const id of FUNDAMENTALS) {
+  await step(`fundamentals: ${id} lesson and all its activities render`, async () => {
+    await go(`#/topic/${id}`);
+    await page.locator('#lesson-title').waitFor();
+    const titles = await page.locator('.activity-card h3').allTextContents();
+    assert(titles.length >= 1, "no activities listed");
+    for (let i = 0; i < titles.length; i++) {
+      await page.locator('.activity-card').nth(i).getByRole('button').click();
+      await page.locator('.activity-title-row h1', { hasText: titles[i] }).waitFor();
+      assert(!(await page.locator('h1', { hasText: 'Something went wrong' }).count()), `${titles[i]} crashed`);
+      metrics.fundamentalsActivitiesOpened++;
+      await go(`#/topic/${id}`);
+      await page.locator('#lesson-title').waitFor();
+    }
+  });
+}
+
+await step('fundamentals: the learner\'s own progress is restored afterwards', async () => {
+  await go('#/settings');
+  await page.locator('input[type="file"]').setInputFiles(backupPath);
+  await page.getByRole('button', { name: 'Replace progress' }).click();
+  await page.waitForFunction((x) => document.querySelector('.xp-text')?.textContent?.startsWith(String(x)), metrics.finalXp);
+});
+
 await step('navigation edge cases: unknown route, unknown topic, locked activity, unauthored lesson', async () => {
   await go('#/nowhere/at/all');
   await page.locator('h1', { hasText: 'Page not found' }).waitFor();
@@ -830,7 +874,7 @@ await step('navigation edge cases: unknown route, unknown topic, locked activity
   await page.locator('h1', { hasText: 'Unknown topic' }).waitFor();
   await go('#/topic/arch.trade-offs/activity/x');
   await page.locator('h1', { hasText: 'Unknown activity' }).waitFor();
-  await go('#/topic/fund.loops');
+  await go('#/topic/js.event-loop');
   await page.locator('h1', { hasText: 'not authored yet' }).waitFor();
 });
 

@@ -1,5 +1,8 @@
 import { modules, topicOutline } from './curriculum';
 import { conditionals, functions, howCodeExecutes, objects, operators, variables, whatIsProgramming } from './lessons/fundamentals';
+import { closures, loops, recursion, scope } from './lessons/fundamentals-flow';
+import { algorithms, arrays, dataStructures, memoryReferences } from './lessons/fundamentals-data';
+import { debugging, errorHandling } from './lessons/fundamentals-robust';
 import { commandLine } from './lessons/ops';
 import { sessionExpiry } from './lessons/real-world';
 import { clientServer, requestLifecycle } from './lessons/web';
@@ -16,6 +19,16 @@ const authoredLessons: Record<TopicId, Lesson> = {
   'fund.conditionals': conditionals,
   'fund.functions': functions,
   'fund.objects': objects,
+  'fund.loops': loops,
+  'fund.scope': scope,
+  'fund.closures': closures,
+  'fund.recursion': recursion,
+  'fund.arrays': arrays,
+  'fund.memory-references': memoryReferences,
+  'fund.data-structures': dataStructures,
+  'fund.algorithms': algorithms,
+  'fund.error-handling': errorHandling,
+  'fund.debugging': debugging,
   'web.client-server': clientServer,
   'web.request-lifecycle': requestLifecycle,
   'ops.command-line': commandLine,

@@ -2,7 +2,7 @@
 
 > Generated from `src/content/curriculum.ts` by `node scripts/gen-curriculum-map.ts`. Do not edit by hand.
 
-**12 modules · 214 topics · 11 fully authored lessons.**
+**12 modules · 214 topics · 21 fully authored lessons.**
 
 Tiers: **F** foundation · **C** core · **A** advanced · **X** capstone. ✅ = lesson, exercises and assessment authored; ◌ = outlined (title, summary, prerequisites) and shown honestly as "outline only" in the app.
 
@@ -19,18 +19,18 @@ What code is, how it runs, and the building blocks every program is made from.
 | ✅ | Variables, Values & Types | F | How Source Code Executes | Give values names, change them, and tell the kinds of value apart. |
 | ✅ | Operators & Expressions | F | Variables, Values & Types | Do sums, compare values and combine true/false answers. |
 | ✅ | Conditional Statements | F | Operators & Expressions | Make the program choose: run some code only when something is true. |
-| ◌ | Loops | F | Conditional Statements | for, while, for…of and the off-by-one family of bugs. |
+| ✅ | Loops | F | Conditional Statements | Repeat instructions without copying them, and stop at exactly the right moment. |
 | ✅ | Functions & Scope | C | Operators & Expressions | Name a set of instructions, give it inputs and get a result back. |
-| ◌ | Lexical Scope in Depth | C | Functions & Scope | Block scope, shadowing and the scope chain. |
-| ◌ | Closures | A | Lexical Scope in Depth | Functions that remember the scope they were created in. |
-| ◌ | Arrays | C | Loops | Ordered collections, mutation versus map/filter/reduce. |
+| ✅ | Lexical Scope in Depth | C | Functions & Scope, Loops | Where each name can be used: blocks, nested functions and names that hide other names. |
+| ✅ | Closures | A | Lexical Scope in Depth, Objects | Functions that remember the variables around them, even after the outer function has finished. |
+| ✅ | Arrays | C | Loops, Functions & Scope, Objects | Keep many values in order in one list, then search it, change it and transform it. |
 | ✅ | Objects | C | Variables, Values & Types | Group related values under one name, and share them safely. |
-| ◌ | Memory & References | C | Objects, Arrays | Stack versus heap, aliasing and accidental shared mutation. |
-| ◌ | Recursion | A | Functions & Scope, Conditional Statements | Functions that call themselves, base cases and stack depth. |
-| ◌ | Error Handling | C | Functions & Scope | throw, try/catch/finally and designing for failure. |
-| ◌ | Data Structures | A | Arrays, Objects | Maps, sets, stacks, queues and trees — choosing the right shape. |
-| ◌ | Algorithms & Complexity | A | Data Structures, Recursion | Searching, sorting and Big-O reasoning. |
-| ◌ | Debugging Fundamentals | C | Error Handling, How Source Code Executes | Reproduce, isolate, hypothesise, verify. |
+| ✅ | Memory & References | C | Objects, Arrays | Where values live, why two names can share one list, and how to avoid surprise changes. |
+| ✅ | Recursion | A | Functions & Scope, Loops | Functions that call themselves to solve a smaller piece of the same problem. |
+| ✅ | Error Handling | C | Functions & Scope, Conditional Statements, Objects | Report problems on purpose, recover from them, and always tidy up. |
+| ✅ | Data Structures | A | Arrays, Objects | Pick the right container: lists, lookups, sets, stacks, queues and trees. |
+| ✅ | Algorithms & Complexity | A | Data Structures, Recursion | Step-by-step methods for searching and sorting, and how their work grows with the data. |
+| ✅ | Debugging Fundamentals | C | Error Handling, Arrays | Find the real cause of a bug with a calm, repeatable method. |
 
 ## 2. JavaScript & TypeScript Deep Dive
 

@@ -34,7 +34,7 @@ $env:E2E_APP = "$PWD\src-tauri\target\release\code-odyssey.exe"; npm run test:e2
 | `tsc -b` (strict, `noUncheckedIndexedAccess`, `noUnusedLocals/Parameters`) | Pass, no errors |
 | `vite build` | Pass |
 | Content validation (`validateCurriculum`, run inside the unit tests) | Pass: 12 modules and 214 topics. The prerequisite graph has no cycles or dangling ids, and every authored activity is well formed. |
-| Beginner lint (`src/content/lint.ts`, run inside the unit tests) | Pass for all 11 authored lessons. No forward references, no sentence over 26 words, every `[[term]]` defined, and every lesson has an analogy, a summary and a walk-through or diagram. |
+| Beginner lint (`src/content/lint.ts`, run inside the unit tests) | Pass for all 21 authored lessons. No forward references, no sentence over 26 words, every `[[term]]` defined, and every lesson has an analogy, a summary and a walk-through or diagram. |
 
 ### Bundle sizes (production)
 
@@ -45,7 +45,7 @@ $env:E2E_APP = "$PWD\src-tauri\target\release\code-odyssey.exe"; npm run test:e2
 | `ActivityScreen-*.js` | 38 KB | — | Lazily |
 | `index-*.css` | 43 KB | 9.7 KB | At startup |
 
-## 3. Unit tests: Vitest, 78 tests, all passing (88 after §8)
+## 3. Unit tests: Vitest, 78 tests, all passing (88 after §8, 101 after §9)
 
 | File | Tests | What it covers |
 |---|---|---|
@@ -228,7 +228,22 @@ Found and fixed during the review:
 
 **Not verified yet:** the full automatic update, where an installed app finds a newer published release, downloads it, checks its signature, installs and restarts. That needs a release on GitHub and then a newer one.
 
-## 9. Not verified
+## 9. Programming Fundamentals completed (2026-12-14)
+
+Ten lessons were added, so all 17 topics of the module are now authored: Loops, Scope, Closures, Recursion, Arrays, Memory & References, Data Structures, Algorithms, Error Handling and Debugging. Each has new words, an analogy, at least one walk-through, a summary, common mistakes, real-world uses, an assessment and a code lab or debugging task. Some prerequisites were corrected so each lesson builds only on what came before (for example, Arrays now needs Loops, Functions and Objects).
+
+| Check | How | Result |
+|---|---|---|
+| Beginner lint | `npm test` | 0 forward references, 0 sentences over 26 words, 0 undefined terms in all 21 lessons |
+| **Content is correct when run** | New `src/content/correctness.test.ts` runs code the way the sandbox does | Every walk-through prints exactly the output it shows; every code-lab and debug solution passes all its tests while its starter or buggy code fails at least one; every typed "What does this print?" answer matches the real output |
+| Multiple-choice output questions | Each one's code was run with Node (V8, the engine in WebView2) and compared with the marked answer | All 12 predict-output questions match, including the expected errors (`ReferenceError`, the temporal dead zone message). Of the 4 code-reading questions, the endless loop and the runaway recursion (`RangeError: Maximum call stack size exceeded`) were confirmed by running; the other 2 were checked by reading |
+| Facts and error messages in the text | Checked in Node: default `sort` order, `let` vs `var` in loop closures, `finally` after `return`, Map/Set, `slice`/`splice`/`shift`, and the exact V8 error messages quoted | Match |
+| Unit tests | `npm test` | 101/101 |
+| Browser E2E | `npm run test:e2e` | 66/66. A new step restores a backup with the module mastered, then opens all 17 lessons and all 32 of their activities. No screen crashed and no console errors |
+
+**Not verified:** the desktop E2E was not run for this change, and no learner has tried the new lessons yet.
+
+## 10. Not verified
 
 - **Uninstalling, and the MSI installer.** Upgrading with the NSIS installer was tested (§8); uninstalling and the MSI were not.
 - **Code signing.** The installers are unsigned, so SmartScreen will warn on install.

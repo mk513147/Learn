@@ -33,7 +33,7 @@ Build an offline desktop learning game that develops **transferable engineering 
 | F1 | Interactive knowledge map: connected circular nodes; locked, available, in-progress and mastered states; foundation and advanced tiers; pan and zoom; search; minimap; prerequisite highlighting; unlock animation | **Done** |
 | F2 | Topic panel: title, objectives, prerequisites, activities and related topics, without leaving the map | **Done** |
 | F3 | Lesson page: objectives, prerequisites, concept explanation, interactive diagram, code examples, common mistakes, real-world uses, practice, assessment, related topics, notes | **Done** |
-| F4 | Curriculum covering all 12 modules with meaningful prerequisites | **Map done** (214 topics); **11 lessons fully authored**, all checked for beginner-friendliness (no forward references) |
+| F4 | Curriculum covering all 12 modules with meaningful prerequisites | **Map done** (214 topics); **21 lessons fully authored**, including all 17 Programming Fundamentals topics, all checked for beginner-friendliness (no forward references) |
 | F5 | Drag-and-drop: ordering and matching, with explanatory feedback | **Done** (request pipeline; status codes) |
 | F6 | Simulated terminal: filesystem, history, errors, missions | **Done** (Linux mode). Git, npm, SQL and HTTP modes are planned. |
 | F7 | Code playground: editor, run, output, errors, tests, reset, hints, solutions after attempts | **Done** |

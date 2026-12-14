@@ -9,9 +9,9 @@ It needs no accounts, internet connection or AI services. Progress stays on the 
 | Area | State |
 |---|---|
 | Windows desktop app (Tauri 2) | **Built and verified.** 3.2 MB NSIS installer and 3.8 MB MSI. 46/46 end-to-end checks pass inside the packaged app. See [`src-tauri/README.md`](src-tauri/README.md). |
-| Web app (React 19, TypeScript strict mode, Vite) | 78 unit tests, and 45/45 end-to-end checks in Microsoft Edge. See [verification report](docs/implementation/verification-report.md). |
+| Web app (React 19, TypeScript strict mode, Vite) | 101 unit tests, and 66/66 end-to-end checks in Microsoft Edge. See [verification report](docs/implementation/verification-report.md). |
 | Curriculum map | 12 modules, 214 topics, with prerequisites |
-| Fully authored lessons | 11 topics, written for complete beginners: no forward references, short sentences, an analogy and an animated walk-through or diagram in each. These rules are checked by `npm test`; see the [content style guide](docs/product/content-style-guide.md). Unauthored topics are shown as *outline only*. |
+| Fully authored lessons | 21 topics, including all 17 in Programming Fundamentals. Written for complete beginners: no forward references, short sentences, an analogy and an animated walk-through or diagram in each. These rules are checked by `npm test`, which also runs every walk-through, code lab and "what does this print?" answer to prove it is correct; see the [content style guide](docs/product/content-style-guide.md). Unauthored topics are shown as *outline only*. |
 
 ## Commands
 
@@ -52,7 +52,7 @@ src/
   persistence/  IndexedDB → localStorage → memory stores, repository, backups
   features/     map, lesson, activities, profile, settings screens
   ui/           shared components (rich text, code blocks, motion)
-  styles/       design system with dark and light themes
+  styles/       design system with six colour themes (light and dark)
 public/sandbox.html   sandbox document with its own CSP, which starts a Worker per run
 scripts/              end-to-end runner, curriculum-map generator, release script
 src-tauri/            Tauri 2 shell (least privilege: core:default + the official updater)

@@ -65,7 +65,7 @@ export const concepts: Concept[] = [
   { id: 'truthiness', label: 'truthy / falsy', taughtIn: 'fund.conditionals', plain: 'Values that act like true or false inside an if.', prose: [/\b(truthy|falsy)\b/i] },
 
   /* ---------------- Loops ---------------- */
-  { id: 'loops', label: 'loops', taughtIn: 'fund.loops', plain: 'Code that repeats a block of instructions.', code: [/\b(for|while|do)\b/], prose: [/\bloops?\b/i, /\biterat\w*/i] },
+  { id: 'loops', label: 'loops', taughtIn: 'fund.loops', plain: 'Code that repeats a block of instructions.', code: [/\b(for|while|do|continue)\b/], prose: [/\bloops?\b/i, /\biterat\w*/i] },
 
   /* ---------------- Functions ---------------- */
   { id: 'function', label: 'function', taughtIn: 'fund.functions', plain: 'A named, reusable set of instructions. You give it inputs and it can give back a result.', code: [/\bfunction\b|=>/], prose: [/\bfunctions?\b/i] },
@@ -76,16 +76,19 @@ export const concepts: Concept[] = [
   { id: 'scope', label: 'scope', taughtIn: 'fund.functions', plain: 'The part of the code where a name can be used.', prose: [/\bscopes?\b/i] },
   { id: 'shadowing', label: 'shadowing', taughtIn: 'fund.scope', prose: [/\bshadow(s|ed|ing)?\b/i] },
   { id: 'lexical-scope', label: 'lexical / block scope', taughtIn: 'fund.scope', prose: [/\blexical\w*/i, /\bscope chain\b/i, /\bblock[- ]scop\w*/i] },
-  { id: 'closures', label: 'closures', taughtIn: 'fund.closures', prose: [/\bclosures?\b/i] },
-  { id: 'recursion', label: 'recursion', taughtIn: 'fund.recursion', prose: [/\brecurs\w*/i] },
+  { id: 'closures', label: 'closures', taughtIn: 'fund.closures', plain: 'A function together with the variables around it that it remembers.', prose: [/\bclosures?\b/i] },
+  { id: 'recursion', label: 'recursion', taughtIn: 'fund.recursion', plain: 'A function solving a problem by calling itself on a smaller piece of it.', prose: [/\brecurs\w*/i, /\bbase case\b/i] },
 
   /* ---------------- Arrays & objects ---------------- */
   { id: 'arrays', label: 'arrays', taughtIn: 'fund.arrays', plain: 'An ordered list of values, written in square brackets.', code: [/\[/, /\bArray\.\w+/, /\.(push|pop|shift|unshift|map|filter|reduce|forEach|find|some|every|sort|slice|splice|join|indexOf|length)\b/], prose: [/\barrays?\b/i] },
   { id: 'objects', label: 'objects', taughtIn: 'fund.objects', plain: 'A group of named values, like a form with labelled fields: { name: "Ada", age: 36 }.', code: [/\{\s*[A-Za-z_$][\w$]*\s*[:,}]/, new RegExp(`(?<![\\w$.])(?!(?:${BUILTIN_NAMESPACES})\\b)[A-Za-z_$][\\w$]*\\??\\.(?!\\.)[A-Za-z_$]`), /\bObject\.\w+/], prose: [/\bobjects?\b/i, /\bpropert(y|ies)\b/i] },
   { id: 'references', label: 'references', taughtIn: 'fund.objects', plain: 'Two variables can point to the same object; a change through one is seen through the other.', prose: [/\breferences?\b/i, /\bmutat\w*/i] },
-  { id: 'memory', label: 'stack and heap', taughtIn: 'fund.memory-references', prose: [/\bheap\b/i, /\baliasing\b/i] },
-  { id: 'error-handling', label: 'throw / try / catch', taughtIn: 'fund.error-handling', code: [/\b(try|catch|finally|throw)\b/], prose: [/\b(throws?|thrown|exceptions?)\b/i] },
-  { id: 'map-set', label: 'Map and Set', taughtIn: 'fund.data-structures', code: [/\bnew\s+(Map|Set)\b/] },
+  { id: 'memory', label: 'stack and heap', taughtIn: 'fund.memory-references', prose: [/\bheap\b/i, /\baliasing\b/i, /\bgarbage[- ]collect\w*/i] },
+  { id: 'error-handling', label: 'throw / try / catch', taughtIn: 'fund.error-handling', plain: 'throw reports a problem and stops normal running; try and catch let you recover from it.', code: [/\b(try|catch|finally|throw)\b/, /\bnew\s+(Error|TypeError|RangeError)\b/], prose: [/\b(throws?|thrown|exceptions?)\b/i] },
+  { id: 'map-set', label: 'Map and Set', taughtIn: 'fund.data-structures', plain: 'A Map looks values up by key; a Set holds each value at most once.', code: [/\bnew\s+(Map|Set)\b/] },
+  { id: 'stack-queue', label: 'stacks and queues', taughtIn: ['fund.data-structures', 'js.event-loop', 'arch.queues'], plain: 'A stack takes the newest item out first; a queue takes the oldest item out first.', prose: [/\bqueues?\b/i, /\b(LIFO|FIFO)\b/, /\blinked lists?\b/i, /\bhash (tables?|maps?)\b/i] },
+  { id: 'big-o', label: 'Big-O', taughtIn: 'fund.algorithms', plain: 'A way to describe how the work grows as the data grows, such as O(n).', prose: [/\bBig[- ]O\b/, /\bO\((1|n|log n|n log n|n\^?2|n²)\)/, /\bbinary search\b/i, /\btime complexity\b/i] },
+  { id: 'stack-trace', label: 'stack traces and breakpoints', taughtIn: 'fund.debugging', prose: [/\bstack traces?\b/i, /\bbreakpoints?\b/i], code: [/\bdebugger\b/] },
 
   /* ---------------- JavaScript deep dive ---------------- */
   { id: 'callbacks', label: 'callbacks', taughtIn: 'js.callbacks', prose: [/\bcallbacks?\b/i] },
@@ -95,7 +98,8 @@ export const concepts: Concept[] = [
   { id: 'hoisting', label: 'hoisting', taughtIn: 'js.hoisting', prose: [/\bhoist\w*/i] },
   { id: 'promises', label: 'promises', taughtIn: 'js.promises', code: [/\bPromise\b|\.then\(/], prose: [/\bpromises?\b/i, /\basynchronous\w*/i] },
   { id: 'async-await', label: 'async / await', taughtIn: 'js.async-await', code: [/\b(async|await)\b/], prose: [/\basync\b/i, /\bawait\b/i] },
-  { id: 'classes', label: 'classes and new', taughtIn: 'js.prototypes', code: [/\bclass\s+\w/, /\bnew\s+(?!Map\b|Set\b|Date\b)[A-Z]/], prose: [/\bprototypes?\b/i] },
+  // `new Error(...)` is taught with error handling; Map, Set and Date in their own topics.
+  { id: 'classes', label: 'classes and new', taughtIn: 'js.prototypes', code: [/\bclass\s+\w/, /\bnew\s+(?!Map\b|Set\b|Date\b|Error\b|TypeError\b|RangeError\b)[A-Z]/], prose: [/\bprototypes?\b/i] },
   { id: 'this', label: 'this', taughtIn: 'js.this', code: [/\bthis\b/] },
   { id: 'modules', label: 'modules (import / export)', taughtIn: 'js.modules', code: [/\b(import|export|require)\b/] },
   { id: 'copying', label: 'spread and copying', taughtIn: 'js.copying', code: [/\.\.\.(?=[\w$[{(])/, /\bstructuredClone\b/], prose: [/\b(shallow|deep) cop(y|ies)\b/i, /\bspread\b/i] },

@@ -7,7 +7,9 @@ import { modules, topicOutline } from '../src/content/curriculum.ts';
 
 const AUTHORED = new Set([
   'fund.what-is-programming', 'fund.how-code-executes', 'fund.variables', 'fund.operators',
-  'fund.conditionals', 'fund.functions', 'fund.objects',
+  'fund.conditionals', 'fund.functions', 'fund.objects', 'fund.loops', 'fund.scope',
+  'fund.closures', 'fund.recursion', 'fund.arrays', 'fund.memory-references',
+  'fund.data-structures', 'fund.algorithms', 'fund.error-handling', 'fund.debugging',
   'web.client-server', 'web.request-lifecycle', 'ops.command-line', 'real.session-expiry',
 ]);
 const TIER_LETTER = { foundation: 'F', core: 'C', advanced: 'A', capstone: 'X' } as const;

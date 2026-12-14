@@ -82,5 +82,7 @@ Then add common mistakes (what goes wrong, why, and what to do instead), real-wo
 - [ ] `npm test` passes: forward references, sentence length, term links, lesson parts.
 - [ ] You read the lesson aloud. Any sentence you stumbled on is now shorter.
 - [ ] Each quiz answer appears in the lesson. Nothing assumes a later topic.
-- [ ] The trace's narration matches what the code really does. Run it in the code lab if unsure.
+- [ ] `npm test` also runs the code (`src/content/correctness.test.ts`): each trace's `out` lines must equal what the code prints; each code lab's and debug activity's solution must pass every test while the starter or buggy code fails one; each typed "What does this print?" answer must match. **(checked)**
+- [ ] Multiple-choice output questions are not run automatically. Run their code and compare with the marked answer.
+- [ ] The trace's narration (not just its output) matches what the code really does.
 - [ ] `node scripts/gen-curriculum-map.ts` has been run, if you authored a new lesson.

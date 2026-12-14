@@ -92,7 +92,7 @@ Each new lesson needs everything the style guide lists, and an assessment made o
 
 | Batch | Topics |
 |---|---|
-| 5a | The rest of Programming Fundamentals: loops, arrays, scope, closures, errors, debugging fundamentals |
+| 5a ✅ | The rest of Programming Fundamentals: Loops, Scope, Closures, Recursion, Arrays, Memory & References, Data Structures, Algorithms, Error Handling and Debugging (done 2026-12-14; see [verification report §9](verification-report.md#9-programming-fundamentals-completed-2026-12-14)) |
 | 5b | JS & TS deep dive (event loop, promises, async/await, types) and How the Web Works (HTTP, DNS, cookies, CORS, caching) |
 | 5c | HTML/CSS and React fundamentals, with code labs that render into the sandbox through a safe DOM shim |
 | 5d | Backend and databases, which need the SQL simulator (Phase 6) |
