@@ -3,6 +3,10 @@ import { conditionals, functions, howCodeExecutes, objects, operators, variables
 import { closures, loops, recursion, scope } from './lessons/fundamentals-flow';
 import { algorithms, arrays, dataStructures, memoryReferences } from './lessons/fundamentals-data';
 import { debugging, errorHandling } from './lessons/fundamentals-robust';
+import { jsAsyncLessons } from './lessons/js-async';
+import { jsEngineLessons } from './lessons/js-engine';
+import { jsObjectLessons } from './lessons/js-objects';
+import { jsTypeLessons } from './lessons/js-types';
 import { commandLine } from './lessons/ops';
 import { sessionExpiry } from './lessons/real-world';
 import { clientServer, requestLifecycle } from './lessons/web';
@@ -33,6 +37,10 @@ const authoredLessons: Record<TopicId, Lesson> = {
   'web.request-lifecycle': requestLifecycle,
   'ops.command-line': commandLine,
   'real.session-expiry': sessionExpiry,
+  ...jsEngineLessons,
+  ...jsAsyncLessons,
+  ...jsObjectLessons,
+  ...jsTypeLessons,
 };
 
 /** Non-blocking "related topic" links, kept separate from prerequisites. */

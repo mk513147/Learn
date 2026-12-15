@@ -78,7 +78,7 @@
         var keys = Object.keys(value).slice(0, 50);
         var body = keys.map(function (k) { return k + ': ' + inspect(value[k], depth + 1, seen); });
         var name = value.constructor && value.constructor.name && value.constructor.name !== 'Object' ? value.constructor.name + ' ' : '';
-        return name + '{ ' + body.join(', ') + ' }';
+        return body.length ? name + '{ ' + body.join(', ') + ' }' : name + '{}';
       } catch (e) {
         return '[Uninspectable]';
       }

@@ -2,7 +2,7 @@
 
 > Generated from `src/content/curriculum.ts` by `node scripts/gen-curriculum-map.ts`. Do not edit by hand.
 
-**12 modules · 214 topics · 21 fully authored lessons.**
+**12 modules · 214 topics · 41 fully authored lessons.**
 
 Tiers: **F** foundation · **C** core · **A** advanced · **X** capstone. ✅ = lesson, exercises and assessment authored; ◌ = outlined (title, summary, prerequisites) and shown honestly as "outline only" in the app.
 
@@ -38,26 +38,26 @@ The engine room: execution contexts, the event loop, memory and the type system.
 
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
-| ◌ | Execution Context | C | *How Source Code Executes*, *Lexical Scope in Depth* | The environment record, this-binding and outer reference created for each call. |
-| ◌ | The Call Stack | C | Execution Context | How nested calls are tracked, and what a stack overflow is. |
-| ◌ | Heap Memory & Garbage Collection | A | The Call Stack, *Memory & References* | Where objects live and how unreachable ones are reclaimed. |
-| ◌ | Hoisting & the TDZ | C | Execution Context | Declarations are processed before execution; let/const live in a temporal dead zone. |
-| ◌ | Callback Functions | C | *Functions & Scope* | Passing behaviour as a value. |
-| ◌ | The Event Loop | A | The Call Stack, Callback Functions | One thread, a task queue and why long tasks freeze the UI. |
-| ◌ | Microtasks vs Macrotasks | A | The Event Loop | Why promise callbacks run before setTimeout callbacks. |
-| ◌ | Promises | A | Callback Functions, The Event Loop | Values that arrive later, chaining and error propagation. |
-| ◌ | Async / Await | A | Promises | Sequential-looking asynchronous code and its pitfalls. |
-| ◌ | Closures in Practice | A | *Closures*, Execution Context | Memoisation, private state and stale closures. |
-| ◌ | Prototypes | A | *Objects* | Property lookup along the prototype chain; what class desugars to. |
-| ◌ | The this Keyword | A | Execution Context, Prototypes | Call-site binding, arrow functions and lost context. |
-| ◌ | Modules | C | *Lexical Scope in Depth* | import/export, module scope and dependency graphs. |
-| ◌ | Shallow vs Deep Copying | C | *Memory & References* | Spread copies one level; structuredClone copies the graph. |
-| ◌ | Immutability | C | Shallow vs Deep Copying | Updating data without mutating it, and why UIs depend on it. |
-| ◌ | TypeScript Types & Interfaces | C | *Objects*, *Functions & Scope* | Describing the shape of data so the compiler can check it. |
-| ◌ | Generics | A | TypeScript Types & Interfaces | Types parameterised by other types. |
-| ◌ | Type Narrowing | C | TypeScript Types & Interfaces | typeof, in, instanceof and control-flow analysis. |
-| ◌ | Discriminated Unions | A | Type Narrowing | Modelling states that cannot be mixed up. |
-| ◌ | Runtime Validation | A | Discriminated Unions, *Error Handling* | Types vanish at runtime — validate data at the boundaries. |
+| ✅ | Execution Context | C | *How Source Code Executes*, *Lexical Scope in Depth* | The record of names and the link to the outer scope that JavaScript creates for each call. |
+| ✅ | The Call Stack | C | Execution Context, *Recursion* | How nested calls are tracked, and what a stack overflow is. |
+| ✅ | Heap Memory & Garbage Collection | A | The Call Stack, *Memory & References* | Where objects live and how unreachable ones are reclaimed. |
+| ✅ | Hoisting & the TDZ | C | Execution Context | Declarations are processed before execution; let/const live in a temporal dead zone. |
+| ✅ | Callback Functions | C | *Functions & Scope*, *Arrays* | Passing behaviour as a value. |
+| ✅ | The Event Loop | A | The Call Stack, Callback Functions | One thread, a task queue and why long tasks freeze the UI. |
+| ✅ | Microtasks vs Macrotasks | A | The Event Loop, Promises | Why promise callbacks run before setTimeout callbacks. |
+| ✅ | Promises | A | Callback Functions, The Event Loop, *Error Handling* | Values that arrive later, chaining and error propagation. |
+| ✅ | Async / Await | A | Promises | Sequential-looking asynchronous code and its pitfalls. |
+| ✅ | Closures in Practice | A | *Closures*, Execution Context | Memoisation, private state and stale closures. |
+| ✅ | Prototypes | A | *Objects*, *Functions & Scope*, *Conditional Statements* | Property lookup along the prototype chain; what class desugars to. |
+| ✅ | The this Keyword | A | Execution Context, Prototypes | Call-site binding, arrow functions and lost context. |
+| ✅ | Modules | C | *Lexical Scope in Depth*, *Objects* | import/export, module scope and dependency graphs. |
+| ✅ | Shallow vs Deep Copying | C | *Memory & References* | Spread copies one level; structuredClone copies the graph. |
+| ✅ | Immutability | C | Shallow vs Deep Copying | Updating data without mutating it, and why UIs depend on it. |
+| ✅ | TypeScript Types & Interfaces | C | *Objects*, *Functions & Scope*, *Arrays* | Describing the shape of data so the compiler can check it. |
+| ✅ | Generics | A | TypeScript Types & Interfaces | Types parameterised by other types. |
+| ✅ | Type Narrowing | C | TypeScript Types & Interfaces | typeof, in, instanceof and control-flow analysis. |
+| ✅ | Discriminated Unions | A | Type Narrowing | Modelling states that cannot be mixed up. |
+| ✅ | Runtime Validation | A | Discriminated Unions, *Error Handling* | Types vanish at runtime — validate data at the boundaries. |
 
 ## 3. How the Web Works
 

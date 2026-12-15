@@ -13,10 +13,10 @@
 
 ## Knowledge map
 
-| Interaction | Mouse | Keyboard |
+| Interaction | Mouse, trackpad and touch | Keyboard |
 |---|---|---|
-| Pan | Drag the background | Arrow keys (map focused) |
-| Zoom | Wheel (zooms around the cursor) | `+` / `−`; `0` fits the whole map |
+| Pan | Drag the background; two-finger scroll on a trackpad; Shift + wheel pans sideways | Arrow keys (map focused) |
+| Zoom | Wheel or trackpad pinch (zooms around the cursor); double-click empty space (Shift + double-click zooms out); two-finger pinch on a touch screen | `+` / `−`; `0` fits the whole map |
 | Select a node | Click | `Tab` to a node, then `Enter` or `Space` |
 | Close the panel | × button | `Esc` |
 | Search | Click the search box | `/` focuses it; `↑`/`↓` move; `Enter` flies to the node |

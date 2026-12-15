@@ -23,6 +23,10 @@ export function Diagram({ id }: { id: DiagramId }) {
       return <FilesystemTree />;
     case 'session-timeline':
       return <SessionTimeline />;
+    case 'event-loop-board':
+      return <EventLoopBoard />;
+    case 'module-graph':
+      return <ModuleGraph />;
   }
 }
 
@@ -288,6 +292,88 @@ function FilesystemTree() {
 
 /* ------------------------------------------------------------------ */
 
+const LOOP_CODE = ['console.log("Start");', 'setTimeout(() => console.log("Timer 1"), 100);', 'setTimeout(() => console.log("Timer 2"), 0);', 'console.log("End");'];
+interface LoopState { line: number | null; stack: string[]; waiting: string[]; queue: string[]; out: string[]; note: string }
+const LOOP_STEPS: LoopState[] = [
+  { line: 1, stack: ['main script'], waiting: [], queue: [], out: ['Start'], note: 'The script starts running on the call stack. Line 1 prints "Start" straight away.' },
+  { line: 2, stack: ['main script'], waiting: ['Timer 1 (100 ms)'], queue: [], out: ['Start'], note: '`setTimeout` does not wait. It hands the callback to the timer and returns at once.' },
+  { line: 3, stack: ['main script'], waiting: ['Timer 1 (100 ms)', 'Timer 2 (0 ms)'], queue: [], out: ['Start'], note: 'A second timer, this time for 0 ms. It still has to wait its turn.' },
+  { line: 4, stack: ['main script'], waiting: ['Timer 1 (100 ms)'], queue: ['Timer 2 callback'], out: ['Start', 'End'], note: 'Line 4 prints "End". Meanwhile Timer 2 is ready, so its callback joins the task queue.' },
+  { line: null, stack: [], waiting: ['Timer 1 (100 ms)'], queue: ['Timer 2 callback'], out: ['Start', 'End'], note: 'The script has finished. The call stack is empty at last.' },
+  { line: 3, stack: ['Timer 2 callback'], waiting: ['Timer 1 (100 ms)'], queue: [], out: ['Start', 'End', 'Timer 2'], note: 'The event loop sees the empty stack. It moves the oldest job from the queue onto the stack. "Timer 2" prints.' },
+  { line: null, stack: [], waiting: [], queue: ['Timer 1 callback'], out: ['Start', 'End', 'Timer 2'], note: 'About 100 ms later, Timer 1 is ready. Its callback joins the queue.' },
+  { line: 2, stack: ['Timer 1 callback'], waiting: [], queue: [], out: ['Start', 'End', 'Timer 2', 'Timer 1'], note: 'The stack is empty, so the event loop runs it. "Timer 1" prints. Nothing is left to do.' },
+];
+
+function EventLoopBoard() {
+  const [i, setI] = useState(0);
+  const s = LOOP_STEPS[i]!;
+  const column = (title: string, items: string[], kind: string) => (
+    <div className={`loop-col ${kind}`}>
+      <span className="loop-title">{title}</span>
+      {items.length === 0 ? <span className="muted loop-empty">(empty)</span> : items.map((it) => <span key={it} className="loop-item">{it}</span>)}
+    </div>
+  );
+  return (
+    <div className="diagram loop-board">
+      <ol className="refs-code" aria-label="Code">
+        {LOOP_CODE.map((c, idx) => (
+          <li key={c} className={s.line === idx + 1 ? 'active' : ''}><code>{c}</code></li>
+        ))}
+      </ol>
+      <div className="loop-cols">
+        {column('Call stack', [...s.stack].reverse(), 'stack')}
+        {column('Timers waiting', s.waiting, 'waiting')}
+        {column('Task queue', s.queue, 'queue')}
+        {column('Printed', s.out, 'out')}
+      </div>
+      <p className="diagram-note" aria-live="polite">
+        <span className="sr-only">Call stack: {s.stack.join(', ') || 'empty'}. Timers waiting: {s.waiting.join(', ') || 'none'}. Task queue: {s.queue.join(', ') || 'empty'}. </span>
+        {inline(s.note)}
+      </p>
+      <Stepper index={i} count={LOOP_STEPS.length} onChange={setI} label="Event loop steps" />
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+const MODULE_FILES: Record<string, string[]> = {
+  'format.js': ['export function money(n) {', '  return "$" + n.toFixed(2);', '}'],
+  'cart.js': ['import { money } from "./format.js";', 'const TAX = 0.2;          // private', 'export function total(price) {', '  return money(price * (1 + TAX));', '}'],
+  'app.js': ['import { total } from "./cart.js";', 'console.log(total(10));   // $12.00'],
+};
+const MODULE_STEPS: { focus: string[]; note: string }[] = [
+  { focus: ['format.js', 'cart.js', 'app.js'], note: 'Three files, three modules. Each file has its own scope: its top-level names are private to it.' },
+  { focus: ['format.js'], note: '`export` puts `money` on the module\'s shelf, so other files may use it.' },
+  { focus: ['cart.js'], note: '`import { money } from "./format.js"` takes `money` from that shelf. `TAX` is not exported, so no other file can see it.' },
+  { focus: ['app.js'], note: '`app.js` imports `total`. It does not need to know about `money` or `TAX` at all.' },
+  { focus: ['app.js', 'cart.js', 'format.js'], note: 'JavaScript follows the imports: app.js needs cart.js, which needs format.js. This map of who needs whom is the dependency graph.' },
+  { focus: ['format.js', 'cart.js', 'app.js'], note: 'It runs each module once, starting with the ones that need nothing: format.js, then cart.js, then app.js. It prints $12.00.' },
+];
+
+function ModuleGraph() {
+  const [i, setI] = useState(0);
+  const s = MODULE_STEPS[i]!;
+  return (
+    <div className="diagram module-graph">
+      <div className="module-files">
+        {Object.entries(MODULE_FILES).map(([name, lines]) => (
+          <div key={name} className={`module-file${s.focus.includes(name) ? ' active' : ''}`}>
+            <span className="module-name">{name}</span>
+            <pre className="diagram-view">{lines.join('\n')}</pre>
+          </div>
+        ))}
+      </div>
+      <p className="module-arrows" aria-hidden="true">app.js → cart.js → format.js</p>
+      <p className="diagram-note" aria-live="polite">{inline(s.note)}</p>
+      <Stepper index={i} count={MODULE_STEPS.length} onChange={setI} label="Module steps" />
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
 /** Every piece of text each diagram can show, so the content lint can check it like lesson text. */
 export const DIAGRAM_TEXT: Record<DiagramId, string[]> = {
   'execution-pipeline': PIPELINE.flatMap((s) => [s.name, s.detail, s.view]),
@@ -296,6 +382,8 @@ export const DIAGRAM_TEXT: Record<DiagramId, string[]> = {
   'message-exchange': [...EXCHANGE.flatMap((s) => [s.bubble, s.note]), 'Client', 'your browser', 'Server', 'another computer'],
   'request-journey': [...JOURNEY.flatMap((s) => [s.title, s.detail]), ...STATIONS],
   'filesystem-tree': [...FS_TREE, ...FS_EXAMPLES.flatMap((e) => [e.from, e.input, e.result, e.why])],
+  'event-loop-board': [...LOOP_CODE, ...LOOP_STEPS.flatMap((s) => [s.note, ...s.stack, ...s.waiting, ...s.queue]), 'Call stack', 'Timers waiting', 'Task queue', 'Printed', '(empty)'],
+  'module-graph': [...Object.keys(MODULE_FILES), ...Object.values(MODULE_FILES).map((l) => l.join('\n')), ...MODULE_STEPS.map((s) => s.note), 'app.js → cart.js → format.js'],
   'session-timeline': ['session valid', 'expired', 'signed in', 'exp (60 min)', 'Correct server', 'Buggy server (incident)', 'accepted an expired session!', 'Drag past 60 minutes: the two servers disagree. Your job in the lab is to find out why.', '200 OK', '401 Unauthorized'],
 };
 

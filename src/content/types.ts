@@ -115,7 +115,7 @@ export type LessonSection =
   | { kind: 'summary'; points: string[] };
 
 /** Diagrams are interactive components registered by id. */
-export type DiagramId = 'execution-pipeline' | 'reference-boxes' | 'scope-chain' | 'message-exchange' | 'request-journey' | 'filesystem-tree' | 'session-timeline';
+export type DiagramId = 'execution-pipeline' | 'reference-boxes' | 'scope-chain' | 'message-exchange' | 'request-journey' | 'filesystem-tree' | 'session-timeline' | 'event-loop-board' | 'module-graph';
 
 export interface CommonMistake {
   mistake: string;

@@ -11,6 +11,10 @@ const AUTHORED = new Set([
   'fund.closures', 'fund.recursion', 'fund.arrays', 'fund.memory-references',
   'fund.data-structures', 'fund.algorithms', 'fund.error-handling', 'fund.debugging',
   'web.client-server', 'web.request-lifecycle', 'ops.command-line', 'real.session-expiry',
+  'js.execution-context', 'js.call-stack', 'js.heap', 'js.hoisting', 'js.callbacks',
+  'js.event-loop', 'js.micro-macro', 'js.promises', 'js.async-await', 'js.closures-practice',
+  'js.prototypes', 'js.this', 'js.modules', 'js.copying', 'js.immutability',
+  'js.ts-types', 'js.generics', 'js.narrowing', 'js.discriminated-unions', 'js.runtime-validation',
 ]);
 const TIER_LETTER = { foundation: 'F', core: 'C', advanced: 'A', capstone: 'X' } as const;
 const title = new Map(topicOutline.map((t) => [t.id, t.title]));

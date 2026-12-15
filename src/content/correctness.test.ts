@@ -25,18 +25,51 @@ const inspect = new Function(`${inspectSrc}; return inspect;`)() as (v: unknown)
 
 interface Run { logs: string[]; error?: string; results: boolean[] }
 
-/** Runs code like public/sandbox.html does: strict mode, tests as thunks evaluated afterwards. */
-function run(code: string, tests: CodeTest[] = []): Run {
+interface Timer { id: number; at: number; seq: number; cb: unknown; args: unknown[]; every?: number }
+
+const describe_ = (e: unknown) => (e instanceof Error ? `${e.name}: ${e.message}` : String(e));
+
+/**
+ * Runs code like public/sandbox.html does: strict mode, then waits until every
+ * timer and promise job has finished, then evaluates the tests.
+ * Timers use a virtual clock, so `setTimeout(fn, 1000)` runs instantly but in
+ * the same order as in a real engine. An error thrown inside a timer becomes
+ * an output line, like the code lab's "asynchronous error" lines.
+ */
+async function run(code: string, tests: CodeTest[] = []): Promise<Run> {
   const logs: string[] = [];
   const out = (...args: unknown[]) => logs.push(args.map((a) => inspect(a)).join(' '));
   const fakeConsole = { log: out, info: out, debug: out, warn: out, error: out };
+  const timers = new Map<number, Timer>();
+  let now = 0;
+  let seq = 0;
+  let nextId = 1;
+  const add = (cb: unknown, ms: unknown, args: unknown[], every?: boolean) => {
+    const id = nextId++;
+    const delay = Math.max(0, Number(ms) || 0);
+    timers.set(id, { id, at: now + delay, seq: seq++, cb, args, every: every ? Math.max(1, delay) : undefined });
+    return id;
+  };
+  const setTimeout_ = (cb: unknown, ms?: unknown, ...args: unknown[]) => add(cb, ms, args);
+  const setInterval_ = (cb: unknown, ms?: unknown, ...args: unknown[]) => add(cb, ms, args, true);
+  const clear = (id: unknown) => { timers.delete(Number(id)); };
   const body = `"use strict";\n${code}\n;return [${tests.map((t) => `function () { return (${t.assert}); }`).join(',\n')}];`;
   let thunks: (() => unknown)[] | null = null;
   let error: string | undefined;
   try {
-    thunks = new Function('console', body)(fakeConsole) as () => unknown[] as unknown as (() => unknown)[];
+    thunks = new Function('console', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', body)(fakeConsole, setTimeout_, clear, setInterval_, clear) as (() => unknown)[];
   } catch (e) {
-    error = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+    error = describe_(e);
+  }
+  // Let every pending promise job run (setImmediate fires only after the microtask queue is empty).
+  const settle = () => new Promise<void>((r) => setImmediate(r));
+  await settle();
+  for (let guard = 0; timers.size > 0 && guard < 5000; guard++) {
+    const t = [...timers.values()].sort((a, b) => a.at - b.at || a.seq - b.seq)[0]!;
+    now = t.at;
+    if (t.every !== undefined) { t.at = now + t.every; t.seq = seq++; } else timers.delete(t.id);
+    try { if (typeof t.cb === 'function') t.cb(...t.args); } catch (e) { logs.push(describe_(e)); }
+    await settle();
   }
   const results = tests.map((_, i) => {
     if (!thunks) return false;
@@ -48,37 +81,37 @@ function run(code: string, tests: CodeTest[] = []): Run {
 const authored = topics.filter((t) => t.lesson);
 
 describe('content correctness: the code does what the lesson says', () => {
-  it('every code lab solution passes all of its tests, and the starter code does not', () => {
+  it('every code lab solution passes all of its tests, and the starter code does not', async () => {
     for (const t of authored) {
       for (const a of t.lesson!.activities) {
         if (a.kind !== 'code') continue;
-        const sol = run(a.solution, a.tests);
+        const sol = await run(a.solution, a.tests);
         expect(sol.error, `${t.id}/${a.id} solution threw`).toBeUndefined();
         a.tests.forEach((test, i) => expect(sol.results[i], `${t.id}/${a.id} solution fails "${test.description}"`).toBe(true));
-        const starter = run(a.starterCode, a.tests);
+        const starter = await run(a.starterCode, a.tests);
         expect(starter.results.every(Boolean), `${t.id}/${a.id}: the starter code already passes every test`).toBe(false);
       }
     }
   });
 
-  it('every debugging exercise: the buggy code fails a test, the fix passes all', () => {
+  it('every debugging exercise: the buggy code fails a test, the fix passes all', async () => {
     for (const t of authored) {
       for (const a of t.lesson!.activities) {
         if (a.kind !== 'debug') continue;
-        const bug = run(a.buggyCode, a.tests);
+        const bug = await run(a.buggyCode, a.tests);
         expect(bug.results.every(Boolean), `${t.id}/${a.id}: the buggy code passes every test`).toBe(false);
-        const fix = run(a.solution, a.tests);
+        const fix = await run(a.solution, a.tests);
         expect(fix.error, `${t.id}/${a.id} solution threw`).toBeUndefined();
         a.tests.forEach((test, i) => expect(fix.results[i], `${t.id}/${a.id} fix fails "${test.description}"`).toBe(true));
       }
     }
   });
 
-  it('every trace prints exactly what its steps narrate', () => {
+  it('every trace prints exactly what its steps narrate', async () => {
     for (const t of authored) {
       for (const s of t.lesson!.sections) {
         if (s.kind !== 'trace') continue;
-        const r = run(s.code);
+        const r = await run(s.code);
         const printed = r.error ? [...r.logs, r.error] : r.logs;
         // The code lab adds "(line N)" to errors; narration may show it the same way.
         const narrated = s.steps.flatMap((st) => (st.out === undefined ? [] : [st.out.replace(/ \(line \d+\)$/, '')]));
@@ -87,14 +120,14 @@ describe('content correctness: the code does what the lesson says', () => {
     }
   });
 
-  it('every fill-in "what does this print?" accepts what the code really prints', () => {
+  it('every fill-in "what does this print?" accepts what the code really prints', async () => {
     for (const t of authored) {
       for (const a of t.lesson!.activities) {
         if (a.kind !== 'quiz') continue;
         for (const q of a.questions) {
           // Only questions that ask for the whole output ("What does this print?").
           if (q.type !== 'fill' || q.style !== 'predict-output' || !q.code || !/^What does this print\?/.test(q.prompt)) continue;
-          const r = run(q.code);
+          const r = await run(q.code);
           const printed = (r.error ? [...r.logs, r.error] : r.logs).join('\n');
           const accepted = q.accept.map(normaliseAnswer);
           expect(accepted, `${t.id}/${a.id}/${q.id} prints "${printed}"`).toContain(normaliseAnswer(printed));

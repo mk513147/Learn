@@ -265,6 +265,41 @@ await step('map: wheel zoom and drag pan change the viewport (and keep working)'
   assert((await page.locator('.skill-map').getAttribute('class')).includes('zoom-far'), 'fit should show the far zoom level');
 });
 
+await step('map: trackpad two-finger scroll pans, pinch zooms, double-click zooms in', async () => {
+  const world = page.locator('.map-svg > g');
+  const scaleOf = (t) => Number(/scale\(([\d.]+)\)/.exec(t ?? '')?.[1]);
+  const wheel = (init) => page.evaluate((i) => {
+    const el = document.querySelector('.skill-map');
+    const r = el.getBoundingClientRect();
+    el.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, deltaMode: 0, ...i }));
+  }, init);
+  const start = await world.getAttribute('transform');
+  for (let n = 0; n < 6; n++) await wheel({ deltaX: 6, deltaY: 9 });
+  await page.waitForTimeout(250);
+  const scrolled = await world.getAttribute('transform');
+  assert(scrolled !== start, 'two-finger scroll did not pan');
+  assert(Math.abs(scaleOf(scrolled) - scaleOf(start)) < 1e-6, 'two-finger scroll changed the zoom');
+  for (let n = 0; n < 6; n++) await wheel({ deltaY: -8, ctrlKey: true });
+  await page.waitForTimeout(250);
+  const pinched = await world.getAttribute('transform');
+  assert(scaleOf(pinched) > scaleOf(scrolled), 'pinch out did not zoom in');
+  await page.waitForTimeout(400);
+  const box = await page.locator('.skill-map').boundingBox();
+  // Find empty space (not a node) for the double-click.
+  const spot = await page.evaluate(({ x, y, w, h }) => {
+    for (let fy = 0.15; fy < 0.9; fy += 0.07) for (let fx = 0.1; fx < 0.6; fx += 0.07) {
+      const px = x + w * fx, py = y + h * fy;
+      const hit = document.elementFromPoint(px, py);
+      if (hit && hit.closest('.skill-map') && !hit.closest('.node, .minimap, button, .topic-panel')) return { px, py };
+    }
+    return null;
+  }, { x: box.x, y: box.y, w: box.width, h: box.height });
+  assert(spot, 'no empty map space found for double-click');
+  await page.mouse.dblclick(spot.px, spot.py);
+  await page.waitForTimeout(600);
+  assert(scaleOf(await world.getAttribute('transform')) > scaleOf(pinched), 'double-click did not zoom in');
+});
+
 await step('keyboard: Tab reaches map nodes and Enter opens the panel', async () => {
   await page.locator('.skill-map').focus();
   await page.keyboard.press('Tab');
@@ -828,10 +863,15 @@ const FUNDAMENTALS = [
   'fund.functions', 'fund.objects', 'fund.loops', 'fund.scope', 'fund.closures', 'fund.recursion', 'fund.arrays',
   'fund.memory-references', 'fund.data-structures', 'fund.algorithms', 'fund.error-handling', 'fund.debugging',
 ];
+const JS_DEEP_DIVE = [
+  'js.execution-context', 'js.call-stack', 'js.heap', 'js.hoisting', 'js.callbacks', 'js.event-loop', 'js.micro-macro',
+  'js.promises', 'js.async-await', 'js.closures-practice', 'js.prototypes', 'js.this', 'js.modules', 'js.copying',
+  'js.immutability', 'js.ts-types', 'js.generics', 'js.narrowing', 'js.discriminated-unions', 'js.runtime-validation',
+];
 await step('fundamentals: a backup with the whole module mastered unlocks every lesson', async () => {
   const data = JSON.parse(readFileSync(backupPath, 'utf8'));
   const now = new Date().toISOString();
-  for (const id of FUNDAMENTALS) data.progress.topics[id] = { ...data.progress.topics[id], startedAt: now, masteredAt: now };
+  for (const id of [...FUNDAMENTALS, ...JS_DEEP_DIVE]) data.progress.topics[id] = { ...data.progress.topics[id], startedAt: now, masteredAt: now };
   const unlocked = join(mkdtempSync(join(tmpdir(), 'odyssey-')), 'fundamentals-unlocked.json');
   writeFileSync(unlocked, JSON.stringify(data));
   await go('#/settings');
@@ -843,8 +883,8 @@ await step('fundamentals: a backup with the whole module mastered unlocks every 
 });
 
 metrics.fundamentalsActivitiesOpened = 0;
-for (const id of FUNDAMENTALS) {
-  await step(`fundamentals: ${id} lesson and all its activities render`, async () => {
+for (const id of [...FUNDAMENTALS, ...JS_DEEP_DIVE]) {
+  await step(`lessons: ${id} lesson and all its activities render`, async () => {
     await go(`#/topic/${id}`);
     await page.locator('#lesson-title').waitFor();
     const titles = await page.locator('.activity-card h3').allTextContents();
@@ -874,7 +914,7 @@ await step('navigation edge cases: unknown route, unknown topic, locked activity
   await page.locator('h1', { hasText: 'Unknown topic' }).waitFor();
   await go('#/topic/arch.trade-offs/activity/x');
   await page.locator('h1', { hasText: 'Unknown activity' }).waitFor();
-  await go('#/topic/js.event-loop');
+  await go('#/topic/web.dns');
   await page.locator('h1', { hasText: 'not authored yet' }).waitFor();
 });
 

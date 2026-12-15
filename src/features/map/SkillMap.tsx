@@ -259,31 +259,122 @@ export const SkillMap = forwardRef<SkillMapHandle, Props>(function SkillMap({ se
 
   /* ---------------- input ---------------- */
 
+  const stopAnimation = () => {
+    if (animRef.current) cancelAnimationFrame(animRef.current);
+    animRef.current = undefined;
+  };
+
+  /*
+   * Wheel input comes from three different gestures, which browsers all report as `wheel`:
+   * - a mouse wheel notch: zoom around the cursor (as before);
+   * - a trackpad pinch: reported as a wheel event with ctrlKey set; zoom;
+   * - a trackpad two-finger scroll: small, often diagonal steps; pan, like dragging.
+   * A mouse notch is large (about 100 px) and purely vertical. Trackpad scrolls have a
+   * sideways part or small steps; once a trackpad stream starts it stays a pan until it stops.
+   */
   useEffect(() => {
     const el = containerRef.current!;
     let settleTimer: number | undefined;
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const rect = el.getBoundingClientRect();
-      const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018));
-      zoomAt(factor, e.clientX - rect.left, e.clientY - rect.top, false);
+    let lastTrackpadAt = -Infinity;
+    const scheduleSettle = () => {
       window.clearTimeout(settleTimer);
       settleTimer = window.setTimeout(settle, 120);
     };
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      stopAnimation();
+      const rect = el.getBoundingClientRect();
+      const cx = e.clientX - rect.left;
+      const cy = e.clientY - rect.top;
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? rect.height : 1;
+      const dx = e.deltaX * unit;
+      const dy = e.deltaY * unit;
+      const v = viewRef.current;
+      if (e.ctrlKey || e.metaKey) {
+        // Pinch on a trackpad, or Ctrl + mouse wheel.
+        zoomAt(Math.exp(-Math.max(-50, Math.min(50, dy)) * 0.01), cx, cy, false);
+      } else if (e.deltaMode === 0 && (e.deltaX !== 0 || Math.abs(e.deltaY) < 50 || e.timeStamp - lastTrackpadAt < 250)) {
+        lastTrackpadAt = e.timeStamp;
+        setView({ ...v, x: v.x - dx, y: v.y - dy }, false);
+      } else if (e.shiftKey) {
+        // Shift + mouse wheel pans sideways.
+        setView({ ...v, x: v.x - (dy || dx) }, false);
+      } else {
+        zoomAt(Math.exp(-dy * 0.0018), cx, cy, false);
+      }
+      scheduleSettle();
+    };
+    // Safari / WebKit report trackpad pinches as gesture events instead.
+    let gestureStartK = 1;
+    const onGestureStart = (e: Event) => { e.preventDefault(); stopAnimation(); gestureStartK = viewRef.current.k; };
+    const onGestureChange = (e: Event) => {
+      e.preventDefault();
+      const g = e as Event & { scale?: number; clientX?: number; clientY?: number };
+      const rect = el.getBoundingClientRect();
+      const v = viewRef.current;
+      const target = gestureStartK * (g.scale ?? 1);
+      zoomAt(target / v.k, (g.clientX ?? rect.left + rect.width / 2) - rect.left, (g.clientY ?? rect.top + rect.height / 2) - rect.top, false);
+      scheduleSettle();
+    };
     el.addEventListener('wheel', onWheel, { passive: false });
+    el.addEventListener('gesturestart', onGestureStart);
+    el.addEventListener('gesturechange', onGestureChange);
     return () => {
       el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('gesturestart', onGestureStart);
+      el.removeEventListener('gesturechange', onGestureChange);
       window.clearTimeout(settleTimer);
     };
-  }, [zoomAt, settle]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zoomAt, settle, setView]);
 
+  /*
+   * Pointer input: one pointer drags to pan; two pointers (fingers on a touch screen)
+   * pinch to zoom and move together to pan.
+   */
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ dist: number; mx: number; my: number; view: Viewport } | null>(null);
   const drag = useRef<{ id: number; sx: number; sy: number; vx: number; vy: number; moved: boolean } | null>(null);
+  const gestureMoved = useRef(false);
+
+  const pinchFrame = () => {
+    const pts = [...pointers.current.values()];
+    const a = pts[0]!;
+    const b = pts[1]!;
+    const rect = containerRef.current!.getBoundingClientRect();
+    return { dist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), mx: (a.x + b.x) / 2 - rect.left, my: (a.y + b.y) / 2 - rect.top };
+  };
+
   const onPointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0) return;
-    if (animRef.current) cancelAnimationFrame(animRef.current);
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    stopAnimation();
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2) {
+      // A second finger: switch from dragging to pinching.
+      drag.current = null;
+      for (const id of pointers.current.keys()) {
+        try { containerRef.current?.setPointerCapture(id); } catch { /* pointer already gone */ }
+      }
+      pinch.current = { ...pinchFrame(), view: { ...viewRef.current } };
+      gestureMoved.current = true;
+      return;
+    }
+    if (pointers.current.size > 2) return;
+    gestureMoved.current = false;
     drag.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, vx: viewRef.current.x, vy: viewRef.current.y, moved: false };
   };
   const onPointerMove = (e: React.PointerEvent) => {
+    if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const p = pinch.current;
+    if (p && pointers.current.size >= 2) {
+      const f = pinchFrame();
+      const k = Math.min(MAX_K, Math.max(MIN_K, p.view.k * (f.dist / p.dist)));
+      // Keep the point that was under the fingers' midpoint under the midpoint as it moves.
+      const wx = (p.mx - p.view.x) / p.view.k;
+      const wy = (p.my - p.view.y) / p.view.k;
+      setView({ k, x: f.mx - wx * k, y: f.my - wy * k }, false);
+      return;
+    }
     const d = drag.current;
     if (!d || d.id !== e.pointerId) return;
     const dx = e.clientX - d.sx;
@@ -291,17 +382,25 @@ export const SkillMap = forwardRef<SkillMapHandle, Props>(function SkillMap({ se
     if (!d.moved && Math.hypot(dx, dy) < 4) return;
     if (!d.moved) {
       d.moved = true;
+      gestureMoved.current = true;
       containerRef.current?.setPointerCapture(e.pointerId);
       containerRef.current?.classList.add('is-panning');
     }
     setView({ ...viewRef.current, x: d.vx + dx, y: d.vy + dy }, false);
   };
   const endDrag = (e: React.PointerEvent) => {
+    if (!pointers.current.delete(e.pointerId)) return;
+    const wasPinching = pinch.current !== null;
+    if (wasPinching && pointers.current.size < 2) pinch.current = null;
     const d = drag.current;
-    if (!d || d.id !== e.pointerId) return;
-    drag.current = null;
+    if (d && d.id === e.pointerId) drag.current = null;
+    if (pointers.current.size > 0) {
+      if (wasPinching) settle();
+      return; // wait until the last finger lifts
+    }
     containerRef.current?.classList.remove('is-panning');
-    if (d.moved) {
+    if (gestureMoved.current) {
+      gestureMoved.current = false;
       settle();
       // Swallow the click that follows a drag so panning never opens a node.
       const swallow = (ev: Event) => {
@@ -311,6 +410,18 @@ export const SkillMap = forwardRef<SkillMapHandle, Props>(function SkillMap({ se
       window.addEventListener('click', swallow, true);
       window.setTimeout(() => window.removeEventListener('click', swallow, true), 0);
     }
+  };
+
+  /** Double-click (or double-tap) empty space to zoom in there; hold Shift to zoom out. */
+  const onDoubleClick = (e: React.MouseEvent) => {
+    if ((e.target as Element).closest('.node, .minimap, button')) return;
+    const rect = containerRef.current!.getBoundingClientRect();
+    const v = viewRef.current;
+    const factor = e.shiftKey ? 0.5 : 2;
+    const cx = e.clientX - rect.left;
+    const cy = e.clientY - rect.top;
+    const k = Math.min(MAX_K, Math.max(MIN_K, v.k * factor));
+    animateTo({ k, x: cx - ((cx - v.x) / v.k) * k, y: cy - ((cy - v.y) / v.k) * k });
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -353,11 +464,12 @@ export const SkillMap = forwardRef<SkillMapHandle, Props>(function SkillMap({ se
       className={`skill-map zoom-${zoomBand}${related ? ' has-selection' : ''}`}
       tabIndex={0}
       role="application"
-      aria-label="Knowledge map. Use arrow keys to pan, plus and minus to zoom, 0 to fit. Tab to move between topics."
+      aria-label="Knowledge map. Drag or scroll with two fingers to pan; pinch or use the mouse wheel to zoom. Use arrow keys to pan, plus and minus to zoom, 0 to fit. Tab to move between topics."
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
+      onDoubleClick={onDoubleClick}
       onKeyDown={onKeyDown}
     >
       <div className="map-backdrop" aria-hidden="true">
