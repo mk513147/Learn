@@ -95,7 +95,7 @@ function QuestionCard({ index, question: q, answer, onAnswer, result, locked }: 
         <span className="q-style">{styleLabel}{multi ? ' · select all that apply' : ''}</span>
       </legend>
       <p className="q-prompt">{inline(q.prompt)}</p>
-      {q.code && <CodeBlock code={q.code} language="js" copyable={false} />}
+      {q.code && <CodeBlock code={q.code} language={q.codeLanguage ?? 'js'} copyable={false} />}
 
       {q.type === 'choice' ? (
         <div className="options" role={multi ? 'group' : 'radiogroup'} aria-label={`Options for question ${index + 1}`}>

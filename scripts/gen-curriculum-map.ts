@@ -15,6 +15,8 @@ const AUTHORED = new Set([
   'js.event-loop', 'js.micro-macro', 'js.promises', 'js.async-await', 'js.closures-practice',
   'js.prototypes', 'js.this', 'js.modules', 'js.copying', 'js.immutability',
   'js.ts-types', 'js.generics', 'js.narrowing', 'js.discriminated-unions', 'js.runtime-validation',
+  // How the Web Works: every topic is authored.
+  ...topicOutline.filter((t) => t.moduleId === 'web').map((t) => t.id),
 ]);
 const TIER_LETTER = { foundation: 'F', core: 'C', advanced: 'A', capstone: 'X' } as const;
 const title = new Map(topicOutline.map((t) => [t.id, t.title]));

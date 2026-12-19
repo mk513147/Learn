@@ -21,6 +21,8 @@ export function themeScheme(theme: Theme): ColorScheme {
   return THEMES.find((t) => t.id === theme)?.scheme ?? 'dark';
 }
 export type MotionPreference = 'system' | 'reduced' | 'full';
+/** What a two-finger scroll on a trackpad does on the knowledge map. */
+export type TrackpadScroll = 'zoom' | 'pan';
 
 export interface Settings {
   theme: Theme;
@@ -30,6 +32,8 @@ export interface Settings {
   sandboxTimeoutMs: number;
   /** Show the minimap on the knowledge map. */
   showMinimap: boolean;
+  /** Knowledge map: a two-finger trackpad scroll zooms (default) or pans. */
+  trackpadScroll: TrackpadScroll;
   /** Desktop app: look for a new version when the app starts (needs internet; skipped when offline). */
   checkForUpdates: boolean;
 }
@@ -40,6 +44,7 @@ export const defaultSettings: Settings = {
   editorFontSize: 14,
   sandboxTimeoutMs: 2000,
   showMinimap: true,
+  trackpadScroll: 'zoom',
   checkForUpdates: true,
 };
 
@@ -54,6 +59,7 @@ export function parseSettings(raw: unknown): Settings {
     editorFontSize: clamp(r.editorFontSize, 11, 22, defaultSettings.editorFontSize),
     sandboxTimeoutMs: clamp(r.sandboxTimeoutMs, 500, 10_000, defaultSettings.sandboxTimeoutMs),
     showMinimap: typeof r.showMinimap === 'boolean' ? r.showMinimap : defaultSettings.showMinimap,
+    trackpadScroll: r.trackpadScroll === 'pan' || r.trackpadScroll === 'zoom' ? r.trackpadScroll : defaultSettings.trackpadScroll,
     checkForUpdates: typeof r.checkForUpdates === 'boolean' ? r.checkForUpdates : defaultSettings.checkForUpdates,
   };
 }

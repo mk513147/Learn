@@ -82,4 +82,10 @@ describe('backup import/export', () => {
   it('sanitises settings field by field', () => {
     expect(parseSettings({ theme: 'neon', editorFontSize: 999, sandboxTimeoutMs: 1 })).toEqual({ ...defaultSettings, editorFontSize: 22, sandboxTimeoutMs: 500 });
   });
+
+  it('trackpad scroll zooms by default, keeps a saved choice and rejects anything else', () => {
+    expect(parseSettings({}).trackpadScroll).toBe('zoom');
+    expect(parseSettings({ trackpadScroll: 'pan' }).trackpadScroll).toBe('pan');
+    expect(parseSettings({ trackpadScroll: 'spin' }).trackpadScroll).toBe('zoom');
+  });
 });

@@ -1,5 +1,5 @@
 import { concepts, type Concept } from './concepts';
-import type { Activity, DiagramId, Lesson, Topic, TopicId } from './types';
+import type { Activity, CodeLanguage, DiagramId, Lesson, Topic, TopicId } from './types';
 
 /** The text each interactive diagram shows (exported by the diagram components). */
 export type DiagramText = Partial<Record<DiagramId, string[]>>;
@@ -56,12 +56,26 @@ export function lessonPieces(lesson: Lesson, diagrams: DiagramText = {}): Piece[
         });
         break;
       case 'summary': s.points.forEach((p) => add(at, p, 'prose')); break;
+      case 'sequence':
+        add(at, s.heading, 'prose'); add(at, s.intro, 'prose');
+        s.lanes.forEach((l) => { add(at, l.label, 'prose'); add(at, l.sub, 'prose'); });
+        s.steps.forEach((st, j) => { add(`${at} step ${j + 1}`, st.label, 'auto'); add(`${at} step ${j + 1}`, st.note, 'prose'); });
+        break;
+      case 'pipeline':
+        add(at, s.heading, 'prose'); add(at, s.intro, 'prose');
+        s.stages.forEach((st, j) => { add(`${at} stage ${j + 1}`, st.name, 'prose'); add(`${at} stage ${j + 1}`, st.detail, 'prose'); add(`${at} stage ${j + 1}`, st.view, 'auto'); });
+        break;
     }
   });
   lesson.commonMistakes.forEach((m, i) => { add(`mistake ${i + 1}`, m.mistake, 'prose'); add(`mistake ${i + 1}`, m.why, 'prose'); add(`mistake ${i + 1}`, m.fix, 'prose'); });
   lesson.realWorld.forEach((r, i) => add(`real world ${i + 1}`, r, 'prose'));
   lesson.activities.forEach((a) => out.push(...activityPieces(a)));
   return out;
+}
+
+/** Quiz code is JavaScript unless the question names another language. */
+function isJs(language: CodeLanguage | undefined): boolean {
+  return language === undefined || language === 'js' || language === 'ts';
 }
 
 function activityPieces(a: Activity): Piece[] {
@@ -75,7 +89,7 @@ function activityPieces(a: Activity): Piece[] {
     case 'quiz':
       for (const q of a.questions) {
         const w = `${at}/${q.id}`;
-        add(w, q.prompt, 'prose'); add(w, q.code, 'js'); add(w, q.explanation, 'prose');
+        add(w, q.prompt, 'prose'); add(w, q.code, isJs(q.codeLanguage) ? 'js' : 'prose'); add(w, q.explanation, 'prose');
         if (q.type === 'choice') for (const o of q.options) { add(w, o.text, 'auto'); add(w, o.feedback, 'prose'); }
       }
       break;

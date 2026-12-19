@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-12, updated 2026-12-13 after the beginner-friendliness pass ([§7](#7-beginner-friendliness-pass-2026-12-13)) · **Machine:** Windows 10 Pro 19045, 8 GB RAM, Node 24.21, Microsoft Edge and WebView2 158, Rust 1.100.1, Tauri 2.13
 
-This report lists only what was run and observed. Anything not run is listed under [Not verified](#8-not-verified).
+This report lists only what was run and observed. Anything not run is listed under [Not verified](#11-not-verified).
 
 **The suite runs against two targets:**
 1. The production web build in headless Microsoft Edge.
@@ -45,7 +45,7 @@ $env:E2E_APP = "$PWD\src-tauri\target\release\code-odyssey.exe"; npm run test:e2
 | `ActivityScreen-*.js` | 38 KB | — | Lazily |
 | `index-*.css` | 43 KB | 9.7 KB | At startup |
 
-## 3. Unit tests: Vitest, 78 tests, all passing (88 after §8, 101 after §9)
+## 3. Unit tests: Vitest, 78 tests, all passing (88 after §8, 101 after §9, 109 after §10)
 
 | File | Tests | What it covers |
 |---|---|---|
@@ -226,7 +226,7 @@ Found and fixed during the review:
 | **Upgrade over a real 0.1.0 install** | The user's per-user NSIS install of 0.1.0, holding 290 XP and 3 mastered topics, was upgraded with the 0.2.0 installer (`/S`, exit code 0). Afterwards the app reports 0.2.0, and **the same 290 XP and 3 mastered topics** are stored and shown. Its data folder was backed up beforehand |
 | Manual check before anything was published | It answered with a plain-language "no update information" message, and the app carried on |
 
-**Not verified yet:** the full automatic update, where an installed app finds a newer published release, downloads it, checks its signature, installs and restarts. That needs a release on GitHub and then a newer one.
+**Verified later (2026-12-19):** the full automatic update. The user's installed app found the published 0.3.0 release, downloaded it, checked its signature, installed it and restarted, and they confirmed it works as expected. The user installs updates themselves; automated tests never touch the installed app.
 
 ## 9. Programming Fundamentals completed (2026-12-14)
 
@@ -243,7 +243,25 @@ Ten lessons were added, so all 17 topics of the module are now authored: Loops, 
 
 **Not verified:** the desktop E2E was not run for this change, and no learner has tried the new lessons yet.
 
-## 10. Not verified
+## 10. How the Web Works completed (2026-12-19)
+
+Twenty lessons were added, so all 22 topics of the module are authored: IP Addresses, DNS, TCP, TLS & HTTPS, HTTP, HTTP Methods, HTTP Status Codes, Headers, Cookies, Sessions, Local & Session Storage, CORS, How Browsers Work, the DOM, the CSSOM, the Rendering Pipeline, Browser Networking, HTTP Caching, CDNs and WebSockets. Each has new words, an analogy, an animated message sequence or stage pipeline, a summary, common mistakes, real-world uses, a practice game or code lab, and an assessment. CORS and HTTP Caching have code labs, so they now also need Functions, Conditionals and Objects; Local & Session Storage now needs Sessions and Objects.
+
+Also in this release: Previous/Next buttons under every activity and Next lesson / Previous lesson along the learning path (`src/content/flow.ts`), and a two-finger trackpad scroll that zooms the knowledge map (sideways pans; a setting restores panning).
+
+| Check | How | Result |
+|---|---|---|
+| Beginner lint | `npm test` | 0 forward references, 0 sentences over 26 words, 0 undefined terms in all 61 lessons. New lexicon concepts (packets, port, handshake, certificates, idempotency, web storage, CORS, DevTools, DOM, CSSOM, rendering steps, CDN, HTTP/2, WebSockets, XSS, CSRF) now guard later modules |
+| Content is correct when run | `src/content/correctness.test.ts` | The storage walk-through prints what it shows; the CORS lab (7 tests) and caching lab (8 tests) solutions pass every test while their starter code fails |
+| **Independent fact-check** | Two reviewers who did not write the lessons read all 20, ran both labs and checked every Content-Length byte count | No quiz had a wrong marked answer. 27 inaccuracies were found and fixed, among them: selector strength explained by "fewer elements" (it depends on the kind of selector), the CORS preflight rule, a credentialed read allowed without Allow-Credentials in the lab, the SameSite default (only Chrome and Edge use Lax), Content-Length counting bytes not characters, missing html/head nodes in the DOM tree, a CDN purge presented as a complete fix, and the TLS 1.3 handshake order |
+| Learning path | New `src/content/flow.test.ts` | Every topic comes after all its prerequisites; practice is listed before assessments; Next/Previous link only authored lessons |
+| Curriculum map | New test | `curriculum-map.md` marks exactly the 61 authored lessons |
+| Unit tests | `npm test` | 109/109 |
+| Browser E2E | `npm run test:e2e` | 111/111. New: trackpad scroll up/down zooms and sideways pans; a sequence diagram adds one row per step and a pipeline moves stage by stage; Next goes through every activity of a lesson and on to the next lesson, and Back returns. All 22 web lessons and their activities open without errors |
+
+**Not verified:** the desktop E2E was not run for this change, and no learner has tried the new lessons yet.
+
+## 11. Not verified
 
 - **Uninstalling, and the MSI installer.** Upgrading with the NSIS installer was tested (§8); uninstalling and the MSI were not.
 - **Code signing.** The installers are unsigned, so SmartScreen will warn on install.

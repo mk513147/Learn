@@ -2,7 +2,7 @@
 
 > Generated from `src/content/curriculum.ts` by `node scripts/gen-curriculum-map.ts`. Do not edit by hand.
 
-**12 modules · 214 topics · 41 fully authored lessons.**
+**12 modules · 214 topics · 61 fully authored lessons.**
 
 Tiers: **F** foundation · **C** core · **A** advanced · **X** capstone. ✅ = lesson, exercises and assessment authored; ◌ = outlined (title, summary, prerequisites) and shown honestly as "outline only" in the app.
 
@@ -67,26 +67,26 @@ Follow a request from the address bar to a server and back again.
 |---|---|---|---|---|
 | ✅ | Client–Server Architecture | F | — | Who asks, who answers, and what travels between them. |
 | ✅ | The Life of a Request | C | Client–Server Architecture | Every stage from clicking a button to seeing the result. |
-| ◌ | IP Addresses | F | Client–Server Architecture | How machines are addressed on a network. |
-| ◌ | DNS | C | IP Addresses | Turning names into addresses, and why it is cached everywhere. |
-| ◌ | TCP | C | IP Addresses | Reliable, ordered byte streams and the handshake. |
-| ◌ | TLS & HTTPS | C | TCP | Encryption, certificates and trust. |
-| ◌ | HTTP | C | TCP, The Life of a Request | The text protocol of the web: requests and responses. |
-| ◌ | HTTP Methods | C | HTTP | GET, POST, PUT, PATCH, DELETE — safety and idempotency. |
-| ◌ | HTTP Status Codes | C | HTTP | 2xx, 3xx, 4xx, 5xx — what each family promises. |
-| ◌ | Headers | C | HTTP | Metadata that controls caching, content and security. |
-| ◌ | Cookies | C | Headers | Server-set state the browser sends back automatically. |
-| ◌ | Sessions | C | Cookies | Remembering a user between stateless requests. |
-| ◌ | Local & Session Storage | C | Cookies | Browser key–value storage and its security limits. |
-| ◌ | CORS | A | Headers, HTTP Methods | The same-origin policy and how servers relax it. |
-| ◌ | How Browsers Work | C | Client–Server Architecture | Processes, the networking stack and the rendering engine. |
-| ◌ | The DOM | C | How Browsers Work | The live object tree built from HTML. |
-| ◌ | The CSSOM | C | How Browsers Work | Parsed styles and how they combine with the DOM. |
-| ◌ | The Rendering Pipeline | A | The DOM, The CSSOM | Style, layout, paint, composite — and what triggers each. |
-| ◌ | Browser Networking | A | HTTP, TLS & HTTPS | Connection reuse, HTTP/2 multiplexing and priorities. |
-| ◌ | HTTP Caching | A | Headers | Cache-Control, ETags and stale data. |
-| ◌ | CDNs | A | HTTP Caching, DNS | Serving content from the edge. |
-| ◌ | WebSockets | A | HTTP | Long-lived bidirectional connections. |
+| ✅ | IP Addresses | F | Client–Server Architecture | How machines are addressed on a network. |
+| ✅ | DNS | C | IP Addresses | Turning names into addresses, and why it is cached everywhere. |
+| ✅ | TCP | C | IP Addresses | Reliable, ordered byte streams and the handshake. |
+| ✅ | TLS & HTTPS | C | TCP | Encryption, certificates and trust. |
+| ✅ | HTTP | C | TCP, The Life of a Request | The text protocol of the web: requests and responses. |
+| ✅ | HTTP Methods | C | HTTP | GET, POST, PUT, PATCH, DELETE — safety and idempotency. |
+| ✅ | HTTP Status Codes | C | HTTP | 2xx, 3xx, 4xx, 5xx — what each family promises. |
+| ✅ | Headers | C | HTTP | Metadata that controls caching, content and security. |
+| ✅ | Cookies | C | Headers | Server-set state the browser sends back automatically. |
+| ✅ | Sessions | C | Cookies | Remembering a user between stateless requests. |
+| ✅ | Local & Session Storage | C | Sessions, *Objects* | Browser key–value storage and its security limits. |
+| ✅ | CORS | A | Headers, HTTP Methods, *Functions & Scope*, *Conditional Statements*, *Objects* | The same-origin policy and how servers relax it. |
+| ✅ | How Browsers Work | C | Client–Server Architecture | Processes, the networking stack and the rendering engine. |
+| ✅ | The DOM | C | How Browsers Work | The live object tree built from HTML. |
+| ✅ | The CSSOM | C | How Browsers Work | Parsed styles and how they combine with the DOM. |
+| ✅ | The Rendering Pipeline | A | The DOM, The CSSOM | Style, layout, paint, composite — and what triggers each. |
+| ✅ | Browser Networking | A | HTTP, TLS & HTTPS | Connection reuse, HTTP/2 multiplexing and priorities. |
+| ✅ | HTTP Caching | A | Headers, *Functions & Scope*, *Conditional Statements*, *Objects* | Cache-Control, ETags and stale data. |
+| ✅ | CDNs | A | HTTP Caching, DNS | Serving content from the edge. |
+| ✅ | WebSockets | A | HTTP | Long-lived bidirectional connections. |
 
 ## 4. HTML, CSS & Frontend Fundamentals
 

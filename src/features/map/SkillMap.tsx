@@ -28,6 +28,11 @@ const MAP_MARGIN = 360;
 /** Width the topic panel covers on the right, plus breathing room. */
 const PANEL_CLEARANCE = 460;
 const VIEWPORT_KEY = 'code-odyssey:viewport';
+/** Zoom per pixel of wheel movement: a mouse notch is about 100 px, a trackpad sends many small steps. */
+const WHEEL_ZOOM = 0.0018;
+const TRACKPAD_ZOOM = 0.0025;
+/** A pause this long (ms) ends a trackpad scroll, so the next one can choose zoom or pan afresh. */
+const TRACKPAD_GAP = 250;
 
 let layoutCache: MapLayout | null = null;
 export function getLayout(): MapLayout {
@@ -62,6 +67,9 @@ interface Props {
 export const SkillMap = forwardRef<SkillMapHandle, Props>(function SkillMap({ selectedId, onSelect, showMinimap }, ref) {
   const layout = getLayout();
   const progress = useAppState((s) => s.progress);
+  const trackpadScroll = useAppState((s) => s.settings.trackpadScroll);
+  const trackpadScrollRef = useRef(trackpadScroll);
+  trackpadScrollRef.current = trackpadScroll;
   const reducedMotion = usePrefersReducedMotion();
   const containerRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<SVGGElement>(null);
@@ -266,16 +274,20 @@ export const SkillMap = forwardRef<SkillMapHandle, Props>(function SkillMap({ se
 
   /*
    * Wheel input comes from three different gestures, which browsers all report as `wheel`:
-   * - a mouse wheel notch: zoom around the cursor (as before);
+   * - a mouse wheel notch: zoom around the cursor;
    * - a trackpad pinch: reported as a wheel event with ctrlKey set; zoom;
-   * - a trackpad two-finger scroll: small, often diagonal steps; pan, like dragging.
+   * - a trackpad two-finger scroll: small, often diagonal steps. By default scrolling up or
+   *   down zooms around the cursor and scrolling sideways pans; with the "pan" setting
+   *   every direction pans, like dragging.
    * A mouse notch is large (about 100 px) and purely vertical. Trackpad scrolls have a
-   * sideways part or small steps; once a trackpad stream starts it stays a pan until it stops.
+   * sideways part or small steps. A trackpad scroll keeps the mode its first step chose
+   * (zoom or pan) until the fingers pause, so a slightly diagonal swipe never mixes the two.
    */
   useEffect(() => {
     const el = containerRef.current!;
     let settleTimer: number | undefined;
     let lastTrackpadAt = -Infinity;
+    let trackpadMode: 'zoom' | 'pan' = 'zoom';
     const scheduleSettle = () => {
       window.clearTimeout(settleTimer);
       settleTimer = window.setTimeout(settle, 120);
@@ -293,14 +305,19 @@ export const SkillMap = forwardRef<SkillMapHandle, Props>(function SkillMap({ se
       if (e.ctrlKey || e.metaKey) {
         // Pinch on a trackpad, or Ctrl + mouse wheel.
         zoomAt(Math.exp(-Math.max(-50, Math.min(50, dy)) * 0.01), cx, cy, false);
-      } else if (e.deltaMode === 0 && (e.deltaX !== 0 || Math.abs(e.deltaY) < 50 || e.timeStamp - lastTrackpadAt < 250)) {
+      } else if (e.deltaMode === 0 && (e.deltaX !== 0 || Math.abs(e.deltaY) < 50 || e.timeStamp - lastTrackpadAt < TRACKPAD_GAP)) {
+        // Two fingers on a trackpad.
+        if (e.timeStamp - lastTrackpadAt >= TRACKPAD_GAP) {
+          trackpadMode = trackpadScrollRef.current === 'pan' || e.shiftKey || Math.abs(dx) > Math.abs(dy) ? 'pan' : 'zoom';
+        }
         lastTrackpadAt = e.timeStamp;
-        setView({ ...v, x: v.x - dx, y: v.y - dy }, false);
+        if (trackpadMode === 'zoom') zoomAt(Math.exp(-Math.max(-60, Math.min(60, dy)) * TRACKPAD_ZOOM), cx, cy, false);
+        else setView({ ...v, x: v.x - dx, y: v.y - dy }, false);
       } else if (e.shiftKey) {
         // Shift + mouse wheel pans sideways.
         setView({ ...v, x: v.x - (dy || dx) }, false);
       } else {
-        zoomAt(Math.exp(-dy * 0.0018), cx, cy, false);
+        zoomAt(Math.exp(-dy * WHEEL_ZOOM), cx, cy, false);
       }
       scheduleSettle();
     };
@@ -464,7 +481,7 @@ export const SkillMap = forwardRef<SkillMapHandle, Props>(function SkillMap({ se
       className={`skill-map zoom-${zoomBand}${related ? ' has-selection' : ''}`}
       tabIndex={0}
       role="application"
-      aria-label="Knowledge map. Drag or scroll with two fingers to pan; pinch or use the mouse wheel to zoom. Use arrow keys to pan, plus and minus to zoom, 0 to fit. Tab to move between topics."
+      aria-label={`Knowledge map. Drag to pan${trackpadScroll === 'zoom' ? '; scroll up or down to zoom, sideways to pan' : '; scroll with two fingers to pan'}; pinch or use the mouse wheel to zoom. Use arrow keys to pan, plus and minus to zoom, 0 to fit. Tab to move between topics.`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={endDrag}

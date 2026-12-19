@@ -13,6 +13,7 @@ export const commandLine: Lesson = {
     { term: 'directory', plain: 'Another word for a folder.' },
     { term: 'path', plain: 'The route to a file or folder, written with slashes: `/home/learner/notes.txt`.' },
     { term: 'current directory', plain: 'The folder you are "standing in" right now. Relative paths start from here. `pwd` prints it.' },
+    { term: 'port', plain: 'A number that says which program on a computer should get a message. A setting such as PORT=3000 picks it.', concept: 'port' },
   ],
   sections: [
     {

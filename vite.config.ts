@@ -48,7 +48,9 @@ export default defineConfig({
   build: {
     target: 'es2022',
     sourcemap: false,
-    chunkSizeWarningLimit: 900,
+    // All lesson text ships in the main chunk. The app loads it from local disk,
+    // never over a network, so ~1.1 MB costs nothing noticeable.
+    chunkSizeWarningLimit: 1400,
   },
   server: { port: 5173, strictPort: true },
   test: {

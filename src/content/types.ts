@@ -101,9 +101,36 @@ export interface TraceStep {
   out?: string;
 }
 
+export type CodeLanguage = 'js' | 'ts' | 'text' | 'http' | 'sql' | 'shell' | 'html' | 'css';
+
+/** One lane (a machine or program) in a message sequence diagram. */
+export interface SequenceLane {
+  id: string;
+  label: string;
+  /** A single emoji that Windows 10 can draw. */
+  icon: string;
+  /** A short description under the label, such as "your browser". */
+  sub?: string;
+}
+
+/**
+ * One step of a sequence diagram: a message from one lane to another, or,
+ * when `to` is left out, something that happens inside one lane.
+ */
+export interface SequenceStep {
+  from: string;
+  to?: string;
+  /** The message itself, kept short: "SYN", "GET /notes". */
+  label: string;
+  /** Plain-language narration of this step. */
+  note: string;
+  /** 'bad' marks a failed or harmful message; 'good' a successful answer. */
+  tone?: 'bad' | 'good';
+}
+
 export type LessonSection =
   | { kind: 'text'; heading?: string; body: string }
-  | { kind: 'code'; heading?: string; language: 'js' | 'ts' | 'text' | 'http' | 'sql' | 'shell'; code: string; caption?: string }
+  | { kind: 'code'; heading?: string; language: CodeLanguage; code: string; caption?: string }
   | { kind: 'callout'; tone: 'insight' | 'warning' | 'tip'; title: string; body: string }
   | { kind: 'diagram'; diagramId: DiagramId; caption: string }
   | { kind: 'steps'; heading?: string; steps: { title: string; detail: string }[] }
@@ -112,7 +139,11 @@ export type LessonSection =
   /** Animated, step-by-step run of a short program: current line, variables and output. */
   | { kind: 'trace'; heading: string; intro?: string; code: string; steps: TraceStep[] }
   /** The few things to remember, in plain words. */
-  | { kind: 'summary'; points: string[] };
+  | { kind: 'summary'; points: string[] }
+  /** Animated messages between machines (2–5 lanes), one step at a time. */
+  | { kind: 'sequence'; heading: string; intro?: string; lanes: SequenceLane[]; steps: SequenceStep[] }
+  /** Animated stages of a process, one at a time; `view` is a small monospace picture of that stage. */
+  | { kind: 'pipeline'; heading: string; intro?: string; stages: { name: string; detail: string; view?: string }[] };
 
 /** Diagrams are interactive components registered by id. */
 export type DiagramId = 'execution-pipeline' | 'reference-boxes' | 'scope-chain' | 'message-exchange' | 'request-journey' | 'filesystem-tree' | 'session-timeline' | 'event-loop-board' | 'module-graph';
@@ -159,6 +190,8 @@ export interface ChoiceQuestion {
   style: 'concept' | 'predict-output' | 'code-reading' | 'scenario';
   prompt: string;
   code?: string;
+  /** Language of `code`; JavaScript when left out. */
+  codeLanguage?: CodeLanguage;
   options: { id: string; text: string; feedback?: string }[];
   /** One id = single choice; several ids = select all that apply. */
   correct: string[];
@@ -172,6 +205,8 @@ export interface FillQuestion {
   prompt: string;
   /** Code with a single `____` gap, rendered above the input. */
   code?: string;
+  /** Language of `code`; JavaScript when left out. */
+  codeLanguage?: CodeLanguage;
   /** Accepted answers, compared after whitespace/quote normalisation. */
   accept: string[];
   explanation: string;

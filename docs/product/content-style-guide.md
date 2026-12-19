@@ -47,10 +47,14 @@ When you add a new idea to the curriculum, add it to the lexicon too.
 | Part | Section kind | Purpose |
 |---|---|---|
 | An everyday comparison | `analogy` | Connects the idea to something the learner already knows. Pairs each everyday thing with the idea it stands for. Its `limits` text says where the comparison stops working, so it doesn't mislead. |
-| Something to watch | `trace` or `diagram` | A `trace` runs a short program one line at a time. It highlights the current line and shows the variables (changed values flash) and the output. A `diagram` is an interactive picture. |
+| Something to watch | `trace`, `diagram`, `sequence` or `pipeline` | A `trace` runs a short program one line at a time. It highlights the current line and shows the variables (changed values flash) and the output. A `diagram` is an interactive picture written as a component. A `sequence` shows messages travelling between 2–5 machines, one arrow per step; a `pipeline` steps through the stages of a process, each with a small text picture. Both are plain data, so a lesson needs no new component for them. |
 | The few things to remember | `summary` | Three to five plain sentences. Shown as "In plain words". |
 
 A trace's steps must point at real lines of its code (checked). Hide the variables panel by leaving out `vars` before the Variables lesson.
+
+A sequence's messages must go between its own lanes (checked). Keep each step's `label` short (it is drawn on the arrow) and put the explanation in its `note`. Mark failures with `tone: 'bad'` and successes with `tone: 'good'`.
+
+Quiz code is shown and checked as JavaScript. For an HTTP message, HTML or CSS, set the question's `codeLanguage` (`'http'`, `'html'`, `'css'` or `'text'`), so it is checked as words instead.
 
 ## 5. Shape of a lesson
 

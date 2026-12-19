@@ -1,6 +1,8 @@
 # Implementation roadmap
 
-**Status as of 2026-12-15.** Programming Fundamentals and the JavaScript & TypeScript Deep Dive are fully authored (41 lessons). The knowledge map supports trackpad pinch and two-finger scrolling.
+**Status as of 2026-12-19.** Programming Fundamentals, the JavaScript & TypeScript Deep Dive and How the Web Works are fully authored (61 lessons). Activities have Previous/Next buttons and lessons link to the next lesson on the learning path. On the knowledge map, a two-finger trackpad scroll zooms (sideways pans), and pinch zooms.
+
+Earlier status (2026-12-15): Programming Fundamentals and the JavaScript & TypeScript Deep Dive were fully authored (41 lessons).
 
 Earlier status (2026-12-13): Phases 1–4 are complete. Phase 5 has started with a beginner-friendliness pass (5.0, below), which also brought four new lessons. The app is verified in Microsoft Edge against the production build, and inside the packaged Tauri app; see the [verification report](verification-report.md).
 
@@ -75,7 +77,7 @@ Each phase is finished only when its exit criteria pass. A feature is not counte
 - An update banner with release notes, and a Settings → Updates card with an on/off switch and a manual check.
 - Progress is saved before installing; the update is not started if saving fails.
 - `npm run release -- <version>` does the whole release.
-- **Not verified yet:** installing an update over an existing install on a real PC (see the verification report).
+- **Verified by the user (2026-12-19):** the 0.3.0 update installed over their existing install on a real PC and works as expected.
 
 ## Phase 5: Content expansion
 
@@ -96,7 +98,7 @@ Each new lesson needs everything the style guide lists, and an assessment made o
 |---|---|
 | 5a ✅ | The rest of Programming Fundamentals: Loops, Scope, Closures, Recursion, Arrays, Memory & References, Data Structures, Algorithms, Error Handling and Debugging (done 2026-12-14; see [verification report §9](verification-report.md#9-programming-fundamentals-completed-2026-12-14)) |
 | 5b ½ ✅ | The whole JavaScript & TypeScript Deep Dive: 20 lessons, with event-loop and module-graph diagrams. The content checks now run timers and promises on a virtual clock (done 2026-12-15) |
-| 5b | How the Web Works (HTTP, DNS, cookies, CORS, caching) |
+| 5b ✅ | The whole How the Web Works module: 20 new lessons (22 in all), with data-driven animated message sequences and stage pipelines, and code labs for CORS and HTTP caching. Every lesson was fact-checked by an independent review (done 2026-12-19; see [verification report §10](verification-report.md#10-how-the-web-works-completed-2026-12-19)) |
 | 5c | HTML/CSS and React fundamentals, with code labs that render into the sandbox through a safe DOM shim |
 | 5d | Backend and databases, which need the SQL simulator (Phase 6) |
 | 5e | Quality, DevOps, Architecture and Real-World Engineering incidents |

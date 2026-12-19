@@ -15,8 +15,10 @@
 
 | Interaction | Mouse, trackpad and touch | Keyboard |
 |---|---|---|
-| Pan | Drag the background; two-finger scroll on a trackpad; Shift + wheel pans sideways | Arrow keys (map focused) |
-| Zoom | Wheel or trackpad pinch (zooms around the cursor); double-click empty space (Shift + double-click zooms out); two-finger pinch on a touch screen | `+` / `−`; `0` fits the whole map |
+| Pan | Drag the background; two-finger scroll sideways on a trackpad; Shift + wheel pans sideways | Arrow keys (map focused) |
+| Zoom | Wheel, two-finger scroll up or down on a trackpad, or trackpad pinch (all zoom around the cursor); double-click empty space (Shift + double-click zooms out); two-finger pinch on a touch screen | `+` / `−`; `0` fits the whole map |
+
+A trackpad scroll keeps the mode its first movement chose (zoom for up/down, pan for sideways) until the fingers pause for 250 ms, so a slightly diagonal swipe never mixes the two. **Settings → Appearance → Two-finger scroll** switches scrolling back to panning in every direction (pinch still zooms).
 | Select a node | Click | `Tab` to a node, then `Enter` or `Space` |
 | Close the panel | × button | `Esc` |
 | Search | Click the search box | `/` focuses it; `↑`/`↓` move; `Enter` flies to the node |
@@ -41,6 +43,14 @@ Visual behaviour:
 | **Code lab** | `Ctrl+Enter` runs. `Esc` then `Tab` leaves the editor. Reset asks for confirmation. Results are announced through a live region. |
 | **Terminal** | `↑`/`↓` history, `Tab` path completion, `Ctrl+L` clear, `Ctrl+C` cancel the line. Clicking anywhere focuses the input. |
 | **Quizzes** | Native radio buttons and checkboxes inside `fieldset`/`legend`. All questions are checked at once. Each question then shows correct/wrong, option-specific feedback and the explanation. |
+
+## Moving through the course
+
+- **Lesson → practice.** After the Concept section, a "Ready to try it yourself?" card opens the first activity not yet passed.
+- **Activity → activity.** Under every activity, a pager shows the lesson's activities as numbered steps (✓ when passed). **Previous** and **Next** move between them in the order the lesson lists them: practice first, then assessments. On the first activity, Previous returns to the lesson.
+- **Last activity → next lesson.** On the last activity, Next goes to the next lesson once it is unlocked; otherwise it returns to the lesson and says how many required activities are left. After a pass, the result banner offers the same Next step.
+- **Lesson → lesson.** The end of each lesson has Previous lesson / Next lesson buttons. A locked next lesson is shown disabled, with the topics to master first.
+- **The learning path** (`src/content/flow.ts`) is the curriculum order adjusted so every lesson comes after its prerequisites. Only authored lessons are on it.
 
 ## Feedback principles
 

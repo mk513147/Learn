@@ -265,7 +265,7 @@ await step('map: wheel zoom and drag pan change the viewport (and keep working)'
   assert((await page.locator('.skill-map').getAttribute('class')).includes('zoom-far'), 'fit should show the far zoom level');
 });
 
-await step('map: trackpad two-finger scroll pans, pinch zooms, double-click zooms in', async () => {
+await step('map: trackpad scroll up/down zooms, sideways pans, pinch zooms, double-click zooms in', async () => {
   const world = page.locator('.map-svg > g');
   const scaleOf = (t) => Number(/scale\(([\d.]+)\)/.exec(t ?? '')?.[1]);
   const wheel = (init) => page.evaluate((i) => {
@@ -274,11 +274,21 @@ await step('map: trackpad two-finger scroll pans, pinch zooms, double-click zoom
     el.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, deltaMode: 0, ...i }));
   }, init);
   const start = await world.getAttribute('transform');
-  for (let n = 0; n < 6; n++) await wheel({ deltaX: 6, deltaY: 9 });
-  await page.waitForTimeout(250);
+  // A mostly-upward two-finger scroll (with a little sideways drift) zooms in.
+  for (let n = 0; n < 6; n++) await wheel({ deltaX: 2, deltaY: -9 });
+  await page.waitForTimeout(350);
+  const zoomedIn = await world.getAttribute('transform');
+  assert(scaleOf(zoomedIn) > scaleOf(start), 'two-finger scroll up did not zoom in');
+  for (let n = 0; n < 6; n++) await wheel({ deltaY: 9 });
+  await page.waitForTimeout(350);
+  const zoomedOut = await world.getAttribute('transform');
+  assert(scaleOf(zoomedOut) < scaleOf(zoomedIn), 'two-finger scroll down did not zoom out');
+  // A sideways scroll pans and leaves the zoom alone.
+  for (let n = 0; n < 6; n++) await wheel({ deltaX: 12, deltaY: 1 });
+  await page.waitForTimeout(350);
   const scrolled = await world.getAttribute('transform');
-  assert(scrolled !== start, 'two-finger scroll did not pan');
-  assert(Math.abs(scaleOf(scrolled) - scaleOf(start)) < 1e-6, 'two-finger scroll changed the zoom');
+  assert(scrolled !== zoomedOut, 'sideways two-finger scroll did not pan');
+  assert(Math.abs(scaleOf(scrolled) - scaleOf(zoomedOut)) < 1e-6, 'sideways two-finger scroll changed the zoom');
   for (let n = 0; n < 6; n++) await wheel({ deltaY: -8, ctrlKey: true });
   await page.waitForTimeout(250);
   const pinched = await world.getAttribute('transform');
@@ -868,10 +878,16 @@ const JS_DEEP_DIVE = [
   'js.promises', 'js.async-await', 'js.closures-practice', 'js.prototypes', 'js.this', 'js.modules', 'js.copying',
   'js.immutability', 'js.ts-types', 'js.generics', 'js.narrowing', 'js.discriminated-unions', 'js.runtime-validation',
 ];
+const WEB = [
+  'web.client-server', 'web.request-lifecycle', 'web.ip-addresses', 'web.dns', 'web.tcp', 'web.tls', 'web.http',
+  'web.http-methods', 'web.status-codes', 'web.headers', 'web.cookies', 'web.sessions', 'web.web-storage', 'web.cors',
+  'web.how-browsers-work', 'web.dom', 'web.cssom', 'web.rendering', 'web.browser-networking', 'web.caching', 'web.cdn',
+  'web.websockets',
+];
 await step('fundamentals: a backup with the whole module mastered unlocks every lesson', async () => {
   const data = JSON.parse(readFileSync(backupPath, 'utf8'));
   const now = new Date().toISOString();
-  for (const id of [...FUNDAMENTALS, ...JS_DEEP_DIVE]) data.progress.topics[id] = { ...data.progress.topics[id], startedAt: now, masteredAt: now };
+  for (const id of [...FUNDAMENTALS, ...JS_DEEP_DIVE, ...WEB]) data.progress.topics[id] = { ...data.progress.topics[id], startedAt: now, masteredAt: now };
   const unlocked = join(mkdtempSync(join(tmpdir(), 'odyssey-')), 'fundamentals-unlocked.json');
   writeFileSync(unlocked, JSON.stringify(data));
   await go('#/settings');
@@ -879,11 +895,11 @@ await step('fundamentals: a backup with the whole module mastered unlocks every 
   await page.getByRole('button', { name: 'Replace progress' }).click();
   await page.getByRole('button', { name: 'Replace progress' }).waitFor({ state: 'detached' });
   await go('#/map');
-  for (const id of FUNDAMENTALS) assert((await nodeClass(id)).includes('state-mastered'), `${id} not unlocked`);
+  for (const id of [...FUNDAMENTALS, ...WEB]) assert((await nodeClass(id)).includes('state-mastered'), `${id} not unlocked`);
 });
 
 metrics.fundamentalsActivitiesOpened = 0;
-for (const id of [...FUNDAMENTALS, ...JS_DEEP_DIVE]) {
+for (const id of [...FUNDAMENTALS, ...JS_DEEP_DIVE, ...WEB]) {
   await step(`lessons: ${id} lesson and all its activities render`, async () => {
     await go(`#/topic/${id}`);
     await page.locator('#lesson-title').waitFor();
@@ -900,6 +916,74 @@ for (const id of [...FUNDAMENTALS, ...JS_DEEP_DIVE]) {
   });
 }
 
+await step('diagrams: a message sequence grows one row per step, a pipeline moves stage by stage', async () => {
+  await go('#/topic/web.tcp');
+  await page.locator('#lesson-title').waitFor();
+  const seq = page.locator('.trace.sequence').first();
+  await seq.scrollIntoViewIfNeeded();
+  assert((await seq.locator('.seq-lane').count()) >= 2, 'sequence lanes missing');
+  assert((await seq.locator('.seq-row').count()) === 0, 'sequence should start empty');
+  await seq.getByRole('button', { name: 'Next step' }).click();
+  await seq.getByRole('button', { name: 'Next step' }).click();
+  assert((await seq.locator('.seq-row').count()) === 2, 'sequence did not add a row per step');
+  assert((await seq.locator('.seq-row.fresh').count()) === 1, 'newest row not highlighted');
+  await seq.getByRole('button', { name: 'Previous step' }).click();
+  assert((await seq.locator('.seq-row').count()) === 1, 'stepping back did not remove the row');
+  for (let n = 0; n < 4; n++) await seq.getByRole('button', { name: 'Next step' }).click();
+  await page.waitForTimeout(1000);
+  await seq.screenshot({ path: `${OUT}/screens/12-sequence.png` });
+  await go('#/topic/web.rendering');
+  await page.locator('#lesson-title').waitFor();
+  const pipe = page.locator('.pipeline-section').first();
+  await pipe.scrollIntoViewIfNeeded();
+  const first = await pipe.locator('.pipeline-stages li.active').textContent();
+  await pipe.getByRole('button', { name: 'Next stage' }).click();
+  assert((await pipe.locator('.pipeline-stages li.active').textContent()) !== first, 'pipeline did not move to the next stage');
+  assert((await pipe.locator('.pipeline-stages li.done').count()) === 1, 'finished stage not marked');
+  await page.waitForTimeout(500);
+  await pipe.screenshot({ path: `${OUT}/screens/13-pipeline.png` });
+});
+
+await step('lesson flow: practise, Next through the activities, then Next lesson, and Back again', async () => {
+  await go('#/topic/web.http');
+  await page.locator('#lesson-title').waitFor();
+  // Clear notices left by earlier recovery checks; they sit over the bottom-right corner.
+  while (await page.getByRole('button', { name: 'Dismiss notification' }).count()) await page.getByRole('button', { name: 'Dismiss notification' }).first().click();
+  const nextLessonTitle = (await page.locator('.lesson-pager .flow-side.end .btn .flow-label > span').textContent())?.trim();
+  assert(nextLessonTitle, 'lesson pager has no next lesson');
+  await page.locator('.practice-prompt').getByRole('button').click();
+  await page.locator('.activity-pager').waitFor();
+  const count = await page.locator('.activity-pager .flow-step').count();
+  assert(count >= 2, 'activity pager should list every activity');
+  assert((await page.locator('.activity-pager .flow-step.here').count()) === 1, 'current activity not marked');
+  const titles = [await page.locator('.activity-title-row h1').textContent()];
+  for (let i = 1; i < count; i++) {
+    await page.locator('.activity-pager .flow-side.end .btn').click();
+    await page.waitForFunction((prev) => document.querySelector('.activity-title-row h1')?.textContent !== prev, titles[i - 1]);
+    titles.push(await page.locator('.activity-title-row h1').textContent());
+  }
+  assert(new Set(titles).size === count, 'Next did not visit every activity');
+  await page.locator('.activity-pager').scrollIntoViewIfNeeded();
+  await page.locator('.activity-pager').screenshot({ path: `${OUT}/screens/14-activity-pager.png` });
+  // On the last activity, Next leads to the next lesson on the learning path.
+  const end = page.locator('.activity-pager .flow-side.end .btn');
+  assert((await end.textContent()).includes(nextLessonTitle), `last activity should offer "${nextLessonTitle}"`);
+  await page.locator('.activity-pager .flow-side .btn').first().click();
+  await page.waitForFunction((t) => document.querySelector('.activity-title-row h1')?.textContent === t, titles[count - 2]);
+  await end.click();
+  await page.waitForFunction((t) => document.querySelector('.activity-title-row h1')?.textContent === t, titles[count - 1]);
+  await end.click();
+  await page.locator('#lesson-title', { hasText: nextLessonTitle }).waitFor();
+  const isHttpLesson = () => document.querySelector('#lesson-title')?.textContent === 'HTTP';
+  await page.locator('.lesson-pager .flow-side').first().getByRole('button').click();
+  await page.waitForFunction(isHttpLesson);
+  // The first activity's Back button returns to the lesson.
+  await page.locator('.practice-prompt').getByRole('button').click();
+  await page.locator('.activity-pager .flow-step.here', { hasText: '1' }).waitFor();
+  await page.locator('.activity-pager .flow-side .btn').first().click();
+  await page.waitForFunction(isHttpLesson);
+});
+
 await step('fundamentals: the learner\'s own progress is restored afterwards', async () => {
   await go('#/settings');
   await page.locator('input[type="file"]').setInputFiles(backupPath);
@@ -914,7 +998,7 @@ await step('navigation edge cases: unknown route, unknown topic, locked activity
   await page.locator('h1', { hasText: 'Unknown topic' }).waitFor();
   await go('#/topic/arch.trade-offs/activity/x');
   await page.locator('h1', { hasText: 'Unknown activity' }).waitFor();
-  await go('#/topic/web.dns');
+  await go('#/topic/fe.html-structure');
   await page.locator('h1', { hasText: 'not authored yet' }).waitFor();
 });
 

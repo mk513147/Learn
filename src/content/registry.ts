@@ -10,6 +10,11 @@ import { jsTypeLessons } from './lessons/js-types';
 import { commandLine } from './lessons/ops';
 import { sessionExpiry } from './lessons/real-world';
 import { clientServer, requestLifecycle } from './lessons/web';
+import { webBrowserLessons } from './lessons/web-browser';
+import { webHttpLessons } from './lessons/web-http';
+import { webNetworkLessons } from './lessons/web-network';
+import { webPerformanceLessons } from './lessons/web-performance';
+import { webStateLessons } from './lessons/web-state';
 import { glossaryFor } from './lint';
 import type { Glossary } from '../ui/RichText';
 import type { Achievement, Activity, Course, CourseModule, Lesson, Topic, TopicId } from './types';
@@ -41,6 +46,11 @@ const authoredLessons: Record<TopicId, Lesson> = {
   ...jsAsyncLessons,
   ...jsObjectLessons,
   ...jsTypeLessons,
+  ...webNetworkLessons,
+  ...webHttpLessons,
+  ...webStateLessons,
+  ...webBrowserLessons,
+  ...webPerformanceLessons,
 };
 
 /** Non-blocking "related topic" links, kept separate from prerequisites. */

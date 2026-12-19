@@ -6,6 +6,7 @@ import { store, useAppState } from '../../app/store';
 import { activityKey, nodeState } from '../../engine/progress/engine';
 import type { SubmissionOutcome } from '../../engine/progress/types';
 import { MissingContent } from '../lesson/LessonScreen';
+import { ActivityPager, useNextAfter } from '../lesson/FlowNav';
 import { GlossaryContext, inline } from '../../ui/RichText';
 import { ACTIVITY_KIND_LABEL } from './labels';
 import { MatchActivityView } from './MatchActivity';
@@ -101,7 +102,7 @@ function ActivityHost({ topic, activity }: { topic: Topic; activity: Activity })
         </div>
       </header>
 
-      {outcome && <OutcomeBanner outcome={outcome} topic={topic} onDismiss={() => setOutcome(null)} />}
+      {outcome && <OutcomeBanner outcome={outcome} topic={topic} activity={activity} onDismiss={() => setOutcome(null)} />}
 
       <div className="activity-body">
         {activity.kind === 'quiz' && <QuizActivityView topic={topic} activity={activity} report={report} />}
@@ -114,6 +115,8 @@ function ActivityHost({ topic, activity }: { topic: Topic; activity: Activity })
           </Suspense>
         )}
       </div>
+
+      <ActivityPager topic={topic} activity={activity} />
     </div>
     </GlossaryContext.Provider>
   );
@@ -145,7 +148,9 @@ function HintPanel({ topic, activity }: { topic: Topic; activity: Activity }) {
   );
 }
 
-function OutcomeBanner({ outcome, topic, onDismiss }: { outcome: SubmissionOutcome; topic: Topic; onDismiss(): void }) {
+function OutcomeBanner({ outcome, topic, activity, onDismiss }: { outcome: SubmissionOutcome; topic: Topic; activity: Activity; onDismiss(): void }) {
+  const next = useNextAfter(topic, activity);
+  const passed = useAppState((s) => s.progress.activities[activityKey(topic.id, activity.id)]?.passed ?? false);
   const parts: string[] = [];
   if (outcome.xpGained > 0) parts.push(`+${outcome.xpGained} XP`);
   if (outcome.reviewCompleted) parts.push('Review complete — next review scheduled further out');
@@ -155,7 +160,8 @@ function OutcomeBanner({ outcome, topic, onDismiss }: { outcome: SubmissionOutco
     <div className={`outcome-banner${outcome.newlyMastered ? ' mastered' : ''}`} role="status">
       <span>{parts.join(' · ')}</span>
       <div className="outcome-actions">
-        {outcome.newlyMastered && <button className="btn small primary" onClick={() => navigate({ name: 'map', topicId: topic.id })}>See what unlocked</button>}
+        {passed && next && <button className="btn small primary" onClick={next.go}>{next.label} →</button>}
+        {outcome.newlyMastered && <button className={`btn small${next ? '' : ' primary'}`} onClick={() => navigate({ name: 'map', topicId: topic.id })}>See what unlocked</button>}
         <button className="btn small" onClick={() => navigate({ name: 'lesson', topicId: topic.id })}>Back to lesson</button>
         <button className="icon-button" onClick={onDismiss} aria-label="Dismiss">×</button>
       </div>

@@ -1,3 +1,5 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { modules } from './curriculum';
 import { getTopic, topics } from './registry';
@@ -36,6 +38,12 @@ describe('curriculum integrity', () => {
   });
 });
 
+it('docs/product/curriculum-map.md marks exactly the authored lessons (run node scripts/gen-curriculum-map.ts)', () => {
+  const map = readFileSync(new URL('../../docs/product/curriculum-map.md', import.meta.url), 'utf8');
+  const done = new Set([...map.matchAll(/^\| ✅ \| ([^|]+?) \|/gm)].map((m) => m[1]));
+  expect([...done].sort()).toEqual(topics.filter((t) => t.lesson).map((t) => t.title).sort());
+});
+
 describe('beginner-friendliness lint', () => {
   it('every concept in the lexicon is taught by a topic that exists', () => {
     for (const c of concepts) {
@@ -61,7 +69,22 @@ describe('beginner-friendliness lint', () => {
       const kinds = new Set(t.lesson!.sections.map((s) => s.kind));
       expect(kinds.has('analogy'), `${t.id} analogy`).toBe(true);
       expect(kinds.has('summary'), `${t.id} summary`).toBe(true);
-      expect(kinds.has('trace') || kinds.has('diagram'), `${t.id} trace or diagram`).toBe(true);
+      expect(['trace', 'diagram', 'sequence', 'pipeline'].some((k) => kinds.has(k as never)), `${t.id} trace, diagram, sequence or pipeline`).toBe(true);
+    }
+  });
+
+  it('sequence diagrams only send messages between their own lanes, and have 2–5 lanes', () => {
+    for (const t of topics) {
+      for (const s of t.lesson?.sections ?? []) {
+        if (s.kind === 'pipeline') expect(s.stages.length, `${t.id} ${s.heading}`).toBeGreaterThanOrEqual(2);
+        if (s.kind !== 'sequence') continue;
+        const lanes = new Set(s.lanes.map((l) => l.id));
+        expect(lanes.size === s.lanes.length && lanes.size >= 2 && lanes.size <= 5, `${t.id} ${s.heading} lanes`).toBe(true);
+        s.steps.forEach((st, i) => {
+          expect(lanes.has(st.from), `${t.id} ${s.heading} step ${i + 1} from "${st.from}"`).toBe(true);
+          if (st.to !== undefined) expect(lanes.has(st.to) && st.to !== st.from, `${t.id} ${s.heading} step ${i + 1} to "${st.to}"`).toBe(true);
+        });
+      }
     }
   });
 

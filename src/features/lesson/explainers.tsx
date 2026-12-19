@@ -190,3 +190,146 @@ export function TraceStepper({ section: s }: { section: Of<'trace'> }) {
     </section>
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* Step-through players for sequence and pipeline sections             */
+/* ------------------------------------------------------------------ */
+
+const plainText = (s: string) => s.replace(/[`*]/g, '');
+
+/** Step state with an optional auto-play, shared by the step-through sections. -1 = not started. */
+function useStepPlayer(count: number, startAt = -1) {
+  const [step, setStep] = useState(startAt);
+  const [playing, setPlaying] = useState(false);
+  const last = count - 1;
+  useEffect(() => {
+    if (!playing) return;
+    if (step >= last) { setPlaying(false); return; }
+    const t = window.setTimeout(() => setStep((n) => Math.min(n + 1, last)), step < 0 ? 300 : STEP_MS);
+    return () => window.clearTimeout(t);
+  }, [playing, step, last]);
+  const go = (n: number) => { setPlaying(false); setStep(Math.max(startAt, Math.min(last, n))); };
+  const togglePlay = () => {
+    if (playing) { setPlaying(false); return; }
+    if (step >= last) setStep(startAt);
+    setPlaying(true);
+  };
+  return { step, playing, last, go, togglePlay };
+}
+
+function StepControls({ player, count, startAt = -1, noun }: { player: ReturnType<typeof useStepPlayer>; count: number; startAt?: number; noun: string }) {
+  const { step, playing, last, go, togglePlay } = player;
+  return (
+    <div className="trace-controls">
+      <button className="btn small" onClick={() => go(startAt)} disabled={step <= startAt} aria-label="Restart">⟲ Restart</button>
+      <button className="btn small" onClick={() => go(step - 1)} disabled={step <= startAt} aria-label={`Previous ${noun}`}>◀ Back</button>
+      <button className="btn small primary" onClick={togglePlay} aria-label={playing ? 'Pause' : step >= last ? 'Replay' : 'Play'}>
+        {playing ? '❚❚ Pause' : step >= last ? '↻ Replay' : '▶ Play'}
+      </button>
+      <button className="btn small" onClick={() => go(step + 1)} disabled={step >= last} aria-label={`Next ${noun}`}>Next ▶</button>
+      <span className="trace-progress" aria-label={`${noun[0]!.toUpperCase()}${noun.slice(1)} ${step + 1} of ${count}`}>
+        {Array.from({ length: count }, (_, i) => (
+          <button key={i} className={`dot${i <= step ? ' on' : ''}${i === step ? ' here' : ''}`} onClick={() => go(i)} aria-label={`Go to ${noun} ${i + 1}`} />
+        ))}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * A message sequence diagram that grows one step at a time: lanes across the
+ * top, and each step adds a row with an arrow from one lane to another (or a
+ * note inside one lane). The newest arrow draws itself in.
+ */
+export function SequenceDiagram({ section: s }: { section: Of<'sequence'> }) {
+  const player = useStepPlayer(s.steps.length);
+  const { step } = player;
+  const n = s.lanes.length;
+  const col = new Map(s.lanes.map((l, i) => [l.id, i]));
+  const label = (id: string) => s.lanes.find((l) => l.id === id)?.label ?? id;
+  const current = s.steps[step];
+  const involved = new Set(current ? [current.from, current.to ?? current.from] : []);
+  return (
+    <section className="trace sequence" aria-label={`Message diagram: ${s.heading}`} style={{ ['--lanes' as string]: n }}>
+      <div className="trace-head">
+        <div className="analogy-kicker">Watch the messages</div>
+        <h3>{s.heading}</h3>
+        {s.intro && <p>{inline(s.intro)}</p>}
+      </div>
+      <div className="seq-board">
+        <div className="seq-lanes">
+          {s.lanes.map((l) => (
+            <div key={l.id} className={`seq-lane${involved.has(l.id) ? ' active' : ''}`}>
+              <span className="seq-icon" aria-hidden="true">{l.icon}</span>
+              <strong>{l.label}</strong>
+              {l.sub && <span className="muted">{l.sub}</span>}
+            </div>
+          ))}
+        </div>
+        <ol className="seq-rows" aria-label="Messages so far">
+          {s.steps.slice(0, step + 1).map((st, i) => {
+            const a = col.get(st.from) ?? 0;
+            const tone = st.tone ? ` tone-${st.tone}` : '';
+            const fresh = i === step ? ' fresh' : '';
+            if (st.to === undefined) {
+              return (
+                <li key={i} className={`seq-row${fresh}`}>
+                  <span className="sr-only">{label(st.from)}: </span>
+                  <span className={`seq-self${tone}`} style={{ left: `${((a + 0.5) / n) * 100}%` }} title={plainText(st.label)}>{inline(st.label)}</span>
+                </li>
+              );
+            }
+            const b = col.get(st.to) ?? 0;
+            const left = Math.min(a, b);
+            return (
+              <li key={i} className={`seq-row${fresh}`}>
+                <span className="sr-only">{label(st.from)} to {label(st.to)}: </span>
+                <span
+                  className={`seq-arrow ${b > a ? 'right' : 'left'}${tone}`}
+                  style={{ left: `${((left + 0.5) / n) * 100}%`, width: `${(Math.abs(b - a) / n) * 100}%` }}
+                >
+                  <span className="seq-label" title={plainText(st.label)}>{inline(st.label)}</span>
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+      <p className="trace-say" aria-live="polite">
+        {current ? <><span className="trace-step-no">Step {step + 1}</span>{inline(current.note)}</> : 'Press Play to watch the messages one at a time, or use Next to go at your own pace.'}
+      </p>
+      <StepControls player={player} count={s.steps.length} noun="step" />
+    </section>
+  );
+}
+
+/** Stages of a process, shown one at a time with a small picture of each. */
+export function PipelineDiagram({ section: s }: { section: Of<'pipeline'> }) {
+  const player = useStepPlayer(s.stages.length, 0);
+  const { step, go } = player;
+  const stage = s.stages[step]!;
+  return (
+    <section className="trace pipeline-section" aria-label={`Stages: ${s.heading}`}>
+      <div className="trace-head">
+        <div className="analogy-kicker">Watch it happen</div>
+        <h3>{s.heading}</h3>
+        {s.intro && <p>{inline(s.intro)}</p>}
+      </div>
+      <ol className="pipeline-stages" style={{ ['--stages' as string]: Math.min(s.stages.length, 7) }}>
+        {s.stages.map((st, i) => (
+          <li key={st.name} className={i === step ? 'active' : i < step ? 'done' : ''}>
+            <button onClick={() => go(i)} aria-current={i === step ? 'step' : undefined}>
+              <span className="stage-num">{i + 1}</span>
+              {st.name}
+            </button>
+          </li>
+        ))}
+      </ol>
+      <div className="pipeline-detail" key={step}>
+        <p aria-live="polite"><span className="sr-only">Stage {step + 1}: {stage.name}. </span>{inline(stage.detail)}</p>
+        {stage.view && <pre className="diagram-view">{stage.view}</pre>}
+      </div>
+      <StepControls player={player} count={s.stages.length} startAt={0} noun="stage" />
+    </section>
+  );
+}

@@ -127,6 +127,7 @@ describe('content correctness: the code does what the lesson says', () => {
         for (const q of a.questions) {
           // Only questions that ask for the whole output ("What does this print?").
           if (q.type !== 'fill' || q.style !== 'predict-output' || !q.code || !/^What does this print\?/.test(q.prompt)) continue;
+          if (q.codeLanguage !== undefined && q.codeLanguage !== 'js') continue;
           const r = await run(q.code);
           const printed = (r.error ? [...r.logs, r.error] : r.logs).join('\n');
           const accepted = q.accept.map(normaliseAnswer);

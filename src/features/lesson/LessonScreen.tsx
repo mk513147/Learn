@@ -8,7 +8,8 @@ import { CodeBlock } from '../../ui/CodeBlock';
 import { GlossaryContext, RichText, inline } from '../../ui/RichText';
 import { ACTIVITY_KIND_LABEL } from '../activities/labels';
 import { Diagram } from './diagrams';
-import { AnalogyCard, NewWords, SummaryBox, TraceStepper } from './explainers';
+import { firstOpenActivity, LessonPager } from './FlowNav';
+import { AnalogyCard, NewWords, PipelineDiagram, SequenceDiagram, SummaryBox, TraceStepper } from './explainers';
 
 export function LessonScreen({ topicId }: { topicId: string }) {
   const topic = getTopic(topicId);
@@ -110,6 +111,8 @@ function Lesson({ topic }: { topic: Topic }) {
           {lesson.sections.map((s, i) => <Section key={i} section={s} />)}
         </section>
 
+        <PracticePrompt topic={topic} />
+
         <section id="mistakes" className="lesson-section">
           <h2>Common mistakes</h2>
           <div className="mistake-grid">
@@ -159,6 +162,8 @@ function Lesson({ topic }: { topic: Topic }) {
           <h2>My notes</h2>
           <NotesEditor topicId={topic.id} />
         </section>
+
+        <LessonPager topic={topic} />
       </main>
     </div>
     </GlossaryContext.Provider>
@@ -215,7 +220,31 @@ function Section({ section: s }: { section: LessonSection }) {
       return <TraceStepper section={s} />;
     case 'summary':
       return <SummaryBox section={s} />;
+    case 'sequence':
+      return <SequenceDiagram section={s} />;
+    case 'pipeline':
+      return <PipelineDiagram section={s} />;
   }
+}
+
+/** A nudge from reading to doing: opens the first activity not yet passed. */
+function PracticePrompt({ topic }: { topic: Topic }) {
+  const activities = useAppState((s) => s.progress.activities);
+  const passed = (a: Activity) => Boolean(activities[activityKey(topic.id, a.id)]?.passed);
+  const next = firstOpenActivity(topic, passed);
+  if (!next) return null;
+  const allPassed = topic.lesson!.activities.every(passed);
+  return (
+    <aside className="practice-prompt" aria-label="Practise what you read">
+      <div>
+        <strong>{allPassed ? 'You have passed every activity here.' : 'Ready to try it yourself?'}</strong>
+        <p className="muted">{allPassed ? 'Practise again any time, or move on to the next lesson below.' : `Start with "${next.title}". Use Next under each activity to go through them in order.`}</p>
+      </div>
+      <button className="btn primary" onClick={() => navigate({ name: 'activity', topicId: topic.id, activityId: next.id })}>
+        {allPassed ? 'Practise again' : 'Start practising'} <span aria-hidden="true">→</span>
+      </button>
+    </aside>
+  );
 }
 
 function ActivityCard({ topic, activity }: { topic: Topic; activity: Activity }) {

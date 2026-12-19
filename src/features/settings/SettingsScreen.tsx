@@ -90,6 +90,18 @@ export function SettingsScreen() {
           <input type="checkbox" checked={settings.showMinimap} onChange={(e) => store.updateSettings({ showMinimap: e.target.checked })} />
           Show minimap on the knowledge map
         </label>
+        <fieldset className="field">
+          <legend>Two-finger scroll on a trackpad (knowledge map)</legend>
+          <div className="segmented">
+            {([['zoom', 'Zooms in and out'], ['pan', 'Moves the map']] as const).map(([v, label]) => (
+              <label key={v} className={settings.trackpadScroll === v ? 'active' : ''}>
+                <input type="radio" name="trackpad-scroll" checked={settings.trackpadScroll === v} onChange={() => store.updateSettings({ trackpadScroll: v })} />
+                {label}
+              </label>
+            ))}
+          </div>
+          <p className="muted small">{settings.trackpadScroll === 'zoom' ? 'Scroll up to zoom in and down to zoom out. Scroll sideways, or drag, to move the map.' : 'Scroll in any direction to move the map. Pinch to zoom.'}</p>
+        </fieldset>
       </section>
 
       <section className="card">
