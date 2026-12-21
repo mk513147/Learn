@@ -43,8 +43,22 @@ Learner code runs through three nested isolation layers.
 | Output limits | 200 console lines × 2,000 chars; 50,000-char code limit; results coerced to plain strings in the parent | Memory flooding, and injection through results | Unit and E2E |
 | `unsafe-eval` scope | Granted **only** in `sandbox.html`'s CSP, never in the app document | Prevents eval anywhere privileged | ✓ the app's CSP is checked in E2E |
 
+**Page labs (added 2026-12-21).** HTML, CSS and JavaScript labs keep learner code inside the same Worker. The script sees a DOM *shim*: plain JavaScript objects that imitate `document`, written inside `sandbox.html`. It never touches a real document. After each change the Worker posts a plain-data copy of the page (tags, attributes and text) to the app, which coerces it again. A separate preview frame then draws it:
+
+| Layer | Mechanism | What it prevents | Verified by |
+|---|---|---|---|
+| Opaque origin | `public/preview.html` in `<iframe sandbox="allow-scripts">` without `allow-same-origin` | Access to the app's DOM, storage and Tauri bridge | E2E: `self.origin === 'null'`, reading `parent.document` throws `SecurityError` |
+| One known script | CSP `script-src 'sha256-…'` allows only the frame's own script (hash kept in step by `scripts/hash-preview.mjs`, checked by `preview.test.ts`). No `unsafe-inline` or `unsafe-eval` for scripts | Any script in learner markup, even if the allowlist below were bypassed | Unit test; E2E: a `<script>` and an `onerror` attribute do nothing |
+| Network block | CSP `default-src 'none'`, `connect-src 'none'`, `img-src data:`, `frame-src 'none'`, `form-action 'none'` | Fetches, remote images, nested frames, form posts | E2E: `fetch` fails inside the frame |
+| Element and attribute allowlist | The frame builds elements itself from the plain data. It drops `script`, `iframe`, `object` and other unknown tags; every `on…` attribute; `javascript:` and `data:` links; `srcset`, `srcdoc`, `formaction`, `target`; and any `src` that is not a `data:image` | Script and navigation through markup | E2E: none of them reach the drawn page |
+| Events as data | Clicks, typing and focus in the preview are prevented there and sent to the Worker as small plain objects; the Worker runs the learner's handlers on the shim | Real navigation or form submission from the preview | E2E: a link and a submit button do nothing |
+| Live session limits | A live page keeps its Worker so handlers can run; the iframe pings it every 500 ms and terminates it if it stops answering, and a handler gets the normal time limit | Infinite loops in event handlers | E2E: a click handler with `while (true) {}` is stopped and reported |
+
+Layout checks (computed style, size and position at a set screen width) are measured in a hidden copy of the same preview frame. They return plain numbers and strings only.
+
 **Residual risks (accepted, documented):**
 
+- **CSS is not filtered.** Learner CSS can restyle or hide anything inside the preview frame, but the frame has no network access, so it cannot load fonts, images or other remote resources.
 - **No precise memory cap:** learner code can allocate a lot of memory within the timeout. A worker that crashes from running out of memory is reported as an error, and the watchdog recovers.
 - **Faked test results:** learner code can call the worker's `postMessage` to fake test results. It's the learner's own code in a single-player app, so the only person affected is the one cheating.
 - **Upgrade path:** QuickJS compiled to WASM, using `memoryLimitBytes` and interrupt handlers, if deterministic limits become necessary.

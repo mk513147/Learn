@@ -1,0 +1,280 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  Code Odyssey page preview: draws a learner's practice page.
+
+  Isolation (see docs/architecture/security-design.md):
+   1. Loaded in <iframe sandbox="allow-scripts"> WITHOUT allow-same-origin: an
+      opaque origin with no access to the app, its storage or the sandbox.
+   2. This CSP allows only the one script below (by its hash). Learner HTML can
+      never run code here: no script elements, no onclick="", no javascript: links.
+      Nothing may be fetched: no network, frames, fonts, or images other than
+      data: pictures.
+   3. The page arrives as plain data (a copy of the DOM shim's tree from the
+      sandbox Worker). Every element and attribute is checked against an
+      allowlist before it is drawn. Learner JavaScript never runs in this frame.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-4PANp7AvJuhgSiBb7dWCgxPJMEkpg6xd9K1m1i9/j0w='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; media-src 'none'; connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<title>preview</title>
+<style>:root{color-scheme:light;background:#fff;color:#000}</style>
+<script>
+(function () {
+  'use strict';
+  var ALLOWED = new Set(('a abbr address article aside b bdi bdo blockquote br button caption cite code col colgroup data datalist dd del details dfn div dl dt em ' +
+    'fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr i img input ins kbd label legend li main mark menu meter nav ol optgroup option output ' +
+    'p pre progress q rp rt ruby s samp search section select small span strong style sub summary sup table tbody td textarea tfoot th thead time tr u ul var wbr').split(' '));
+  var DROP_ATTR = /^(on|formaction$|action$|srcset$|srcdoc$|ping$|background$|poster$|http-equiv$|autofocus$|target$|xmlns|is$)/i;
+  var NAME_OK = /^[a-zA-Z_][\w.:-]*$/;
+  var host = window.parent;
+  var interactive = false;
+  var learnerCss = document.createElement('style');
+  var headBox = [];
+  document.head.appendChild(learnerCss);
+
+  function safeAttr(name, value) {
+    if (!NAME_OK.test(name) || DROP_ATTR.test(name)) return null;
+    if (name === 'href') return /^\s*(javascript|data|vbscript):/i.test(value) ? null : value;
+    if (name === 'src') return /^data:image\/(png|gif|jpeg|webp);/i.test(value) ? value : null;
+    return value;
+  }
+  function applyAttrs(el, list) {
+    var want = new Map();
+    (Array.isArray(list) ? list : []).forEach(function (p) {
+      if (!Array.isArray(p)) return;
+      var name = String(p[0]).toLowerCase();
+      var v = safeAttr(name, String(p[1]));
+      if (v !== null) want.set(name, v);
+    });
+    Array.prototype.slice.call(el.attributes).forEach(function (a) { if (!want.has(a.name)) el.removeAttribute(a.name); });
+    want.forEach(function (v, k) { if (el.getAttribute(k) !== v) { try { el.setAttribute(k, v); } catch (e) { /* invalid name */ } } });
+  }
+  function applyProps(el, spec) {
+    if ('v' in spec && (el.localName === 'input' || el.localName === 'textarea') && el.value !== String(spec.v)) el.value = String(spec.v);
+    if ('k' in spec && el.localName === 'input' && el.checked !== !!spec.k) el.checked = !!spec.k;
+    if ('s' in spec && el.localName === 'option' && el.selected !== !!spec.s) el.selected = !!spec.s;
+  }
+  function styleText(spec) { return (Array.isArray(spec.c) ? spec.c : []).filter(function (k) { return typeof k === 'string'; }).join(''); }
+  function tagOf(spec) { return String(spec.n || '').toLowerCase(); }
+  function build(spec) {
+    if (typeof spec === 'string') return document.createTextNode(spec);
+    if (!spec || typeof spec !== 'object') return document.createComment('');
+    if ('m' in spec) return document.createComment(String(spec.m));
+    var tag = tagOf(spec);
+    if (!ALLOWED.has(tag)) return document.createComment(' not drawn in the preview: <' + tag.replace(/[^a-z0-9-]/g, '') + '> ');
+    var el = document.createElement(tag);
+    applyAttrs(el, spec.a);
+    if (tag === 'style') el.textContent = styleText(spec);
+    else (Array.isArray(spec.c) ? spec.c : []).forEach(function (k) { el.appendChild(build(k)); });
+    applyProps(el, spec);
+    return el;
+  }
+  function sameKind(node, spec) {
+    if (typeof spec === 'string') return node.nodeType === 3;
+    if (!spec || typeof spec !== 'object') return false;
+    if ('m' in spec) return node.nodeType === 8;
+    return node.nodeType === 1 && node.localName === tagOf(spec) && ALLOWED.has(node.localName);
+  }
+  /** Updates the drawn page in place, so focus, typing and scroll position survive. */
+  function morph(parent, specs) {
+    for (var i = 0; i < specs.length; i++) {
+      var spec = specs[i], node = parent.childNodes[i];
+      if (node && sameKind(node, spec)) {
+        if (typeof spec === 'string') { if (node.data !== spec) node.data = spec; }
+        else if (!('m' in spec)) {
+          applyAttrs(node, spec.a);
+          if (node.localName === 'style') { var t = styleText(spec); if (node.textContent !== t) node.textContent = t; }
+          else morph(node, Array.isArray(spec.c) ? spec.c : []);
+          applyProps(node, spec);
+        }
+      } else {
+        var fresh = build(spec);
+        if (node) parent.replaceChild(fresh, node); else parent.appendChild(fresh);
+      }
+    }
+    while (parent.childNodes.length > specs.length) parent.removeChild(parent.lastChild);
+  }
+  function render(tree, css) {
+    tree = tree && typeof tree === 'object' ? tree : {};
+    applyAttrs(document.documentElement, tree.html);
+    var texts = (Array.isArray(tree.head) ? tree.head : []).filter(function (s) { return s && tagOf(s) === 'style'; }).map(styleText);
+    while (headBox.length > texts.length) headBox.pop().remove();
+    texts.forEach(function (t, i) {
+      if (!headBox[i]) { headBox[i] = document.createElement('style'); document.head.insertBefore(headBox[i], learnerCss); }
+      if (headBox[i].textContent !== t) headBox[i].textContent = t;
+    });
+    if (learnerCss.textContent !== String(css || '')) learnerCss.textContent = String(css || '');
+    applyAttrs(document.body, tree.bodyAttrs);
+    morph(document.body, Array.isArray(tree.body) ? tree.body : []);
+  }
+  /** Lesson examples arrive as trusted HTML text: read it without running anything, then draw it the same way. */
+  function toSpec(node) {
+    if (node.nodeType === 3) return node.data;
+    if (node.nodeType === 8) return { m: node.data };
+    if (node.nodeType !== 1) return { m: '' };
+    return { n: node.localName, a: Array.prototype.map.call(node.attributes, function (a) { return [a.name, a.value]; }), c: Array.prototype.map.call(node.childNodes, toSpec) };
+  }
+  function renderHtml(html, css) {
+    var d = new DOMParser().parseFromString(String(html || ''), 'text/html');
+    render({
+      html: Array.prototype.map.call(d.documentElement.attributes, function (a) { return [a.name, a.value]; }),
+      head: Array.prototype.map.call(d.head.childNodes, toSpec),
+      bodyAttrs: Array.prototype.map.call(d.body.attributes, function (a) { return [a.name, a.value]; }),
+      body: Array.prototype.map.call(d.body.childNodes, toSpec),
+    }, css);
+  }
+
+  /* ---------- checks the lab runs against the real drawing ---------- */
+  function norm(v) { return String(v).trim().replace(/\s+/g, ' ').toLowerCase(); }
+  function round(n) { return Math.round(n * 10) / 10; }
+  function all(sel) { return Array.prototype.slice.call(document.body.querySelectorAll(sel)); }
+  function first(sel) { var el = document.body.querySelector(sel); if (!el) throw new Error('Nothing on the page matches ' + sel); return el; }
+  function rect(el) { return el.getBoundingClientRect(); }
+  function close(a, b, tol) { return Math.abs(a - b) <= tol; }
+  function evaluate(r) {
+    var tol = typeof r.tolerance === 'number' ? r.tolerance : 1;
+    var list, i, got;
+    switch (r.check) {
+      case 'style': {
+        list = r.all ? all(r.selector) : [first(r.selector)];
+        if (!list.length) throw new Error('Nothing on the page matches ' + r.selector);
+        var want = [].concat(r.equals).map(norm);
+        for (i = 0; i < list.length; i++) {
+          got = norm(getComputedStyle(list[i]).getPropertyValue(r.property));
+          if (want.indexOf(got) < 0) return 'Its ' + r.property + ' is ' + got + '; expected ' + want.join(' or ') + '.';
+        }
+        return '';
+      }
+      case 'size': {
+        list = r.all ? all(r.selector) : [first(r.selector)];
+        if (!list.length) throw new Error('Nothing on the page matches ' + r.selector);
+        for (i = 0; i < list.length; i++) {
+          var b = rect(list[i]);
+          if (typeof r.width === 'number' && !close(b.width, r.width, tol)) return 'It is ' + round(b.width) + 'px wide; expected ' + r.width + 'px.';
+          if (typeof r.height === 'number' && !close(b.height, r.height, tol)) return 'It is ' + round(b.height) + 'px tall; expected ' + r.height + 'px.';
+          if (typeof r.minWidth === 'number' && b.width < r.minWidth - tol) return 'It is ' + round(b.width) + 'px wide; expected at least ' + r.minWidth + 'px.';
+          if (typeof r.maxWidth === 'number' && b.width > r.maxWidth + tol) return 'It is ' + round(b.width) + 'px wide; expected at most ' + r.maxWidth + 'px.';
+        }
+        return '';
+      }
+      case 'relation': {
+        var a = rect(first(r.selector)), o = rect(first(r.other));
+        var ok = r.relation === 'left-of' ? a.right <= o.left + tol
+          : r.relation === 'right-of' ? a.left >= o.right - tol
+          : r.relation === 'above' ? a.bottom <= o.top + tol
+          : r.relation === 'below' ? a.top >= o.bottom - tol
+          : r.relation === 'same-row' ? close(a.top, o.top, tol)
+          : r.relation === 'same-column' ? close(a.left, o.left, tol)
+          : r.relation === 'inside' ? a.left >= o.left - tol && a.top >= o.top - tol && a.right <= o.right + tol && a.bottom <= o.bottom + tol
+          : r.relation === 'overlaps' ? a.left < o.right && o.left < a.right && a.top < o.bottom && o.top < a.bottom
+          : false;
+        return ok ? '' : 'It is not ' + r.relation.replace('-', ' ') + ' ' + r.other + '.';
+      }
+      case 'offset': {
+        var e = rect(first(r.selector)), c = rect(first(r.within));
+        var gaps = { top: e.top - c.top, right: c.right - e.right, bottom: c.bottom - e.bottom, left: e.left - c.left };
+        var sides = ['top', 'right', 'bottom', 'left'];
+        for (i = 0; i < sides.length; i++) {
+          var s = sides[i];
+          if (typeof r[s] === 'number' && !close(gaps[s], r[s], tol)) return 'It is ' + round(gaps[s]) + 'px from the ' + s + ' of ' + r.within + '; expected ' + r[s] + 'px.';
+        }
+        return '';
+      }
+      case 'visible': {
+        var el = document.body.querySelector(r.selector);
+        var seen = !!el && rect(el).width > 0 && rect(el).height > 0 && getComputedStyle(el).visibility !== 'hidden';
+        var expect = r.visible !== false;
+        return seen === expect ? '' : expect ? 'It cannot be seen on the page.' : 'It can still be seen on the page.';
+      }
+      case 'columns': case 'rows': {
+        list = all(r.selector);
+        if (!list.length) throw new Error('Nothing on the page matches ' + r.selector);
+        var keys = [];
+        list.forEach(function (x) { var v = Math.round(r.check === 'columns' ? rect(x).left : rect(x).top); if (!keys.some(function (k) { return Math.abs(k - v) <= tol; })) keys.push(v); });
+        return keys.length === r.equals ? '' : 'They sit in ' + keys.length + ' ' + (keys.length === 1 ? r.check.slice(0, -1) : r.check) + '; expected ' + r.equals + '.';
+      }
+      default: throw new Error('Unknown check ' + r.check);
+    }
+  }
+  function runChecks(checks) {
+    return (Array.isArray(checks) ? checks : []).map(function (c) {
+      try {
+        var msg = evaluate(c.render || {});
+        return { id: String(c.id), passed: msg === '', message: msg };
+      } catch (e) {
+        return { id: String(c.id), passed: false, message: String(e && e.message) };
+      }
+    });
+  }
+
+  /* ---------- passing the learner's clicks and typing to their script ---------- */
+  function pathOf(node) {
+    var path = [];
+    while (node && node !== document.body) {
+      var p = node.parentNode;
+      if (!p) return null;
+      path.unshift(Array.prototype.indexOf.call(p.childNodes, node));
+      node = p;
+    }
+    return node === document.body ? path : null;
+  }
+  function send(ev) {
+    if (!interactive || !ev.path) return;
+    host.postMessage({ type: 'page-event', ev: ev }, '*');
+  }
+  var TEXTY = /^(input|textarea|select)$/;
+  function isToggle(el) { return el.localName === 'input' && (el.type === 'checkbox' || el.type === 'radio'); }
+  var skipClick = null;
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (t.closest && t.closest('a[href]')) e.preventDefault();
+    // The script page submits forms itself. Cancelling the click stops this frame trying a real (blocked) submission.
+    var ctl = t.closest && t.closest('button, input');
+    if (ctl && ctl.form && (ctl.type === 'submit' || ctl.type === 'image')) e.preventDefault();
+    if (skipClick === t) { skipClick = null; return; }
+    var label = t.closest && t.closest('label');
+    if (label && label.control && label.control !== t && !label.control.contains(t)) {
+      // The browser follows a label click with a click on its field; the script page does the same itself.
+      skipClick = label.control;
+      setTimeout(function () { skipClick = null; }, 0);
+    }
+    send({ kind: 'click', path: pathOf(t), x: e.clientX, y: e.clientY });
+  }, true);
+  document.addEventListener('submit', function (e) { e.preventDefault(); }, true);
+  ['input', 'change'].forEach(function (type) {
+    document.addEventListener(type, function (e) {
+      var t = e.target;
+      if (!TEXTY.test(t.localName) || isToggle(t)) return;
+      send({ kind: type, path: pathOf(t), value: t.value });
+    }, true);
+  });
+  ['keydown', 'keyup'].forEach(function (type) {
+    document.addEventListener(type, function (e) { send({ kind: type, path: pathOf(e.target), key: e.key, code: e.code }); }, true);
+  });
+  document.addEventListener('focusin', function (e) { send({ kind: 'focus', path: pathOf(e.target) }); }, true);
+  document.addEventListener('focusout', function (e) { send({ kind: 'blur', path: pathOf(e.target) }); }, true);
+
+  window.addEventListener('message', function (e) {
+    if (e.source !== host) return;
+    var m = e.data;
+    if (!m || typeof m !== 'object') return;
+    var reply = { type: 'done', seq: m.seq };
+    try {
+      if (m.type === 'render') { interactive = m.interactive === true; render(m.tree, m.css); }
+      else if (m.type === 'render-html') { interactive = false; renderHtml(m.html, m.css); }
+      else if (m.type === 'check') reply.results = runChecks(m.checks);
+      else return;
+    } catch (err) {
+      reply.error = String(err && err.message);
+    }
+    reply.height = Math.ceil(document.documentElement.scrollHeight);
+    reply.width = window.innerWidth;
+    host.postMessage(reply, '*');
+  });
+  host.postMessage({ type: 'ready' }, '*');
+})();
+</script>
+</head>
+<body></body>
+</html>

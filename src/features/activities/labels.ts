@@ -7,4 +7,5 @@ export const ACTIVITY_KIND_LABEL: Record<ActivityKind, string> = {
   code: 'Code lab',
   debug: 'Debugging',
   terminal: 'Terminal',
+  page: 'Page lab',
 };

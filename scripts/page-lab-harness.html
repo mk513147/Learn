@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Page lab checker</title>
+</head>
+<body>
+<!-- Used by scripts/check-page-labs.mjs through the Vite dev server. Not part of the app. -->
+<script type="module">
+import { getSandbox } from '/src/engine/sandbox/client.ts';
+import { measurePage } from '/src/engine/sandbox/preview.ts';
+
+window.checkLab = async (files, tests) => {
+  const dom = tests.filter((t) => 'assert' in t);
+  const render = tests.filter((t) => 'render' in t);
+  const r = await getSandbox().runPage(files, dom, 5000);
+  const measured = r.tree && r.status === 'done' ? await measurePage(r.tree, files.css ?? '', render) : [];
+  if (r.session) getSandbox().stopPage(r.session);
+  return {
+    status: r.status,
+    error: r.error,
+    testError: r.testError,
+    asyncErrors: r.asyncErrors,
+    logs: r.logs.map((l) => l.text),
+    notices: r.notices,
+    results: tests.map((t) => r.results.find((x) => x.id === t.id) ?? measured.find((x) => x.id === t.id) ?? { id: t.id, passed: false, message: 'not checked' }),
+  };
+};
+window.harnessReady = true;
+</script>
+</body>
+</html>

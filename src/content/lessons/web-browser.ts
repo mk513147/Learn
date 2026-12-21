@@ -224,6 +224,7 @@ const dom: Lesson = {
     { term: 'sibling', plain: 'Nodes with the same parent, side by side.' },
     { term: 'script', plain: 'A small program that comes with a page and runs inside the browser.' },
     { term: 'view source', plain: 'A browser option that shows the HTML file exactly as the server sent it.' },
+    { term: 'screen reader', plain: 'A program that reads the page aloud, for people who cannot see the screen.', concept: 'accessibility' },
   ],
   sections: [
     {
@@ -421,7 +422,7 @@ const cssom: Lesson = {
     { term: 'HTML', plain: 'The language a web page is written in. Tags such as `<h1>` and `<p>` mark its parts.', concept: 'html-css' },
     { term: 'CSS', plain: 'The language that says how a page looks: colours, sizes, fonts and where things go.', concept: 'html-css' },
     { term: 'rule', plain: 'One instruction in CSS: a selector, then the styles to use, inside curly brackets.' },
-    { term: 'selector', plain: 'The part of a rule that says which elements it is for, such as `p` for every paragraph.' },
+    { term: 'selector', plain: 'The part of a rule that says which elements it is for, such as `p` for every paragraph.', concept: 'css-selectors' },
     { term: 'class', plain: 'A name you give some elements in the HTML, such as "warning", so CSS can pick them out with `.warning`.' },
     { term: 'DOM', plain: 'The browser\'s tree of the page\'s parts, built from the HTML.', concept: 'dom' },
     { term: 'CSSOM', plain: 'The browser\'s tree of style rules, built from the page\'s CSS.', concept: 'cssom' },
@@ -618,6 +619,7 @@ const rendering: Lesson = {
     { id: 'o4', text: 'Choose a smooth way to move things on screen.' },
   ],
   newTerms: [
+    { term: 'position: relative', plain: 'A CSS setting that lets you nudge a box away from its normal place with left or top.', concept: 'positioning' },
     { term: 'CSS', plain: 'The language that says how a page looks: colours, sizes, fonts and where things go.', concept: 'html-css' },
     { term: 'pixel', plain: 'One tiny dot of colour on the screen.' },
     { term: 'layout', plain: 'Working out the size and position of every box on the page.' },

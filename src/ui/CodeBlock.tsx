@@ -8,8 +8,54 @@ const KEYWORDS = new Set([
 
 type Tok = { t: 'kw' | 'str' | 'num' | 'com' | 'fn' | 'txt' | 'prop'; v: string };
 
+/** HTML: tags, attribute names, quoted values and comments. */
+function highlightHtml(code: string): Tok[] {
+  const out: Tok[] = [];
+  const re = /(<!--[\s\S]*?-->)|(<\/?)([a-zA-Z][\w-]*)|([a-zA-Z_:][\w:.-]*)(?==)|("[^"]*"|'[^']*')/g;
+  let last = 0;
+  let inTag = false;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(code))) {
+    const between = code.slice(last, m.index);
+    if (between) {
+      out.push({ t: 'txt', v: between });
+      if (between.includes('>')) inTag = false;
+    }
+    if (m[1]) out.push({ t: 'com', v: m[1] });
+    else if (m[3]) { out.push({ t: 'txt', v: m[2]! }); out.push({ t: 'kw', v: m[3] }); inTag = true; }
+    else if (m[4]) out.push({ t: inTag ? 'prop' : 'txt', v: m[4] });
+    else if (m[5]) out.push({ t: inTag ? 'str' : 'txt', v: m[5] });
+    last = re.lastIndex;
+  }
+  if (last < code.length) out.push({ t: 'txt', v: code.slice(last) });
+  return out;
+}
+
+/** CSS: selectors, property names, values and comments. */
+function highlightCss(code: string): Tok[] {
+  const out: Tok[] = [];
+  const re = /(\/\*[\s\S]*?\*\/)|("[^"]*"|'[^']*')|([{};])|(-?-?[a-zA-Z][\w-]*)(?=\s*:(?!:)[^{};]*[;}\n])|(#[0-9a-fA-F]{3,8}\b|-?\d*\.?\d+(?:px|rem|em|%|vh|vw|fr|s|ms|deg|ch)?\b)/g;
+  let last = 0;
+  let depth = 0;
+  let m: RegExpExecArray | null;
+  const push = (t: Tok['t'], v: string) => out.push({ t, v });
+  while ((m = re.exec(code))) {
+    if (m.index > last) push(depth === 0 ? 'fn' : 'txt', code.slice(last, m.index));
+    if (m[1]) push('com', m[1]);
+    else if (m[2]) push('str', m[2]);
+    else if (m[3]) { push('txt', m[3]); if (m[3] === '{') depth++; else if (m[3] === '}') depth = Math.max(0, depth - 1); }
+    else if (m[4]) push(depth > 0 ? 'prop' : 'fn', m[4]);
+    else if (m[5]) push(depth > 0 ? 'num' : 'fn', m[5]);
+    last = re.lastIndex;
+  }
+  if (last < code.length) push(depth === 0 ? 'fn' : 'txt', code.slice(last));
+  return out;
+}
+
 /** Small, dependency-free highlighter for JS-like code. Good enough for teaching snippets. */
 export function highlight(code: string, language: string): Tok[] {
+  if (language === 'html') return highlightHtml(code);
+  if (language === 'css') return highlightCss(code);
   if (language !== 'js' && language !== 'ts') {
     // Shell/HTTP/text: only highlight comments.
     return code.split(/(#[^\n]*|\/\/[^\n]*)/g).map((v) => ({ t: v.startsWith('#') || v.startsWith('//') ? 'com' : 'txt', v }));

@@ -79,6 +79,15 @@ function validateActivity(topicId: string, a: NonNullable<Topic['lesson']>['acti
     case 'debug':
       if (a.tests.length === 0) errs.push(`${at}: no tests`);
       break;
+    case 'page': {
+      if (a.tests.length === 0) errs.push(`${at}: no tests`);
+      const ids = new Set(a.tests.map((t) => t.id));
+      if (ids.size !== a.tests.length) errs.push(`${at}: duplicate test ids`);
+      for (const f of ['css', 'js'] as const) {
+        if ((a.starter[f] === undefined) !== (a.solution[f] === undefined)) errs.push(`${at}: starter and solution must have the same files (${f})`);
+      }
+      break;
+    }
     case 'terminal': {
       if (!((a.startDirectory.endsWith('/') ? a.startDirectory : `${a.startDirectory}/`) in a.filesystem)) {
         errs.push(`${at}: start directory not in filesystem`);

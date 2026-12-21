@@ -19,7 +19,13 @@ export const MAX_SENTENCE_WORDS = 26;
 
 export interface TopicLookup { get(id: TopicId): Topic | undefined }
 
-type Mode = 'prose' | 'js' | 'auto';
+/**
+ * prose: explanatory text (all three checks). js: JavaScript (code patterns,
+ * plus prose patterns in its strings and comments). auto: decide per piece.
+ * markup: HTML or CSS a learner reads; its words are checked for forward
+ * references, but it is code, so sentence length does not apply.
+ */
+type Mode = 'prose' | 'js' | 'auto' | 'markup';
 interface Piece { where: string; text: string; mode: Mode }
 
 /* ------------------------------------------------------------------ */
@@ -64,6 +70,10 @@ export function lessonPieces(lesson: Lesson, diagrams: DiagramText = {}): Piece[
       case 'pipeline':
         add(at, s.heading, 'prose'); add(at, s.intro, 'prose');
         s.stages.forEach((st, j) => { add(`${at} stage ${j + 1}`, st.name, 'prose'); add(`${at} stage ${j + 1}`, st.detail, 'prose'); add(`${at} stage ${j + 1}`, st.view, 'auto'); });
+        break;
+      case 'preview':
+        add(at, s.heading, 'prose'); add(at, s.intro, 'prose'); add(at, s.html, 'markup'); add(at, s.css, 'markup');
+        s.variants?.forEach((v, j) => { add(`${at} variant ${j + 1}`, v.label, 'auto'); add(`${at} variant ${j + 1}`, v.css, 'markup'); add(`${at} variant ${j + 1}`, v.note, 'prose'); });
         break;
     }
   });
@@ -111,6 +121,10 @@ function activityPieces(a: Activity): Piece[] {
       add(at, a.buggyCode, 'js'); add(at, a.solution, 'js'); add(at, a.rootCause, 'prose');
       for (const t of a.tests) add(`${at} test`, t.description, 'prose');
       break;
+    case 'page':
+      for (const files of [a.starter, a.solution]) { add(at, files.html, 'markup'); add(at, files.css, 'markup'); add(at, files.js, 'js'); }
+      for (const t of a.tests) add(`${at} test`, t.description, 'prose');
+      break;
     case 'terminal':
       for (const [path, content] of Object.entries(a.filesystem)) { add(at, path, 'prose'); add(at, content, 'prose'); }
       for (const o of a.objectives) add(at, o.text, 'prose');
@@ -125,9 +139,27 @@ function activityPieces(a: Activity): Piece[] {
 
 const CODE_LIKE = /[;{}[\]]|[^=!<>]=[^=]|=>|\w\(|^\s*(let|const|var|function|return|if|for|while|typeof|console)\b|^(true|false|null|undefined)$/;
 
+/** A JavaScript statement starts this way; an HTML tag or a CSS rule never does. */
+const JS_START = /^\s*(if|else|for|while|do|switch|function|return|const|let|var|class|try|catch|new|await|async|import|export)\b/;
+
+/**
+ * HTML or CSS rather than JavaScript: a tag (`<input type="email">`), a CSS
+ * rule (`p { color: red; }`), a declaration (`color: red;`) or a selector
+ * (`input[type="email"]`, `li:nth-child(2)`). These read as words.
+ */
+export function looksLikeMarkup(s: string): boolean {
+  const t = s.trim();
+  if (/^<\/?[a-zA-Z!][^{}]*>$/.test(t) || /^<[a-zA-Z][\s\S]*<\/[a-zA-Z][\w-]*>$/.test(t)) return true;
+  if (JS_START.test(t) || t.includes('=>')) return false;
+  if (/^@?[^{};=]*\{[^{}]*:[^{}]*\}$/.test(t) && !/^\{/.test(t)) return true;
+  if (/^-{0,2}[a-z][a-z-]*\s*:\s*[^;{}]+;?$/.test(t) && !/["'`]/.test(t.split(':')[0]!)) return true;
+  return /^[\w.#*:>+~\s-]*\[[\w-]+([~|^$*]?=\s*("[^"]*"|'[^']*'|[\w-]+))?\]([\w.#:()[\]="' -]*)$/.test(t)
+    || /^[\w.#*-]*:{1,2}[a-z-]+(\([^()]*\))?([\s>+~][\w.#*:() -]*)?$/.test(t);
+}
+
 /** Is a short snippet (an option, an `inline` span) JavaScript rather than words? */
 export function looksLikeCode(s: string): boolean {
-  return CODE_LIKE.test(s.trim());
+  return !looksLikeMarkup(s) && CODE_LIKE.test(s.trim());
 }
 
 /**
@@ -241,6 +273,11 @@ function scan(text: string, mode: Mode, blocked: Concept[]): Hit[] {
   };
   if (mode === 'js' || (mode === 'auto' && looksLikeCode(text))) {
     scanJs(text);
+  } else if (mode === 'markup') {
+    // Words in HTML and CSS are checked as words; a <script> in HTML is checked as JavaScript.
+    const scripts = [...text.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1] ?? '');
+    test(text.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, ' '), 'prose');
+    for (const s of scripts) scanJs(s);
   } else {
     const { code, words } = splitProse(text);
     test(words, 'prose');

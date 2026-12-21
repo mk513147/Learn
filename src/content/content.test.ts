@@ -69,7 +69,7 @@ describe('beginner-friendliness lint', () => {
       const kinds = new Set(t.lesson!.sections.map((s) => s.kind));
       expect(kinds.has('analogy'), `${t.id} analogy`).toBe(true);
       expect(kinds.has('summary'), `${t.id} summary`).toBe(true);
-      expect(['trace', 'diagram', 'sequence', 'pipeline'].some((k) => kinds.has(k as never)), `${t.id} trace, diagram, sequence or pipeline`).toBe(true);
+      expect(['trace', 'diagram', 'sequence', 'pipeline', 'preview'].some((k) => kinds.has(k as never)), `${t.id} trace, diagram, sequence, pipeline or live preview`).toBe(true);
     }
   });
 

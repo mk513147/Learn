@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { topics } from './registry';
 import { normaliseAnswer } from '../engine/grading/grading';
 import type { CodeTest } from './types';
+import { runPage } from '../engine/sandbox/pageKit';
 
 /**
  * Content must be *correct*, not just well formed. These tests run the code
@@ -90,6 +91,23 @@ describe('content correctness: the code does what the lesson says', () => {
         a.tests.forEach((test, i) => expect(sol.results[i], `${t.id}/${a.id} solution fails "${test.description}"`).toBe(true));
         const starter = await run(a.starterCode, a.tests);
         expect(starter.results.every(Boolean), `${t.id}/${a.id}: the starter code already passes every test`).toBe(false);
+      }
+    }
+  });
+
+  it('every page lab: the solution passes every script check without errors; the starter fails a check', async () => {
+    // Style and layout checks need a real browser: npm run check:page-labs measures those.
+    for (const t of authored) {
+      for (const a of t.lesson!.activities) {
+        if (a.kind !== 'page') continue;
+        const scripted = a.tests.filter((x): x is Extract<typeof x, { assert: string }> => 'assert' in x);
+        const sol = await runPage(a.solution, scripted);
+        expect(sol.error, `${t.id}/${a.id} solution script threw`).toBeUndefined();
+        expect(sol.asyncErrors, `${t.id}/${a.id} solution errors later`).toEqual([]);
+        scripted.forEach((test, i) => expect(sol.results[i], `${t.id}/${a.id} solution fails "${test.description}": ${sol.messages[i]}`).toBe(true));
+        const starter = await runPage(a.starter, scripted);
+        const measuredInBrowser = a.tests.length > scripted.length;
+        expect(starter.results.every(Boolean) && !measuredInBrowser, `${t.id}/${a.id}: the starter files already pass every check`).toBe(false);
       }
     }
   });

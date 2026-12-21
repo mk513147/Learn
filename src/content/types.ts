@@ -143,7 +143,22 @@ export type LessonSection =
   /** Animated messages between machines (2–5 lanes), one step at a time. */
   | { kind: 'sequence'; heading: string; intro?: string; lanes: SequenceLane[]; steps: SequenceStep[] }
   /** Animated stages of a process, one at a time; `view` is a small monospace picture of that stage. */
-  | { kind: 'pipeline'; heading: string; intro?: string; stages: { name: string; detail: string; view?: string }[] };
+  | { kind: 'pipeline'; heading: string; intro?: string; stages: { name: string; detail: string; view?: string }[] }
+  /**
+   * A small live web page drawn by the real browser engine. Each variant adds
+   * its CSS to the page, so the learner can flip between them and see the
+   * difference (content-box vs border-box, say).
+   */
+  | { kind: 'preview'; heading: string; intro?: string; html: string; css?: string; variants?: PreviewVariant[]; height?: number };
+
+export interface PreviewVariant {
+  /** Button text, kept short: "border-box". */
+  label: string;
+  /** CSS added after the example's own CSS while this variant is chosen. */
+  css: string;
+  /** What to notice, in plain words. */
+  note: string;
+}
 
 /** Diagrams are interactive components registered by id. */
 export type DiagramId = 'execution-pipeline' | 'reference-boxes' | 'scope-chain' | 'message-exchange' | 'request-journey' | 'filesystem-tree' | 'session-timeline' | 'event-loop-board' | 'module-graph';
@@ -169,7 +184,7 @@ interface ActivityBase {
   hints: string[];
 }
 
-export type Activity = QuizActivity | OrderActivity | MatchActivity | CodeActivity | DebugActivity | TerminalActivity;
+export type Activity = QuizActivity | OrderActivity | MatchActivity | CodeActivity | DebugActivity | TerminalActivity | PageActivity;
 export type ActivityKind = Activity['kind'];
 
 /* --- Quiz / assessment --- */
@@ -249,6 +264,51 @@ export interface CodeActivity extends ActivityBase {
   solution: string;
   solutionAfterAttempts: number;
   timeoutMs?: number;
+}
+
+/* --- Page lab: HTML, CSS and JavaScript with a live preview --- */
+
+/** The files of a practice page. A lab shows an editor tab for each file its starter has. */
+export interface PageFiles {
+  html: string;
+  css?: string;
+  js?: string;
+}
+
+/**
+ * A check measured on the page as the real browser draws it (in the preview
+ * frame): computed styles, sizes and positions. `selector` picks the element.
+ * Sizes are CSS pixels and allow `tolerance` (default 1) either way.
+ */
+export type RenderCheck =
+  /** getComputedStyle(el)[property] equals one of `equals` (computed form: "rgb(0, 0, 255)", "16px", "700"). */
+  | { check: 'style'; selector: string; property: string; equals: string | string[]; all?: boolean }
+  | { check: 'size'; selector: string; width?: number; height?: number; minWidth?: number; maxWidth?: number; tolerance?: number; all?: boolean }
+  | { check: 'relation'; selector: string; relation: 'left-of' | 'right-of' | 'above' | 'below' | 'same-row' | 'same-column' | 'inside' | 'overlaps'; other: string; tolerance?: number }
+  /** Gaps between the element's edges and the edges of `within`. */
+  | { check: 'offset'; selector: string; within: string; top?: number; right?: number; bottom?: number; left?: number; tolerance?: number }
+  | { check: 'visible'; selector: string; visible: boolean }
+  /** How many different columns (or rows) the matched elements sit in. */
+  | { check: 'columns' | 'rows'; selector: string; equals: number; tolerance?: number };
+
+/**
+ * A page-lab test. Either a JavaScript `assert` run in the sandbox against the
+ * page (after the learner's script), with helpers on `$t` (q, all, count,
+ * text, attr, click, type, choose, press, focus, blur, fire, notices, logs,
+ * html, css, js); or a `render` check measured in the real browser, at a
+ * page width of `viewport` pixels (default 800).
+ */
+export type PageTest =
+  | { id: string; description: string; assert: string }
+  | { id: string; description: string; render: RenderCheck; viewport?: number };
+
+export interface PageActivity extends ActivityBase {
+  kind: 'page';
+  starter: PageFiles;
+  /** Must pass every test; the starter must fail at least one. */
+  solution: PageFiles;
+  tests: PageTest[];
+  solutionAfterAttempts: number;
 }
 
 /* --- Debugging simulator --- */

@@ -2,7 +2,7 @@
 
 > Generated from `src/content/curriculum.ts` by `node scripts/gen-curriculum-map.ts`. Do not edit by hand.
 
-**12 modules · 214 topics · 61 fully authored lessons.**
+**12 modules · 214 topics · 77 fully authored lessons.**
 
 Tiers: **F** foundation · **C** core · **A** advanced · **X** capstone. ✅ = lesson, exercises and assessment authored; ◌ = outlined (title, summary, prerequisites) and shown honestly as "outline only" in the app.
 
@@ -94,22 +94,22 @@ Structure, layout, accessibility and the DOM.
 
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
-| ◌ | HTML Structure | F | — | Elements, attributes and the document tree. |
-| ◌ | Semantic HTML | F | HTML Structure | Elements that describe meaning, not appearance. |
-| ◌ | CSS Selectors | F | HTML Structure | Targeting elements precisely. |
-| ◌ | Specificity & the Cascade | C | CSS Selectors | Why your style did not apply. |
-| ◌ | The Box Model | C | CSS Selectors | Content, padding, border, margin and box-sizing. |
-| ◌ | CSS Positioning | C | The Box Model | static, relative, absolute, fixed, sticky and stacking contexts. |
-| ◌ | Flexbox | C | The Box Model | One-dimensional layout. |
-| ◌ | CSS Grid | C | The Box Model | Two-dimensional layout. |
-| ◌ | Responsive Design | C | Flexbox, CSS Grid | Fluid layouts, media and container queries. |
-| ◌ | Accessibility | C | Semantic HTML | Keyboard, screen readers, contrast and ARIA used correctly. |
-| ◌ | DOM Manipulation | C | *The DOM*, *Functions & Scope* | Querying and updating the page from JavaScript. |
-| ◌ | Browser Events | C | DOM Manipulation | Bubbling, capturing, delegation and default actions. |
-| ◌ | Forms | C | Semantic HTML, Browser Events | Inputs, labels, submission and form data. |
-| ◌ | Form Validation | C | Forms | Constraint validation and good error messages. |
-| ◌ | Frontend Performance | A | *The Rendering Pipeline*, DOM Manipulation | Loading, rendering and interaction cost. |
-| ◌ | Browser Compatibility | A | Responsive Design | Feature detection, progressive enhancement and polyfills. |
+| ✅ | HTML Structure | F | — | Elements, attributes and the document tree. |
+| ✅ | Semantic HTML | F | HTML Structure | Elements that describe meaning, not appearance. |
+| ✅ | CSS Selectors | F | HTML Structure | Targeting elements precisely. |
+| ✅ | Specificity & the Cascade | C | CSS Selectors | Why your style did not apply. |
+| ✅ | The Box Model | C | CSS Selectors | Content, padding, border, margin and box-sizing. |
+| ✅ | CSS Positioning | C | The Box Model | static, relative, absolute, fixed, sticky and stacking contexts. |
+| ✅ | Flexbox | C | The Box Model | One-dimensional layout. |
+| ✅ | CSS Grid | C | The Box Model | Two-dimensional layout. |
+| ✅ | Responsive Design | C | Flexbox, CSS Grid | Fluid layouts, media and container queries. |
+| ✅ | Accessibility | C | Semantic HTML | Keyboard, screen readers, contrast and ARIA used correctly. |
+| ✅ | DOM Manipulation | C | *The DOM*, *Arrays*, CSS Selectors | Querying and updating the page from JavaScript. |
+| ✅ | Browser Events | C | DOM Manipulation | Bubbling, capturing, delegation and default actions. |
+| ✅ | Forms | C | Semantic HTML, Browser Events | Inputs, labels, submission and form data. |
+| ✅ | Form Validation | C | Forms | Constraint validation and good error messages. |
+| ✅ | Frontend Performance | A | *The Rendering Pipeline*, DOM Manipulation | Loading, rendering and interaction cost. |
+| ✅ | Browser Compatibility | A | Responsive Design, DOM Manipulation | Feature detection, progressive enhancement and polyfills. |
 
 ## 5. React Engineering
 

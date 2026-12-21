@@ -1,6 +1,8 @@
 # Implementation roadmap
 
-**Status as of 2026-12-19.** Programming Fundamentals, the JavaScript & TypeScript Deep Dive and How the Web Works are fully authored (61 lessons). Activities have Previous/Next buttons and lessons link to the next lesson on the learning path. On the knowledge map, a two-finger trackpad scroll zooms (sideways pans), and pinch zooms.
+**Status as of 2026-12-21.** Programming Fundamentals, the JavaScript & TypeScript Deep Dive, How the Web Works and HTML, CSS & Frontend Fundamentals are fully authored (77 lessons). Lessons can show live examples drawn by the browser, and page labs let learners write HTML, CSS and JavaScript and see the page update as they work.
+
+Earlier status (2026-12-19): Programming Fundamentals, the JavaScript & TypeScript Deep Dive and How the Web Works were fully authored (61 lessons). Activities have Previous/Next buttons and lessons link to the next lesson on the learning path. On the knowledge map, a two-finger trackpad scroll zooms (sideways pans), and pinch zooms.
 
 Earlier status (2026-12-15): Programming Fundamentals and the JavaScript & TypeScript Deep Dive were fully authored (41 lessons).
 
@@ -99,7 +101,8 @@ Each new lesson needs everything the style guide lists, and an assessment made o
 | 5a ✅ | The rest of Programming Fundamentals: Loops, Scope, Closures, Recursion, Arrays, Memory & References, Data Structures, Algorithms, Error Handling and Debugging (done 2026-12-14; see [verification report §9](verification-report.md#9-programming-fundamentals-completed-2026-12-14)) |
 | 5b ½ ✅ | The whole JavaScript & TypeScript Deep Dive: 20 lessons, with event-loop and module-graph diagrams. The content checks now run timers and promises on a virtual clock (done 2026-12-15) |
 | 5b ✅ | The whole How the Web Works module: 20 new lessons (22 in all), with data-driven animated message sequences and stage pipelines, and code labs for CORS and HTTP caching. Every lesson was fact-checked by an independent review (done 2026-12-19; see [verification report §10](verification-report.md#10-how-the-web-works-completed-2026-12-19)) |
-| 5c | HTML/CSS and React fundamentals, with code labs that render into the sandbox through a safe DOM shim |
+| 5c ✅ | The whole HTML, CSS & Frontend Fundamentals module: 16 lessons. New **page labs**: learner HTML, CSS and JavaScript run against a DOM shim in the sandbox Worker, and a separate locked-down preview frame draws the result. Checks run both in the Worker (structure and behaviour) and in the real browser (computed styles and layout at a set screen width). Lessons gained a `preview` section: a live example with switchable CSS versions (done 2026-12-21; see [verification report §11](verification-report.md#11-html-css--frontend-fundamentals-completed-2026-12-21)) |
+| 5c ½ | React fundamentals, built on the page-lab preview |
 | 5d | Backend and databases, which need the SQL simulator (Phase 6) |
 | 5e | Quality, DevOps, Architecture and Real-World Engineering incidents |
 

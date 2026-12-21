@@ -81,14 +81,16 @@ export const concepts: Concept[] = [
 
   /* ---------------- Arrays & objects ---------------- */
   { id: 'arrays', label: 'arrays', taughtIn: 'fund.arrays', plain: 'An ordered list of values, written in square brackets.', code: [/\[/, /\bArray\.\w+/, /\.(push|pop|shift|unshift|map|filter|reduce|forEach|find|some|every|sort|slice|splice|join|indexOf|length)\b/], prose: [/\barrays?\b/i] },
-  { id: 'objects', label: 'objects', taughtIn: 'fund.objects', plain: 'A group of named values, like a form with labelled fields: { name: "Ada", age: 36 }.', code: [/\{\s*[A-Za-z_$][\w$]*\s*[:,}]/, new RegExp(`(?<![\\w$.])(?!(?:${BUILTIN_NAMESPACES})\\b)[A-Za-z_$][\\w$]*\\??\\.(?!\\.)[A-Za-z_$]`), /\bObject\.\w+/], prose: [/\bobjects?\b/i, /\bpropert(y|ies)\b/i] },
+  { id: 'objects', label: 'objects', taughtIn: 'fund.objects', plain: 'A group of named values, like a form with labelled fields: { name: "Ada", age: 36 }.', code: [/\{\s*[A-Za-z_$][\w$]*\s*[:,}]/, new RegExp(`(?<![\\w$.])(?!(?:${BUILTIN_NAMESPACES})\\b)[A-Za-z_$][\\w$]*\\??\\.(?!\\.)[A-Za-z_$]`), /\bObject\.\w+/], prose: [/\bobjects?\b/i] },
+  { id: 'properties', label: 'property', taughtIn: ['fund.objects', 'fe.selectors'], plain: 'A named setting or value that belongs to something: a field of a JavaScript object, or a CSS setting such as color.', prose: [/\bpropert(y|ies)\b/i] },
   { id: 'references', label: 'references', taughtIn: 'fund.objects', plain: 'Two variables can point to the same object; a change through one is seen through the other.', prose: [/\breferences?\b/i, /\bmutat\w*/i] },
   { id: 'memory', label: 'stack and heap', taughtIn: 'fund.memory-references', prose: [/\bheap\b/i, /\baliasing\b/i, /\bgarbage[- ]collect\w*/i] },
   { id: 'error-handling', label: 'throw / try / catch', taughtIn: 'fund.error-handling', plain: 'throw reports a problem and stops normal running; try and catch let you recover from it.', code: [/\b(try|catch|finally|throw)\b/, /\bnew\s+(Error|TypeError|RangeError)\b/], prose: [/\b(throws?|thrown|exceptions?)\b/i] },
   { id: 'map-set', label: 'Map and Set', taughtIn: 'fund.data-structures', plain: 'A Map looks values up by key; a Set holds each value at most once.', code: [/\bnew\s+(Map|Set)\b/] },
   { id: 'stack-queue', label: 'stacks and queues', taughtIn: ['fund.data-structures', 'js.event-loop', 'arch.queues'], plain: 'A stack takes the newest item out first; a queue takes the oldest item out first.', prose: [/\bqueues?\b/i, /\b(LIFO|FIFO)\b/, /\blinked lists?\b/i, /\bhash (tables?|maps?)\b/i] },
   { id: 'big-o', label: 'Big-O', taughtIn: 'fund.algorithms', plain: 'A way to describe how the work grows as the data grows, such as O(n).', prose: [/\bBig[- ]O\b/, /\bO\((1|n|log n|n log n|n\^?2|n²)\)/, /\bbinary search\b/i, /\btime complexity\b/i] },
-  { id: 'stack-trace', label: 'stack traces and breakpoints', taughtIn: 'fund.debugging', prose: [/\bstack traces?\b/i, /\bbreakpoints?\b/i], code: [/\bdebugger\b/] },
+  { id: 'stack-trace', label: 'stack traces', taughtIn: 'fund.debugging', prose: [/\bstack traces?\b/i], code: [/\bdebugger\b/] },
+  { id: 'breakpoints', label: 'breakpoint', taughtIn: ['fund.debugging', 'fe.responsive'], plain: 'A point where something changes: a line where the debugger pauses, or a screen width where a page changes its layout.', prose: [/\bbreakpoints?\b/i] },
 
   /* ---------------- JavaScript deep dive ---------------- */
   { id: 'callbacks', label: 'callbacks', taughtIn: 'js.callbacks', plain: 'A function you hand to another function, so that function can call it later.', prose: [/\bcallbacks?\b/i] },
@@ -103,7 +105,7 @@ export const concepts: Concept[] = [
   { id: 'promises', label: 'promises', taughtIn: 'js.promises', code: [/\bPromise\b|\.then\(/], prose: [/\bpromises?\b/i, /\basynchronous\w*/i] },
   { id: 'async-await', label: 'async / await', taughtIn: 'js.async-await', code: [/\b(async|await)\b/], prose: [/\basync\b/i, /\bawait\b/i] },
   // `new Error(...)` is taught with error handling; Map, Set and Date in their own topics.
-  { id: 'classes', label: 'classes and new', taughtIn: 'js.prototypes', code: [/\bclass\s+\w/, /\bnew\s+(?!Map\b|Set\b|Date\b|Error\b|TypeError\b|RangeError\b|Promise\b)[A-Z]/], prose: [/\bprototypes?\b/i] },
+  { id: 'classes', label: 'classes and new', taughtIn: 'js.prototypes', code: [/\bclass\s+\w/, /\bnew\s+(?!Map\b|Set\b|Date\b|Error\b|TypeError\b|RangeError\b|Promise\b|FormData\b|Event\b|CustomEvent\b)[A-Z]/], prose: [/\bprototypes?\b/i] },
   { id: 'this', label: 'this', taughtIn: 'js.this', plain: 'Inside a method, this means the object the method was called on: the one before the dot.', code: [/\bthis\b/] },
   { id: 'bind-call', label: 'bind / call / apply', taughtIn: 'js.this', code: [/\.(bind|call|apply)\(/] },
   { id: 'modules', label: 'modules (import / export)', taughtIn: 'js.modules', code: [/\b(import|export|require)\b/] },
@@ -148,7 +150,22 @@ export const concepts: Concept[] = [
   { id: 'curl', label: 'curl', taughtIn: 'web.http', prose: [/\bcurl\b/] },
 
   /* ---------------- Frontend & React ---------------- */
-  { id: 'html-css', label: 'HTML and CSS', taughtIn: 'fe.html-structure', prose: [/\bHTML\b/, /\bCSS\b/] },
+  { id: 'html-css', label: 'HTML and CSS', taughtIn: 'fe.html-structure', plain: 'HTML marks the parts of a page; CSS says how they look.', prose: [/\bHTML\b/, /\bCSS\b/] },
+  { id: 'semantic-html', label: 'semantic HTML', taughtIn: 'fe.semantic-html', plain: 'Using the element that says what a part of the page is, such as <nav> for a menu, not just how it looks.', prose: [/\bsemantic\b/i, /\blandmarks?\b/i] },
+  { id: 'css-selectors', label: 'CSS selector', taughtIn: 'fe.selectors', plain: 'The part of a CSS rule that picks which elements it styles, such as p or .note.', prose: [/\bselectors?\b/i, /\bpseudo-class(es)?\b/i, /\bcombinators?\b/i] },
+  { id: 'specificity', label: 'specificity and the cascade', taughtIn: 'fe.specificity', plain: 'The browser\'s rules for deciding which CSS rule wins when several set the same thing.', prose: [/\bspecificity\b/i, /\bthe cascade\b/i, /!important\b/] },
+  { id: 'box-model', label: 'the box model', taughtIn: 'fe.box-model', plain: 'Every element is a box: content, then padding, then a border, then margin around the outside.', prose: [/\bbox model\b/i, /\bbox-sizing\b/, /\b(content|border)-box\b/] },
+  { id: 'positioning', label: 'CSS positioning', taughtIn: 'fe.positioning', plain: 'Moving a box away from where it would normally sit, with position: relative, absolute, fixed or sticky.', prose: [/\bposition: ?(relative|absolute|fixed|sticky)\b/, /\bz-index\b/, /\bstacking contexts?\b/i] },
+  { id: 'flexbox', label: 'flexbox', taughtIn: 'fe.flexbox', plain: 'A CSS layout that lines boxes up in one row or one column, and shares out the space between them.', prose: [/\bflexbox\b/i, /\bdisplay: ?flex\b/, /\bflex-(direction|wrap|grow|shrink|basis)\b/, /\bflex (container|items?)\b/i] },
+  { id: 'css-grid', label: 'CSS grid', taughtIn: 'fe.grid', plain: 'A CSS layout that places boxes in rows and columns at the same time.', prose: [/\bdisplay: ?grid\b/, /\bgrid-template-\w+/, /\bgrid (container|items?|tracks?|lines?)\b/i, /\bCSS grid\b/i] },
+  { id: 'responsive', label: 'responsive design and media queries', taughtIn: 'fe.responsive', plain: 'Making one page fit every screen size, often with media queries: CSS that only applies at certain widths.', prose: [/\bresponsive\b/i, /\bmedia quer(y|ies)\b/i, /@media\b/, /\bcontainer quer(y|ies)\b/i] },
+  { id: 'accessibility', label: 'accessibility', taughtIn: 'fe.accessibility', plain: 'Making a page work for everyone, including people who use a keyboard, a screen reader or zoom.', prose: [/\baccessib\w*/i, /\bARIA\b/, /\baria-\w+/, /\bscreen readers?\b/i, /\bWCAG\b/, /\bassistive\b/i] },
+  { id: 'dom-api', label: 'querySelector and the DOM in JavaScript', taughtIn: 'fe.dom-manipulation', plain: 'JavaScript\'s way into the page: document.querySelector finds an element, and its properties change it.', code: [/\b(querySelector(All)?|getElementById|getElementsBy\w+|createElement|createTextNode|appendChild|insertBefore|removeChild|replaceChildren|insertAdjacent\w+|textContent|innerHTML|classList|dataset)\b/, /\bdocument\.\w+/], prose: [/\bquerySelector(All)?\b/, /\btextContent\b/, /\binnerHTML\b/, /\bclassList\b/] },
+  { id: 'events', label: 'events and listeners', taughtIn: 'fe.events', plain: 'An event is the browser telling your script that something happened, such as a click. A listener is the function that answers it.', code: [/\b(addEventListener|removeEventListener|preventDefault|stopPropagation|dispatchEvent)\b/, /\.on(click|input|change|submit|keydown|load)\b/], prose: [/\bevent (listeners?|handlers?|delegation|objects?)\b/i, /\bbubbl(e|es|ed|ing)\b/i, /\bcapture phase\b/i, /\b(addEventListener|preventDefault|stopPropagation)\b/] },
+  { id: 'form-data', label: 'FormData', taughtIn: 'fe.forms', plain: 'A browser object that reads every named field of a form in one go.', code: [/\bFormData\b/, /\.(elements|requestSubmit)\b/], prose: [/\bFormData\b/] },
+  { id: 'constraint-validation', label: 'constraint validation', taughtIn: 'fe.validation', plain: 'The browser\'s built-in checks for form fields, set with attributes such as required and type="email".', code: [/\b(checkValidity|reportValidity|setCustomValidity|validity|validationMessage)\b/], prose: [/\bconstraint validation\b/i, /\b(checkValidity|setCustomValidity|reportValidity)\b/, /:(in)?valid\b/] },
+  { id: 'web-vitals', label: 'Core Web Vitals', taughtIn: 'fe.performance', plain: 'Three measures of how a page feels: how fast the main content appears (LCP), how quickly it responds (INP) and how much it jumps (CLS).', prose: [/\bCore Web Vitals\b/i, /\b(LCP|CLS|INP)\b/, /\blazy[- ]load\w*/i, /\brender-blocking\b/i] },
+  { id: 'compat', label: 'feature detection and polyfills', taughtIn: 'fe.compat', plain: 'Checking whether a browser supports a feature before using it, and filling the gap with a polyfill when it does not.', prose: [/\bpolyfills?\b/i, /\bprogressive enhancement\b/i, /\bfeature detection\b/i, /@supports\b/, /\bvendor prefix(es)?\b/i, /\bgraceful degradation\b/i] },
   { id: 'validation', label: 'validation', taughtIn: ['fe.validation', 'be.validation', 'js.runtime-validation'], plain: 'Checking that input is acceptable before using it.', prose: [/\bvalidat\w*/i] },
   { id: 'react', label: 'React', taughtIn: 'react.components', prose: [/\bReact\b/, /\bRedux\b/, /\bprops\b/] },
 
@@ -175,7 +192,7 @@ export const concepts: Concept[] = [
   { id: 'build-tools', label: 'npm and build tools', taughtIn: 'ops.build-systems', prose: [/\bnpm\b/, /\bVite\b/, /\bbundl\w*/i, /\blint(er|ers|ing)?\b/i] },
   { id: 'env-vars', label: 'environment variables', taughtIn: 'ops.env-vars', prose: [/\benvironment variables?\b/i, /\benv vars?\b/i] },
   { id: 'deployment', label: 'deploying and servers', taughtIn: 'ops.hosting', prose: [/\bdeploy\w*/i, /\bSSH\b/, /\bproduction\b/i] },
-  { id: 'docker', label: 'Docker / containers', taughtIn: 'ops.docker', prose: [/\bDocker\b/, /\bcontainers?\b/i] },
+  { id: 'docker', label: 'Docker / containers', taughtIn: 'ops.docker', prose: [/\bDocker\b/, /(?<![@-])\bcontainers?\b(?![ -]?(?:quer|type|name))/i] }, // CSS container queries are not Docker
   { id: 'ci', label: 'CI pipelines', taughtIn: 'ops.ci-cd', prose: [/\bCI(\/CD)?\b/] },
   { id: 'scaling', label: 'load balancers and scaling', taughtIn: 'arch.scaling', prose: [/\bload balanc\w*/i, /\bmicroservices?\b/i, /\bscalab\w*/i] },
 ];

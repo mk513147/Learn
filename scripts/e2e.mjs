@@ -658,6 +658,10 @@ await step('drag & drop (order): wrong order explains dependencies; real pointer
   const item = page.locator('.order-item', { hasText: labels[0] });
   const top = page.locator('.order-item').first();
   if ((await top.textContent()).includes(labels[0]) === false) {
+    // The shuffle is random: put the top of the list just under the header so both ends of the drag are on screen.
+    const t0 = await top.boundingBox();
+    await page.evaluate((dy) => window.scrollBy(0, dy), t0.y - 80);
+    await page.waitForTimeout(100);
     const a = await item.boundingBox();
     const b = await top.boundingBox();
     await page.mouse.move(a.x + 12, a.y + a.height / 2);
@@ -884,10 +888,15 @@ const WEB = [
   'web.how-browsers-work', 'web.dom', 'web.cssom', 'web.rendering', 'web.browser-networking', 'web.caching', 'web.cdn',
   'web.websockets',
 ];
+const FRONTEND = [
+  'fe.html-structure', 'fe.semantic-html', 'fe.selectors', 'fe.specificity', 'fe.box-model', 'fe.positioning',
+  'fe.flexbox', 'fe.grid', 'fe.responsive', 'fe.accessibility', 'fe.dom-manipulation', 'fe.events', 'fe.forms',
+  'fe.validation', 'fe.performance', 'fe.compat',
+];
 await step('fundamentals: a backup with the whole module mastered unlocks every lesson', async () => {
   const data = JSON.parse(readFileSync(backupPath, 'utf8'));
   const now = new Date().toISOString();
-  for (const id of [...FUNDAMENTALS, ...JS_DEEP_DIVE, ...WEB]) data.progress.topics[id] = { ...data.progress.topics[id], startedAt: now, masteredAt: now };
+  for (const id of [...FUNDAMENTALS, ...JS_DEEP_DIVE, ...WEB, ...FRONTEND]) data.progress.topics[id] = { ...data.progress.topics[id], startedAt: now, masteredAt: now };
   const unlocked = join(mkdtempSync(join(tmpdir(), 'odyssey-')), 'fundamentals-unlocked.json');
   writeFileSync(unlocked, JSON.stringify(data));
   await go('#/settings');
@@ -895,11 +904,11 @@ await step('fundamentals: a backup with the whole module mastered unlocks every 
   await page.getByRole('button', { name: 'Replace progress' }).click();
   await page.getByRole('button', { name: 'Replace progress' }).waitFor({ state: 'detached' });
   await go('#/map');
-  for (const id of [...FUNDAMENTALS, ...WEB]) assert((await nodeClass(id)).includes('state-mastered'), `${id} not unlocked`);
+  for (const id of [...FUNDAMENTALS, ...WEB, ...FRONTEND]) assert((await nodeClass(id)).includes('state-mastered'), `${id} not unlocked`);
 });
 
 metrics.fundamentalsActivitiesOpened = 0;
-for (const id of [...FUNDAMENTALS, ...JS_DEEP_DIVE, ...WEB]) {
+for (const id of [...FUNDAMENTALS, ...JS_DEEP_DIVE, ...WEB, ...FRONTEND]) {
   await step(`lessons: ${id} lesson and all its activities render`, async () => {
     await go(`#/topic/${id}`);
     await page.locator('#lesson-title').waitFor();
@@ -915,6 +924,113 @@ for (const id of [...FUNDAMENTALS, ...JS_DEEP_DIVE, ...WEB]) {
     }
   });
 }
+
+/* ---------------- page labs and live examples ---------------- */
+
+const previewFrame = (sel = '.page-lab-grid .page-preview iframe') => page.frameLocator(sel);
+async function setPageFile(name, code) {
+  await page.getByRole('tab', { name }).click();
+  await setEditor(code);
+}
+async function runPageChecks() {
+  await page.getByRole('button', { name: /Run checks/ }).click();
+  await page.locator('.page-output .test-list').waitFor();
+  await page.waitForFunction(() => !document.querySelector('.lab-toolbar .btn.primary')?.disabled);
+}
+
+await step('live example: a lesson preview is drawn by the browser and its variants restyle it', async () => {
+  await go('#/topic/fe.html-structure');
+  await page.locator('#lesson-title').waitFor();
+  const fig = page.locator('.live-preview').first();
+  await fig.scrollIntoViewIfNeeded();
+  const frame = fig.frameLocator('iframe');
+  await frame.locator('h1', { hasText: 'My Plants' }).waitFor();
+  assert((await frame.locator('li').count()) === 3, 'example list not drawn');
+  await fig.getByRole('radio', { name: 'Show the boxes' }).click();
+  assert((await page.locator('.live-preview iframe').first().getAttribute('sandbox')) === 'allow-scripts', 'live example frame is not sandboxed');
+  await fig.locator('.variant-note', { hasText: 'Every element is a box' }).waitFor();
+  await page.waitForTimeout(300);
+  await fig.screenshot({ path: `${OUT}/screens/15-live-example.png` });
+});
+
+await step('page lab: preview draws the page; checks run in the sandbox and the real browser', async () => {
+  await go('#/topic/fe.html-structure/activity/about-me-page');
+  await page.locator('.page-preview iframe').waitFor();
+  await previewFrame().locator('body').waitFor({ state: 'attached' });
+  await runPageChecks();
+  const failing = await page.locator('.page-output .test-list li.fail').count();
+  assert(failing === 6, `starter should fail all 6 checks, failed ${failing}`);
+  await setEditor('<h1>Sam Lee</h1>\n<p>I walk in the hills.</p>\n<ul><li>Tea</li><li>Maps</li><li>Cats</li></ul>\n<p><a href="https://example.com">Example</a></p>\n<img src="me.jpg" alt="Sam on a windy hill">');
+  // HTML-only pages redraw as you type.
+  await previewFrame().locator('h1', { hasText: 'Sam Lee' }).waitFor();
+  await runPageChecks();
+  const passing = await page.locator('.page-output .test-list li.pass').count();
+  assert(passing === 6, `solution should pass all 6 checks, passed ${passing}`);
+  await page.locator('.outcome-banner').waitFor();
+  await shot('16-page-lab');
+});
+
+await step('page lab security: learner HTML cannot run scripts, reach the app or fetch anything', async () => {
+  const before = await page.title();
+  await setEditor('<h1 id="t">x</h1><img src="https://example.com/x.png" alt="probe" onerror="parent.document.title=\'pwned\'">' +
+    '<script>parent.document.title = "pwned"</script><a id="js" href="javascript:parent.document.title=\'pwned\'">js</a>' +
+    '<iframe src="https://example.com"></iframe><form action="https://example.com"><button id="send">send</button></form>');
+  await previewFrame().locator('#t').waitFor();
+  await previewFrame().locator('#js').click();
+  await previewFrame().locator('#send').click();
+  await page.waitForTimeout(400);
+  assert((await page.title()) === before, 'learner HTML changed the app');
+  const f = page.frames().find((x) => x.url().includes('preview.html') && x.parentFrame() === page.mainFrame());
+  assert(f, 'preview frame not found');
+  const probe = await expectingErrors(() => f.evaluate(async () => {
+    let net = 'allowed';
+    try { await fetch('https://example.com/'); } catch (e) { net = 'blocked'; }
+    let parentAccess = 'allowed';
+    try { void parent.document.title; } catch (e) { parentAccess = e.name; }
+    return {
+      origin: self.origin, net, parentAccess,
+      scripts: document.querySelectorAll('body script, body iframe').length,
+      handlers: [...document.querySelectorAll('body *')].some((el) => [...el.attributes].some((a) => /^on/i.test(a.name))),
+      jsHref: document.querySelector('#js')?.getAttribute('href') ?? null,
+      imgSrc: document.querySelector('img')?.getAttribute('src') ?? null,
+    };
+  }).then(async (r) => {
+    // The preview frame runs in its own process: its CSP report reaches the console late, and Edge sends it twice.
+    for (let i = 0; i < 50 && !consoleErrors.some((e) => e.includes('Fetch API cannot load https://example.com')); i++) await sleep(100);
+    await sleep(1000);
+    return r;
+  }));
+  metrics.previewFrame = probe;
+  assert(probe.origin === 'null', `preview origin is ${probe.origin}`);
+  assert(probe.net === 'blocked', 'preview frame reached the network');
+  assert(probe.parentAccess === 'SecurityError', 'preview frame reached the app document');
+  assert(probe.scripts === 0 && !probe.handlers && probe.jsHref === null && probe.imgSrc === null, `unsafe markup was drawn: ${JSON.stringify(probe)}`);
+});
+
+await step('page lab: the preview is live, so clicks run the learner\'s script in the sandbox', async () => {
+  await go('#/topic/fe.events/activity/task-list-events');
+  await page.locator('.page-preview iframe').waitFor();
+  await setPageFile('script.js', 'const list = document.querySelector("#tasks");\ndocument.querySelector("#add").addEventListener("click", () => {\n  const item = document.createElement("li");\n  item.textContent = document.querySelector("#new-task").value;\n  list.append(item);\n});\n');
+  await runPageChecks();
+  const frame = previewFrame();
+  await frame.locator('#new-task').fill('Buy bread');
+  await frame.locator('#add').click();
+  await frame.locator('li', { hasText: 'Buy bread' }).waitFor();
+  assert((await frame.locator('#tasks li').count()) === 3, 'click did not add a task in the live preview');
+});
+
+await step('page lab: a click handler that never finishes is stopped and reported', async () => {
+  await setEditor('document.querySelector("#add").addEventListener("click", () => {\n  while (true) {}\n});\n');
+  await runPageChecks();
+  const t0 = Date.now();
+  await previewFrame().locator('#add').click();
+  await page.locator('.page-output .run-error', { hasText: 'Your page stopped' }).waitFor({ timeout: 15000 });
+  metrics.pageHandlerStopMs = Date.now() - t0;
+  // The app stays responsive and the lab can run again.
+  await setEditor('document.querySelector("#add").addEventListener("click", () => {});\n');
+  await runPageChecks();
+  assert((await page.locator('.page-output .run-error', { hasText: 'Your page stopped' }).count()) === 0, 'stopped notice did not clear on a new run');
+});
 
 await step('diagrams: a message sequence grows one row per step, a pipeline moves stage by stage', async () => {
   await go('#/topic/web.tcp');
@@ -998,7 +1114,7 @@ await step('navigation edge cases: unknown route, unknown topic, locked activity
   await page.locator('h1', { hasText: 'Unknown topic' }).waitFor();
   await go('#/topic/arch.trade-offs/activity/x');
   await page.locator('h1', { hasText: 'Unknown activity' }).waitFor();
-  await go('#/topic/fe.html-structure');
+  await go('#/topic/be.node-architecture');
   await page.locator('h1', { hasText: 'not authored yet' }).waitFor();
 });
 

@@ -3,6 +3,13 @@ import { conditionals, functions, howCodeExecutes, objects, operators, variables
 import { closures, loops, recursion, scope } from './lessons/fundamentals-flow';
 import { algorithms, arrays, dataStructures, memoryReferences } from './lessons/fundamentals-data';
 import { debugging, errorHandling } from './lessons/fundamentals-robust';
+import { feStructureLessons } from './lessons/fe-structure';
+import { feSemanticLessons } from './lessons/fe-semantic';
+import { feCssLessons } from './lessons/fe-css';
+import { feLayoutLessons } from './lessons/fe-layout';
+import { feResponsiveLessons } from './lessons/fe-responsive';
+import { feDomLessons } from './lessons/fe-dom';
+import { feFormsLessons } from './lessons/fe-forms';
 import { jsAsyncLessons } from './lessons/js-async';
 import { jsEngineLessons } from './lessons/js-engine';
 import { jsObjectLessons } from './lessons/js-objects';
@@ -51,6 +58,13 @@ const authoredLessons: Record<TopicId, Lesson> = {
   ...webStateLessons,
   ...webBrowserLessons,
   ...webPerformanceLessons,
+  ...feStructureLessons,
+  ...feSemanticLessons,
+  ...feCssLessons,
+  ...feLayoutLessons,
+  ...feResponsiveLessons,
+  ...feDomLessons,
+  ...feFormsLessons,
 };
 
 /** Non-blocking "related topic" links, kept separate from prerequisites. */

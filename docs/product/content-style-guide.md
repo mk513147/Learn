@@ -54,6 +54,10 @@ A trace's steps must point at real lines of its code (checked). Hide the variabl
 
 A sequence's messages must go between its own lanes (checked). Keep each step's `label` short (it is drawn on the arrow) and put the explanation in its `note`. Mark failures with `tone: 'bad'` and successes with `tone: 'good'`.
 
+A `preview` section draws a short HTML page (with optional CSS) in the lesson, in a sandboxed frame. Use `variants` to let the learner switch between CSS versions; each has a short `label` and a `note` saying what changed. It counts as the "something to watch" part. Keep the HTML under about 20 lines.
+
+Preview HTML and CSS, and page-lab files, are checked as *markup*: their words must be taught, but tag and property names are not read as code words and the sentence-length rule does not apply. Script inside `<script>` is checked as JavaScript.
+
 Quiz code is shown and checked as JavaScript. For an HTTP message, HTML or CSS, set the question's `codeLanguage` (`'http'`, `'html'`, `'css'` or `'text'`), so it is checked as words instead.
 
 ## 5. Shape of a lesson
@@ -72,6 +76,7 @@ Then add common mistakes (what goes wrong, why, and what to do instead), real-wo
 - Quizzes test understanding. They are not trivia. Prefer "what does this print?" and "what is wrong here?".
 - Every wrong option that a learner might pick gets `feedback` explaining why it is wrong.
 - Code labs give numbered steps in comments. Test names say what is checked, in plain words.
+- **Page labs** (`kind: 'page'`) give `starter` and `solution` files (`html`, optional `css` and `js`, the same set in both). Each test is either an `assert` (a JavaScript expression run against the page in the sandbox, with `$t` helpers such as `$t.q`, `$t.text`, `$t.click` and `$t.type`) or a `render` check measured by the real browser (`style`, `size`, `relation`, `offset`, `visible`, `columns` or `rows`), with an optional `viewport` width. `npm test` proves the solution passes every assert check; `npm run check:page-labs` proves, in Edge, that the solution passes *every* check and the starter fails at least one.
 - An activity uses only what its lesson teaches (checked, like the lesson text).
 
 ## 7. Accessibility

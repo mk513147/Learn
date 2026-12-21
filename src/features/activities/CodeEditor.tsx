@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { EditorView, basicSetup } from 'codemirror';
 import { javascript } from '@codemirror/lang-javascript';
+import { html } from '@codemirror/lang-html';
+import { css } from '@codemirror/lang-css';
 import { Compartment, EditorState } from '@codemirror/state';
 import { keymap } from '@codemirror/view';
 import { indentWithTab } from '@codemirror/commands';
@@ -17,7 +19,9 @@ const highlight = HighlightStyle.define([
   { tag: [t.number], class: 'tok-num' },
   { tag: [t.comment, t.lineComment, t.blockComment], class: 'tok-com' },
   { tag: [t.function(t.variableName), t.function(t.definition(t.variableName)), t.function(t.propertyName)], class: 'tok-fn' },
-  { tag: [t.propertyName, t.definition(t.propertyName)], class: 'tok-prop' },
+  { tag: [t.propertyName, t.definition(t.propertyName), t.attributeName], class: 'tok-prop' },
+  { tag: [t.tagName, t.className, t.labelName], class: 'tok-kw' },
+  { tag: [t.attributeValue, t.unit, t.color], class: 'tok-str' },
 ]);
 
 interface Props {
@@ -28,7 +32,10 @@ interface Props {
   ariaLabel: string;
   /** Changing this key replaces the document (e.g. on reset). */
   resetKey?: number;
+  language?: 'js' | 'html' | 'css';
 }
+
+const LANGUAGES = { js: () => javascript(), html: () => html({ autoCloseTags: true }), css: () => css() };
 
 const theme = EditorView.theme({
   '&': { height: '100%', backgroundColor: 'var(--editor-bg)', color: 'var(--text)' },
@@ -43,7 +50,7 @@ const theme = EditorView.theme({
 });
 
 /** CodeMirror 6 editor. Loaded lazily so it never affects app startup. */
-export default function CodeEditor({ value, onChange, onRun, fontSize, ariaLabel, resetKey = 0 }: Props) {
+export default function CodeEditor({ value, onChange, onRun, fontSize, ariaLabel, resetKey = 0, language = 'js' }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const fontCompartment = useRef(new Compartment());
@@ -65,7 +72,7 @@ export default function CodeEditor({ value, onChange, onRun, fontSize, ariaLabel
             indentWithTab,
           ]),
           basicSetup,
-          javascript(),
+          LANGUAGES[language](),
           syntaxHighlighting(highlight),
           theme,
           fontCompartment.current.of(EditorView.theme({ '&': { fontSize: `${fontSize}px` } })),
@@ -83,7 +90,7 @@ export default function CodeEditor({ value, onChange, onRun, fontSize, ariaLabel
     };
     // The editor is created once per resetKey; value changes flow out via onChange.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resetKey]);
+  }, [resetKey, language]);
 
   useEffect(() => {
     view.current?.dispatch({ effects: fontCompartment.current.reconfigure(EditorView.theme({ '&': { fontSize: `${fontSize}px` } })) });

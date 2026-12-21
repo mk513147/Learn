@@ -10,6 +10,7 @@ import { ACTIVITY_KIND_LABEL } from '../activities/labels';
 import { Diagram } from './diagrams';
 import { firstOpenActivity, LessonPager } from './FlowNav';
 import { AnalogyCard, NewWords, PipelineDiagram, SequenceDiagram, SummaryBox, TraceStepper } from './explainers';
+import { PreviewSection } from './PreviewSection';
 
 export function LessonScreen({ topicId }: { topicId: string }) {
   const topic = getTopic(topicId);
@@ -224,6 +225,8 @@ function Section({ section: s }: { section: LessonSection }) {
       return <SequenceDiagram section={s} />;
     case 'pipeline':
       return <PipelineDiagram section={s} />;
+    case 'preview':
+      return <PreviewSection section={s} />;
   }
 }
 

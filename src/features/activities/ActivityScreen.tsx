@@ -16,6 +16,7 @@ import { TerminalActivityView } from './TerminalActivity';
 
 // The code editor bundle (CodeMirror) is only loaded when a code activity opens.
 const CodeActivityView = lazy(() => import('./CodeActivity'));
+const PageActivityView = lazy(() => import('./PageActivity'));
 
 export interface ResultReport {
   score: number;
@@ -112,6 +113,11 @@ function ActivityHost({ topic, activity }: { topic: Topic; activity: Activity })
         {(activity.kind === 'code' || activity.kind === 'debug') && (
           <Suspense fallback={<div className="loading">Loading code lab…</div>}>
             <CodeActivityView topic={topic} activity={activity} report={report} />
+          </Suspense>
+        )}
+        {activity.kind === 'page' && (
+          <Suspense fallback={<div className="loading">Loading page lab…</div>}>
+            <PageActivityView topic={topic} activity={activity} report={report} />
           </Suspense>
         )}
       </div>

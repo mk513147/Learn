@@ -11,7 +11,7 @@ It needs no accounts, internet connection or AI services. Progress stays on the 
 | Windows desktop app (Tauri 2) | **Built and verified.** 3.2 MB NSIS installer and 3.8 MB MSI. 46/46 end-to-end checks pass inside the packaged app. See [`src-tauri/README.md`](src-tauri/README.md). |
 | Web app (React 19, TypeScript strict mode, Vite) | 108 unit tests, and 111/111 end-to-end checks in Microsoft Edge. See [verification report](docs/implementation/verification-report.md). |
 | Curriculum map | 12 modules, 214 topics, with prerequisites |
-| Fully authored lessons | 61 topics, including all 17 in Programming Fundamentals, all 20 in the JavaScript & TypeScript Deep Dive and all 22 in How the Web Works. Written for complete beginners: no forward references, short sentences, an analogy and an animated walk-through, diagram or message sequence in each. These rules are checked by `npm test`, which also runs every walk-through, code lab and "what does this print?" answer to prove it is correct; see the [content style guide](docs/product/content-style-guide.md). Unauthored topics are shown as *outline only*. |
+| Fully authored lessons | 77 topics, including all 17 in Programming Fundamentals, all 20 in the JavaScript & TypeScript Deep Dive, all 22 in How the Web Works and all 16 in HTML, CSS & Frontend Fundamentals. Written for complete beginners: no forward references, short sentences, an analogy and an animated walk-through, diagram or message sequence in each. These rules are checked by `npm test`, which also runs every walk-through, code lab and "what does this print?" answer to prove it is correct; see the [content style guide](docs/product/content-style-guide.md). Unauthored topics are shown as *outline only*. |
 
 ## Commands
 
@@ -25,6 +25,7 @@ npm run preview      # serve dist/ at http://localhost:4173
 npm test             # unit tests (run from PowerShell or cmd; Vitest fails under Git Bash because of drive-letter casing)
 npm run test:e2e     # after `npm run build`: end-to-end run in headless Microsoft Edge
 npm run typecheck
+npm run check:page-labs   # in Edge: every page lab's solution passes all its checks, and its starter fails one
 node scripts/gen-curriculum-map.ts   # regenerate docs/product/curriculum-map.md
 ```
 
@@ -70,6 +71,7 @@ docs/                 research, product, architecture and implementation documen
 ## Safety model in brief
 
 - **Learner code** runs only in an opaque-origin, sandboxed iframe. That iframe has its own CSP with `connect-src 'none'`. Each run gets a disposable Worker, which is terminated on timeout. The code has no access to the DOM, storage, the network or the parent window.
+- **Page labs** run the learner's script in that same Worker, against an imitation `document`. The page is drawn by a second sandboxed frame (`public/preview.html`) whose CSP allows only its own script and no network. It rebuilds the page from plain data and drops scripts, event attributes and `javascript:` links.
 - **The terminal is entirely simulated.** It is an in-memory filesystem with an allowlisted command set. No operating-system shell is reachable from the app.
 - **The desktop shell** grants only Tauri's `core:default` capability plus the official updater: no filesystem, shell, HTTP or process plugins.
 - **Updates** come only from this project's GitHub releases, and only if they are signed with the project's updater key.

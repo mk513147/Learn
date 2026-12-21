@@ -17,10 +17,13 @@
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
     "desktop:icons": "node scripts/render-icon.mjs && tauri icon src-tauri/app-icon.png -o src-tauri/icons",
-    "release": "node scripts/release.mjs"
+    "release": "node scripts/release.mjs",
+    "check:page-labs": "node scripts/check-page-labs.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-css": "^6.3.1",
+    "@codemirror/lang-html": "^6.4.12",
     "@codemirror/lang-javascript": "^6.2.5",
     "@codemirror/language": "^6.13.1",
     "@codemirror/state": "^6.7.6",
