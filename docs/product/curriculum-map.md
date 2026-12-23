@@ -2,7 +2,7 @@
 
 > Generated from `src/content/curriculum.ts` by `node scripts/gen-curriculum-map.ts`. Do not edit by hand.
 
-**12 modules · 214 topics · 77 fully authored lessons.**
+**12 modules · 214 topics · 131 fully authored lessons.**
 
 Tiers: **F** foundation · **C** core · **A** advanced · **X** capstone. ✅ = lesson, exercises and assessment authored; ◌ = outlined (title, summary, prerequisites) and shown honestly as "outline only" in the app.
 
@@ -117,26 +117,26 @@ Components, rendering, state and the architecture of real React apps.
 
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
-| ◌ | Components | C | *DOM Manipulation*, *Modules* | UI as functions of data. |
-| ◌ | Props | C | Components | Passing data down the tree. |
-| ◌ | State | C | Props | Data that changes over time and triggers re-renders. |
-| ◌ | Rendering | C | State | What a render is and when it happens. |
-| ◌ | Reconciliation & Keys | A | Rendering | How React decides what to change in the DOM. |
-| ◌ | Hooks | C | State, *Closures* | The rules of hooks and why they exist. |
-| ◌ | Effects | A | Hooks | Synchronising with systems outside React — and cleaning up. |
-| ◌ | Refs | C | Hooks | Mutable values and DOM access that do not trigger renders. |
-| ◌ | Context | C | Props, Hooks | Sharing values without prop drilling. |
-| ◌ | Component Composition | C | Props | children, slots and inversion of control. |
-| ◌ | Routing | C | Components | Mapping URLs to screens. |
-| ◌ | Forms in React | C | State, *Forms* | Controlled and uncontrolled inputs. |
-| ◌ | API Integration | A | Effects, *Async / Await* | Fetching, loading and error states, cancellation. |
-| ◌ | Server State vs Local State | A | API Integration | Cached remote data is not the same as UI state. |
-| ◌ | State Management | A | Context, Server State vs Local State | Where state should live as apps grow. |
-| ◌ | React Query | A | Server State vs Local State | Caching, invalidation and background refetching. |
-| ◌ | Error Boundaries | C | Components, *Error Handling* | Containing render failures. |
-| ◌ | Lazy Loading & Code Splitting | A | Routing | Loading code only when it is needed. |
-| ◌ | React Performance | A | Reconciliation & Keys, Refs | Measuring before memoising. |
-| ◌ | Component Architecture | X | Component Composition, State Management, React Performance | Designing a maintainable React codebase. |
+| ✅ | Components | C | *DOM Manipulation*, *Modules* | UI as functions of data. |
+| ✅ | Props | C | Components | Passing data down the tree. |
+| ✅ | State | C | Props | Data that changes over time and triggers re-renders. |
+| ✅ | Rendering | C | State | What a render is and when it happens. |
+| ✅ | Reconciliation & Keys | A | Rendering | How React decides what to change in the DOM. |
+| ✅ | Hooks | C | State, *Closures* | The rules of hooks and why they exist. |
+| ✅ | Effects | A | Hooks | Synchronising with systems outside React — and cleaning up. |
+| ✅ | Refs | C | Hooks | Mutable values and DOM access that do not trigger renders. |
+| ✅ | Context | C | Props, Hooks | Sharing values without prop drilling. |
+| ✅ | Component Composition | C | Props | children, slots and inversion of control. |
+| ✅ | Routing | C | Components | Mapping URLs to screens. |
+| ✅ | Forms in React | C | State, *Forms* | Controlled and uncontrolled inputs. |
+| ✅ | API Integration | A | Effects, *Async / Await* | Fetching, loading and error states, cancellation. |
+| ✅ | Server State vs Local State | A | API Integration | Cached remote data is not the same as UI state. |
+| ✅ | State Management | A | Context, Server State vs Local State | Where state should live as apps grow. |
+| ✅ | React Query | A | Server State vs Local State | Caching, invalidation and background refetching. |
+| ✅ | Error Boundaries | C | Components, *Error Handling* | Containing render failures. |
+| ✅ | Lazy Loading & Code Splitting | A | Routing | Loading code only when it is needed. |
+| ✅ | React Performance | A | Reconciliation & Keys, Refs | Measuring before memoising. |
+| ✅ | Component Architecture | X | Component Composition, State Management, React Performance, React Query, Lazy Loading & Code Splitting, Error Boundaries | Designing a maintainable React codebase. |
 
 ## 6. Backend Engineering
 
@@ -144,24 +144,24 @@ Node.js servers, middleware pipelines, APIs and jobs.
 
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
-| ◌ | Node.js Architecture | C | *The Event Loop*, *Modules* | V8, libuv and the server-side event loop. |
-| ◌ | Express | C | Node.js Architecture, *HTTP Methods* | A minimal HTTP framework. |
-| ◌ | Routing | C | Express | Matching method + path to handlers. |
-| ◌ | Middleware Pipelines | C | Routing, *The Life of a Request* | Ordered functions that see every request. |
-| ◌ | Controllers, Services & Repositories | C | Middleware Pipelines | Separating HTTP, business rules and data access. |
-| ◌ | REST API Design | C | Routing, *HTTP Status Codes* | Resources, verbs, status codes and versioning. |
-| ◌ | Request Validation | C | Controllers, Services & Repositories, *Runtime Validation* | Never trust the client. |
-| ◌ | Error Handling | C | Middleware Pipelines, *Error Handling* | Central error middleware and safe error responses. |
-| ◌ | Authentication | C | Middleware Pipelines, *Sessions* | Proving who the caller is. |
-| ◌ | Authorization | C | Authentication | Deciding what the caller may do. |
-| ◌ | JWT | A | Authentication | Signed tokens, expiry and revocation trade-offs. |
-| ◌ | File Uploads | A | Middleware Pipelines | Streaming, limits and storage. |
-| ◌ | Background Jobs | A | Controllers, Services & Repositories, *Async / Await* | Moving slow work out of the request. |
-| ◌ | Scheduled Jobs | A | Background Jobs | Cron-style work and overlapping runs. |
-| ◌ | Rate Limiting | A | Middleware Pipelines | Protecting resources from overuse. |
-| ◌ | Pagination, Filtering & Sorting | C | REST API Design | Returning large collections safely. |
-| ◌ | Logging | C | Middleware Pipelines | Structured logs and correlation ids. |
-| ◌ | API Documentation | C | REST API Design | Contracts that clients can rely on. |
+| ✅ | Node.js Architecture | C | *The Event Loop*, *Modules* | V8, libuv and the server-side event loop. |
+| ✅ | Express | C | Node.js Architecture, *HTTP Methods* | A minimal HTTP framework. |
+| ✅ | Routing | C | Express | Matching method + path to handlers. |
+| ✅ | Middleware Pipelines | C | Routing, *The Life of a Request* | Ordered functions that see every request. |
+| ✅ | Controllers, Services & Repositories | C | Middleware Pipelines | Separating HTTP, business rules and data access. |
+| ✅ | REST API Design | C | Routing, *HTTP Status Codes* | Resources, verbs, status codes and versioning. |
+| ✅ | Request Validation | C | Controllers, Services & Repositories, *Runtime Validation* | Never trust the client. |
+| ✅ | Error Handling | C | Middleware Pipelines, *Error Handling* | Central error middleware and safe error responses. |
+| ✅ | Authentication | C | Middleware Pipelines, *Sessions* | Proving who the caller is. |
+| ✅ | Authorization | C | Authentication | Deciding what the caller may do. |
+| ✅ | JWT | A | Authentication | Signed tokens, expiry and revocation trade-offs. |
+| ✅ | File Uploads | A | Middleware Pipelines | Streaming, limits and storage. |
+| ✅ | Background Jobs | A | Controllers, Services & Repositories, *Async / Await* | Moving slow work out of the request. |
+| ✅ | Scheduled Jobs | A | Background Jobs | Cron-style work and overlapping runs. |
+| ✅ | Rate Limiting | A | Middleware Pipelines | Protecting resources from overuse. |
+| ✅ | Pagination, Filtering & Sorting | C | REST API Design | Returning large collections safely. |
+| ✅ | Logging | C | Middleware Pipelines | Structured logs and correlation ids. |
+| ✅ | API Documentation | C | REST API Design | Contracts that clients can rely on. |
 
 ## 7. Database Engineering
 
@@ -169,22 +169,22 @@ Relational design, SQL, indexes, transactions and recovery.
 
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
-| ◌ | Relational Databases | F | *Objects* | Tables, rows and why relations beat ad-hoc files. |
-| ◌ | SQL Fundamentals | F | Relational Databases | SELECT, INSERT, UPDATE, DELETE and WHERE. |
-| ◌ | PostgreSQL | C | SQL Fundamentals | A production relational database and its tooling. |
-| ◌ | Tables, Columns & Keys | C | SQL Fundamentals | Choosing types, constraints and primary keys. |
-| ◌ | Foreign Keys & Relationships | C | Tables, Columns & Keys | One-to-many, many-to-many and referential integrity. |
-| ◌ | Normalisation | A | Foreign Keys & Relationships | Removing duplication that causes anomalies. |
-| ◌ | Joins | C | Foreign Keys & Relationships | Combining rows across tables. |
-| ◌ | Indexes | A | Joins | B-trees, selectivity and write cost. |
-| ◌ | Query Execution Plans | A | Indexes | Reading EXPLAIN output. |
-| ◌ | Transactions & ACID | A | SQL Fundamentals | All-or-nothing changes. |
-| ◌ | Concurrency & Locks | A | Transactions & ACID | Row locks, deadlocks and contention. |
-| ◌ | Isolation Levels | A | Concurrency & Locks | Read committed, repeatable read, serializable. |
-| ◌ | Race Conditions | A | Isolation Levels | Lost updates and how to prevent them. |
-| ◌ | Migrations | C | Tables, Columns & Keys | Versioned, reviewable schema changes. |
-| ◌ | Connection Pooling | A | PostgreSQL, *Node.js Architecture* | Reusing scarce database connections. |
-| ◌ | Backups & Recovery | C | PostgreSQL | Dumps, point-in-time recovery and restore drills. |
+| ✅ | Relational Databases | F | *Objects*, *Arrays* | Tables, rows and why relations beat ad-hoc files. |
+| ✅ | SQL Fundamentals | F | Relational Databases | SELECT, INSERT, UPDATE, DELETE and WHERE. |
+| ✅ | PostgreSQL | C | SQL Fundamentals | A production relational database and its tooling. |
+| ✅ | Tables, Columns & Keys | C | SQL Fundamentals | Choosing types, constraints and primary keys. |
+| ✅ | Foreign Keys & Relationships | C | Tables, Columns & Keys | One-to-many, many-to-many and referential integrity. |
+| ✅ | Normalisation | A | Foreign Keys & Relationships | Removing duplication that causes anomalies. |
+| ✅ | Joins | C | Foreign Keys & Relationships | Combining rows across tables. |
+| ✅ | Indexes | A | Joins | B-trees, selectivity and write cost. |
+| ✅ | Query Execution Plans | A | Indexes | Reading EXPLAIN output. |
+| ✅ | Transactions & ACID | A | SQL Fundamentals, *Error Handling* | All-or-nothing changes. |
+| ✅ | Concurrency & Locks | A | Transactions & ACID | Row locks, deadlocks and contention. |
+| ✅ | Isolation Levels | A | Concurrency & Locks | Read committed, repeatable read, serializable. |
+| ✅ | Race Conditions | A | Isolation Levels | Lost updates and how to prevent them. |
+| ✅ | Migrations | C | Tables, Columns & Keys | Versioned, reviewable schema changes. |
+| ✅ | Connection Pooling | A | PostgreSQL, *Node.js Architecture* | Reusing scarce database connections. |
+| ✅ | Backups & Recovery | C | PostgreSQL | Dumps, point-in-time recovery and restore drills. |
 
 ## 8. Authentication & Security
 
@@ -192,7 +192,7 @@ How systems are attacked, and the controls that stop it.
 
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
-| ◌ | Authentication vs Authorization | F | *Sessions* | Who you are versus what you may do. |
+| ◌ | Authentication vs Authorization | F | *Sessions*, *Arrays*, *Error Handling* | Who you are versus what you may do. |
 | ◌ | Password Hashing | C | Authentication vs Authorization | Slow, salted hashes — never encryption, never plain text. |
 | ◌ | Secure Cookies & Sessions | C | Authentication vs Authorization, *Cookies* | HttpOnly, Secure, SameSite and session fixation. |
 | ◌ | JWT Security | C | Secure Cookies & Sessions | Algorithm confusion, expiry and storage. |
@@ -216,7 +216,7 @@ Proving software works, and finding out quickly when it does not.
 
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
-| ◌ | Unit Testing | C | *Functions & Scope* | Fast tests for small units of behaviour. |
+| ◌ | Unit Testing | C | *Functions & Scope*, *Arrays*, *Error Handling* | Fast tests for small units of behaviour. |
 | ◌ | Mocking & Test Doubles | C | Unit Testing | Stubs, spies, fakes — and over-mocking. |
 | ◌ | Integration Testing | C | Unit Testing, *Express* | Testing components together with real boundaries. |
 | ◌ | End-to-End Testing | A | Integration Testing | Driving the real app like a user. |

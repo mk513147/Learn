@@ -41,7 +41,7 @@ describe('curriculum integrity', () => {
 it('docs/product/curriculum-map.md marks exactly the authored lessons (run node scripts/gen-curriculum-map.ts)', () => {
   const map = readFileSync(new URL('../../docs/product/curriculum-map.md', import.meta.url), 'utf8');
   const done = new Set([...map.matchAll(/^\| ✅ \| ([^|]+?) \|/gm)].map((m) => m[1]));
-  expect([...done].sort()).toEqual(topics.filter((t) => t.lesson).map((t) => t.title).sort());
+  expect([...done].sort()).toEqual([...new Set(topics.filter((t) => t.lesson).map((t) => t.title))].sort());
 });
 
 describe('beginner-friendliness lint', () => {

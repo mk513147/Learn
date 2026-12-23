@@ -1087,7 +1087,7 @@ export const objects: Lesson = {
       title: 'An object is like an ID card',
       intro: 'A person has a name, an age and a city. Keeping them in three separate variables gets messy. An [[object]] keeps them together.',
       pairs: [
-        { icon: '🪪', everyday: 'The ID card', idea: 'The object' },
+        { icon: '🆔', everyday: 'The ID card', idea: 'The object' },
         { icon: '🏷️', everyday: 'The labels printed on the card: "Name", "Age"', idea: 'The [[property]] names' },
         { icon: '✍️', everyday: 'What is written next to each label', idea: 'The property values' },
         { icon: '🔍', everyday: 'Looking at the "Name" line', idea: 'Reading a property: `card.name`' },

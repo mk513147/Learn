@@ -570,7 +570,7 @@ const postgres: Lesson = {
         { icon: '🏦', everyday: 'The bank, open all day', idea: 'The [[PostgreSQL]] [[server]], always running' },
         { icon: '🔐', everyday: 'The vault at the back', idea: 'The data files on disk. Only the server touches them.' },
         { icon: '🙋', everyday: 'A customer at the counter', idea: 'Your app: a [[client]] of the server' },
-        { icon: '🪪', everyday: 'Your name, your PIN and your account', idea: 'The [[connection string]]: role, password and database' },
+        { icon: '🆔', everyday: 'Your name, your PIN and your account', idea: 'The [[connection string]]: role, password and database' },
         { icon: '📜', everyday: 'What each customer is allowed to do', idea: 'Each [[role]] and its rights' },
       ],
       limits: 'A clerk serves one customer at a time. PostgreSQL serves many clients at once. One server can also hold many separate databases, like many vaults in one building.',
@@ -1158,7 +1158,7 @@ const relationships: Lesson = {
       title: 'Foreign keys are like library loan slips',
       intro: 'A library gives every member a numbered card. Each loan slip says which member borrowed the book. Foreign keys link rows the same way.',
       pairs: [
-        { icon: '🪪', everyday: 'A member card, number 7', idea: 'A [[parent]] row: the user with id 7' },
+        { icon: '🆔', everyday: 'A member card, number 7', idea: 'A [[parent]] row: the user with id 7' },
         { icon: '📕', everyday: 'A loan slip that says "member 7"', idea: 'A [[child]] row: a note whose [[foreign key]] author_id is 7' },
         { icon: '🚫', everyday: 'The librarian refuses a slip for member 99, who does not exist', idea: '[[referential integrity]]' },
         { icon: '📚', everyday: 'One member, many loan slips', idea: '[[one-to-many]]' },
