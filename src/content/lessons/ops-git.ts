@@ -255,7 +255,7 @@ const git: Lesson = {
           code: 'git restore ____ photo.jpg',
           codeLanguage: 'shell',
           accept: ['--staged'],
-          explanation: '`git restore --staged photo.jpg` unstages the file. Without `--staged`, git restore would discard your edits instead.',
+          explanation: '`git restore --staged photo.jpg` unstages the file. Plain `git restore photo.jpg` does something else: it throws away changes that are not staged yet. It would not unstage anything.',
         },
       ],
     },
@@ -621,7 +621,7 @@ const branches: Lesson = {
     {
       kind: 'text',
       heading: 'Good habits with branches',
-      body: '- Keep branches short-lived: days, not months. The longer a branch lives, the more it drifts from main, and the bigger the conflicts.\n- Bring main\'s new commits into your branch often: switch to your branch and run `git merge main`. Small conflicts are easy.\n- Give branches names that say what they are for: add-drink, fix-login-typo.\n- Delete a branch once it is merged, with `git branch -d`. Git refuses if it has commits that are not merged anywhere.\n\nGit will not switch branches if that would overwrite changes you have not committed. Commit first, then switch.',
+      body: '- Keep branches short-lived: days, not months. The longer a branch lives, the more it drifts from main, and the bigger the conflicts.\n- Bring main\'s new commits into your branch often: switch to your branch and run `git merge main`. Small conflicts are easy.\n- Give branches names that say what they are for: add-drink, fix-login-typo.\n- Delete a branch once it is merged, with `git branch -d`. Git refuses if the branch has commits that the branch you are on does not have yet.\n\nGit will not switch branches if that would overwrite changes you have not committed. Commit first, then switch.',
     },
     {
       kind: 'text',
