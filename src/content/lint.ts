@@ -44,7 +44,7 @@ export function lessonPieces(lesson: Lesson, diagrams: DiagramText = {}): Piece[
       case 'text': add(at, s.heading, 'prose'); add(at, s.body, 'prose'); break;
       case 'code':
         add(at, s.heading, 'prose'); add(at, s.caption, 'prose');
-        add(at, s.code, s.language === 'js' || s.language === 'ts' ? 'js' : 'prose');
+        add(at, s.code, s.language === 'js' || s.language === 'ts' || s.language === 'jsx' ? 'js' : 'prose');
         break;
       case 'callout': add(at, s.title, 'prose'); add(at, s.body, 'prose'); break;
       case 'diagram': add(at, s.caption, 'prose'); for (const t of diagrams[s.diagramId] ?? []) add(`${at} ${s.diagramId}`, t, 'prose'); break;
@@ -85,7 +85,7 @@ export function lessonPieces(lesson: Lesson, diagrams: DiagramText = {}): Piece[
 
 /** Quiz code is JavaScript unless the question names another language. */
 function isJs(language: CodeLanguage | undefined): boolean {
-  return language === undefined || language === 'js' || language === 'ts';
+  return language === undefined || language === 'js' || language === 'ts' || language === 'jsx';
 }
 
 function activityPieces(a: Activity): Piece[] {

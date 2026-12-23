@@ -22,6 +22,30 @@ import { webHttpLessons } from './lessons/web-http';
 import { webNetworkLessons } from './lessons/web-network';
 import { webPerformanceLessons } from './lessons/web-performance';
 import { webStateLessons } from './lessons/web-state';
+import { reactBasicsLessons } from './lessons/react-basics';
+import { reactHooksLessons } from './lessons/react-hooks';
+import { reactAppsLessons } from './lessons/react-apps';
+import { reactScaleLessons } from './lessons/react-scale';
+import { beCoreLessons } from './lessons/be-core';
+import { beRobustLessons } from './lessons/be-robust';
+import { beOpsLessons } from './lessons/be-ops';
+import { dbSqlLessons } from './lessons/db-sql';
+import { dbQueryLessons } from './lessons/db-query';
+import { dbConcurrencyLessons } from './lessons/db-concurrency';
+import { secIdentityLessons } from './lessons/sec-identity';
+import { secAttacksLessons } from './lessons/sec-attacks';
+import { secAccessLessons } from './lessons/sec-access';
+import { qaTestsLessons } from './lessons/qa-tests';
+import { qaDiagnosisLessons } from './lessons/qa-diagnosis';
+import { opsGitLessons } from './lessons/ops-git';
+import { opsHostingLessons } from './lessons/ops-hosting';
+import { opsDeployLessons } from './lessons/ops-deploy';
+import { archStructureLessons } from './lessons/arch-structure';
+import { archScaleLessons } from './lessons/arch-scale';
+import { archDistributedLessons } from './lessons/arch-distributed';
+import { realRequestsLessons } from './lessons/real-requests';
+import { realDataLessons } from './lessons/real-data';
+import { realOpsLessons } from './lessons/real-ops';
 import { glossaryFor } from './lint';
 import type { Glossary } from '../ui/RichText';
 import type { Achievement, Activity, Course, CourseModule, Lesson, Topic, TopicId } from './types';
@@ -65,6 +89,30 @@ const authoredLessons: Record<TopicId, Lesson> = {
   ...feResponsiveLessons,
   ...feDomLessons,
   ...feFormsLessons,
+  ...reactBasicsLessons,
+  ...reactHooksLessons,
+  ...reactAppsLessons,
+  ...reactScaleLessons,
+  ...beCoreLessons,
+  ...beRobustLessons,
+  ...beOpsLessons,
+  ...dbSqlLessons,
+  ...dbQueryLessons,
+  ...dbConcurrencyLessons,
+  ...secIdentityLessons,
+  ...secAttacksLessons,
+  ...secAccessLessons,
+  ...qaTestsLessons,
+  ...qaDiagnosisLessons,
+  ...opsGitLessons,
+  ...opsHostingLessons,
+  ...opsDeployLessons,
+  ...archStructureLessons,
+  ...archScaleLessons,
+  ...archDistributedLessons,
+  ...realRequestsLessons,
+  ...realDataLessons,
+  ...realOpsLessons,
 };
 
 /** Non-blocking "related topic" links, kept separate from prerequisites. */

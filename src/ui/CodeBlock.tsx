@@ -52,11 +52,32 @@ function highlightCss(code: string): Tok[] {
   return out;
 }
 
+const SQL_KEYWORDS = /^(SELECT|FROM|WHERE|AND|OR|NOT|NULL|IS|IN|AS|ON|JOIN|INNER|LEFT|RIGHT|FULL|OUTER|CROSS|GROUP|BY|ORDER|ASC|DESC|LIMIT|OFFSET|HAVING|DISTINCT|INSERT|INTO|VALUES|UPDATE|SET|DELETE|CREATE|TABLE|INDEX|UNIQUE|PRIMARY|FOREIGN|KEY|REFERENCES|CASCADE|DEFAULT|CHECK|CONSTRAINT|ALTER|ADD|DROP|COLUMN|BEGIN|COMMIT|ROLLBACK|TRANSACTION|EXPLAIN|ANALYZE|FOR|LIKE|BETWEEN|COUNT|SUM|AVG|MIN|MAX|CASE|WHEN|THEN|ELSE|END|RETURNING|EXISTS|UNION|ALL|WITH|SERIAL|INTEGER|INT|BIGINT|TEXT|VARCHAR|BOOLEAN|NUMERIC|TIMESTAMPTZ|TIMESTAMP|DATE|TRUE|FALSE|ISOLATION|LEVEL|READ|COMMITTED|REPEATABLE|SERIALIZABLE|LOCK|SHARE|NOWAIT|SKIP|LOCKED|IF)$/i;
+
+/** SQL: keywords, quoted strings, numbers and -- comments. */
+function highlightSql(code: string): Tok[] {
+  const out: Tok[] = [];
+  const re = /(--[^\n]*)|('(?:''|[^'])*')|(\b\d+(?:\.\d+)?\b)|([A-Za-z_][\w]*)/g;
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(code))) {
+    if (m.index > last) out.push({ t: 'txt', v: code.slice(last, m.index) });
+    if (m[1]) out.push({ t: 'com', v: m[1] });
+    else if (m[2]) out.push({ t: 'str', v: m[2] });
+    else if (m[3]) out.push({ t: 'num', v: m[3] });
+    else out.push({ t: SQL_KEYWORDS.test(m[4]!) && m[4] === m[4]!.toUpperCase() ? 'kw' : 'txt', v: m[4]! });
+    last = re.lastIndex;
+  }
+  if (last < code.length) out.push({ t: 'txt', v: code.slice(last) });
+  return out;
+}
+
 /** Small, dependency-free highlighter for JS-like code. Good enough for teaching snippets. */
 export function highlight(code: string, language: string): Tok[] {
   if (language === 'html') return highlightHtml(code);
   if (language === 'css') return highlightCss(code);
-  if (language !== 'js' && language !== 'ts') {
+  if (language === 'sql') return highlightSql(code);
+  if (language !== 'js' && language !== 'ts' && language !== 'jsx') {
     // Shell/HTTP/text: only highlight comments.
     return code.split(/(#[^\n]*|\/\/[^\n]*)/g).map((v) => ({ t: v.startsWith('#') || v.startsWith('//') ? 'com' : 'txt', v }));
   }

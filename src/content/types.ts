@@ -101,7 +101,8 @@ export interface TraceStep {
   out?: string;
 }
 
-export type CodeLanguage = 'js' | 'ts' | 'text' | 'http' | 'sql' | 'shell' | 'html' | 'css';
+/** jsx: JavaScript with React's HTML-like tags; highlighted and checked as JavaScript. */
+export type CodeLanguage = 'js' | 'ts' | 'jsx' | 'text' | 'http' | 'sql' | 'shell' | 'html' | 'css';
 
 /** One lane (a machine or program) in a message sequence diagram. */
 export interface SequenceLane {

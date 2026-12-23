@@ -1,4 +1,28 @@
 import type { ConceptId, TopicId } from './types';
+import { reactBasicsConcepts } from './lexicon/react-basics';
+import { reactHooksConcepts } from './lexicon/react-hooks';
+import { reactAppsConcepts } from './lexicon/react-apps';
+import { reactScaleConcepts } from './lexicon/react-scale';
+import { beCoreConcepts } from './lexicon/be-core';
+import { beRobustConcepts } from './lexicon/be-robust';
+import { beOpsConcepts } from './lexicon/be-ops';
+import { dbSqlConcepts } from './lexicon/db-sql';
+import { dbQueryConcepts } from './lexicon/db-query';
+import { dbConcurrencyConcepts } from './lexicon/db-concurrency';
+import { secIdentityConcepts } from './lexicon/sec-identity';
+import { secAttacksConcepts } from './lexicon/sec-attacks';
+import { secAccessConcepts } from './lexicon/sec-access';
+import { qaTestsConcepts } from './lexicon/qa-tests';
+import { qaDiagnosisConcepts } from './lexicon/qa-diagnosis';
+import { opsGitConcepts } from './lexicon/ops-git';
+import { opsHostingConcepts } from './lexicon/ops-hosting';
+import { opsDeployConcepts } from './lexicon/ops-deploy';
+import { archStructureConcepts } from './lexicon/arch-structure';
+import { archScaleConcepts } from './lexicon/arch-scale';
+import { archDistributedConcepts } from './lexicon/arch-distributed';
+import { realRequestsConcepts } from './lexicon/real-requests';
+import { realDataConcepts } from './lexicon/real-data';
+import { realOpsConcepts } from './lexicon/real-ops';
 
 /**
  * The concept lexicon: every idea a lesson might lean on, the topic that
@@ -167,34 +191,169 @@ export const concepts: Concept[] = [
   { id: 'web-vitals', label: 'Core Web Vitals', taughtIn: 'fe.performance', plain: 'Three measures of how a page feels: how fast the main content appears (LCP), how quickly it responds (INP) and how much it jumps (CLS).', prose: [/\bCore Web Vitals\b/i, /\b(LCP|CLS|INP)\b/, /\blazy[- ]load\w*/i, /\brender-blocking\b/i] },
   { id: 'compat', label: 'feature detection and polyfills', taughtIn: 'fe.compat', plain: 'Checking whether a browser supports a feature before using it, and filling the gap with a polyfill when it does not.', prose: [/\bpolyfills?\b/i, /\bprogressive enhancement\b/i, /\bfeature detection\b/i, /@supports\b/, /\bvendor prefix(es)?\b/i, /\bgraceful degradation\b/i] },
   { id: 'validation', label: 'validation', taughtIn: ['fe.validation', 'be.validation', 'js.runtime-validation'], plain: 'Checking that input is acceptable before using it.', prose: [/\bvalidat\w*/i] },
-  { id: 'react', label: 'React', taughtIn: 'react.components', prose: [/\bReact\b/, /\bRedux\b/, /\bprops\b/] },
+  /* ---------------- 5. React ---------------- */
+  { id: 'react', label: 'React', taughtIn: 'react.components', plain: 'A JavaScript library for building pages out of components: small functions that describe a piece of the screen.', prose: [/\bReact\b/] },
+  { id: 'jsx', label: 'JSX', taughtIn: 'react.components', plain: 'HTML-like tags written inside JavaScript, such as <h1>Hi</h1>. A build tool turns them into ordinary function calls.', prose: [/\bJSX\b/] },
+  { id: 'props', label: 'props', taughtIn: 'react.props', plain: 'The inputs a parent gives a component, written like HTML attributes: <Badge label="New" />.', prose: [/\bprops\b/i] },
+  { id: 'react-state', label: 'state and useState', taughtIn: 'react.state', plain: 'Data a component remembers between renders. Changing it with its set function makes React draw the component again.', code: [/\buseState\b/], prose: [/\buseState\b/, /\bre-?render\w*/i, /\bReact state\b/i, /\bstate (variables?|setters?|updates?)\b/i] },
+  { id: 'react-render', label: 'render and commit', taughtIn: 'react.rendering', plain: 'A render is React calling your component to get its picture of the screen. The commit is React then changing the real page to match.', prose: [/\brender phase\b/i, /\bcommit phase\b/i, /\bStrictMode\b/, /\bStrict Mode\b/] },
+  { id: 'reconciliation', label: 'reconciliation and keys', taughtIn: 'react.reconciliation', plain: 'How React compares the new picture of the screen with the old one, and changes only what is different. Keys tell list items apart.', prose: [/\breconcil\w*/i, /\bvirtual DOM\b/i, /\bkey props?\b/i] },
+  { id: 'hooks', label: 'hooks', taughtIn: 'react.hooks', plain: 'Special functions whose names start with use, such as useState. They must be called in the same order on every render.', prose: [/\bhooks?\b/i, /\bcustom hooks?\b/i] },
+  { id: 'react-effects', label: 'useEffect', taughtIn: 'react.effects', plain: 'A hook that runs code after React has updated the page, to keep something outside React in step. Its cleanup function undoes it.', code: [/\buse(Layout)?Effect\b/], prose: [/\buse(Layout)?Effect\b/, /\bcleanup functions?\b/i, /\bdependency (arrays?|lists?)\b/i] },
+  { id: 'react-refs', label: 'refs', taughtIn: 'react.refs', plain: 'A box (from useRef) that keeps a value between renders without causing a render. Often it holds a page element.', code: [/\buseRef\b/, /\bref=\{/], prose: [/\buseRef\b/, /\brefs?\b/i] },
+  { id: 'react-context', label: 'context', taughtIn: 'react.context', plain: 'A way to hand a value to every component inside a part of the tree, without passing it through each one as a prop.', code: [/\b(createContext|useContext)\b/], prose: [/\b(createContext|useContext)\b/, /\bprop drilling\b/i, /\bReact context\b/i] },
+  { id: 'composition', label: 'composition and children', taughtIn: 'react.composition', plain: 'Building components by putting other components inside them, often through the special children prop.', prose: [/\bchildren prop\b/i, /\binversion of control\b/i, /\brender props?\b/i] },
+  { id: 'client-routing', label: 'client-side routing', taughtIn: 'react.routing', plain: 'Showing a different screen when the address changes, without asking the server for a whole new page.', code: [/\buse(Navigate|Params|Location|SearchParams)\b/, /<Routes?\b/], prose: [/\bReact Router\b/, /\bclient-side routing\b/i] },
+  { id: 'route-params', label: 'route parameters', taughtIn: ['react.routing', 'be.routing'], plain: 'A changing part of an address, such as the 42 in /notes/42, that the code reads to know which item to show.', code: [/\breq\.params\b/], prose: [/\broute param\w*/i, /\bpath param\w*/i] },
+  { id: 'controlled-inputs', label: 'controlled inputs', taughtIn: 'react.forms', plain: 'A form field whose value comes from React state, and every keystroke updates that state.', prose: [/\b(un)?controlled (inputs?|components?|fields?)\b/i] },
+  { id: 'race-condition', label: 'race condition', taughtIn: ['react.api-integration', 'db.race-conditions'], plain: 'A bug where the result depends on which of two things happens to finish first.', prose: [/\brace conditions?\b/i] },
+  { id: 'abort', label: 'AbortController', taughtIn: 'react.api-integration', code: [/\bAbortController\b/, /\.abort\(/], prose: [/\bAbortController\b/] },
+  { id: 'server-state', label: 'server state', taughtIn: 'react.server-vs-local-state', plain: 'Data that really lives on a server, so the copy on screen is a borrowed snapshot that can go out of date.', prose: [/\bserver state\b/i, /\blocal state\b/i, /\bUI state\b/i] },
+  { id: 'state-management', label: 'state management and reducers', taughtIn: 'react.state-management', plain: 'Deciding where each piece of state lives as an app grows. A reducer is a function that works out the next state from the current state and an action.', code: [/\buseReducer\b/], prose: [/\bRedux\b/, /\bZustand\b/, /\bstate management\b/i, /\breducers?\b/i, /\buseReducer\b/] },
+  { id: 'react-query', label: 'React Query', taughtIn: 'react.react-query', plain: 'A library that fetches server data for components, keeps it in a cache, and refreshes it when it may be out of date.', code: [/\buse(Query|Mutation|QueryClient)\b/, /\bQueryClient\b/], prose: [/\b(React|TanStack) Query\b/, /\bquery keys?\b/i, /\bstale time\b/i, /\bstaleTime\b/] },
+  { id: 'error-boundaries', label: 'error boundaries', taughtIn: 'react.error-boundaries', plain: 'A component that catches errors thrown while its children render, and shows a fallback instead of a blank page.', code: [/\b(componentDidCatch|getDerivedStateFromError)\b/], prose: [/\berror boundar(y|ies)\b/i] },
+  { id: 'code-splitting', label: 'code splitting and lazy', taughtIn: 'react.lazy-loading', plain: 'Cutting an app\'s code into pieces that download only when they are needed.', code: [/\bimport\(/, /\blazy\(/, /<Suspense\b/], prose: [/\bcode[- ]split\w*/i, /\bdynamic import\w*/i, /\bSuspense\b/, /\bReact\.lazy\b/] },
+  { id: 'react-memo', label: 'memo, useMemo and useCallback', taughtIn: 'react.performance', plain: 'Ways to make React skip work it has already done: memo skips a component whose props did not change; useMemo keeps a calculated value.', code: [/\buse(Memo|Callback)\b/, /\bmemo\(/], prose: [/\buse(Memo|Callback)\b/, /\bReact\.memo\b/, /\bProfiler\b/] },
 
-  /* ---------------- Backend, data, security ---------------- */
-  { id: 'node', label: 'Node.js', taughtIn: 'be.node-architecture', prose: [/\bNode(\.js)?\b/] },
-  { id: 'express', label: 'Express', taughtIn: 'be.express', code: [/\bapp\.(use|get|post|put|patch|delete)\(/], prose: [/\bExpress\b/] },
-  { id: 'middleware', label: 'middleware', taughtIn: 'be.middleware', prose: [/\bmiddleware\b/i] },
+  /* ---------------- 6. Backend ---------------- */
+  { id: 'node', label: 'Node.js', taughtIn: 'be.node-architecture', plain: 'A program that runs JavaScript outside the browser, most often to build servers.', prose: [/\bNode(\.js)?\b/, /\blibuv\b/i, /\bthread pool\b/i] },
+  { id: 'process-env', label: 'process.env', taughtIn: ['be.node-architecture', 'ops.env-vars'], code: [/\bprocess\.(env|argv|exit)\b/], prose: [/\bprocess\.env\b/] },
+  { id: 'express', label: 'Express', taughtIn: 'be.express', plain: 'A small Node.js library for writing web servers: you say which function answers which kind of request.', code: [/\bapp\.(use|get|post|put|patch|delete|listen)\(/, /\bres\.(json|status|send|set)\(/], prose: [/\bExpress\b/] },
+  { id: 'route-handler', label: 'routes and handlers', taughtIn: 'be.routing', plain: 'A route pairs a method and a path, such as GET /notes, with the handler function that answers it.', code: [/\b(express\.)?Router\(/], prose: [/\broute handlers?\b/i] },
+  { id: 'middleware', label: 'middleware', taughtIn: 'be.middleware', plain: 'A function that sees each request on its way in, does one job, then passes it on with next().', prose: [/\bmiddleware\b/i] },
+  { id: 'layers', label: 'controllers, services and repositories', taughtIn: 'be.controllers-services', plain: 'Splitting a server into three jobs: a controller speaks HTTP, a service holds the business rules, a repository reads and writes the data.', prose: [/\bcontrollers?\b/i, /\bservice layer\b/i, /\brepository (layer|pattern|class|objects?)\b/i, /\bbusiness (rules?|logic)\b/i] },
   { id: 'api', label: 'API', taughtIn: 'be.rest-design', plain: 'The set of requests a server agrees to answer, and how to ask them.', prose: [/\bAPIs?\b/, /\bendpoints?\b/i] },
+  { id: 'rest', label: 'REST', taughtIn: 'be.rest-design', plain: 'A common style for web APIs: each thing has its own address, and the HTTP method says what to do with it.', prose: [/\bREST(ful)?\b/] },
   { id: 'database', label: 'database', taughtIn: 'db.relational', plain: 'A program that stores an app\'s data safely so it can be found again later.', prose: [/\bdatabases?\b/i] },
-  { id: 'sql', label: 'SQL', taughtIn: 'db.sql-basics', prose: [/\bSQL\b/, /\b(SELECT|UPDATE|INSERT INTO|DELETE FROM)\b/] },
+  { id: 'file-upload', label: 'multipart uploads', taughtIn: 'be.file-uploads', prose: [/\bmultipart\b/i, /\bmulter\b/i] },
+  { id: 'background-jobs', label: 'background jobs', taughtIn: 'be.background-jobs', plain: 'Slow work, such as sending an email, put in a list for another program (a worker) to do later, so the request can answer quickly.', prose: [/\bbackground jobs?\b/i, /\bjob queues?\b/i, /\bworker process\w*/i] },
+  { id: 'cron', label: 'cron', taughtIn: 'be.scheduled-jobs', plain: 'A way to run a job on a timetable, written as five fields such as 0 3 * * * (every day at 03:00).', prose: [/\bcron\w*/i] },
+  { id: 'rate-limit', label: 'rate limiting', taughtIn: ['web.status-codes', 'be.rate-limiting', 'sec.brute-force'], plain: 'Allowing each caller only so many requests in a period of time, and turning the rest away.', prose: [/\brate[- ]limit\w*/i, /\bthrottl\w*/i, /\btoken bucket\b/i] },
+  { id: 'pagination', label: 'pagination', taughtIn: 'be.pagination', plain: 'Sending a long list one page at a time, with a way to ask for the next page.', prose: [/\bpaginat\w*/i, /\bkeyset\b/i] },
+  { id: 'structured-logs', label: 'structured logs and correlation ids', taughtIn: ['be.logging', 'qa.logging'], plain: 'Log lines written as data (such as JSON) instead of free text, each tagged with an id that ties together everything one request did.', prose: [/\bcorrelation ids?\b/i, /\bstructured log\w*/i, /\brequest ids?\b/i] },
+  { id: 'openapi', label: 'OpenAPI', taughtIn: 'be.api-docs', prose: [/\b(OpenAPI|Swagger)\b/] },
+
+  /* ---------------- 7. Databases ---------------- */
+  { id: 'sql', label: 'SQL', taughtIn: 'db.sql-basics', plain: 'The language for asking a relational database questions and changing its data, such as SELECT * FROM notes.', prose: [/\bSQL\b/, /\b(SELECT|UPDATE|INSERT INTO|DELETE FROM)\b/] },
+  { id: 'postgres', label: 'PostgreSQL', taughtIn: 'db.postgres', plain: 'A popular free relational database used by many production systems.', prose: [/\b(PostgreSQL|Postgres|psql)\b/i] },
+  { id: 'primary-key', label: 'primary key', taughtIn: 'db.design', plain: 'The column whose value is different for every row, so each row can be found exactly.', prose: [/\bprimary keys?\b/i, /\bNOT NULL\b/] },
+  { id: 'foreign-key', label: 'foreign key', taughtIn: 'db.relationships', plain: 'A column that holds the primary key of a row in another table, such as a note\'s author_id.', prose: [/\bforeign keys?\b/i, /\breferential integrity\b/i, /\b(one|many)-to-(one|many)\b/i, /\bREFERENCES\b/] },
+  { id: 'normalisation', label: 'normalisation', taughtIn: 'db.normalisation', prose: [/\b(de)?normali[sz]\w*/i, /\b[123]NF\b/, /\b(first|second|third) normal form\b/i] },
+  { id: 'joins', label: 'JOIN', taughtIn: 'db.joins', plain: 'A query step that combines rows from two tables where a column matches, such as notes with their authors.', prose: [/\bJOIN\b/, /\b(inner|outer|left|right|cross) joins?\b/i, /\bN\+1\b/] },
+  { id: 'db-index', label: 'database index', taughtIn: 'db.indexes', plain: 'A sorted lookup structure (usually a B-tree) that lets the database find rows without reading the whole table.', prose: [/\bB-?trees?\b/i, /\bCREATE INDEX\b/i, /\b(database|composite) index(es)?\b/i, /\bselectivity\b/i] },
+  { id: 'query-plan', label: 'EXPLAIN and query plans', taughtIn: 'db.query-execution', prose: [/\bEXPLAIN\b/, /\b(query|execution) plans?\b/i, /\b(seq(uential)?|index) scans?\b/i, /\bquery planner\b/i] },
+  { id: 'transactions', label: 'transactions', taughtIn: 'db.transactions', plain: 'A group of database changes that happen all together or not at all.', prose: [/\btransactions?\b/i, /\bACID\b/, /\b(BEGIN|COMMIT|ROLLBACK)\b/, /\batomicity\b/i] },
+  { id: 'locks', label: 'locks and deadlocks', taughtIn: 'db.concurrency', plain: 'A lock stops other transactions changing a row until you finish. A deadlock is two transactions each waiting for the other\'s lock.', prose: [/\b(row|table)[- ]locks?\b/i, /\bdeadlock\w*/i, /\bFOR UPDATE\b/, /\block contention\b/i] },
+  { id: 'isolation', label: 'isolation levels', taughtIn: 'db.isolation', prose: [/\bisolation levels?\b/i, /\b(read committed|repeatable read|read uncommitted)\b/i, /\bSERIALIZABLE\b/, /\b(dirty|phantom|non-repeatable) reads?\b/i] },
+  { id: 'lost-update', label: 'lost updates and optimistic locking', taughtIn: 'db.race-conditions', plain: 'A lost update is when two people change the same row and one change silently wipes out the other.', prose: [/\blost updates?\b/i, /\boptimistic lock\w*/i, /\bversion columns?\b/i] },
+  { id: 'migrations', label: 'migrations', taughtIn: 'db.migrations', plain: 'Small numbered files that each change the database structure one step, kept in Git and run in order.', prose: [/\bmigrations?\b/i] },
+  { id: 'pooling', label: 'connection pooling', taughtIn: 'db.pooling', plain: 'Keeping a few database connections open and lending them out, instead of opening a new one for every request.', prose: [/\bconnection pool\w*/i, /\bpgBouncer\b/i] },
+  { id: 'pitr', label: 'point-in-time recovery', taughtIn: 'db.backups', prose: [/\bpoint-in-time recovery\b/i, /\bPITR\b/, /\bpg_dump\b/, /\bWAL\b/, /\bwrite-ahead log\w*/i, /\bRPO\b/, /\bRTO\b/] },
+
+  /* ---------------- 8. Security ---------------- */
   { id: 'authn-authz', label: 'authentication and authorization', taughtIn: ['sec.authn-vs-authz', 'be.authn'], plain: 'Authentication checks who you are; authorization checks what you are allowed to do.', prose: [/\bauthenticat\w*/i, /\bauthori[sz]\w*/i] },
-  { id: 'jwt', label: 'JWT', taughtIn: ['sec.jwt', 'be.jwt'], prose: [/\bJWTs?\b/, /\bjsonwebtoken\b/] },
-  { id: 'owasp', label: 'OWASP', taughtIn: 'sec.access-control', prose: [/\bOWASP\b/] },
+  { id: 'hashing', label: 'password hashing and salts', taughtIn: 'sec.password-hashing', plain: 'A hash turns a password into a fixed scramble that cannot be turned back. A salt is random text added first, so equal passwords get different hashes.', prose: [/\b(bcrypt|argon2\w*|scrypt|PBKDF2)\b/i, /\bpassword hash\w*/i, /\bsalt(ed|ing)\b/i, /\bhash(ed|ing)\b/i, /\brainbow tables?\b/i] },
+  { id: 'session-attacks', label: 'session fixation and hijacking', taughtIn: 'sec.cookies-sessions', prose: [/\bsession fixation\b/i, /\bsession hijack\w*/i] },
+  { id: 'jwt', label: 'JWT', taughtIn: ['sec.jwt', 'be.jwt'], plain: 'JSON Web Token: a signed pass with claims such as who you are and when it expires. The server checks the signature instead of looking anything up.', prose: [/\bJWTs?\b/, /\bjsonwebtoken\b/, /\bJSON Web Tokens?\b/i] },
+  { id: 'sql-injection', label: 'SQL injection and parameterised queries', taughtIn: 'sec.sql-injection', plain: 'SQL injection is when input is pasted into a query and changes what the query does. Parameterised queries send the input separately, so it is only ever data.', prose: [/\bSQL injection\b/i, /\bparameteri[sz]ed quer(y|ies)\b/i, /\bprepared statements?\b/i] },
   { id: 'xss', label: 'XSS', taughtIn: 'sec.xss', plain: 'Cross-site scripting: an attacker gets their own script to run inside someone else\'s page.', prose: [/\bXSS\b/, /\bcross-site scripting\b/i] },
   { id: 'csrf', label: 'CSRF', taughtIn: 'sec.csrf', plain: 'Cross-site request forgery: another site tricks your browser into sending a request, with your cookies, that you never meant to send.', prose: [/\bCSRF\b/, /\bcross-site request forger\w*/i] },
-  { id: 'automated-testing', label: 'unit tests', taughtIn: 'qa.unit-testing', prose: [/\bunit tests?\b/i, /\btest suites?\b/i, /\bmock\w*/i, /\bregression\b/i] },
-  { id: 'edge-cases', label: 'edge and boundary cases', taughtIn: 'qa.edge-cases', plain: 'Inputs right at the limit, such as exactly at the expiry time, where bugs like to hide.', prose: [/\bedge cases?\b/i, /\bboundar(y|ies)\b/i] },
-  { id: 'logging', label: 'logging and monitoring', taughtIn: ['qa.logging', 'be.logging'], plain: 'A log is a running diary a program writes about what it did.', prose: [/\blogging\b/i, /\blog (files?|lines?|levels?)\b/i, /\bmonitoring\b/i, /\balerts?\b/i] },
-  { id: 'postmortem', label: 'postmortem', taughtIn: 'qa.monitoring', prose: [/\bpostmortems?\b/i, /\bon-call\b/i] },
+  { id: 'idor', label: 'IDOR', taughtIn: 'sec.idor', plain: 'Insecure direct object reference: changing an id in a request, such as /invoices/42 to /invoices/43, and getting someone else\'s data.', prose: [/\bIDOR\b/, /\binsecure direct object ref\w*/i] },
+  { id: 'owasp', label: 'OWASP', taughtIn: 'sec.access-control', prose: [/\bOWASP\b/] },
+  { id: 'brute-force', label: 'brute force and credential stuffing', taughtIn: 'sec.brute-force', plain: 'Brute force is guessing passwords again and again. Credential stuffing is trying passwords leaked from other sites.', prose: [/\bbrute[- ]forc\w*/i, /\bcredential stuffing\b/i, /\blockouts?\b/i, /\bCAPTCHAs?\b/i] },
+  { id: 'allow-list', label: 'allow-lists and canonicalisation', taughtIn: 'sec.input-validation', plain: 'An allow-list says exactly what is accepted and refuses everything else. Canonicalisation turns input into one standard form before checking it.', prose: [/\ballow-lists?\b/i, /\bdeny-lists?\b/i, /\bcanonicali[sz]\w*/i, /\b(white|black)list\w*/i] },
+  { id: 'path-traversal', label: 'path traversal', taughtIn: 'sec.file-upload-security', plain: 'Using ../ in a file name to escape the folder a server meant to use, and read or write files elsewhere.', prose: [/\b(path|directory) traversal\b/i, /\bcontent sniffing\b/i, /\bmagic (bytes|numbers)\b/i] },
+  { id: 'secrets', label: 'secrets management', taughtIn: 'sec.secrets', plain: 'Keeping passwords and keys out of code and logs, giving them only to the programs that need them, and changing them regularly.', prose: [/\bsecrets? manag\w*/i, /\b(key|secret) rotation\b/i, /\bsecret scanning\b/i] },
+  { id: 'rbac', label: 'RBAC, ABAC and least privilege', taughtIn: 'sec.permissions', plain: 'RBAC gives permissions to roles, and roles to people. ABAC decides from facts about the person and the thing. Least privilege means giving only what is needed.', prose: [/\bRBAC\b/, /\bABAC\b/, /\b(role|attribute)-based access\b/i, /\bleast privilege\b/i] },
+  { id: 'audit-log', label: 'audit log', taughtIn: 'sec.audit-logs', plain: 'A record of who did what, and when, that cannot be quietly edited afterwards.', prose: [/\baudit (logs?|trails?)\b/i, /\btamper-evident\b/i] },
+  { id: 'retention', label: 'data retention', taughtIn: 'sec.data-retention', prose: [/\bdata retention\b/i, /\bretention (polic(y|ies)|periods?)\b/i, /\bGDPR\b/, /\b(pseudo|a)nonymi[sz]\w*/i] },
+  { id: 'security-headers', label: 'CSP, HSTS and security headers', taughtIn: 'sec.headers', plain: 'Response headers that tell the browser to be stricter: CSP limits which scripts may run, HSTS insists on HTTPS.', prose: [/\bContent-Security-Policy\b/, /\bCSP\b/, /\bHSTS\b/, /\bStrict-Transport-Security\b/, /\bX-Content-Type-Options\b/, /\bnosniff\b/] },
 
-  /* ---------------- Tools & operations ---------------- */
+  /* ---------------- 9. Testing & quality ---------------- */
+  { id: 'automated-testing', label: 'unit tests', taughtIn: 'qa.unit-testing', plain: 'Small programs that run your code with known inputs and check the results, so a mistake shows up at once.', prose: [/\bunit tests?\b/i, /\btest suites?\b/i, /\btest runners?\b/i, /\b(Vitest|Jest)\b/] },
+  { id: 'test-doubles', label: 'mocks, stubs and test doubles', taughtIn: 'qa.test-doubles', plain: 'Stand-ins for a real part of the program during a test: a stub gives a fixed answer, a spy records how it was called, a mock does both and checks.', prose: [/\bmock\w*/i, /\bstub(s|bed|bing)?\b/i, /\btest doubles?\b/i, /\bspies\b/i] },
+  { id: 'integration-test', label: 'integration tests', taughtIn: 'qa.integration-testing', prose: [/\bintegration test\w*/i] },
+  { id: 'e2e', label: 'end-to-end tests', taughtIn: 'qa.e2e-testing', plain: 'Tests that drive the real app like a person would: open it, click, type, and check what appears.', prose: [/\bend-to-end test\w*/i, /\bE2E\b/, /\b(Playwright|Cypress|Selenium)\b/, /\bflaky\b/i] },
+  { id: 'regression', label: 'regression', taughtIn: 'qa.regression', plain: 'A regression is something that used to work and broke again. A regression test keeps a fixed bug fixed.', prose: [/\bregression\w*/i] },
+  { id: 'negative-test', label: 'negative tests', taughtIn: 'qa.negative-testing', prose: [/\bnegative test\w*/i, /\bunhappy paths?\b/i] },
+  { id: 'edge-cases', label: 'edge and boundary cases', taughtIn: 'qa.edge-cases', plain: 'Inputs right at the limit, such as exactly at the expiry time, where bugs like to hide.', prose: [/\bedge cases?\b/i, /\bboundary (values?|cases?|tests?|conditions?)\b/i] },
+  { id: 'coverage', label: 'test coverage', taughtIn: 'qa.coverage', prose: [/\b(test|code|line|branch|statement) coverage\b/i, /\bmutation test\w*/i] },
+  { id: 'logging', label: 'logging and monitoring', taughtIn: ['qa.logging', 'be.logging'], plain: 'A log is a running diary a program writes about what it did.', prose: [/\blogging\b/i, /\blog (files?|lines?|levels?)\b/i, /\bmonitoring\b/i, /\balerts?\b/i] },
+  { id: 'bisect', label: 'bisecting', taughtIn: 'qa.debugging-systematic', prose: [/\bbisect\w*/i] },
+  { id: 'metrics', label: 'metrics, dashboards and SLOs', taughtIn: 'qa.monitoring', plain: 'Numbers a system records over time, such as requests per second or error rate, shown on dashboards and watched by alerts.', prose: [/\b(p50|p95|p99)\b/i, /\bpercentiles?\b/i, /\bSL[OAI]s?\b/] },
+  { id: 'postmortem', label: 'postmortem', taughtIn: 'qa.monitoring', prose: [/\bpostmortems?\b/i, /\bon-call\b/i] },
+  { id: 'error-reporting', label: 'error reporting', taughtIn: 'qa.error-reporting', prose: [/\bSentry\b/, /\berror (reporting|tracking|trackers?)\b/i, /\bsource ?maps?\b/i, /\btriag\w*/i] },
+
+  /* ---------------- 10. Tools & operations ---------------- */
   { id: 'terminal', label: 'terminal / shell', taughtIn: 'ops.command-line', plain: 'A window where you type commands for the computer instead of clicking.', prose: [/\bterminals?\b/i, /\bshells?\b/i, /\bcommand line\b/i] },
-  { id: 'git', label: 'Git', taughtIn: 'ops.git', prose: [/\bgit\b/i, /\bGitHub\b/] },
-  { id: 'build-tools', label: 'npm and build tools', taughtIn: 'ops.build-systems', prose: [/\bnpm\b/, /\bVite\b/, /\bbundl\w*/i, /\blint(er|ers|ing)?\b/i] },
-  { id: 'env-vars', label: 'environment variables', taughtIn: 'ops.env-vars', prose: [/\benvironment variables?\b/i, /\benv vars?\b/i] },
-  { id: 'deployment', label: 'deploying and servers', taughtIn: 'ops.hosting', prose: [/\bdeploy\w*/i, /\bSSH\b/, /\bproduction\b/i] },
-  { id: 'docker', label: 'Docker / containers', taughtIn: 'ops.docker', prose: [/\bDocker\b/, /(?<![@-])\bcontainers?\b(?![ -]?(?:quer|type|name))/i] }, // CSS container queries are not Docker
-  { id: 'ci', label: 'CI pipelines', taughtIn: 'ops.ci-cd', prose: [/\bCI(\/CD)?\b/] },
-  { id: 'scaling', label: 'load balancers and scaling', taughtIn: 'arch.scaling', prose: [/\bload balanc\w*/i, /\bmicroservices?\b/i, /\bscalab\w*/i] },
+  { id: 'git', label: 'Git', taughtIn: 'ops.git', plain: 'A program that keeps every saved snapshot (commit) of a project, so you can see and undo any change.', prose: [/\bgit\b/i, /\bstaging area\b/i] },
+  { id: 'github', label: 'GitHub and remotes', taughtIn: 'ops.github', plain: 'GitHub is a website that keeps a shared copy (a remote) of a Git project. You push your commits to it and pull other people\'s.', prose: [/\bGitHub\b/, /\bGitLab\b/, /\bgit (push|pull|clone|fetch|remote)\b/] },
+  { id: 'branches', label: 'branches and merging', taughtIn: 'ops.branches', plain: 'A branch is a separate line of commits. Merging brings the work of one branch into another.', prose: [/\bgit (branch|merge|switch|checkout|rebase)\b/, /\bmerge conflicts?\b/i, /\brebas\w*/i, /\bfeature branch\w*/i] },
+  { id: 'pull-request', label: 'pull requests and code review', taughtIn: 'ops.pull-requests', plain: 'A pull request asks for a branch to be merged, so teammates can read and comment on the change first.', prose: [/\bpull requests?\b/i, /\bPRs?\b/, /\bcode reviews?\b/i, /\bmerge requests?\b/i] },
+  { id: 'build-tools', label: 'npm and build tools', taughtIn: 'ops.build-systems', plain: 'npm installs the packages a project uses. Build tools turn source files into the small, fast files that are shipped.', prose: [/\bnpm\b/, /\bVite\b/, /\bbundl\w*/i, /\blint(er|ers|ing)?\b/i, /\btranspil\w*/i, /\block ?files?\b/i, /\bpackage-lock\b/] },
+  { id: 'env-vars', label: 'environment variables', taughtIn: 'ops.env-vars', plain: 'Named settings, such as PORT=3000, that a program reads from outside its code, so each machine can set its own.', prose: [/\benvironment variables?\b/i, /\benv vars?\b/i] },
+  { id: 'production', label: 'production', taughtIn: 'ops.dev-vs-prod', plain: 'The real, live copy of an app that real users use, as opposed to the copy on a developer\'s computer.', prose: [/\bproduction\b/i, /\bstaging (servers?|environments?)\b/i] },
+  { id: 'deployment', label: 'deploying and servers', taughtIn: ['ops.hosting', 'ops.dev-vs-prod', 'ops.ci-cd'], plain: 'Deploying means copying a new version of an app onto the servers that run it, and starting it there.', prose: [/\bdeploy\w*/i, /\bSSH\b/] },
+  { id: 'dns-records', label: 'DNS records', taughtIn: ['web.dns', 'ops.domains-dns'], prose: [/\b(CNAME|TXT|MX|AAAA) records?\b/i, /\bA records?\b/, /\bregistrars?\b/i] },
+  { id: 'hosting', label: 'VMs and platforms', taughtIn: 'ops.hosting', plain: 'A virtual machine (VM) is a pretend computer rented inside a real one. A platform runs your code for you without you managing the machine.', prose: [/\bVMs?\b/, /\bvirtual machines?\b/i, /\b(PaaS|IaaS)\b/, /\bserverless\b/i] },
+  { id: 'cert-issuing', label: 'issuing certificates', taughtIn: 'ops.ssl', prose: [/\bLet's Encrypt\b/i, /\bACME\b/, /\bcertbot\b/i] },
+  { id: 'tls-termination', label: 'TLS termination', taughtIn: ['ops.ssl', 'ops.reverse-proxy'], prose: [/\bTLS termination\b/i, /\bterminat(e|es|ing) TLS\b/i] },
+  { id: 'reverse-proxy', label: 'reverse proxy', taughtIn: 'ops.reverse-proxy', plain: 'A server that stands in front of your app, takes every request first and passes it on.', prose: [/\breverse prox(y|ies)\b/i, /\bnginx\b/i, /\bupstreams?\b/i] },
+  { id: 'docker', label: 'Docker / containers', taughtIn: 'ops.docker', plain: 'A container is a sealed box holding an app and everything it needs, so it runs the same everywhere. Docker builds and runs them.', prose: [/\bDocker\w*/, /(?<![@-])\bcontainers?\b(?![ -]?(?:quer|type|name))/i] }, // CSS container queries are not Docker
+  { id: 'ci', label: 'CI pipelines', taughtIn: 'ops.ci-cd', plain: 'Continuous integration: a server that runs the tests on every change, so broken code is caught before it is merged.', prose: [/\bCI(\/CD)?\b/, /\bGitHub Actions\b/, /\bcontinuous (integration|delivery|deployment)\b/i] },
+  { id: 'deploy-strategies', label: 'rolling, blue-green and canary', taughtIn: 'ops.deploy-strategies', prose: [/\bblue-green\b/i, /\bcanar(y|ies)\b/i, /\brolling (deploy\w*|releases?|updates?)\b/i, /\bfeature flags?\b/i] },
+  { id: 'expand-contract', label: 'expand–contract', taughtIn: 'ops.migrations-deploy', prose: [/\bexpand[- –](and[- ])?contract\b/i] },
+  { id: 'health-checks', label: 'health checks', taughtIn: ['ops.monitoring', 'arch.load-balancing'], plain: 'A tiny request, such as GET /health, that asks a server "are you working?" many times a minute.', prose: [/\bhealth[- ]checks?\b/i] },
+
+  /* ---------------- 11. Architecture ---------------- */
+  { id: 'monolith', label: 'monolith', taughtIn: 'arch.monolith', plain: 'An app built and deployed as one single program, with all its parts inside.', prose: [/\bmonolith\w*/i] },
+  { id: 'layered', label: 'layered architecture', taughtIn: 'arch.layered', prose: [/\blayered architecture\b/i, /\b(domain|presentation) layers?\b/i] },
+  { id: 'modular-monolith', label: 'modular monolith', taughtIn: 'arch.modular-monolith', prose: [/\bmodular monolith\w*/i, /\bbounded contexts?\b/i] },
+  { id: 'microservices', label: 'microservices', taughtIn: 'arch.microservices', plain: 'An app split into many small programs that each run and deploy on their own, and talk over the network.', prose: [/\bmicroservices?\b/i] },
+  { id: 'api-gateway', label: 'API gateway', taughtIn: 'arch.api-gateway', prose: [/\bAPI gateways?\b/i, /\bBFFs?\b/, /\bbackends? for frontends?\b/i] },
+  { id: 'cache-aside', label: 'cache-aside and stampedes', taughtIn: 'arch.caching', prose: [/\bcache-aside\b/i, /\bwrite-through\b/i, /\bstampedes?\b/i, /\bthundering herd\b/i] },
+  { id: 'message-queue', label: 'message queues', taughtIn: 'arch.queues', plain: 'A program that holds messages from one part of a system until another part is ready to handle them.', prose: [/\bmessage (queues?|brokers?)\b/i, /\b(RabbitMQ|Kafka|SQS)\b/, /\bdead[- ]letter\w*/i] },
+  { id: 'object-storage', label: 'object storage', taughtIn: 'arch.object-storage', plain: 'A service that stores files (objects) by name in buckets, such as Amazon S3, separate from the database.', prose: [/\bobject stor(age|es?)\b/i, /\bS3\b/, /\b(pre)?signed URLs?\b/i] },
+  { id: 'scaling', label: 'scaling', taughtIn: 'arch.scaling', plain: 'Handling more work: vertical scaling buys a bigger machine, horizontal scaling adds more machines.', prose: [/\bscalab\w*/i, /\b(horizontal(ly)?|vertical(ly)?) scal\w*/i, /\bscal(e|ing) (out|up)\b/i] },
+  { id: 'load-balancer', label: 'load balancer', taughtIn: 'arch.load-balancing', plain: 'A server that spreads incoming requests across several copies of an app, and skips copies that are not healthy.', prose: [/\bload[- ]balanc\w*/i, /\bround[- ]robin\b/i, /\bsticky sessions?\b/i] },
+  { id: 'replication', label: 'replicas and sharding', taughtIn: ['arch.db-scaling', 'arch.high-availability'], plain: 'A replica is a live copy of a database that follows every change. Sharding splits the rows across several databases.', prose: [/\breplica\w*/i, /\breplicat\w*/i, /\bshard\w*/i] },
+  { id: 'high-availability', label: 'high availability', taughtIn: 'arch.high-availability', prose: [/\bsingle points? of failure\b/i, /\bSPOFs?\b/, /\bfailover\b/i, /\bhigh availability\b/i] },
+  { id: 'circuit-breaker', label: 'circuit breakers and backoff', taughtIn: ['arch.fault-tolerance', 'real.retry-logic'], plain: 'Backoff waits longer after each failed try. A circuit breaker stops calling a failing service for a while, so it can recover.', prose: [/\bcircuit breakers?\b/i, /\bbackoff\b/i, /\bbulkheads?\b/i, /\bjitter\b/i] },
+  { id: 'event-driven', label: 'event-driven architecture', taughtIn: 'arch.event-driven', prose: [/\bevent-driven\b/i, /\bpub\/?sub\b/i, /\bpublish[- ]subscribe\b/i, /\bevent sourcing\b/i] },
+  { id: 'distributed', label: 'distributed systems', taughtIn: 'arch.distributed', prose: [/\bdistributed systems?\b/i, /\bnetwork partitions?\b/i, /\bclock (skew|drift)\b/i, /\bsplit[- ]brain\b/i] },
+  { id: 'consistency', label: 'strong and eventual consistency', taughtIn: 'arch.consistency', plain: 'Strong consistency: every reader sees the latest write at once. Eventual consistency: readers may see old data for a short while, but all copies catch up.', prose: [/\beventual(ly)? consisten\w*/i, /\bstrong(ly)? consisten\w*/i, /\bcausal(ly)? consisten\w*/i, /\bCAP theorem\b/i, /\bread-your-(own-)?writes\b/i] },
+  { id: 'saga', label: 'sagas and the outbox', taughtIn: ['arch.consistency', 'real.partial-transactions'], prose: [/\bsagas?\b/i, /\boutbox\b/i, /\btwo-phase commit\b/i, /\b2PC\b/] },
+
+  /* ---------------- 12. Real-world engineering ---------------- */
+  { id: 'idempotency-key', label: 'idempotency key', taughtIn: 'real.duplicate-submissions', plain: 'A unique id the client sends with a request, so the server can spot a repeat and not do the work twice.', prose: [/\bidempotency keys?\b/i] },
+  { id: 'checksum', label: 'checksum', taughtIn: 'real.corrupted-files', plain: 'A short fingerprint calculated from a file\'s bytes. If even one byte changes, the fingerprint changes.', prose: [/\bchecksums?\b/i, /\bSHA-?256\b/i, /\bMD5\b/] },
+  { id: 'flame-graph', label: 'profiling and flame graphs', taughtIn: 'real.bottlenecks', prose: [/\bflame (graphs?|charts?)\b/i] },
+
+  /* ---------------- Extra concepts, one file per lesson group (src/content/lexicon/) ---------------- */
+  ...reactBasicsConcepts,
+  ...reactHooksConcepts,
+  ...reactAppsConcepts,
+  ...reactScaleConcepts,
+  ...beCoreConcepts,
+  ...beRobustConcepts,
+  ...beOpsConcepts,
+  ...dbSqlConcepts,
+  ...dbQueryConcepts,
+  ...dbConcurrencyConcepts,
+  ...secIdentityConcepts,
+  ...secAttacksConcepts,
+  ...secAccessConcepts,
+  ...qaTestsConcepts,
+  ...qaDiagnosisConcepts,
+  ...opsGitConcepts,
+  ...opsHostingConcepts,
+  ...opsDeployConcepts,
+  ...archStructureConcepts,
+  ...archScaleConcepts,
+  ...archDistributedConcepts,
+  ...realRequestsConcepts,
+  ...realDataConcepts,
+  ...realOpsConcepts,
 ];
 
 export const conceptById = new Map(concepts.map((c) => [c.id, c]));

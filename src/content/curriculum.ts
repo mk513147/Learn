@@ -167,7 +167,7 @@ export const topicOutline: Topic[] = [
     ['api-docs', 'API Documentation', C, 'Contracts that clients can rely on.', ['rest-design']],
   ]),
   ...moduleTopics('db', [
-    ['relational', 'Relational Databases', F, 'Tables, rows and why relations beat ad-hoc files.', ['fund.objects']],
+    ['relational', 'Relational Databases', F, 'Tables, rows and why relations beat ad-hoc files.', ['fund.objects', 'fund.arrays']],
     ['sql-basics', 'SQL Fundamentals', F, 'SELECT, INSERT, UPDATE, DELETE and WHERE.', ['relational']],
     ['postgres', 'PostgreSQL', C, 'A production relational database and its tooling.', ['sql-basics']],
     ['design', 'Tables, Columns & Keys', C, 'Choosing types, constraints and primary keys.', ['sql-basics']],
@@ -176,7 +176,7 @@ export const topicOutline: Topic[] = [
     ['joins', 'Joins', C, 'Combining rows across tables.', ['relationships']],
     ['indexes', 'Indexes', A, 'B-trees, selectivity and write cost.', ['joins']],
     ['query-execution', 'Query Execution Plans', A, 'Reading EXPLAIN output.', ['indexes']],
-    ['transactions', 'Transactions & ACID', A, 'All-or-nothing changes.', ['sql-basics']],
+    ['transactions', 'Transactions & ACID', A, 'All-or-nothing changes.', ['sql-basics', 'fund.error-handling']],
     ['concurrency', 'Concurrency & Locks', A, 'Row locks, deadlocks and contention.', ['transactions']],
     ['isolation', 'Isolation Levels', A, 'Read committed, repeatable read, serializable.', ['concurrency']],
     ['race-conditions', 'Race Conditions', A, 'Lost updates and how to prevent them.', ['isolation']],
@@ -185,7 +185,7 @@ export const topicOutline: Topic[] = [
     ['backups', 'Backups & Recovery', C, 'Dumps, point-in-time recovery and restore drills.', ['postgres']],
   ]),
   ...moduleTopics('sec', [
-    ['authn-vs-authz', 'Authentication vs Authorization', F, 'Who you are versus what you may do.', ['web.sessions']],
+    ['authn-vs-authz', 'Authentication vs Authorization', F, 'Who you are versus what you may do.', ['web.sessions', 'fund.arrays', 'fund.error-handling']],
     ['password-hashing', 'Password Hashing', C, 'Slow, salted hashes — never encryption, never plain text.', ['authn-vs-authz']],
     ['cookies-sessions', 'Secure Cookies & Sessions', C, 'HttpOnly, Secure, SameSite and session fixation.', ['authn-vs-authz', 'web.cookies']],
     ['jwt', 'JWT Security', C, 'Algorithm confusion, expiry and storage.', ['cookies-sessions']],
@@ -204,7 +204,7 @@ export const topicOutline: Topic[] = [
     ['data-retention', 'Data Retention', A, 'Keeping only what you need, for only as long as you need it.', ['audit-logs']],
   ]),
   ...moduleTopics('qa', [
-    ['unit-testing', 'Unit Testing', C, 'Fast tests for small units of behaviour.', ['fund.functions']],
+    ['unit-testing', 'Unit Testing', C, 'Fast tests for small units of behaviour.', ['fund.functions', 'fund.arrays', 'fund.error-handling']],
     ['test-doubles', 'Mocking & Test Doubles', C, 'Stubs, spies, fakes — and over-mocking.', ['unit-testing']],
     ['integration-testing', 'Integration Testing', C, 'Testing components together with real boundaries.', ['unit-testing', 'be.express']],
     ['e2e-testing', 'End-to-End Testing', A, 'Driving the real app like a user.', ['integration-testing']],
