@@ -681,8 +681,8 @@ const scheduledJobs: Lesson = {
       difficulty: 3,
       xp: 160,
       hints: [
-        'The first problem: nothing stops a new run while one is busy. What should `tick` do first if `running` is already true?',
-        'After you add that check, follow the failed run. Is `running` ever set back to false when `syncPrices` fails?',
+        'The overlap check works: a run is skipped while another is busy. So why is every run after minute 10 skipped?',
+        'Follow the failed run. Is `running` ever set back to false when `syncPrices` fails?',
         'Code in a `finally` block runs whether the work worked or failed. Move `running = false;` there.',
       ],
       ticket: {
@@ -693,15 +693,15 @@ const scheduledJobs: Lesson = {
       },
       evidence: [
         { label: 'Log lines from yesterday (before the teammate\'s change)', content: 'minute 0   run A starts\nminute 5   run B starts   (run A is still busy: 2 at once)\nminute 7   run A ends\nminute 10  run C starts   (run B is still busy: 2 at once)' },
-        { label: 'Log lines from today (after the teammate\'s change)', content: 'minute 0   run A starts\nminute 5   skipped: still busy\nminute 7   run A ends\nminute 10  run B starts\nminute 17  sync failed: price service timed out\nminute 20  skipped: still busy\nminute 25  skipped: still busy\n(no run ever starts again)' },
+        { label: 'Log lines from today (after the teammate\'s change)', content: 'minute 0   run A starts\nminute 5   skipped: still busy\nminute 7   run A ends\nminute 10  run B starts\nminute 15  skipped: still busy\nminute 17  sync failed: price service timed out\nminute 20  skipped: still busy\nminute 25  skipped: still busy\n(no run ever starts again)' },
       ],
-      buggyCode: '// A small model of a scheduler. Here 1 ms stands for 1 minute.\nlet running = false;\nlet active = 0;       // how many syncs are working right now\nlet mostAtOnce = 0;   // the most that ever worked at the same time\nlet runs = 0;         // how many syncs started\n\n// The slow work: takes 7 minutes, and fails when asked to.\nfunction syncPrices(shouldFail) {\n  active++;\n  runs++;\n  if (active > mostAtOnce) {\n    mostAtOnce = active;\n  }\n  return new Promise((resolve, reject) => {\n    setTimeout(() => {\n      active--;\n      if (shouldFail) {\n        reject(new Error("price service timed out"));\n      } else {\n        resolve();\n      }\n    }, 7);\n  });\n}\n\n// The scheduler calls tick every 5 minutes.\nasync function tick(shouldFail) {\n  running = true;\n  try {\n    await syncPrices(shouldFail);\n    running = false;\n  } catch (error) {\n    console.log("sync failed: " + error.message);\n  }\n}\n\n// These lines play the clock. Leave them as they are.\n// tick runs at minutes 0, 5, 10, 15, 20 and 25. The run at minute 10 fails.\nfor (let minute = 0; minute <= 25; minute += 5) {\n  setTimeout(() => tick(minute === 10), minute);\n}\n',
+      buggyCode: '// A small model of a scheduler. Here 1 ms stands for 1 minute.\nlet running = false;\nlet active = 0;       // how many syncs are working right now\nlet mostAtOnce = 0;   // the most that ever worked at the same time\nlet runs = 0;         // how many syncs started\n\n// The slow work: takes 7 minutes, and fails when asked to.\nfunction syncPrices(shouldFail) {\n  active++;\n  runs++;\n  if (active > mostAtOnce) {\n    mostAtOnce = active;\n  }\n  return new Promise((resolve, reject) => {\n    setTimeout(() => {\n      active--;\n      if (shouldFail) {\n        reject(new Error("price service timed out"));\n      } else {\n        resolve();\n      }\n    }, 7);\n  });\n}\n\n// The scheduler calls tick every 5 minutes.\nasync function tick(shouldFail) {\n  if (running) {\n    console.log("skipped: still busy");\n    return;\n  }\n  running = true;\n  try {\n    await syncPrices(shouldFail);\n    running = false;\n  } catch (error) {\n    console.log("sync failed: " + error.message);\n  }\n}\n\n// These lines play the clock. Leave them as they are.\n// tick runs at minutes 0, 5, 10, 15, 20 and 25. The run at minute 10 fails.\nfor (let minute = 0; minute <= 25; minute += 5) {\n  setTimeout(() => tick(minute === 10), minute);\n}\n',
       tests: [
         { id: 't1', description: 'Never more than one sync works at the same time', assert: 'mostAtOnce === 1' },
         { id: 't2', description: 'The sync starts again after the failed run: 3 runs in total', assert: 'runs === 3' },
         { id: 't3', description: 'The running flag is false once everything has finished', assert: 'running === false' },
       ],
-      rootCause: 'There were two bugs.\n\n**No overlap check.** `tick` set `running` to true, but never looked at it first. A new run started every 5 minutes, even while the last 7-minute run was busy.\n\n**The flag stayed on after a failure.** `running = false` sat inside `try`, after the `await`. When `syncPrices` failed, that line was skipped, so `running` stayed true forever. The fix checks the flag first, and clears it in `finally`, which runs whether the work worked or failed.',
+      rootCause: 'The teammate\'s overlap check was right: it skips a run while `running` is true. The bug was in clearing the flag.\n\n**The flag stayed on after a failure.** `running = false` sat inside `try`, after the `await`. When `syncPrices` failed, that line was skipped, so `running` stayed true forever. The fix clears it in `finally`, which runs whether the work worked or failed.',
       solution: '// A small model of a scheduler. Here 1 ms stands for 1 minute.\nlet running = false;\nlet active = 0;       // how many syncs are working right now\nlet mostAtOnce = 0;   // the most that ever worked at the same time\nlet runs = 0;         // how many syncs started\n\n// The slow work: takes 7 minutes, and fails when asked to.\nfunction syncPrices(shouldFail) {\n  active++;\n  runs++;\n  if (active > mostAtOnce) {\n    mostAtOnce = active;\n  }\n  return new Promise((resolve, reject) => {\n    setTimeout(() => {\n      active--;\n      if (shouldFail) {\n        reject(new Error("price service timed out"));\n      } else {\n        resolve();\n      }\n    }, 7);\n  });\n}\n\n// The scheduler calls tick every 5 minutes.\nasync function tick(shouldFail) {\n  if (running) {\n    console.log("skipped: still busy");\n    return;\n  }\n  running = true;\n  try {\n    await syncPrices(shouldFail);\n  } catch (error) {\n    console.log("sync failed: " + error.message);\n  } finally {\n    running = false;\n  }\n}\n\n// These lines play the clock. Leave them as they are.\n// tick runs at minutes 0, 5, 10, 15, 20 and 25. The run at minute 10 fails.\nfor (let minute = 0; minute <= 25; minute += 5) {\n  setTimeout(() => tick(minute === 10), minute);\n}\n',
       solutionAfterAttempts: 3,
     },
@@ -745,12 +745,12 @@ const scheduledJobs: Lesson = {
           id: 'q3', type: 'choice', style: 'scenario',
           prompt: 'A job runs every 10 minutes. Today one run takes 25 minutes. Nothing checks whether it is still running. What happens?',
           options: [
-            { id: 'a', text: 'New runs start while it is busy, so up to three copies work at once.' },
+            { id: 'a', text: 'New runs start while it is busy, so two copies work at once.' },
             { id: 'b', text: 'The scheduler waits for the slow run to finish.', feedback: 'A plain schedule starts each run at its time, busy or not, unless you add a check.' },
             { id: 'c', text: 'The slow run is stopped at 10 minutes.', feedback: 'Nothing stops it. The schedule only starts runs.' },
           ],
           correct: ['a'],
-          explanation: 'Runs start at 10 and 20 while the first is still going. Skip a turn while a run is busy, or take a lock.',
+          explanation: 'Runs start at 10 and 20 while the slow one is still going. Each of those ends before the next starts, so two copies overlap at a time. Skip a turn while a run is busy, or take a lock.',
         },
         {
           id: 'q4', type: 'choice', style: 'scenario',

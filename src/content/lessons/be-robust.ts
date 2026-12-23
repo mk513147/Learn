@@ -639,7 +639,7 @@ const authn: Lesson = {
       kind: 'code',
       heading: 'The sign-in route',
       language: 'js',
-      code: 'const WEEK = 7 * 24 * 60 * 60 * 1000;  // one week, in milliseconds\n\napp.post("/sign-in", (req, res) => {\n  const user = users.findByEmail(req.body.email);\n  if (!user || !checkPassword(req.body.password, user.passwordHash)) {\n    return res.status(401).json({ error: "Email or password is wrong" });\n  }\n  const sid = crypto.randomBytes(32).toString("hex");  // long and random\n  sessions.set(sid, { userId: user.id, expiresAt: Date.now() + WEEK });\n  res.cookie("sid", sid, { httpOnly: true, secure: true, sameSite: "lax", maxAge: WEEK });\n  res.json({ name: user.name });\n});',
+      code: 'import crypto from "node:crypto";\n\nconst WEEK = 7 * 24 * 60 * 60 * 1000;  // one week, in milliseconds\n\napp.post("/sign-in", (req, res) => {\n  const user = users.findByEmail(req.body.email);\n  if (!user || !checkPassword(req.body.password, user.passwordHash)) {\n    return res.status(401).json({ error: "Email or password is wrong" });\n  }\n  const sid = crypto.randomBytes(32).toString("hex");  // long and random\n  sessions.set(sid, { userId: user.id, expiresAt: Date.now() + WEEK });\n  res.cookie("sid", sid, { httpOnly: true, secure: true, sameSite: "lax", maxAge: WEEK });\n  res.json({ name: user.name });\n});',
       caption: '`checkPassword` stands for your password library\'s check, such as argon2.verify. The session list is a [[Map]] here; real servers often keep it in a shared store. `secure: true` means the cookie only travels over encrypted connections.',
     },
     {
