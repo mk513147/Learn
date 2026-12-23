@@ -17,6 +17,10 @@ export function checkObjective(o: TerminalObjective, shell: Shell): boolean {
       return shell.cwd === o.path;
     case 'ranCommand':
       return shell.log.some((c) => c.ok && c.name === o.command && (o.outputIncludes === undefined || c.output.includes(o.outputIncludes)));
+    case 'envVar': {
+      const v = shell.variable(o.name);
+      return !!v && (o.equals === undefined || v.value === o.equals) && (!o.exported || v.exported);
+    }
     default:
       return checkGit(o, shell);
   }

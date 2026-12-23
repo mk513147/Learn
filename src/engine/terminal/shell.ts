@@ -33,7 +33,15 @@ export class ParseError extends Error {}
 const MAX_INPUT = 2000;
 const MAX_OUTPUT_LINES = 500;
 
-export function tokenize(input: string): Token[] {
+/** Looks up a variable for `$NAME` / `${NAME}` expansion. */
+export type VarLookup = (name: string) => string | undefined;
+
+/** Expands $NAME and ${NAME} in `text` (used outside quotes and inside double quotes). */
+function expandVars(text: string, lookup: VarLookup): string {
+  return text.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g, (_m, braced?: string, bare?: string) => lookup((braced ?? bare)!) ?? '');
+}
+
+export function tokenize(input: string, lookup?: VarLookup): Token[] {
   if (input.length > MAX_INPUT) throw new ParseError('command too long');
   const tokens: Token[] = [];
   let i = 0;
@@ -49,9 +57,18 @@ export function tokenize(input: string): Token[] {
     if (ch === "'" || ch === '"') {
       const close = input.indexOf(ch, i + 1);
       if (close === -1) throw new ParseError(`unterminated ${ch === '"' ? 'double' : 'single'} quote`);
-      current += input.slice(i + 1, close);
+      const inner = input.slice(i + 1, close);
+      // Like a real shell: variables expand inside "double" quotes, never inside 'single' ones.
+      current += ch === '"' && lookup ? expandVars(inner, lookup) : inner;
       inWord = true;
       i = close + 1;
+    } else if (ch === '$' && lookup && /^(\{[A-Za-z_]|[A-Za-z_])/.test(input.slice(i + 1))) {
+      const m = /^\$(\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)/.exec(input.slice(i));
+      if (!m) throw new ParseError('bad substitution');
+      const value = expandVars(m[0], lookup);
+      current += value;
+      if (value) inWord = true;
+      i += m[0].length;
     } else if (ch === '\\' && i + 1 < input.length) {
       current += input[i + 1];
       inWord = true;
@@ -138,11 +155,16 @@ interface Ctx {
   git: GitSim;
   /** True while a mission's hidden setup commands run. */
   setup: boolean;
+  /** Shell variables (set with NAME=value). */
+  vars: Map<string, string>;
+  /** Exported environment variables: what programs such as printenv see. */
+  env: Map<string, string>;
 }
 
 type CommandFn = (args: string[], stdin: string | undefined, ctx: Ctx) => { stdout: string; stderr?: string; clear?: boolean; failed?: boolean };
 
 const fail = (msg: string) => ({ stdout: '', stderr: msg });
+const VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 function flags(args: string[]): { flags: Set<string>; rest: string[] } {
   const f = new Set<string>();
@@ -175,12 +197,38 @@ export const HELP: Record<string, string> = {
   history: 'history              Show previous commands',
   clear: 'clear                Clear the screen',
   whoami: 'whoami               Print the current user',
+  export: 'export NAME=value    Set an environment variable',
+  printenv: 'printenv [NAME]      Print environment variables (also: env)',
+  unset: 'unset NAME           Remove a variable',
   git: 'git <command>        Simulated Git (type: git help)',
 };
 
 const commands: Record<string, CommandFn> = {
   help: () => ({ stdout: ['Available commands (simulated, safe):', ...Object.values(HELP).map((h) => '  ' + h), '', 'Also supported: pipes (|), redirection (> >>), && and ;'].join('\n') }),
   pwd: (_a, _s, ctx) => ({ stdout: ctx.cwd }),
+  export: (args, _s, ctx) => {
+    if (!args.length) return { stdout: [...ctx.env].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `declare -x ${k}="${v}"`).join('\n') };
+    for (const a of args) {
+      const eq = a.indexOf('=');
+      const name = eq === -1 ? a : a.slice(0, eq);
+      if (!VAR_NAME.test(name)) return fail(`export: '${a}': not a valid identifier`);
+      const value = eq === -1 ? ctx.vars.get(name) : a.slice(eq + 1);
+      if (value === undefined) continue;
+      ctx.vars.set(name, value);
+      ctx.env.set(name, value);
+    }
+    return { stdout: '' };
+  },
+  unset: (args, _s, ctx) => {
+    for (const a of args) { ctx.vars.delete(a); ctx.env.delete(a); }
+    return { stdout: '' };
+  },
+  printenv: (args, _s, ctx) => {
+    if (!args.length) return { stdout: [...ctx.env].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join('\n') };
+    const found = args.map((a) => ctx.env.get(a)).filter((v): v is string => v !== undefined);
+    return found.length === args.length ? { stdout: found.join('\n') } : { stdout: found.join('\n'), failed: true };
+  },
+  env: (_args, s, ctx) => commands.printenv!([], s, ctx),
   git: (args, _s, ctx) => (args[0] === 'help' || args.length === 0 ? { stdout: GIT_HELP } : ctx.git.run(args, ctx.cwd)),
   /** Setup only: a teammate pushes a commit to the simulated remote. teammate-push <remote> <branch> <message> <path>=<content>... */
   'teammate-push': (args, _s, ctx) => {
@@ -319,11 +367,20 @@ export class Shell {
   private ctx: Ctx;
 
   constructor(readonly fs: VirtualFileSystem, cwd: string) {
-    this.ctx = { fs, cwd: fs.resolve(cwd, '/'), history: this.history, git: new GitSim(fs), setup: false };
+    const env = new Map(Object.entries({ HOME: fs.home, USER: 'learner', SHELL: '/bin/odyssey-sh', PATH: '/usr/local/bin:/usr/bin:/bin', LANG: 'en_US.UTF-8' }));
+    this.ctx = { fs, cwd: fs.resolve(cwd, '/'), history: this.history, git: new GitSim(fs), setup: false, vars: new Map(env), env };
   }
 
   get git(): GitSim {
     return this.ctx.git;
+  }
+
+  /** A variable's value: exported ones (environment) and plain shell variables. */
+  variable(name: string): { value: string; exported: boolean } | undefined {
+    const env = this.ctx.env.get(name);
+    if (env !== undefined) return { value: env, exported: true };
+    const v = this.ctx.vars.get(name);
+    return v === undefined ? undefined : { value: v, exported: false };
   }
 
   /**
@@ -365,7 +422,7 @@ export class Shell {
 
     let pipelines: Pipeline[];
     try {
-      pipelines = parse(tokenize(trimmed));
+      pipelines = parse(tokenize(trimmed, (name) => (name === 'PWD' ? this.ctx.cwd : this.ctx.vars.get(name) ?? this.ctx.env.get(name))));
     } catch (e) {
       return { lines: [{ text: `odyssey-sh: ${(e as Error).message}`, kind: 'err' }], clear: false };
     }
@@ -399,7 +456,20 @@ export class Shell {
     let stdin: string | undefined;
     let ok = true;
     let clear = false;
-    for (const { argv } of p.commands) {
+    for (const call of p.commands) {
+      // Leading NAME=value words: alone they set shell variables; before a command they apply to that command only.
+      const assignments: [string, string][] = [];
+      let argv = call.argv;
+      while (argv.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(argv[0]!)) {
+        const a = argv[0]!;
+        assignments.push([a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)]);
+        argv = argv.slice(1);
+      }
+      if (!argv.length) {
+        for (const [k, v] of assignments) { this.ctx.vars.set(k, v); if (this.ctx.env.has(k)) this.ctx.env.set(k, v); }
+        stdin = '';
+        continue;
+      }
       const [name, ...args] = argv as [string, ...string[]];
       const fn = Object.prototype.hasOwnProperty.call(commands, name) ? commands[name] : undefined;
       if (!fn) {
@@ -408,7 +478,14 @@ export class Shell {
         return { lines, stdout: '', ok: false, clear };
       }
       try {
-        const r = fn(args, stdin, this.ctx);
+        const saved = new Map(this.ctx.env);
+        for (const [k, v] of assignments) this.ctx.env.set(k, v);
+        let r: ReturnType<CommandFn>;
+        try {
+          r = fn(args, stdin, this.ctx);
+        } finally {
+          if (assignments.length) this.ctx.env = saved;
+        }
         if (r.clear) clear = true;
         if (r.stderr || r.failed) {
           if (r.stderr) lines.push({ text: r.stderr, kind: 'err' });

@@ -353,6 +353,8 @@ export type TerminalObjective =
   | { id: string; text: string; check: 'pathMissing'; path: string }
   | { id: string; text: string; check: 'cwdIs'; path: string }
   | { id: string; text: string; check: 'ranCommand'; command: string; outputIncludes?: string }
+  /** A shell variable is set (to `equals`, if given); with `exported`, it must be in the environment (export). */
+  | { id: string; text: string; check: 'envVar'; name: string; equals?: string; exported?: boolean }
   /* Git checks. `repo` is the repository's root folder, such as /home/learner/app. */
   | { id: string; text: string; check: 'gitCommits'; repo: string; atLeast: number; branch?: string }
   | { id: string; text: string; check: 'gitBranch'; repo: string; branch: string }
