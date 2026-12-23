@@ -134,6 +134,38 @@ export function mergeText(base: string, ours: string, theirs: string, theirsLabe
 /* The simulator                                                        */
 /* ------------------------------------------------------------------ */
 
+/**
+ * A .gitignore matcher for the common cases: comments, blank lines, `name`
+ * (anywhere), `dir/` (a folder anywhere), `*.log`-style globs, `/root-only`
+ * and `path/inside`. Negation (!) is not simulated.
+ */
+export function ignoreMatcher(text: string): (path: string) => boolean {
+  const rules = text.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#') && !l.startsWith('!'));
+  const glob = (p: string) => {
+    let re = '';
+    for (let i = 0; i < p.length; i++) {
+      const ch = p[i]!;
+      if (ch === '*' && p[i + 1] === '*') { re += '.*'; i++; } else if (ch === '*') re += '[^/]*';
+      else if (ch === '?') re += '[^/]';
+      else re += /[\w-]/.test(ch) ? ch : `\\${ch}`;
+    }
+    return new RegExp(`^${re}$`);
+  };
+  const tests = rules.map((rule) => {
+    const dirOnly = rule.endsWith('/');
+    const body = rule.replace(/\/$/, '');
+    const anchored = body.startsWith('/') || body.includes('/');
+    const re = glob(body.replace(/^\//, ''));
+    return (path: string) => {
+      const parts = path.split('/');
+      // Each leading folder of the path, and the whole path unless the rule is for folders only.
+      const candidates = parts.map((_, i) => parts.slice(0, i + 1).join('/')).filter((_, i) => !dirOnly || i < parts.length - 1);
+      return candidates.some((c) => (anchored ? re.test(c) : re.test(c.split('/').pop()!)));
+    };
+  });
+  return (path) => tests.some((t) => t(path));
+}
+
 const sameTree = (x: Tree, y: Tree) => x.size === y.size && [...x].every(([k, v]) => y.get(k) === v);
 
 export class GitSim {
@@ -189,6 +221,12 @@ export class GitSim {
     };
     visit(r.root, '');
     return tree;
+  }
+
+  /** The repository's .gitignore rules (the top-level file only). */
+  ignored(r: Repo): (path: string) => boolean {
+    const file = this.abs(r, '.gitignore');
+    return this.fs.isFile(file) ? ignoreMatcher(this.fs.readFile(file, '/')) : () => false;
   }
 
   private abs(r: Repo, path: string) {
@@ -277,7 +315,8 @@ export class GitSim {
       if (!work.has(path)) unstaged.push(['deleted', path]);
       else if (work.get(path) !== content) unstaged.push(['modified', path]);
     }
-    for (const path of work.keys()) if (!r.index.has(path)) untracked.push(path);
+    const ignored = this.ignored(r);
+    for (const path of work.keys()) if (!r.index.has(path) && !ignored(path)) untracked.push(path);
     return { staged: staged.sort((x, y) => x[1].localeCompare(y[1])), unstaged: unstaged.sort((x, y) => x[1].localeCompare(y[1])), untracked: untracked.sort() };
   }
 
@@ -314,13 +353,16 @@ export class GitSim {
     const all = args.includes('-A') || args.includes('--all');
     if (!paths.length && !all) return { stdout: '', stderr: 'Nothing specified, nothing added.\nhint: Maybe you wanted to say \'git add .\'?' };
     const work = this.workingTree(r);
+    const ignored = this.ignored(r);
     const targets = all ? [''] : paths.map((p) => this.rel(r, cwd, p));
+    const refused = targets.filter((t): t is string => t !== undefined && t !== '' && work.has(t) && !r.index.has(t) && ignored(t));
+    if (refused.length && !args.includes('-f')) return { stdout: '', stderr: `The following paths are ignored by one of your .gitignore files:\n${refused.join('\n')}\nhint: Use -f if you really want to add them.` };
     for (const [i, t] of targets.entries()) {
       if (t === undefined) return { stdout: '', stderr: `fatal: ${paths[i]}: '${paths[i]}' is outside repository` };
       const inside = (p: string) => t === '' || p === t || p.startsWith(`${t}/`);
       const matched = [...work.keys(), ...r.index.keys()].some(inside);
       if (!matched && t !== '') return { stdout: '', stderr: `fatal: pathspec '${paths[i]}' did not match any files` };
-      for (const [p, c] of work) if (inside(p)) { r.index.set(p, c); r.merging?.conflicts.delete(p); }
+      for (const [p, c] of work) if (inside(p) && (r.index.has(p) || p === t || !ignored(p))) { r.index.set(p, c); r.merging?.conflicts.delete(p); }
       for (const p of [...r.index.keys()]) if (inside(p) && !work.has(p)) r.index.delete(p);
     }
     return { stdout: '' };

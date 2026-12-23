@@ -86,6 +86,39 @@ describe('git simulator: the basics', () => {
   });
 });
 
+describe('git simulator: .gitignore', () => {
+  it('hides ignored files from status and from git add .', () => {
+    const sh = make({
+      [`${ROOT}/.gitignore`]: '# secrets and builds\n.env\nnode_modules/\n*.log\n/dist\n',
+      [`${ROOT}/.env`]: 'API_KEY=abc\n',
+      [`${ROOT}/app.js`]: 'run()\n',
+      [`${ROOT}/debug.log`]: 'x\n',
+      [`${ROOT}/node_modules/lib/index.js`]: 'x\n',
+      [`${ROOT}/dist/app.js`]: 'x\n',
+      [`${ROOT}/src/dist/keep.js`]: 'x\n',
+    });
+    ok(sh, 'git init');
+    const status = ok(sh, 'git status');
+    expect(status).toMatch(/\t\.gitignore\n\tapp\.js\n\tsrc\//);
+    expect(status).not.toMatch(/\.env|debug\.log|node_modules|\tdist/);
+    ok(sh, 'git add .');
+    ok(sh, 'git commit -m first');
+    expect(check(sh, { check: 'gitClean', repo: ROOT })).toBe(true);
+    expect(out(sh, 'git add .env')).toMatch(/ignored by one of your \.gitignore files/);
+    expect(sh.log.at(-1)!.ok).toBe(false);
+  });
+
+  it('does not ignore a file that is already tracked', () => {
+    const sh = make({ [`${ROOT}/.env`]: 'A=1\n' });
+    ok(sh, 'git init && git add . && git commit -m "Oops, committed .env"');
+    ok(sh, 'echo .env > .gitignore && echo A=2 > .env');
+    expect(ok(sh, 'git status')).toMatch(/modified:\s+\.env/);
+    ok(sh, 'git rm --cached .env');
+    expect(ok(sh, 'git status')).toMatch(/deleted:\s+\.env/);
+    expect(sh.fs.isFile(`${ROOT}/.env`)).toBe(true);
+  });
+});
+
 describe('git simulator: branches and merging', () => {
   const withHistory = () => {
     const sh = make({ [`${ROOT}/menu.txt`]: 'soup\nsalad\ncake\n' });
