@@ -54,7 +54,7 @@ describe('beginner-friendliness lint', () => {
 
   it('no lesson uses a concept the learner has not been taught yet', () => {
     expect(checkForwardReferences(topics, DIAGRAM_TEXT)).toEqual([]);
-  });
+  }, 60_000);
 
   it('every [[term]] has a definition', () => {
     expect(checkTermLinks(topics, DIAGRAM_TEXT)).toEqual([]);

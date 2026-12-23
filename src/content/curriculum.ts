@@ -144,7 +144,7 @@ export const topicOutline: Topic[] = [
     ['error-boundaries', 'Error Boundaries', C, 'Containing render failures.', ['components', 'fund.error-handling']],
     ['lazy-loading', 'Lazy Loading & Code Splitting', A, 'Loading code only when it is needed.', ['routing']],
     ['performance', 'React Performance', A, 'Measuring before memoising.', ['reconciliation', 'refs']],
-    ['architecture', 'Component Architecture', X, 'Designing a maintainable React codebase.', ['composition', 'state-management', 'performance']],
+    ['architecture', 'Component Architecture', X, 'Designing a maintainable React codebase.', ['composition', 'state-management', 'performance', 'react-query', 'lazy-loading', 'error-boundaries']],
   ]),
   ...moduleTopics('be', [
     ['node-architecture', 'Node.js Architecture', C, 'V8, libuv and the server-side event loop.', ['js.event-loop', 'js.modules']],
