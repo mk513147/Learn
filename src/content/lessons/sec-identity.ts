@@ -1386,7 +1386,7 @@ const secrets: Lesson = {
     {
       kind: 'text',
       heading: 'Giving the program its secrets',
-      body: 'A program reads its secrets when it starts, from [[environment variable|environment variables]]. You know the commands: export sets one, and printenv shows it. A JavaScript program reads one as process.env.PAYMENT_KEY.\n\nOn your own computer, a .env file fills them in. For the live app, use a [[secrets manager]], such as HashiCorp Vault or AWS Secrets Manager. It keeps secrets locked, gives each program only what it needs, and records who read what.\n\nUse different secrets in each place. Your laptop copy should never hold the live payment key.',
+      body: 'A program reads its secrets when it starts, from [[environment variable|environment variables]]. You know the commands: export sets one, and printenv shows it. A JavaScript program reads one as process.env.PAYMENT_KEY.\n\nOn your own computer, the values sit in a .env file. A small tool reads that file when the program starts, and turns each line into an environment variable. On its own, the shell ignores .env. For the live app, use a [[secrets manager]], such as HashiCorp Vault or AWS Secrets Manager. It keeps secrets locked, gives each program only what it needs, and records who read what.\n\nUse different secrets in each place. Your laptop copy should never hold the live payment key.',
     },
     {
       kind: 'sequence',

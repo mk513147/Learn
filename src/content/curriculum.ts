@@ -229,7 +229,7 @@ export const topicOutline: Topic[] = [
     ['domains-dns', 'Domains & DNS Configuration', C, 'A, CNAME and TXT records in practice.', ['web.dns']],
     ['hosting', 'Hosting', C, 'Where code runs: VMs, containers and platforms.', ['dev-vs-prod']],
     ['ssl', 'SSL/TLS Certificates', C, 'Issuing, renewing and terminating TLS.', ['web.tls', 'domains-dns']],
-    ['reverse-proxy', 'Reverse Proxies', A, 'Routing, TLS termination and buffering.', ['hosting']],
+    ['reverse-proxy', 'Reverse Proxies', A, 'Routing, TLS termination and buffering.', ['hosting', 'web.headers']],
     ['docker', 'Docker', A, 'Images, containers and reproducible environments.', ['hosting', 'command-line']],
     ['ci-cd', 'CI/CD', A, 'Automated checks and deployments.', ['pull-requests', 'build-systems', 'qa.unit-testing']],
     ['deploy-strategies', 'Deployment Strategies', A, 'Rolling, blue-green and canary releases.', ['ci-cd']],

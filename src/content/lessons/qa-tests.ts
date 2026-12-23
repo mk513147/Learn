@@ -181,7 +181,7 @@ const unitTesting: Lesson = {
     {
       kind: 'text',
       heading: 'Three matchers you will use most',
-      body: '- `expect(x).toBe(y)` checks that x and y are the very same value. It works almost exactly like `===`, so use it for numbers, text and true/false. (One small difference: `expect(NaN).toBe(NaN)` passes.)\n- `expect(x).toEqual(y)` checks that x and y have the same contents, at every level. Use it for arrays and objects.\n- `expect(() => f()).toThrow()` checks that calling `f()` throws an error. `toThrow("empty")` also checks that the error message contains "empty".\n\nWhy two kinds of "equal"? Two arrays with the same items are still two different arrays. `===` only says true when both sides are the **same** array, so `toBe` fails. `toEqual` looks inside and compares the items.',
+      body: '- `expect(x).toBe(y)` checks that x and y are the very same value. It works almost exactly like `===`, so use it for numbers, text and true/false. (A few rare cases differ, such as `expect(NaN).toBe(NaN)`, which passes.)\n- `expect(x).toEqual(y)` checks that x and y have the same contents, at every level. Use it for arrays and objects.\n- `expect(() => f()).toThrow()` checks that calling `f()` throws an error. `toThrow("empty")` also checks that the error message contains "empty".\n\nWhy two kinds of "equal"? Two arrays with the same items are still two different arrays. `===` only says true when both sides are the **same** array, so `toBe` fails. `toEqual` looks inside and compares the items.',
     },
     {
       kind: 'code',
@@ -2205,11 +2205,11 @@ const negativeTesting: Lesson = {
         },
         {
           id: 'q2', type: 'choice', style: 'code-reading',
-          prompt: 'There is a typo inside `transfer`: it says `from.balanse`. Why does this test still pass?',
+          prompt: 'The first check in `transfer` has a typo: it says `if (amont <= 0)`, not `amount`. Why does this test still pass?',
           code: 'test("refuses a negative amount", () => {\n  expect(() => transfer(ada, bo, -50)).toThrow();\n});',
           options: [
-            { id: 'a', text: 'A bare `toThrow()` passes for any error, including the TypeError caused by the typo.' },
-            { id: 'b', text: 'Typos are ignored by the test runner.', feedback: 'They are not ignored. The typo throws an error, and a bare `toThrow()` accepts any error.' },
+            { id: 'a', text: 'A bare `toThrow()` passes for any error, including the ReferenceError "amont is not defined". The real refusal never ran.' },
+            { id: 'b', text: 'Typos are ignored by the test runner.', feedback: 'They are not ignored. The misspelled name throws a ReferenceError, and a bare `toThrow()` accepts any error.' },
             { id: 'c', text: 'Because -50 is a valid amount.', feedback: 'It is not valid. But the test would pass even if the code accepted it and then crashed.' },
           ],
           correct: ['a'],
@@ -2232,7 +2232,7 @@ const negativeTesting: Lesson = {
             { id: 'd', text: 'setAge(30)', feedback: '30 is a normal, valid age. It belongs in a happy path test.' },
           ],
           correct: ['a', 'b', 'c'],
-          explanation: 'Out of range, the wrong kind of value, and a missing value are each one kind of bad input.',
+          explanation: 'Out of range (-1) and the wrong kind of value ("abc", null) are both bad input.',
         },
         {
           id: 'q5', type: 'choice', style: 'scenario',

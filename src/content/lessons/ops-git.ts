@@ -255,7 +255,7 @@ const git: Lesson = {
           code: 'git restore ____ photo.jpg',
           codeLanguage: 'shell',
           accept: ['--staged'],
-          explanation: '`git restore --staged photo.jpg` unstages the file. Plain `git restore photo.jpg` does something else: it throws away changes that are not staged yet. It would not unstage anything.',
+          explanation: '`git restore --staged photo.jpg` unstages the file. Plain `git restore photo.jpg` does something else: it discards changes that are not staged yet. It would not unstage anything.',
         },
       ],
     },
