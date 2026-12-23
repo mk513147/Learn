@@ -1189,7 +1189,7 @@ const errorBoundaries: Lesson = {
     {
       kind: 'text',
       heading: 'What a boundary does not catch',
-      body: 'A boundary only catches errors that happen while React draws the components inside it. These pass it by:\n\n- **Errors in an [[event handler]]**, such as a click. React is not drawing at that moment.\n- **Errors in [[asynchronous]] code**: code inside a [[setTimeout]], or code that runs once data arrives. It runs later, long after drawing has finished.\n- **Errors in the boundary itself**, including its own fallback. The next boundary further up catches those.\n\nFor these, use try and catch where the error happens, and show a message yourself.',
+      body: 'A boundary catches errors that happen while React draws the components inside it, and errors in their effects. These pass it by:\n\n- **Errors in an [[event handler]]**, such as a click. React is not drawing at that moment.\n- **Errors in [[asynchronous]] code**: code inside a [[setTimeout]], or code that runs once data arrives. It runs later, long after drawing has finished.\n- **Errors in the boundary itself**, including its own fallback. The next boundary further up catches those.\n\nFor these, use try and catch where the error happens, and show a message yourself.',
     },
     {
       kind: 'code',
@@ -1202,7 +1202,7 @@ const errorBoundaries: Lesson = {
       kind: 'callout',
       tone: 'warning',
       title: 'A boundary will not catch a click',
-      body: 'The most common surprise: you wrap a button in a boundary, its click handler throws, and no fallback appears. That is expected. Boundaries only watch drawing.\n\nCatch errors in event handlers and in asynchronous code with try and catch, right where they happen.',
+      body: 'The most common surprise: you wrap a button in a boundary, its click handler throws, and no fallback appears. That is expected. Boundaries watch React drawing your components, not clicks.\n\nCatch errors in event handlers and in asynchronous code with try and catch, right where they happen.',
     },
     {
       kind: 'text',

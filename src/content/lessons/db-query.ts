@@ -712,7 +712,7 @@ const queryExecution: Lesson = {
       steps: [
         { title: 'Seq Scan', detail: 'Reads every row of a table, in storage order. Fine for small tables, or when most rows are needed.' },
         { title: 'Index Scan', detail: 'Finds matching entries in an index, then fetches each full row from the table. Good for a few rows.' },
-        { title: 'Index Only Scan', detail: 'Answers from the index alone, without visiting the table. Possible when the index holds every column the query needs.' },
+        { title: 'Index Only Scan', detail: 'Answers from the index, and usually skips the table. Possible when the index holds every column the query needs.' },
         { title: 'Bitmap Heap Scan', detail: 'First a Bitmap Index Scan collects the locations of all matching rows. Then the table, the [[heap]], is read page by page in storage order. Good for a medium number of rows.' },
         { title: 'Nested Loop', detail: 'For each row from one side, looks up the matching rows on the other side. Fast when one side is small and the other has an index.' },
         { title: 'Hash Join', detail: 'Builds a lookup table from one side in memory, then checks each row of the other side against it. Good for big joins.' },
@@ -766,7 +766,7 @@ const queryExecution: Lesson = {
       xp: 100,
       hints: [
         'Scan nodes read tables or indexes. Join nodes combine two inputs.',
-        'Only one node reads an index without visiting the table at all.',
+        'Only one node can usually answer from an index without visiting the table.',
         'A lookup built in memory is the hash idea from the joins lesson.',
       ],
       targets: [
@@ -781,7 +781,7 @@ const queryExecution: Lesson = {
       cards: [
         { id: 'c1', label: 'Reads every row of the table, one after another', targetId: 'seq', wrongFeedback: 'Reading everything in storage order, with no index, is the plainest scan.' },
         { id: 'c2', label: 'Finds entries in an index, then fetches each full row from the table', targetId: 'index', wrongFeedback: 'It uses the index and then visits the table for every row it finds.' },
-        { id: 'c3', label: 'Gets every column it needs from the index, and never visits the table', targetId: 'indexonly', wrongFeedback: 'Only one scan can skip the table completely.' },
+        { id: 'c3', label: 'Gets every column it needs from the index, and usually skips the table', targetId: 'indexonly', wrongFeedback: 'Only one scan can usually skip the table.' },
         { id: 'c4', label: 'Collects the locations of all matching rows first, then reads the table page by page', targetId: 'bitmap', wrongFeedback: 'Collecting locations first, then reading pages in order, is the two-step scan.' },
         { id: 'c5', label: 'For each row on one side, looks up the matching rows on the other side', targetId: 'nested', wrongFeedback: 'This is a loop inside a loop, like the two-loop join.' },
         { id: 'c6', label: 'Builds a lookup table from one side in memory, then checks every row of the other side against it', targetId: 'hash', wrongFeedback: 'A lookup built in memory first is the hash method.' },
@@ -1158,8 +1158,8 @@ const migrationsLesson: Lesson = {
           prompt: 'Migration 003 ran on the live database last week. Today someone edits 003 to add one more column. What happens to the live database next time the tool runs?',
           options: [
             { id: 'a', text: 'Nothing. 003 is already recorded there, so the edit never reaches it.' },
-            { id: 'b', text: 'The tool runs the new version of 003 again.', feedback: 'The tool only looks at ids. 003 is in the migrations table, so it is not pending.' },
-            { id: 'c', text: 'Only the new column is added.', feedback: 'The tool does not compare old and new versions of a file.' },
+            { id: 'b', text: 'The tool runs the new version of 003 again.', feedback: 'The tool decides from ids. 003 is already in the migrations table, so it is not pending.' },
+            { id: 'c', text: 'Only the new column is added.', feedback: 'The tool will not run 003 again, so no new column arrives. (Some tools, such as Flyway, stop with an error instead.)' },
           ],
           correct: ['a'],
           explanation: 'Only new databases would get the edited 003. The live one never does. Changes always go in a new migration.',
@@ -1266,7 +1266,7 @@ const pooling: Lesson = {
     {
       kind: 'text',
       heading: 'And there is a hard limit',
-      body: 'A database accepts only so many connections at once. In PostgreSQL, the setting is **[[max_connections]]**, and its default is 100. A few of those are kept back for administrators.\n\nOpen one connection per request, and a busy minute can hit that limit. New connections are then refused with the error "sorry, too many clients already".',
+      body: 'A database accepts only so many connections at once. In PostgreSQL, the setting is **[[max_connections]]**, and its default is 100. A few of those are kept back for administrators.\n\nOpen one connection per request, and a busy minute can hit that limit. New connections are then refused. An ordinary user is refused first, when only the administrators\' slots are left. Once every slot is taken, the error is "sorry, too many clients already".',
     },
     {
       kind: 'text',
@@ -1437,7 +1437,7 @@ const pooling: Lesson = {
           id: 'q1', type: 'choice', style: 'scenario',
           prompt: 'The database has max_connections = 100. You run 5 copies of the app, each with a pool of 30. What happens when they all fill their pools?',
           options: [
-            { id: 'a', text: 'They need 150 connections, so at least 50 are refused with "too many clients already".' },
+            { id: 'a', text: 'They need 150 connections, so at least 50 are refused.' },
             { id: 'b', text: 'Nothing goes wrong: each copy stays under 100.', feedback: 'The database counts the connections of all copies together: 5 × 30 = 150.' },
             { id: 'c', text: 'The database raises its own limit to fit.', feedback: 'max_connections is a fixed setting. Extra connections are refused.' },
           ],
@@ -1568,7 +1568,7 @@ const backups: Lesson = {
     {
       kind: 'text',
       heading: 'Physical backups and the WAL',
-      body: 'PostgreSQL writes every change to its **[[WAL]]**, the write-ahead log, before the change reaches the table files on disk. That is how it recovers after a sudden crash.\n\nA **[[physical backup]]** uses this. First you take a base backup: a copy of the database\'s files, made with pg_basebackup. Then you turn on WAL archiving. Every finished piece of WAL is copied to safe storage.\n\nWith a base backup plus all the WAL since, you can rebuild the database as it was at any moment. That is **[[point-in-time recovery]]**. A physical backup only loads into the same major version of PostgreSQL.',
+      body: 'PostgreSQL writes every change to its **[[WAL]]**, the write-ahead log, before the change reaches the table files on disk. That is how it recovers after a sudden crash.\n\nA **[[physical backup]]** uses this. First you turn on WAL archiving, so every finished piece of WAL is copied to safe storage. Then you take a base backup: a copy of the database\'s files, made with pg_basebackup. From then on, the archive holds every change since the backup.\n\nWith a base backup plus all the WAL since, you can rebuild the database as it was at any moment. That is **[[point-in-time recovery]]**. A physical backup only loads into the same major version of PostgreSQL.',
     },
     {
       kind: 'pipeline',

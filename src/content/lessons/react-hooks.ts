@@ -82,7 +82,7 @@ const hooks: Lesson = {
     {
       kind: 'text',
       heading: 'Why the order matters',
-      body: 'React does not see your variable names. For each component, it keeps a list of [[slot|slots]]: one slot per hook call.\n\nOn every render, React starts again at the first slot. The first hook call gets slot 0, the second gets slot 1, and so on. That is how `useState` finds the value it stored last time.\n\nIf a render calls more or fewer hooks than the one before, React notices and stops with an error. If the number stays the same but the order changes, React cannot tell. The values quietly land in the wrong place.',
+      body: 'React does not see your variable names. For each component, it keeps a list of [[slot|slots]]: one slot per hook call.\n\nOn every render, React starts again at the first slot. The first hook call gets slot 0, the second gets slot 1, and so on. That is how `useState` finds the value it stored last time.\n\nIf a render calls more or fewer hooks than the one before, React notices and stops with an error. If the number stays the same but two hooks of the same kind, such as two `useState` calls, swap places, React cannot tell. The values quietly land in the wrong place.',
     },
     {
       kind: 'trace',

@@ -407,8 +407,8 @@ const concurrency: Lesson = {
         { from: 't1', to: 'db', label: 'Change row 2 (Bo)', note: 'Transaction 1 wants to pay Bo. Row 2 is locked by transaction 2, so it waits.', tone: 'bad' },
         { from: 't2', to: 'db', label: 'Change row 1 (Ada)', note: 'Transaction 2 wants to pay Ada. Row 1 is locked by transaction 1. Now each waits for the other.', tone: 'bad' },
         { from: 'db', label: 'Finds the circle', note: 'After about a second of waiting, PostgreSQL checks who waits for whom. 1 waits for 2, and 2 waits for 1.' },
-        { from: 'db', to: 't2', label: 'ERROR: deadlock detected', note: 'It stops one of them, here transaction 2, and rolls back its change to Bo. You cannot choose which one it picks.', tone: 'bad' },
-        { from: 'db', to: 't1', label: 'Done: row 2 changed', note: 'Transaction 1 gets row 2 and can COMMIT. The app behind transaction 2 should now retry it.', tone: 'good' },
+        { from: 'db', to: 't1', label: 'ERROR: deadlock detected', note: 'Transaction 1 waited first, so its check runs first. PostgreSQL stops it and rolls back its change to Ada. You cannot choose which one it picks.', tone: 'bad' },
+        { from: 'db', to: 't2', label: 'Done: row 1 changed', note: 'Transaction 2 gets row 1 and can COMMIT. The app behind transaction 1 should now retry it.', tone: 'good' },
       ],
     },
     {
@@ -943,12 +943,12 @@ const raceConditions: Lesson = {
     },
     {
       kind: 'steps',
-      heading: 'Four ways to stop it',
+      heading: 'Four ways to stop a race',
       steps: [
         { title: 'Do it in one statement', detail: 'Write the change as an [[atomic update]]: `SET stock = stock - 1`. Add `AND stock > 0`, then check the [[rows affected]]: 1 means sold, 0 means sold out.' },
         { title: 'Lock first, with FOR UPDATE', detail: 'Inside a transaction, read the row with SELECT … FOR UPDATE. The second checkout waits until the first commits, then reads the new stock. This is [[pessimistic locking]].' },
         { title: 'Check a version number', detail: 'Give each row a [[version column]]. Write only if it still holds the version you read. 0 rows affected means someone else got there first. This is [[optimistic locking]].' },
-        { title: 'Let a UNIQUE rule refuse duplicates', detail: 'To stop two sign-ups with one email, put a [[UNIQUE]] rule on the email column. The database refuses the second row, however close together they arrive.' },
+        { title: 'For duplicates: let a UNIQUE rule refuse them', detail: 'A different race. To stop two sign-ups with one email, put a [[UNIQUE]] rule on the email column. The database refuses the second row, however close together they arrive.' },
       ],
     },
     {

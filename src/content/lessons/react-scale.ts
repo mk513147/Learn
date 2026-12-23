@@ -869,15 +869,15 @@ import Home from './Home.jsx'; // a normal import: Home is in the main chunk
 const Settings = lazy(() => import('./Settings.jsx'));
 const Reports = lazy(() => import('./Reports.jsx'));
 
+const loading = <p>Loading…</p>;
+
 function App() {
   return (
-    <Suspense fallback={<p>Loading…</p>}>
-      <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/settings" element={<Settings />} />
-        <Route path="/reports" element={<Reports />} />
-      </Routes>
-    </Suspense>
+    <Routes>
+      <Route path="/" element={<Home />} />
+      <Route path="/settings" element={<Suspense fallback={loading}><Settings /></Suspense>} />
+      <Route path="/reports" element={<Suspense fallback={loading}><Reports /></Suspense>} />
+    </Routes>
   );
 }`,
       caption: '`lazy` takes a function that does the dynamic import. React calls that function the first time it needs to show Settings, and never again after that.',
@@ -885,7 +885,7 @@ function App() {
     {
       kind: 'text',
       heading: 'The rules of lazy',
-      body: '- Call `lazy` once, at the top level of a module, never inside a component.\n- The module must have a default export that is a component: `export default function Settings() { … }`.\n- Somewhere above the lazy component, put a `<Suspense>` with a [[fallback]]. While the chunk downloads, React shows the fallback in its place.\n- One Suspense can cover many lazy screens. React uses the nearest one above the screen that is loading.',
+      body: '- Call `lazy` once, at the top level of a module, never inside a component.\n- The module must have a default export that is a component: `export default function Settings() { … }`.\n- Somewhere above the lazy component, put a `<Suspense>` with a [[fallback]]. While the chunk downloads, React shows the fallback in its place.\n- One Suspense can cover many lazy screens. React uses the nearest one above the screen that is loading.\n- With a router, wrap each lazy screen in its own Suspense, as above. A Suspense that already shows a screen keeps showing it while the router moves on, so its fallback would never appear.',
     },
     {
       kind: 'sequence',
@@ -901,7 +901,7 @@ function App() {
         { from: 'server', to: 'app', label: 'main chunk', note: 'It is smaller than the whole app, so Home appears sooner.', tone: 'good' },
         { from: 'you', to: 'app', label: 'Click "Settings"', note: 'The router changes the address and asks React to show Settings.' },
         { from: 'app', to: 'server', label: 'Send the settings chunk', note: 'React calls the function you gave `lazy`, so the dynamic import starts the download.' },
-        { from: 'app', label: 'Shows "Loading…"', note: 'Settings is not ready yet, so React shows the nearest Suspense fallback while it waits.' },
+        { from: 'app', label: 'Shows "Loading…"', note: 'Settings is not ready yet, so the Suspense around it shows its fallback while it waits.' },
         { from: 'server', to: 'app', label: 'settings chunk', note: 'The chunk arrives. React swaps the fallback for the real Settings screen.', tone: 'good' },
         { from: 'you', to: 'app', label: 'Home, then Settings again', note: 'The visitor goes back to Home, then opens Settings a second time.' },
         { from: 'app', label: 'Shows Settings at once', note: 'The chunk is already in the page. No request, and no fallback.', tone: 'good' },
@@ -1326,7 +1326,7 @@ console.log(Object.is(before2.style, after2.style));`,
   commonMistakes: [
     { mistake: 'Wrapping every component in memo and every value in useMemo, without measuring.', why: 'Each one costs a comparison on every render, and makes code harder to read. Most renders were cheap already.', fix: 'Profile first. Speed up only the components the Profiler shows are slow.' },
     { mistake: 'Passing `style={{ color: "gray" }}` or `onClick={() => save()}` to a memo component.', why: 'Both are new on every render, so `Object.is` says the prop changed, and memo never skips.', fix: 'Move constant objects outside the component. Use useMemo for objects, and useCallback for functions, that must be made inside.' },
-    { mistake: 'Using useCallback for a function passed to a child that is not wrapped in memo.', why: 'The child renders again anyway, because its parent rendered. The useCallback only adds work.', fix: 'Use useCallback together with a memo child, or not at all.' },
+    { mistake: 'Using useCallback for a function passed to a child that is not wrapped in memo.', why: 'The child renders again anyway, because its parent rendered. The useCallback only adds work.', fix: 'Use useCallback when something compares the function, such as a memo child or the list of values given to useMemo. Otherwise leave it out.' },
   ],
   realWorld: [
     'Chat and email apps draw only the visible messages of a long list, so thousands of them scroll smoothly.',
@@ -1481,7 +1481,7 @@ console.log(Object.is(a, b), Object.is(a.size, b.size));`,
           options: [
             { id: 'a', text: 'When the function is passed to a child wrapped in memo, so that child can skip.' },
             { id: 'b', text: 'Always, because it makes every function faster.', feedback: 'It does not make the function run faster. It only keeps the same function between renders.' },
-            { id: 'c', text: 'When the function is only used inside the same component.', feedback: 'Nothing compares it there, so keeping the same function gains nothing.' },
+            { id: 'c', text: 'When the function is only used inside the same component.', feedback: 'If nothing compares it, such as a memo child or the list of values given to useMemo, keeping the same function gains nothing.' },
           ],
           correct: ['a'],
           explanation: 'useCallback keeps the very same function. That only matters when something compares it, such as a memo child.',

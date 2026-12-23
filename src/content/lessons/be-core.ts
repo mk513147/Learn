@@ -57,7 +57,7 @@ const nodeArchitecture: Lesson = {
         { icon: '🔔', everyday: 'The bell that rings when a dish is ready', idea: 'A callback waiting in the queue until the event loop runs it' },
         { icon: '🐢', everyday: 'A waiter who stands at the oven for ten minutes', idea: '[[blocking]] code: every other table waits' },
       ],
-      limits: 'A real waiter could pass some work to a helper. In Node, your own calculations, such as a long loop, always run on the main thread. Only I/O goes to the kitchen.',
+      limits: 'A real waiter could pass some work to a helper. In Node, your own calculations, such as a long loop, always run on the main thread. Only Node\'s own slow jobs, such as I/O, go to the kitchen.',
     },
     {
       kind: 'text',
@@ -252,7 +252,7 @@ const nodeArchitecture: Lesson = {
           prompt: 'A server\'s request code runs a loop that takes 3 seconds. Two other people send requests during that loop. What happens to them?',
           options: [
             { id: 'a', text: 'They wait until the loop finishes, then they are served.' },
-            { id: 'b', text: 'They are served at once by the thread pool.', feedback: 'The thread pool only does I/O jobs such as reading files. It never runs your JavaScript.' },
+            { id: 'b', text: 'They are served at once by the thread pool.', feedback: 'The thread pool only does Node\'s own slow jobs, such as reading files or compressing data. It never runs your JavaScript.' },
             { id: 'c', text: 'Node starts a second main thread for them.', feedback: 'There is only one main thread. Node does not add more by itself.' },
           ],
           correct: ['a'],
@@ -361,7 +361,7 @@ const express: Lesson = {
     {
       kind: 'text',
       heading: 'Reading the request: req',
-      body: 'Express calls your [[handler]] with `req`, an object that describes the request:\n\n- `req.method`: the method, such as "GET" or "POST".\n- `req.path`: the path, such as "/hello".\n- `req.query`: the values from the [[query string]]. For /notes?sort=new, `req.query.sort` is "new". These values are always strings.\n- `req.get("Content-Type")`: the value of one [[header]].\n- `req.body`: data the client sent, such as a new note. It is only filled in once Express is told to read it.',
+      body: 'Express calls your [[handler]] with `req`, an object that describes the request:\n\n- `req.method`: the method, such as "GET" or "POST".\n- `req.path`: the path, such as "/hello".\n- `req.query`: the values from the [[query string]]. For /notes?sort=new, `req.query.sort` is "new". A single value, such as sort=new, is always a string, never a number. If a name appears twice, such as ?tag=a&tag=b, you get an array of strings.\n- `req.get("Content-Type")`: the value of one [[header]].\n- `req.body`: data the client sent, such as a new note. It is only filled in once Express is told to read it.',
     },
     {
       kind: 'text',
@@ -558,7 +558,7 @@ const express: Lesson = {
             { id: 'c', text: 'undefined', feedback: 'page=2 is in the query string, so it is there.' },
           ],
           correct: ['a'],
-          explanation: 'Query string values are always strings. Use `Number(req.query.page)` when you need to do sums with it.',
+          explanation: 'A query string value such as page=2 arrives as a string. Use `Number(req.query.page)` when you need to do sums with it.',
         },
         {
           id: 'q6', type: 'choice', style: 'concept',

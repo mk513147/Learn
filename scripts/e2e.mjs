@@ -893,10 +893,27 @@ const FRONTEND = [
   'fe.flexbox', 'fe.grid', 'fe.responsive', 'fe.accessibility', 'fe.dom-manipulation', 'fe.events', 'fe.forms',
   'fe.validation', 'fe.performance', 'fe.compat',
 ];
+const REACT = [
+  'react.components', 'react.props', 'react.state', 'react.rendering', 'react.reconciliation', 'react.hooks',
+  'react.effects', 'react.refs', 'react.context', 'react.composition', 'react.routing', 'react.forms',
+  'react.api-integration', 'react.server-vs-local-state', 'react.state-management', 'react.react-query',
+  'react.error-boundaries', 'react.lazy-loading', 'react.performance', 'react.architecture',
+];
+const BACKEND = [
+  'be.node-architecture', 'be.express', 'be.routing', 'be.middleware', 'be.controllers-services', 'be.rest-design',
+  'be.validation', 'be.error-handling', 'be.authn', 'be.authz', 'be.jwt', 'be.file-uploads', 'be.background-jobs',
+  'be.scheduled-jobs', 'be.rate-limiting', 'be.pagination', 'be.logging', 'be.api-docs',
+];
+const DATABASES = [
+  'db.relational', 'db.sql-basics', 'db.postgres', 'db.design', 'db.relationships', 'db.normalisation', 'db.joins',
+  'db.indexes', 'db.query-execution', 'db.transactions', 'db.concurrency', 'db.isolation', 'db.race-conditions',
+  'db.migrations', 'db.pooling', 'db.backups',
+];
+const AUTHORED_LATER = [...REACT, ...BACKEND, ...DATABASES];
 await step('fundamentals: a backup with the whole module mastered unlocks every lesson', async () => {
   const data = JSON.parse(readFileSync(backupPath, 'utf8'));
   const now = new Date().toISOString();
-  for (const id of [...FUNDAMENTALS, ...JS_DEEP_DIVE, ...WEB, ...FRONTEND]) data.progress.topics[id] = { ...data.progress.topics[id], startedAt: now, masteredAt: now };
+  for (const id of [...FUNDAMENTALS, ...JS_DEEP_DIVE, ...WEB, ...FRONTEND, ...AUTHORED_LATER]) data.progress.topics[id] = { ...data.progress.topics[id], startedAt: now, masteredAt: now };
   const unlocked = join(mkdtempSync(join(tmpdir(), 'odyssey-')), 'fundamentals-unlocked.json');
   writeFileSync(unlocked, JSON.stringify(data));
   await go('#/settings');
@@ -908,7 +925,7 @@ await step('fundamentals: a backup with the whole module mastered unlocks every 
 });
 
 metrics.fundamentalsActivitiesOpened = 0;
-for (const id of [...FUNDAMENTALS, ...JS_DEEP_DIVE, ...WEB, ...FRONTEND]) {
+for (const id of [...FUNDAMENTALS, ...JS_DEEP_DIVE, ...WEB, ...FRONTEND, ...AUTHORED_LATER]) {
   await step(`lessons: ${id} lesson and all its activities render`, async () => {
     await go(`#/topic/${id}`);
     await page.locator('#lesson-title').waitFor();
@@ -996,7 +1013,8 @@ await step('page lab security: learner HTML cannot run scripts, reach the app or
     };
   }).then(async (r) => {
     // The preview frame runs in its own process: its CSP report reaches the console late, and Edge sends it twice.
-    for (let i = 0; i < 50 && !consoleErrors.some((e) => e.includes('Fetch API cannot load https://example.com')); i++) await sleep(100);
+    const reports = () => consoleErrors.filter((e) => e.includes('Fetch API cannot load https://example.com')).length;
+    for (let i = 0; i < 80 && reports() < 2; i++) await sleep(100);
     await sleep(1000);
     return r;
   }));
@@ -1114,7 +1132,7 @@ await step('navigation edge cases: unknown route, unknown topic, locked activity
   await page.locator('h1', { hasText: 'Unknown topic' }).waitFor();
   await go('#/topic/arch.trade-offs/activity/x');
   await page.locator('h1', { hasText: 'Unknown activity' }).waitFor();
-  await go('#/topic/be.node-architecture');
+  await go('#/topic/arch.trade-offs');
   await page.locator('h1', { hasText: 'not authored yet' }).waitFor();
 });
 
@@ -1194,7 +1212,9 @@ await step('offline: zero requests left the machine during the whole session', a
 });
 
 await step('no unexpected console errors or CSP violations', async () => {
-  const unexpected = consoleErrors.filter((e) => !e.includes('Screen crashed'));
+  // The page-lab probe's blocked fetch to example.com is reported by Edge more than once, and the
+  // late copies can arrive after the probe step ends. That probe already asserts the fetch was blocked.
+  const unexpected = consoleErrors.filter((e) => !e.includes('Screen crashed') && !e.includes('https://example.com/'));
   metrics.expectedProbeErrors = expectedErrors.length;
   metrics.ipcRequests = ipcRequests.length;
   assert(unexpected.length === 0, unexpected.slice(0, 5).join(' | '));
