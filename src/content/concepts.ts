@@ -144,7 +144,7 @@ export const concepts: Concept[] = [
 
   /* ---------------- The web ---------------- */
   { id: 'client-server', label: 'client and server', taughtIn: 'web.client-server', plain: 'The client asks for something; the server answers.', prose: [/\bclients?\b/i, /\bservers?\b/i] },
-  { id: 'request-response', label: 'request and response', taughtIn: 'web.client-server', plain: 'A request is the message a client sends; the response is the reply.', prose: [/\brequests?\b/i, /\bresponses?\b/i] },
+  { id: 'request-response', label: 'request and response', taughtIn: 'web.client-server', plain: 'A request is the message a client sends; the response is the reply.', prose: [/(?<!\b(?:pull|merge) )\brequests?\b/i, /\bresponses?\b/i] },
   { id: 'status-codes', label: 'status codes', taughtIn: ['web.request-lifecycle', 'web.status-codes'], plain: 'A three-digit number in every response that says how it went, such as 200 (OK) or 404 (not found).', prose: [/\bstatus codes?\b/i, /\b[2-5]xx\b/i] },
   { id: 'http', label: 'HTTP', taughtIn: 'web.http', plain: 'The agreed format for messages between browsers and servers.', prose: [/\bHTTP\b/] },
   { id: 'http-methods', label: 'GET / POST / PUT', taughtIn: 'web.http-methods', prose: [/\b(GET|POST|PUT|PATCH)\b/, /(?<!\bON )\bDELETE\b(?! FROM\b)/] },

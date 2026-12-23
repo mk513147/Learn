@@ -497,12 +497,13 @@ const accessControl: Lesson = {
       code: L(
         'app.patch("/me", requireUser, (req, res) => {',
         '  Object.assign(req.user, req.body);   // copies EVERY field the sender wrote',
+        '  saveUser(req.user);                  // stores every field, role included',
         '  res.json(req.user);',
         '});',
         '// Bo sends: { "name": "Bo B", "role": "admin" }',
-        '// Now Bo is an admin.',
+        '// Now the stored user says Bo is an admin.',
       ),
-      caption: '`Object.assign(target, source)` copies each field of source onto target. The route meant to let people change their name. It also lets them change their role, their id, or anything else the user object has.',
+      caption: '`Object.assign(target, source)` copies each field of source onto target. The route meant to let people change their name. It also lets them change their role, their id, or anything else the user object has. `saveUser` stands for the line that writes the user back to storage.',
     },
     {
       kind: 'trace',
@@ -705,7 +706,7 @@ const accessControl: Lesson = {
       ],
       cards: [
         { id: 'c1', label: 'PATCH /me copies the whole body, and a user sends "role": "admin"', targetId: 'pick', wrongFeedback: 'The route copies fields it should never copy. List the allowed fields.' },
-        { id: 'c2', label: 'A signup form sends "isVerified": true, and the server saves it', targetId: 'pick', wrongFeedback: 'Saving every field from the body is mass assignment. Only copy what a new user may set.' },
+        { id: 'c2', label: 'POST /signup saves the whole body as the new user, and someone adds "isVerified": true', targetId: 'pick', wrongFeedback: 'Saving every field from the body is mass assignment. Only copy what a new user may set.' },
         { id: 'c3', label: 'GET /orders/1044 shows any order to anyone signed in', targetId: 'owner', wrongFeedback: 'This is IDOR. The route must check whose order it is.' },
         { id: 'c4', label: 'A member can call GET /admin/export because it only checks sign-in', targetId: 'role', wrongFeedback: 'Being signed in is not enough for an admin action. Check the role.' },
         { id: 'c5', label: 'Checkout uses the price from a hidden field in the form', targetId: 'server', wrongFeedback: 'The sender can edit any form field. Look the price up on the server.' },
@@ -1223,7 +1224,7 @@ const auditLogs: Lesson = {
     { term: 'append-only', plain: 'Storage where new entries can be added at the end, but old ones can never be changed or removed.' },
     { term: 'hash', plain: 'A short fingerprint worked out from some text. The same text always gives the same hash. Change one letter, and the hash changes completely.', concept: 'hashing' },
     { term: 'SHA-256', plain: 'A widely used real hash function. Node.js has it built in, in its crypto module.', concept: 'checksum' },
-    { term: 'hash chain', plain: 'A list where each entry stores the hash of the entry before it. Changing any entry breaks every link after it.', concept: 'hash-chain' },
+    { term: 'hash chain', plain: 'A list where each entry stores the hash of the entry before it. Changing any entry shows up, unless every entry after it is rewritten too.', concept: 'hash-chain' },
     { term: 'tamper-evident', plain: 'Built so that any change shows. It does not stop a change, but it makes sure the change is noticed.', concept: 'audit-log' },
     { term: 'UTC', plain: 'Coordinated Universal Time: one world clock with no time zones or summer time. Times in UTC often end with Z, as in 09:00:00Z.' },
   ],

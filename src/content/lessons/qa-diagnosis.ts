@@ -688,7 +688,7 @@ const logging: Lesson = {
         { line: 8, say: 'An info line arrives. Rank 1 is not below 1, so it goes on.' },
         { line: 5, say: '`toUpperCase()` turns "info" into "INFO". The line is printed.', out: 'INFO order 42 paid' },
         { line: 9, say: 'An error line has rank 3, so it is printed too.' },
-        { line: 5, say: 'Errors are always kept, whatever the minimum.', out: 'ERROR order 43 failed: card declined' },
+        { line: 5, say: 'error is the top level in this list, so it passes any minimum we could pick here.', out: 'ERROR order 43 failed: card declined' },
       ],
     },
     {
@@ -784,7 +784,7 @@ const logging: Lesson = {
         { id: 'c3', label: 'level=error msg="Error!"', targetId: 'vague', wrongFeedback: 'Which error? For whom? Why? The line says nothing.' },
         { id: 'c4', label: 'level=info msg="here"', targetId: 'vague', wrongFeedback: '"here" only meant something to the person who wrote it, on that day.' },
         { id: 'c5', label: 'level=info msg="signed in" userId=7 password=hunter2', targetId: 'secret', wrongFeedback: 'A password must never be written into a log.' },
-        { id: 'c6', label: 'level=debug msg="card charged" cardNumber=4242424242424242', targetId: 'secret', wrongFeedback: 'A full card number must never be logged, at any level. At most, show the last four digits.' },
+        { id: 'c6', label: 'level=info msg="card charged" orderId=42 cardNumber=4242424242424242', targetId: 'secret', wrongFeedback: 'A full card number must never be logged, at any level. At most, show the last four digits.' },
         { id: 'c7', label: 'level=error msg="user typed a wrong password" userId=7', targetId: 'level', wrongFeedback: 'Typing a wrong password is a normal event, not a failure of the program. info or warn fits better.' },
         { id: 'c8', label: 'level=debug msg="payment service down, 30 orders failed"', targetId: 'level', wrongFeedback: 'Thirty failed orders is an error. At debug, it would be thrown away.' },
       ],
