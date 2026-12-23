@@ -16,7 +16,9 @@ interface ScreenLine extends OutputLine {
 }
 
 function createShell(activity: TerminalActivity): Shell {
-  return new Shell(VirtualFileSystem.from(activity.filesystem, '/home/learner'), activity.startDirectory);
+  const shell = new Shell(VirtualFileSystem.from(activity.filesystem, '/home/learner'), activity.startDirectory);
+  if (activity.setup) shell.runSetup(activity.setup);
+  return shell;
 }
 
 export function TerminalActivityView({ topic, activity, report }: ActivityProps<TerminalActivity>) {

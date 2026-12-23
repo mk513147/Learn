@@ -336,6 +336,13 @@ export interface TerminalActivity extends ActivityBase {
   /** Initial virtual filesystem: path → file contents (directories end with '/'). */
   filesystem: Record<string, string>;
   startDirectory: string;
+  /**
+   * Commands run out of sight before the learner starts, such as preparing a
+   * Git repository with some history. Setup-only extra: teammate-push <remote>
+   * <branch> <message> <path>=<content>... adds a teammate's commit to the
+   * simulated remote (\\n in content is a new line).
+   */
+  setup?: string[];
   objectives: TerminalObjective[];
 }
 
@@ -345,7 +352,19 @@ export type TerminalObjective =
   | { id: string; text: string; check: 'fileContains'; path: string; needle: string }
   | { id: string; text: string; check: 'pathMissing'; path: string }
   | { id: string; text: string; check: 'cwdIs'; path: string }
-  | { id: string; text: string; check: 'ranCommand'; command: string; outputIncludes?: string };
+  | { id: string; text: string; check: 'ranCommand'; command: string; outputIncludes?: string }
+  /* Git checks. `repo` is the repository's root folder, such as /home/learner/app. */
+  | { id: string; text: string; check: 'gitCommits'; repo: string; atLeast: number; branch?: string }
+  | { id: string; text: string; check: 'gitBranch'; repo: string; branch: string }
+  | { id: string; text: string; check: 'gitOnBranch'; repo: string; branch: string }
+  | { id: string; text: string; check: 'gitClean'; repo: string }
+  | { id: string; text: string; check: 'gitStaged'; repo: string; path: string }
+  /** Every commit of `branch` is also in `into`'s history. */
+  | { id: string; text: string; check: 'gitMerged'; repo: string; branch: string; into: string }
+  /** The branch exists on the simulated remote and matches the local branch. */
+  | { id: string; text: string; check: 'gitPushed'; repo: string; branch: string; remote?: string }
+  /** The latest commit on the current branch has this text in its message. */
+  | { id: string; text: string; check: 'gitLastMessage'; repo: string; includes: string };
 
 /* ------------------------------------------------------------------ */
 /* Achievements                                                        */

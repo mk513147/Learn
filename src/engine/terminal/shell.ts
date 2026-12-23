@@ -1,3 +1,4 @@
+import { GIT_HELP, GitSim } from './git';
 import { VfsError, VirtualFileSystem } from './vfs';
 
 /**
@@ -134,9 +135,12 @@ interface Ctx {
   fs: VirtualFileSystem;
   cwd: string;
   history: string[];
+  git: GitSim;
+  /** True while a mission's hidden setup commands run. */
+  setup: boolean;
 }
 
-type CommandFn = (args: string[], stdin: string | undefined, ctx: Ctx) => { stdout: string; stderr?: string; clear?: boolean };
+type CommandFn = (args: string[], stdin: string | undefined, ctx: Ctx) => { stdout: string; stderr?: string; clear?: boolean; failed?: boolean };
 
 const fail = (msg: string) => ({ stdout: '', stderr: msg });
 
@@ -171,11 +175,22 @@ export const HELP: Record<string, string> = {
   history: 'history              Show previous commands',
   clear: 'clear                Clear the screen',
   whoami: 'whoami               Print the current user',
+  git: 'git <command>        Simulated Git (type: git help)',
 };
 
 const commands: Record<string, CommandFn> = {
   help: () => ({ stdout: ['Available commands (simulated, safe):', ...Object.values(HELP).map((h) => '  ' + h), '', 'Also supported: pipes (|), redirection (> >>), && and ;'].join('\n') }),
   pwd: (_a, _s, ctx) => ({ stdout: ctx.cwd }),
+  git: (args, _s, ctx) => (args[0] === 'help' || args.length === 0 ? { stdout: GIT_HELP } : ctx.git.run(args, ctx.cwd)),
+  /** Setup only: a teammate pushes a commit to the simulated remote. teammate-push <remote> <branch> <message> <path>=<content>... */
+  'teammate-push': (args, _s, ctx) => {
+    const repo = ctx.git.repoAt(ctx.cwd);
+    if (!ctx.setup || !repo) return fail('teammate-push: command not found');
+    const [remote, branch, message, ...files] = args;
+    if (!remote || !branch || !message) return fail('usage: teammate-push <remote> <branch> <message> <path>=<content>...');
+    ctx.git.remoteCommit(repo, remote, branch, message, Object.fromEntries(files.map((x) => [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1).replace(/\\n/g, '\n').replace(/([^\n])$/, '$1\n')])));
+    return { stdout: '' };
+  },
   whoami: () => ({ stdout: 'learner' }),
   clear: () => ({ stdout: '', clear: true }),
   history: (_a, _s, ctx) => ({ stdout: ctx.history.map((h, i) => `${String(i + 1).padStart(4)}  ${h}`).join('\n') }),
@@ -288,7 +303,6 @@ const NOT_SIMULATED: Record<string, string> = {
   sudo: 'sudo is not needed (or available) in this sandbox — you already own every file here.',
   node: 'node is not available in the Linux simulator. Use the Code Lab to run JavaScript.',
   npm: 'npm is not available in this mission. An npm simulator is planned.',
-  git: 'git is not available in this mission. A Git simulator is planned.',
   curl: 'Networking commands are disabled: this terminal is fully offline and simulated.',
   wget: 'Networking commands are disabled: this terminal is fully offline and simulated.',
   ssh: 'Networking commands are disabled: this terminal is fully offline and simulated.',
@@ -305,7 +319,32 @@ export class Shell {
   private ctx: Ctx;
 
   constructor(readonly fs: VirtualFileSystem, cwd: string) {
-    this.ctx = { fs, cwd: fs.resolve(cwd, '/'), history: this.history };
+    this.ctx = { fs, cwd: fs.resolve(cwd, '/'), history: this.history, git: new GitSim(fs), setup: false };
+  }
+
+  get git(): GitSim {
+    return this.ctx.git;
+  }
+
+  /**
+   * Runs a mission's setup commands out of sight (for example, to prepare a
+   * Git repository with some history). They leave no history or log, so
+   * objectives only count what the learner types. Throws if one fails.
+   */
+  runSetup(lines: readonly string[]): void {
+    this.ctx.setup = true;
+    try {
+      for (const line of lines) {
+        const before = this.log.length;
+        const res = this.execute(line);
+        const failed = this.log.slice(before).some((c) => !c.ok);
+        if (failed) throw new Error(`setup command failed: ${line}\n${res.lines.map((l) => l.text).join('\n')}`);
+      }
+    } finally {
+      this.ctx.setup = false;
+      this.history.length = 0;
+      this.log.length = 0;
+    }
   }
 
   get cwd(): string {
@@ -371,8 +410,8 @@ export class Shell {
       try {
         const r = fn(args, stdin, this.ctx);
         if (r.clear) clear = true;
-        if (r.stderr) {
-          lines.push({ text: r.stderr, kind: 'err' });
+        if (r.stderr || r.failed) {
+          if (r.stderr) lines.push({ text: r.stderr, kind: 'err' });
           ok = false;
         }
         stdin = r.stdout;
