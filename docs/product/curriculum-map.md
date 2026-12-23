@@ -2,7 +2,7 @@
 
 > Generated from `src/content/curriculum.ts` by `node scripts/gen-curriculum-map.ts`. Do not edit by hand.
 
-**12 modules · 214 topics · 131 fully authored lessons.**
+**12 modules · 214 topics · 177 fully authored lessons.**
 
 Tiers: **F** foundation · **C** core · **A** advanced · **X** capstone. ✅ = lesson, exercises and assessment authored; ◌ = outlined (title, summary, prerequisites) and shown honestly as "outline only" in the app.
 
@@ -192,23 +192,23 @@ How systems are attacked, and the controls that stop it.
 
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
-| ◌ | Authentication vs Authorization | F | *Sessions*, *Arrays*, *Error Handling* | Who you are versus what you may do. |
-| ◌ | Password Hashing | C | Authentication vs Authorization | Slow, salted hashes — never encryption, never plain text. |
-| ◌ | Secure Cookies & Sessions | C | Authentication vs Authorization, *Cookies* | HttpOnly, Secure, SameSite and session fixation. |
-| ◌ | JWT Security | C | Secure Cookies & Sessions | Algorithm confusion, expiry and storage. |
-| ◌ | SQL Injection | C | *SQL Fundamentals*, *Request Validation* | Why parameterised queries are non-negotiable. |
-| ◌ | Cross-Site Scripting (XSS) | C | *DOM Manipulation* | Untrusted data rendered as code. |
-| ◌ | CSRF | A | Secure Cookies & Sessions | Requests forged from another site using your cookies. |
-| ◌ | IDOR | A | *Authorization* | Guessing another user's ids. |
-| ◌ | Broken Access Control | A | IDOR | Authorization checked in the wrong place, or not at all. |
-| ◌ | Brute Force & Rate Limiting | C | Password Hashing | Throttling, lockouts and credential stuffing. |
-| ◌ | Input Validation | C | *Request Validation* | Allow-lists, canonicalisation and size limits. |
-| ◌ | Secure File Uploads | A | *File Uploads* | Content sniffing, path traversal and storage isolation. |
-| ◌ | Secrets Management | C | *Environment Variables* | Keeping keys out of code and logs. |
-| ◌ | Permission Models | A | Broken Access Control | RBAC, ABAC and least privilege. |
-| ◌ | Audit Logs | A | *Logging* | Tamper-evident records of who did what. |
-| ◌ | Security Headers | C | *Headers* | CSP, HSTS, X-Content-Type-Options and friends. |
-| ◌ | Data Retention | A | Audit Logs | Keeping only what you need, for only as long as you need it. |
+| ✅ | Authentication vs Authorization | F | *Sessions*, *Arrays*, *Error Handling* | Who you are versus what you may do. |
+| ✅ | Password Hashing | C | Authentication vs Authorization | Slow, salted hashes — never encryption, never plain text. |
+| ✅ | Secure Cookies & Sessions | C | Authentication vs Authorization, *Cookies* | HttpOnly, Secure, SameSite and session fixation. |
+| ✅ | JWT Security | C | Secure Cookies & Sessions | Algorithm confusion, expiry and storage. |
+| ✅ | SQL Injection | C | *SQL Fundamentals*, *Request Validation* | Why parameterised queries are non-negotiable. |
+| ✅ | Cross-Site Scripting (XSS) | C | *DOM Manipulation* | Untrusted data rendered as code. |
+| ✅ | CSRF | A | Secure Cookies & Sessions | Requests forged from another site using your cookies. |
+| ✅ | IDOR | A | *Authorization* | Guessing another user's ids. |
+| ✅ | Broken Access Control | A | IDOR | Authorization checked in the wrong place, or not at all. |
+| ✅ | Brute Force & Rate Limiting | C | Password Hashing | Throttling, lockouts and credential stuffing. |
+| ✅ | Input Validation | C | *Request Validation* | Allow-lists, canonicalisation and size limits. |
+| ✅ | Secure File Uploads | A | *File Uploads* | Content sniffing, path traversal and storage isolation. |
+| ✅ | Secrets Management | C | *Environment Variables* | Keeping keys out of code and logs. |
+| ✅ | Permission Models | A | Broken Access Control | RBAC, ABAC and least privilege. |
+| ✅ | Audit Logs | A | *Logging* | Tamper-evident records of who did what. |
+| ✅ | Security Headers | C | *Headers* | CSP, HSTS, X-Content-Type-Options and friends. |
+| ✅ | Data Retention | A | Audit Logs | Keeping only what you need, for only as long as you need it. |
 
 ## 9. Testing & Software Quality
 
@@ -216,18 +216,18 @@ Proving software works, and finding out quickly when it does not.
 
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
-| ◌ | Unit Testing | C | *Functions & Scope*, *Arrays*, *Error Handling* | Fast tests for small units of behaviour. |
-| ◌ | Mocking & Test Doubles | C | Unit Testing | Stubs, spies, fakes — and over-mocking. |
-| ◌ | Integration Testing | C | Unit Testing, *Express* | Testing components together with real boundaries. |
-| ◌ | End-to-End Testing | A | Integration Testing | Driving the real app like a user. |
-| ◌ | Regression Testing | C | Unit Testing | Bugs that stay fixed. |
-| ◌ | Negative Testing | C | Unit Testing | Testing what must fail. |
-| ◌ | Edge-Case Identification | C | Negative Testing | Boundaries, empties, duplicates and time. |
-| ◌ | Test Coverage | C | Unit Testing | What coverage measures — and what it does not. |
-| ◌ | Logging for Diagnosis | C | *Debugging Fundamentals* | Logs that answer questions. |
-| ◌ | Systematic Debugging | A | *Debugging Fundamentals*, Logging for Diagnosis | Bisecting, tracing and proving the root cause. |
-| ◌ | Monitoring | A | Logging for Diagnosis | Metrics, dashboards and alerts. |
-| ◌ | Error Reporting | A | Monitoring | Capturing, grouping and triaging errors. |
+| ✅ | Unit Testing | C | *Functions & Scope*, *Arrays*, *Error Handling* | Fast tests for small units of behaviour. |
+| ✅ | Mocking & Test Doubles | C | Unit Testing | Stubs, spies, fakes — and over-mocking. |
+| ✅ | Integration Testing | C | Unit Testing, *Express* | Testing components together with real boundaries. |
+| ✅ | End-to-End Testing | A | Integration Testing | Driving the real app like a user. |
+| ✅ | Regression Testing | C | Unit Testing | Bugs that stay fixed. |
+| ✅ | Negative Testing | C | Unit Testing | Testing what must fail. |
+| ✅ | Edge-Case Identification | C | Negative Testing | Boundaries, empties, duplicates and time. |
+| ✅ | Test Coverage | C | Unit Testing | What coverage measures — and what it does not. |
+| ✅ | Logging for Diagnosis | C | *Debugging Fundamentals* | Logs that answer questions. |
+| ✅ | Systematic Debugging | A | *Debugging Fundamentals*, Logging for Diagnosis | Bisecting, tracing and proving the root cause. |
+| ✅ | Monitoring | A | Logging for Diagnosis | Metrics, dashboards and alerts. |
+| ✅ | Error Reporting | A | Monitoring | Capturing, grouping and triaging errors. |
 
 ## 10. Deployment & Infrastructure
 
@@ -236,23 +236,23 @@ The command line, Git, builds, servers and shipping safely.
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
 | ✅ | The Command Line | F | — | Navigating and changing a filesystem with a shell. |
-| ◌ | Git Fundamentals | F | The Command Line | Snapshots, the staging area and history. |
-| ◌ | GitHub | C | Git Fundamentals | Remotes, pushing and collaboration. |
-| ◌ | Branches & Merging | C | Git Fundamentals | Parallel lines of work and conflicts. |
-| ◌ | Pull Requests & Code Review | C | Branches & Merging, GitHub | Proposing, reviewing and merging changes. |
-| ◌ | Build Systems | C | The Command Line, *Modules* | Bundling, transpiling and reproducible builds. |
-| ◌ | Environment Variables | C | The Command Line | Configuration that changes per environment. |
-| ◌ | Development vs Production | C | Environment Variables, Build Systems | Why "works on my machine" is not enough. |
-| ◌ | Domains & DNS Configuration | C | *DNS* | A, CNAME and TXT records in practice. |
-| ◌ | Hosting | C | Development vs Production | Where code runs: VMs, containers and platforms. |
-| ◌ | SSL/TLS Certificates | C | *TLS & HTTPS*, Domains & DNS Configuration | Issuing, renewing and terminating TLS. |
-| ◌ | Reverse Proxies | A | Hosting | Routing, TLS termination and buffering. |
-| ◌ | Docker | A | Hosting, The Command Line | Images, containers and reproducible environments. |
-| ◌ | CI/CD | A | Pull Requests & Code Review, Build Systems, *Unit Testing* | Automated checks and deployments. |
-| ◌ | Deployment Strategies | A | CI/CD | Rolling, blue-green and canary releases. |
-| ◌ | Migrations During Deployment | A | Deployment Strategies, *Migrations* | Expand–contract and zero-downtime schema changes. |
-| ◌ | Rollbacks | A | Deployment Strategies | Getting back to a known-good state quickly. |
-| ◌ | Production Monitoring & Backups | A | *Monitoring*, Hosting, *Backups & Recovery* | Health checks, alerts and backup verification. |
+| ✅ | Git Fundamentals | F | The Command Line | Snapshots, the staging area and history. |
+| ✅ | GitHub | C | Git Fundamentals | Remotes, pushing and collaboration. |
+| ✅ | Branches & Merging | C | Git Fundamentals | Parallel lines of work and conflicts. |
+| ✅ | Pull Requests & Code Review | C | Branches & Merging, GitHub | Proposing, reviewing and merging changes. |
+| ✅ | Build Systems | C | The Command Line, *Modules* | Bundling, transpiling and reproducible builds. |
+| ✅ | Environment Variables | C | The Command Line | Configuration that changes per environment. |
+| ✅ | Development vs Production | C | Environment Variables, Build Systems | Why "works on my machine" is not enough. |
+| ✅ | Domains & DNS Configuration | C | *DNS* | A, CNAME and TXT records in practice. |
+| ✅ | Hosting | C | Development vs Production | Where code runs: VMs, containers and platforms. |
+| ✅ | SSL/TLS Certificates | C | *TLS & HTTPS*, Domains & DNS Configuration | Issuing, renewing and terminating TLS. |
+| ✅ | Reverse Proxies | A | Hosting, *Headers* | Routing, TLS termination and buffering. |
+| ✅ | Docker | A | Hosting, The Command Line | Images, containers and reproducible environments. |
+| ✅ | CI/CD | A | Pull Requests & Code Review, Build Systems, *Unit Testing* | Automated checks and deployments. |
+| ✅ | Deployment Strategies | A | CI/CD | Rolling, blue-green and canary releases. |
+| ✅ | Migrations During Deployment | A | Deployment Strategies, *Migrations* | Expand–contract and zero-downtime schema changes. |
+| ✅ | Rollbacks | A | Deployment Strategies | Getting back to a known-good state quickly. |
+| ✅ | Production Monitoring & Backups | A | *Monitoring*, Hosting, *Backups & Recovery* | Health checks, alerts and backup verification. |
 
 ## 11. System Design & Architecture
 

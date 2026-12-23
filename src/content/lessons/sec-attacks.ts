@@ -197,7 +197,7 @@ const sqlInjection: Lesson = {
         title: 'SEC-204: The sort option runs whatever it is given',
         reporter: 'Security review',
         severity: 'high',
-        body: 'The notes list accepts ?sort=title or ?sort=created_at. A tester sent a sort value with a whole extra query in it. The list came back in a strange order that leaked data from the users table. Only the two real columns should be accepted. Anything else should get a 400.',
+        body: 'The notes list accepts ?sort=title or ?sort=created_at. A tester sent a sort value with a whole extra query in it, and the database ran it. With cleverer queries, an attacker can read the users table through the sort order. Only the two real columns should be accepted. Anything else should get a 400.',
       },
       evidence: [
         { label: 'Server log', content: 'GET /notes?sort=title  ->  200\nGET /notes?sort=(SELECT email FROM users LIMIT 1)  ->  200' },

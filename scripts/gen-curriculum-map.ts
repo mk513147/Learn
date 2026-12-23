@@ -19,8 +19,8 @@ const AUTHORED = new Set([
   ...topicOutline.filter((t) => t.moduleId === 'web').map((t) => t.id),
   // HTML, CSS & Frontend Fundamentals: every topic is authored.
   ...topicOutline.filter((t) => t.moduleId === 'fe').map((t) => t.id),
-  // React, Backend and Databases: every topic is authored.
-  ...topicOutline.filter((t) => ['react', 'be', 'db'].includes(t.moduleId)).map((t) => t.id),
+  // React, Backend, Databases, Security, Testing and DevOps: every topic is authored.
+  ...topicOutline.filter((t) => ['react', 'be', 'db', 'sec', 'qa', 'ops'].includes(t.moduleId)).map((t) => t.id),
 ]);
 const TIER_LETTER = { foundation: 'F', core: 'C', advanced: 'A', capstone: 'X' } as const;
 const title = new Map(topicOutline.map((t) => [t.id, t.title]));

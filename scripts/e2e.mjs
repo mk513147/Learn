@@ -909,7 +909,22 @@ const DATABASES = [
   'db.indexes', 'db.query-execution', 'db.transactions', 'db.concurrency', 'db.isolation', 'db.race-conditions',
   'db.migrations', 'db.pooling', 'db.backups',
 ];
-const AUTHORED_LATER = [...REACT, ...BACKEND, ...DATABASES];
+const SECURITY = [
+  'sec.authn-vs-authz', 'sec.password-hashing', 'sec.cookies-sessions', 'sec.jwt', 'sec.sql-injection', 'sec.xss',
+  'sec.csrf', 'sec.idor', 'sec.access-control', 'sec.brute-force', 'sec.input-validation', 'sec.file-upload-security',
+  'sec.secrets', 'sec.permissions', 'sec.audit-logs', 'sec.headers', 'sec.data-retention',
+];
+const TESTING = [
+  'qa.unit-testing', 'qa.test-doubles', 'qa.integration-testing', 'qa.e2e-testing', 'qa.regression',
+  'qa.negative-testing', 'qa.edge-cases', 'qa.coverage', 'qa.logging', 'qa.debugging-systematic', 'qa.monitoring',
+  'qa.error-reporting',
+];
+const DEVOPS = [
+  'ops.command-line', 'ops.git', 'ops.github', 'ops.branches', 'ops.pull-requests', 'ops.build-systems', 'ops.env-vars',
+  'ops.dev-vs-prod', 'ops.domains-dns', 'ops.hosting', 'ops.ssl', 'ops.reverse-proxy', 'ops.docker', 'ops.ci-cd',
+  'ops.deploy-strategies', 'ops.migrations-deploy', 'ops.rollbacks', 'ops.monitoring',
+];
+const AUTHORED_LATER = [...REACT, ...BACKEND, ...DATABASES, ...SECURITY, ...TESTING, ...DEVOPS];
 await step('fundamentals: a backup with the whole module mastered unlocks every lesson', async () => {
   const data = JSON.parse(readFileSync(backupPath, 'utf8'));
   const now = new Date().toISOString();
