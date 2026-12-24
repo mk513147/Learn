@@ -331,7 +331,7 @@ ${DUP_HARNESS}`,
             { id: 'b', text: 'A unique constraint, such as one order per cart id' },
             { id: 'c', text: 'Post/Redirect/Get after the checkout form' },
             { id: 'd', text: 'Disabling the button while the request is on its way' },
-            { id: 'e', text: 'Asking customers not to click twice', feedback: 'Most duplicates do not come from people at all. They come from retries.' },
+            { id: 'e', text: 'Asking customers not to click twice', feedback: 'Asking nicely changes nothing in the system. Retries, reloads and second tabs happen anyway, and people still double-click by accident.' },
           ],
           correct: ['a', 'b', 'c', 'd'],
           explanation: 'Each layer stops a different cause. The key and the unique constraint are the ones that protect the server itself.',
@@ -1518,7 +1518,7 @@ const invalidTokens: Lesson = {
       intro: 'A theme park sells day passes at the front office. Guards at several gates check them. Each guard has a watch.',
       pairs: [
         { icon: '⌚', everyday: 'One guard\'s watch runs 20 seconds slow', idea: '[[clock skew|Clock skew]]: one server\'s clock is behind the login server\'s' },
-        { icon: '🙅', everyday: 'That guard says your pass "is not valid yet", a minute after you bought it', idea: 'A brand-new token refused as "not yet valid": a random sign-out' },
+        { icon: '🙅', everyday: 'That guard says your pass "is not valid yet", a few seconds after you bought it', idea: 'A brand-new token refused as "not yet valid": a random sign-out' },
         { icon: '🤏', everyday: 'Guards accept passes a few seconds either side of the times printed', idea: 'A [[leeway]] of about 30 seconds' },
         { icon: '📋', everyday: 'A list at every gate of passes reported lost', idea: 'The [[cancel list]]: tokens cancelled before their exp' },
         { icon: '🏢', everyday: 'An expired pass? Go back to the office for a new one, once', idea: 'On 401, one [[silent refresh]], then send the person to sign in' },
@@ -1850,7 +1850,7 @@ const permissionViolations: Lesson = {
     {
       kind: 'text',
       heading: 'The incident',
-      body: 'An invoicing app is shared by hundreds of small companies. On Tuesday, an admin at Kato Cycles exports the invoices she marked "paid". The file holds invoices from Rivera Bakery, another customer.\n\nShe reports it at once. This is a [[data exposure]]: one tenant saw another tenant\'s private data.',
+      body: 'An invoicing app is shared by hundreds of small companies. On Tuesday, Sam, an admin at Kato Cycles, exports the invoices he marked "paid". The file holds invoices from Rivera Bakery, another customer.\n\nShe reports it at once. This is a [[data exposure]]: one tenant saw another tenant\'s private data.',
     },
     {
       kind: 'steps',

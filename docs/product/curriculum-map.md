@@ -2,7 +2,7 @@
 
 > Generated from `src/content/curriculum.ts` by `node scripts/gen-curriculum-map.ts`. Do not edit by hand.
 
-**12 modules · 214 topics · 177 fully authored lessons.**
+**12 modules · 214 topics · 214 fully authored lessons.**
 
 Tiers: **F** foundation · **C** core · **A** advanced · **X** capstone. ✅ = lesson, exercises and assessment authored; ◌ = outlined (title, summary, prerequisites) and shown honestly as "outline only" in the app.
 
@@ -260,23 +260,23 @@ Trade-offs at scale: caching, queues, scaling and consistency.
 
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
-| ◌ | Monolithic Architecture | C | *Controllers, Services & Repositories* | One deployable unit — and why that is often right. |
-| ◌ | Layered Architecture | C | *Controllers, Services & Repositories* | Presentation, domain and data layers. |
-| ◌ | Modular Monolith | A | Monolithic Architecture, Layered Architecture | Strong internal boundaries, one deployment. |
-| ◌ | Microservices | A | Modular Monolith | Independent services and their operational cost. |
-| ◌ | API Gateways | A | Microservices | One front door for many services. |
-| ◌ | Application Caching | A | *HTTP Caching*, Layered Architecture | Cache-aside, invalidation and stampedes. |
-| ◌ | Queues & Background Processing | A | *Background Jobs* | Decoupling work in time. |
-| ◌ | Object Storage | C | *File Uploads* | Storing files outside the database. |
-| ◌ | Vertical vs Horizontal Scaling | C | Monolithic Architecture | Bigger machines or more machines. |
-| ◌ | Load Balancing | A | Vertical vs Horizontal Scaling | Spreading traffic and detecting unhealthy nodes. |
-| ◌ | Database Scaling | A | *Indexes*, *Connection Pooling*, Vertical vs Horizontal Scaling | Replicas, partitioning and connection limits. |
-| ◌ | High Availability | A | Load Balancing | Removing single points of failure. |
-| ◌ | Reliability & Fault Tolerance | A | High Availability | Timeouts, circuit breakers and graceful degradation. |
-| ◌ | Event-Driven Architecture | A | Queues & Background Processing | Publishing facts and reacting to them. |
-| ◌ | Distributed Systems | A | Microservices, Queues & Background Processing | Partial failure, clocks and the network is not reliable. |
-| ◌ | Data Consistency | A | Distributed Systems, *Transactions & ACID* | Strong, eventual and causal consistency. |
-| ◌ | Architectural Trade-offs | X | Data Consistency, Reliability & Fault Tolerance, Modular Monolith | Choosing deliberately and writing down why. |
+| ✅ | Monolithic Architecture | C | *Controllers, Services & Repositories* | One deployable unit — and why that is often right. |
+| ✅ | Layered Architecture | C | *Controllers, Services & Repositories* | Presentation, domain and data layers. |
+| ✅ | Modular Monolith | A | Monolithic Architecture, Layered Architecture | Strong internal boundaries, one deployment. |
+| ✅ | Microservices | A | Modular Monolith | Independent services and their operational cost. |
+| ✅ | API Gateways | A | Microservices | One front door for many services. |
+| ✅ | Application Caching | A | *HTTP Caching*, Layered Architecture | Cache-aside, invalidation and stampedes. |
+| ✅ | Queues & Background Processing | A | *Background Jobs* | Decoupling work in time. |
+| ✅ | Object Storage | C | *File Uploads* | Storing files outside the database. |
+| ✅ | Vertical vs Horizontal Scaling | C | Monolithic Architecture | Bigger machines or more machines. |
+| ✅ | Load Balancing | A | Vertical vs Horizontal Scaling | Spreading traffic and detecting unhealthy nodes. |
+| ✅ | Database Scaling | A | *Indexes*, *Connection Pooling*, Vertical vs Horizontal Scaling | Replicas, partitioning and connection limits. |
+| ✅ | High Availability | A | Load Balancing | Removing single points of failure. |
+| ✅ | Reliability & Fault Tolerance | A | High Availability | Timeouts, circuit breakers and graceful degradation. |
+| ✅ | Event-Driven Architecture | A | Queues & Background Processing | Publishing facts and reacting to them. |
+| ✅ | Distributed Systems | A | Microservices, Queues & Background Processing | Partial failure, clocks and the network is not reliable. |
+| ✅ | Data Consistency | A | Distributed Systems, *Transactions & ACID* | Strong, eventual and causal consistency. |
+| ✅ | Architectural Trade-offs | X | Data Consistency, Reliability & Fault Tolerance, Modular Monolith | Choosing deliberately and writing down why. |
 
 ## 12. Real-World Engineering
 
@@ -285,23 +285,23 @@ How production systems fail — and how engineers prevent it.
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
 | ✅ | Incident: Expired Sessions Accepted | C | *Functions & Scope*, *Conditional Statements*, *Objects*, *The Life of a Request* | A login system keeps letting in users whose sessions expired. Find out why. |
-| ◌ | Duplicate Submissions | C | *REST API Design* | Double clicks, retries and idempotency keys. |
-| ◌ | Concurrent User Updates | A | *Race Conditions* | Two users, one record, lost changes. |
-| ◌ | Database Failure | A | *Error Handling*, *Connection Pooling* | What your app does when the database disappears. |
-| ◌ | Network Interruptions | C | *API Integration* | Requests that never finish. |
-| ◌ | Slow APIs | A | Network Interruptions | Timeouts, spinners and cascading slowness. |
-| ◌ | Invalid Tokens | C | *JWT Security* | Tampered, expired and revoked credentials. |
-| ◌ | Permission Violations | A | *Broken Access Control* | Users reaching data they should not. |
-| ◌ | Stale Frontend Data | A | *React Query* | The UI shows something that is no longer true. |
-| ◌ | File Upload Failures | A | *Secure File Uploads* | Half-uploaded files and orphaned records. |
-| ◌ | Corrupted Files | A | File Upload Failures | Checksums and validating what you store. |
-| ◌ | Retries, Backoff & Idempotency | A | Network Interruptions | Retrying safely without making things worse. |
-| ◌ | Partial Transactions | A | *Transactions & ACID* | Half-applied changes across systems. |
-| ◌ | Failed Payments (Simulated) | A | Duplicate Submissions, Retries, Backoff & Idempotency, Partial Transactions | Charging once, exactly once, even when things fail. |
-| ◌ | Data Inconsistency | A | *Data Consistency* | Two sources of truth that disagree. |
-| ◌ | Memory Leaks | A | *Heap Memory & Garbage Collection*, *Effects* | Listeners, timers and caches that never let go. |
-| ◌ | Performance Bottlenecks | A | *Query Execution Plans*, *Monitoring* | Finding the slow part with evidence. |
-| ◌ | Deployment Failures | A | *Rollbacks* | Bad releases and fast recovery. |
-| ◌ | Incorrect Database Migrations | A | *Migrations During Deployment* | Migrations that lock tables or lose data. |
-| ◌ | Backup Restoration Drill | A | *Production Monitoring & Backups* | A backup you have never restored is a hope, not a backup. |
-| ◌ | Data Recovery | X | Backup Restoration Drill, Data Inconsistency | Reconstructing the truth after an incident. |
+| ✅ | Duplicate Submissions | C | *REST API Design* | Double clicks, retries and idempotency keys. |
+| ✅ | Concurrent User Updates | A | *Race Conditions* | Two users, one record, lost changes. |
+| ✅ | Database Failure | A | *Error Handling*, *Connection Pooling* | What your app does when the database disappears. |
+| ✅ | Network Interruptions | C | *API Integration* | Requests that never finish. |
+| ✅ | Slow APIs | A | Network Interruptions | Timeouts, spinners and cascading slowness. |
+| ✅ | Invalid Tokens | C | *JWT Security* | Tampered, expired and revoked credentials. |
+| ✅ | Permission Violations | A | *Broken Access Control* | Users reaching data they should not. |
+| ✅ | Stale Frontend Data | A | *React Query* | The UI shows something that is no longer true. |
+| ✅ | File Upload Failures | A | *Secure File Uploads* | Half-uploaded files and orphaned records. |
+| ✅ | Corrupted Files | A | File Upload Failures | Checksums and validating what you store. |
+| ✅ | Retries, Backoff & Idempotency | A | Network Interruptions | Retrying safely without making things worse. |
+| ✅ | Partial Transactions | A | *Transactions & ACID* | Half-applied changes across systems. |
+| ✅ | Failed Payments (Simulated) | A | Duplicate Submissions, Retries, Backoff & Idempotency, Partial Transactions | Charging once, exactly once, even when things fail. |
+| ✅ | Data Inconsistency | A | *Data Consistency* | Two sources of truth that disagree. |
+| ✅ | Memory Leaks | A | *Heap Memory & Garbage Collection*, *Effects* | Listeners, timers and caches that never let go. |
+| ✅ | Performance Bottlenecks | A | *Query Execution Plans*, *Monitoring* | Finding the slow part with evidence. |
+| ✅ | Deployment Failures | A | *Rollbacks* | Bad releases and fast recovery. |
+| ✅ | Incorrect Database Migrations | A | *Migrations During Deployment* | Migrations that lock tables or lose data. |
+| ✅ | Backup Restoration Drill | A | *Production Monitoring & Backups* | A backup you have never restored is a hope, not a backup. |
+| ✅ | Data Recovery | X | Backup Restoration Drill, Data Inconsistency | Reconstructing the truth after an incident. |
