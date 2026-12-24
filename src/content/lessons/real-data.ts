@@ -286,7 +286,7 @@ const concurrentUpdates: Lesson = {
 /* real.db-failure                                                      */
 /* ================================================================== */
 
-const POOL_MODEL = '// A small model of a database pool, like the pg package\'s pool (do not change).\nfunction makePool() {\n  const errorListeners = [];\n  const pool = { databaseUp: true };\n  pool.on = (name, listener) => {\n    if (name === "error") errorListeners.push(listener);\n  };\n  // The pool calls this when an idle connection breaks.\n  // Like Node: an "error" with no listener stops the whole process.\n  pool.emitError = (err) => {\n    if (errorListeners.length === 0) {\n      throw new Error("Unhandled \'error\' event: " + err.message);\n    }\n    errorListeners.forEach((listener) => listener(err));\n  };\n  pool.query = (sql, values, callback) => {\n    if (!pool.databaseUp) {\n      const err = new Error("connect ECONNREFUSED 10.0.0.5:5432");\n      err.code = "ECONNREFUSED";\n      callback(err);\n      return;\n    }\n    callback(null, { rows: [{ id: values[0], title: "Shopping list" }] });\n  };\n  return pool;\n}\n// A small model of Express\'s res object (do not change).\nfunction makeRes() {\n  const res = { statusCode: 200, body: null };\n  res.status = (code) => { res.statusCode = code; return res; };\n  res.json = (body) => { res.body = body; return res; };\n  return res;\n}\n\n';
+const POOL_MODEL = '// A small model of a database pool, like the pg package\'s pool (do not change).\nfunction makePool() {\n  const errorListeners = [];\n  const pool = { databaseUp: true };\n  pool.on = (name, listener) => {\n    if (name === "error") errorListeners.push(listener);\n  };\n  // The pool calls this when an idle connection breaks.\n  // Like Node: an "error" with no listener is thrown again,\n  // and the whole process stops.\n  pool.emitError = (err) => {\n    if (errorListeners.length === 0) {\n      throw err;\n    }\n    errorListeners.forEach((listener) => listener(err));\n  };\n  pool.query = (sql, values, callback) => {\n    if (!pool.databaseUp) {\n      const err = new Error("connect ECONNREFUSED 10.0.0.5:5432");\n      err.code = "ECONNREFUSED";\n      callback(err);\n      return;\n    }\n    callback(null, { rows: [{ id: values[0], title: "Shopping list" }] });\n  };\n  return pool;\n}\n// A small model of Express\'s res object (do not change).\nfunction makeRes() {\n  const res = { statusCode: 200, body: null };\n  res.status = (code) => { res.statusCode = code; return res; };\n  res.json = (body) => { res.body = body; return res; };\n  return res;\n}\n\n';
 
 const POOL_DEMO = '\n// Try it: once with the database up, once with it down.\nconst first = makeRes();\ngetNote({ params: { id: 7 } }, first);\nconsole.log(first.statusCode, first.body);\npool.databaseUp = false;\nconst second = makeRes();\ngetNote({ params: { id: 7 } }, second);\nconsole.log(second.statusCode, second.body);\npool.databaseUp = true;\n';
 
@@ -339,7 +339,7 @@ const dbFailure: Lesson = {
       intro: 'Follow the incident from the restart to the rush.',
       stages: [
         { name: 'The restart begins', detail: 'PostgreSQL closes every open connection. Each pooled connection in the app receives an error, even the idle ones.', view: 'FATAL: terminating connection due to\nadministrator command   (code 57P01)' },
-        { name: 'The process crashes', detail: 'The pool reports the broken idle connection as an "error". Nobody listens for it, so Node stops the whole process.', view: 'Unhandled \'error\' event:\nterminating connection due to administrator command' },
+        { name: 'The process crashes', detail: 'The pool reports the broken idle connection as an "error". Nobody listens for it, so Node stops the whole process.', view: 'node:events:…\n      throw er; // Unhandled \'error\' event\n      ^\n\nerror: terminating connection due to administrator command\n    at … (stack shortened)\nEmitted \'error\' event on BoundPool instance at:\n    at … (shortened)' },
         { name: 'A fresh copy starts', detail: 'The [[process manager]] restarts the app. It cannot reach the database, which is still away.', view: 'connect ECONNREFUSED 10.0.0.5:5432' },
         { name: 'Requests hang or leak', detail: 'Requests waiting for a free connection have no timeout, so they wait. Failed queries reach a handler that sends the full error to the user.', view: '500 { "error": "Error: connect ECONNREFUSED\n10.0.0.5:5432\n    at pool.query (…)" }' },
         { name: 'The database is back', detail: 'Every copy, and every user pressing reload, connects at the same instant. The database hits its connection limit.', view: 'FATAL: sorry, too many clients already' },
@@ -435,7 +435,7 @@ const dbFailure: Lesson = {
         'The first evidence line is not from a query. Which pool method lets you listen for that error?',
         'Add `pool.on("error", (err) => { console.log(err.message); });` right after the pool is created.',
         'In the query callback, what status means "try again soon"? And should `err.stack` ever reach the user?',
-        'Answer with res.status(503).json({ error: "Please try again in a minute." }). Print err.message with console.log for yourself.',
+        'Define CONNECTION_ERRORS = ["ECONNREFUSED", "57P01", "57P03"]. If it includes err.code, answer res.status(503).json({ error: "Please try again in a minute." }). Otherwise answer 500 with "Something went wrong". Print err.message with console.log for yourself.',
       ],
       ticket: {
         title: 'OPS-77: App crashed and showed errors during the 02:00 database restart',
@@ -445,8 +445,8 @@ const dbFailure: Lesson = {
       },
       evidence: [
         {
-          label: 'Process output at 02:00:00',
-          content: 'Unhandled \'error\' event: terminating connection due to administrator command\n(the process stopped here; the process manager started a fresh copy)',
+          label: 'Process output at 02:00:00 (shortened)',
+          content: 'node:events:…\n      throw er; // Unhandled \'error\' event\n      ^\n\nerror: terminating connection due to administrator command\n    at … (stack shortened)\nEmitted \'error\' event on BoundPool instance at:\n    at … (shortened)\n(the process stopped here; the process manager started a fresh copy)',
         },
         {
           label: 'Reply to GET /notes/7 at 02:00:05 (stack lines shortened)',
@@ -466,7 +466,7 @@ const dbFailure: Lesson = {
         { id: 't5', description: 'After the database comes back, notes load again', assert: '(() => { pool.databaseUp = false; getNote({ params: { id: 7 } }, makeRes()); pool.databaseUp = true; const res = makeRes(); getNote({ params: { id: 7 } }, res); return res.statusCode === 200; })()' },
       ],
       rootCause: 'There were two bugs.\n\n**No listener for the pool\'s "error".** When the database restarted, it closed every connection, including idle ones in the pool. The pool reported that as an "error". With no listener, Node stopped the whole process. One `pool.on("error", …)` turns that into a note in the server log.\n\n**The wrong reply.** A database that is briefly away is temporary, and not the user\'s fault: that is a 503. The code sent a 500 with `err.stack`, which showed the database\'s address and the app\'s code. The details belong in the server log only.',
-      solution: POOL_MODEL + 'const pool = makePool();\npool.on("error", (err) => {\n  console.log("idle connection lost:", err.message); // the pool replaces it later\n});\n\n// GET /notes/:id\nfunction getNote(req, res) {\n  pool.query("SELECT id, title FROM notes WHERE id = $1", [req.params.id], (err, result) => {\n    if (err) {\n      console.log("database error:", err.message);  // details stay on the server\n      res.status(503).json({ error: "Please try again in a minute." });\n      return;\n    }\n    res.json(result.rows[0]);\n  });\n}\n' + POOL_DEMO,
+      solution: POOL_MODEL + 'const pool = makePool();\npool.on("error", (err) => {\n  console.log("idle connection lost:", err.message); // the pool replaces it later\n});\n// Error codes that mean "cannot reach the database right now".\nconst CONNECTION_ERRORS = ["ECONNREFUSED", "57P01", "57P03"];\n\n// GET /notes/:id\nfunction getNote(req, res) {\n  pool.query("SELECT id, title FROM notes WHERE id = $1", [req.params.id], (err, result) => {\n    if (err) {\n      console.log("database error:", err.message);  // details stay on the server\n      if (CONNECTION_ERRORS.includes(err.code)) {\n        res.status(503).json({ error: "Please try again in a minute." });\n      } else {\n        res.status(500).json({ error: "Something went wrong" });\n      }\n      return;\n    }\n    res.json(result.rows[0]);\n  });\n}\n' + POOL_DEMO,
       solutionAfterAttempts: 3,
     },
     {
@@ -527,14 +527,14 @@ const dbFailure: Lesson = {
         },
         {
           id: 'q3', type: 'choice', style: 'scenario',
-          prompt: 'A query that saves a new note fails with ECONNREFUSED. Should the app retry it automatically?',
+          prompt: 'A query that saves a new note fails with 57P01: the database closed the connection while the query was running. Should the app retry it automatically?',
           options: [
             { id: 'a', text: 'Not blindly. If the write reached the database before the failure, a retry could save the note twice.' },
             { id: 'b', text: 'Yes, as often as needed until it works.', feedback: 'Endless retries hammer the database when it returns. And repeating a write can do it twice.' },
             { id: 'c', text: 'Yes, but only once.', feedback: 'Even one blind retry can save the note twice, if the first try got through.' },
           ],
           correct: ['a'],
-          explanation: 'Retry reads freely, within limits. A write needs a way to spot a repeat before it is safe to send again.',
+          explanation: 'The INSERT may have run before the connection closed. A write needs a way to spot a repeat before it is safe to send again. ECONNREFUSED is different: the connection was refused, so the query never reached the database, and a retry cannot save it twice.',
         },
         {
           id: 'q4', type: 'choice', style: 'scenario',
@@ -1185,7 +1185,7 @@ const dataInconsistency: Lesson = {
         { title: 'A message handled twice', detail: 'Delivery is at least once. A dashboard that adds every order message to a running total counts a repeat twice, unless it skips message ids it has seen.' },
         { title: 'Eventual consistency, misread', detail: 'A copy a few seconds behind is normal. Comparing it with the source at that moment shows a "difference" that will fix itself.' },
         { title: 'A [[cache]] that was never cleared', detail: 'The data changed, but an old answer was still kept close by, and still served.' },
-        { title: 'A manual fix in one place', detail: 'Someone corrected Bo\'s email in billing\'s table by hand. The accounts service never heard about it, and the next update overwrote it.' },
+        { title: 'A manual fix in one place', detail: 'Someone corrected a customer\'s email in billing\'s table by hand, but not in the accounts service. The next update from accounts brought the old email back.' },
       ],
     },
     {
@@ -1476,7 +1476,7 @@ const uploadFailures: Lesson = {
   commonMistakes: [
     { mistake: 'Marking an upload ready as soon as the client says it has finished.', why: 'The client may have lost its connection before the last bytes arrived. The row then points at nothing.', fix: 'Ask storage whether the file is there, with the expected size, before marking it ready.' },
     { mistake: 'Saving the file first and writing the database row afterwards, with nothing to clean up.', why: 'A crash between the two leaves files that no row points to, and you pay for them for ever.', fix: 'Create a pending row first, and run a cleanup job that deletes old orphaned files.' },
-    { mistake: 'Deleting every file without a row, straight away.', why: 'Files from uploads still in progress have no ready row yet. You delete them mid-upload.', fix: 'Only delete orphans older than a safe margin, such as an hour.' },
+    { mistake: 'Deleting every file without a row, straight away.', why: 'A file can reach storage a moment before its row is saved. Deleting it straight away breaks an upload that is still in progress.', fix: 'Only delete orphans older than a safe margin, such as an hour.' },
   ],
   realWorld: [
     'Photo and file sharing apps show a file only after the server has confirmed it is stored, and resume big uploads after a dropped connection.',
