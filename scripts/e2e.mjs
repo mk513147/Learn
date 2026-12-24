@@ -1140,15 +1140,13 @@ await step('fundamentals: the learner\'s own progress is restored afterwards', a
   await page.waitForFunction((x) => document.querySelector('.xp-text')?.textContent?.startsWith(String(x)), metrics.finalXp);
 });
 
-await step('navigation edge cases: unknown route, unknown topic, locked activity, unauthored lesson', async () => {
+await step('navigation edge cases: unknown route, unknown topic, unknown activity', async () => {
   await go('#/nowhere/at/all');
   await page.locator('h1', { hasText: 'Page not found' }).waitFor();
   await go('#/topic/does.not-exist');
   await page.locator('h1', { hasText: 'Unknown topic' }).waitFor();
   await go('#/topic/arch.trade-offs/activity/x');
   await page.locator('h1', { hasText: 'Unknown activity' }).waitFor();
-  await go('#/topic/arch.trade-offs');
-  await page.locator('h1', { hasText: 'not authored yet' }).waitFor();
 });
 
 await step('window resizing: layout adapts without errors', async () => {

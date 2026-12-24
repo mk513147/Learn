@@ -25,7 +25,7 @@ describe('the learning path', () => {
     expect(next?.lesson).toBeDefined();
     expect(adjacentLessons(next!.id).previous?.id).toBe('fund.how-code-executes');
     expect(adjacentLessons('fund.what-is-programming').previous).toBeUndefined();
-    expect(adjacentLessons('arch.trade-offs')).toEqual({}); // not authored
+    expect(adjacentLessons('does.not-exist')).toEqual({}); // not on the path
   });
 
   it('next lesson never needs a topic that comes later on the path', () => {
