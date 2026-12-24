@@ -793,6 +793,35 @@ await step('settings: light theme and reduced motion apply and persist', async (
   await page.locator('label', { hasText: 'Follow Windows' }).click();
 });
 
+// The real password is never in the repo: give it as CODE_ODYSSEY_PREVIEW_PASSWORD to also test unlocking.
+await step('settings: preview mode rejects a wrong password' + (process.env.CODE_ODYSSEY_PREVIEW_PASSWORD ? ', opens every topic, and turns off again' : ''), async () => {
+  await go('#/settings');
+  const card = page.locator('section.card', { has: page.locator('h2', { hasText: 'Preview mode' }) });
+  await card.waitFor();
+  await card.locator('input[type="password"]').fill('definitely not it');
+  await card.locator('button', { hasText: 'Unlock all topics' }).click();
+  await card.locator('.form-warning').waitFor({ timeout: 15000 });
+  assert((await page.locator('.preview-badge').count()) === 0, 'badge shown without preview mode');
+  const pw = process.env.CODE_ODYSSEY_PREVIEW_PASSWORD;
+  if (!pw) return;
+  await card.locator('input[type="password"]').fill(pw);
+  await card.locator('button', { hasText: 'Unlock all topics' }).click();
+  await page.locator('.preview-badge').waitFor({ timeout: 15000 });
+  const xpBefore = await xp();
+  await go('#/map');
+  await page.locator('g.node[data-topic="real.concurrent-updates"]').waitFor();
+  assert(!(await nodeClass('real.concurrent-updates')).includes('state-locked'), 'deep topic still locked in preview mode');
+  await go('#/topic/real.concurrent-updates');
+  await page.locator('.lesson-main').waitFor();
+  assert((await xp()) === xpBefore, 'opening a lesson in preview changed XP');
+  await go('#/settings');
+  await card.locator('button', { hasText: 'Turn off preview mode' }).click();
+  await page.locator('.preview-badge').waitFor({ state: 'detached' });
+  await go('#/map');
+  await page.locator('g.node[data-topic="real.concurrent-updates"]').waitFor();
+  assert((await nodeClass('real.concurrent-updates')).includes('state-locked'), 'topic not locked again after preview mode off');
+});
+
 await step('settings: every colour theme applies its palette and light/dark scheme', async () => {
   await go('#/settings');
   const expected = { ocean: ['dark', '#04121c'], forest: ['dark', '#07120c'], sunset: ['dark', '#140a14'], paper: ['light', '#f6f0e4'], dark: ['dark', '#060a15'] };

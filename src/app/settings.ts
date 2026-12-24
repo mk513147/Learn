@@ -36,6 +36,8 @@ export interface Settings {
   trackpadScroll: TrackpadScroll;
   /** Desktop app: look for a new version when the app starts (needs internet; skipped when offline). */
   checkForUpdates: boolean;
+  /** Testing feature: every topic is open, whatever its prerequisites. Unlocked with a password in Settings. */
+  previewMode: boolean;
 }
 
 export const defaultSettings: Settings = {
@@ -46,6 +48,7 @@ export const defaultSettings: Settings = {
   showMinimap: true,
   trackpadScroll: 'zoom',
   checkForUpdates: true,
+  previewMode: false,
 };
 
 /** Accepts any stored value and returns valid settings, falling back per field. */
@@ -61,5 +64,7 @@ export function parseSettings(raw: unknown): Settings {
     showMinimap: typeof r.showMinimap === 'boolean' ? r.showMinimap : defaultSettings.showMinimap,
     trackpadScroll: r.trackpadScroll === 'pan' || r.trackpadScroll === 'zoom' ? r.trackpadScroll : defaultSettings.trackpadScroll,
     checkForUpdates: typeof r.checkForUpdates === 'boolean' ? r.checkForUpdates : defaultSettings.checkForUpdates,
+    // A build without preview mode ignores a stored "on".
+    previewMode: __PREVIEW_MODE__ && r.previewMode === true,
   };
 }

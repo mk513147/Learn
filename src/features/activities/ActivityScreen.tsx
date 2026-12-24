@@ -36,9 +36,10 @@ export function ActivityScreen({ topicId, activityId }: { topicId: string; activ
   const topic = getTopic(topicId);
   const activity = getActivity(topicId, activityId);
   const progress = useAppState((s) => s.progress);
+  const preview = useAppState((s) => s.settings.previewMode);
   if (!topic) return <MissingContent what="topic" id={topicId} />;
   if (!activity) return <MissingContent what="activity" id={`${topicId}/${activityId}`} />;
-  if (nodeState(progress, topic) === 'locked') {
+  if (nodeState(progress, topic, preview) === 'locked') {
     return (
       <div className="center-message">
         <h1>🔒 This activity is locked</h1>

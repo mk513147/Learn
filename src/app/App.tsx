@@ -83,6 +83,7 @@ function TopBar({ route }: { route: Route }) {
   const saveStatus = useAppState((s) => s.saveStatus);
   const saveError = useAppState((s) => s.saveError);
   const storageKind = useAppState((s) => s.storageKind);
+  const preview = useAppState((s) => s.settings.previewMode);
   const { level, intoLevel, levelSize } = levelFromXp(xp);
   const tab = (name: Route['name'], label: string, target: Route) => (
     <button className={`nav-tab${route.name === name || (name === 'map' && (route.name === 'lesson' || route.name === 'activity')) ? ' active' : ''}`} onClick={() => navigate(target)} aria-current={route.name === name ? 'page' : undefined}>
@@ -106,6 +107,11 @@ function TopBar({ route }: { route: Route }) {
         {tab('settings', 'Settings', { name: 'settings' })}
       </nav>
       <div className="top-bar-right">
+        {preview && (
+          <button className="preview-badge" onClick={() => navigate({ name: 'settings' })} title="Every topic is open for testing. Turn it off in Settings.">
+            Preview mode
+          </button>
+        )}
         <div className="level" title={`${xp} XP total`}>
           <span className="level-badge">Lv {level}</span>
           <div className="meter xp-meter" role="progressbar" aria-label="Progress to next level" aria-valuemin={0} aria-valuemax={levelSize} aria-valuenow={intoLevel}>

@@ -63,9 +63,13 @@ export function prerequisitesMet(p: UserProgress, topic: Topic): boolean {
   return topic.prerequisites.every((id) => isMastered(p, id));
 }
 
-export function nodeState(p: UserProgress, topic: Topic): NodeState {
+/**
+ * `unlockAll` is preview mode (a testing feature): topics whose prerequisites are
+ * not met are shown as open instead of locked. Progress itself is never changed.
+ */
+export function nodeState(p: UserProgress, topic: Topic, unlockAll = false): NodeState {
   if (isMastered(p, topic.id)) return 'mastered';
-  if (!prerequisitesMet(p, topic)) return 'locked';
+  if (!unlockAll && !prerequisitesMet(p, topic)) return 'locked';
   const started = Boolean(p.topics[topic.id]) ||
     (topic.lesson?.activities.some((a) => (p.activities[activityKey(topic.id, a.id)]?.attempts ?? 0) > 0) ?? false);
   return started ? 'in-progress' : 'available';
@@ -174,15 +178,16 @@ export function saveNote(p: UserProgress, topicId: TopicId, note: string, now: D
 /**
  * Apply an activity result. Idempotent per submissionId.
  * Mastery requires every activity in `masteryRequires` to be passed.
+ * `unlockAll` (preview mode) accepts results for topics whose prerequisites are not met.
  */
-export function submitResult(p: UserProgress, curriculum: Curriculum, s: Submission, now: Date): SubmissionOutcome {
+export function submitResult(p: UserProgress, curriculum: Curriculum, s: Submission, now: Date, unlockAll = false): SubmissionOutcome {
   const noChange = (): SubmissionOutcome => ({ progress: p, duplicate: true, xpGained: 0, newlyMastered: false, reviewCompleted: false, newAchievements: [] });
   if (p.recentSubmissions.includes(s.submissionId)) return noChange();
 
   const topic = curriculum.getTopic(s.topicId);
   const activity = topic?.lesson?.activities.find((a) => a.id === s.activityId);
   if (!topic || !activity) throw new Error(`Unknown activity ${s.topicId}/${s.activityId}`);
-  if (!prerequisitesMet(p, topic)) throw new Error(`Prerequisites for ${topic.id} are not mastered`);
+  if (!unlockAll && !prerequisitesMet(p, topic)) throw new Error(`Prerequisites for ${topic.id} are not mastered`);
 
   const iso = now.toISOString();
   const score = Math.min(1, Math.max(0, Number.isFinite(s.score) ? s.score : 0));

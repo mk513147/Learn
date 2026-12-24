@@ -162,7 +162,7 @@ class AppStore {
 
   submit = (s: Submission): SubmissionOutcome | null => {
     try {
-      const outcome = submitResult(this.state.progress, curriculum, s, new Date());
+      const outcome = submitResult(this.state.progress, curriculum, s, new Date(), this.state.settings.previewMode);
       if (outcome.duplicate) return outcome;
       this.setProgress(outcome.progress);
       if (outcome.newlyMastered) {

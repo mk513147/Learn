@@ -14,24 +14,26 @@ import { ACTIVITY_KIND_LABEL } from '../activities/labels';
 /** Where "Next" goes after a given activity: the next activity, else the next lesson. */
 export function useNextAfter(topic: Topic, activity: Activity): { label: string; go(): void } | null {
   const progress = useAppState((s) => s.progress);
+  const preview = useAppState((s) => s.settings.previewMode);
   const flow = activityFlow(topic.lesson!);
   const i = flow.findIndex((a) => a.id === activity.id);
   const nextActivity = flow[i + 1];
   if (nextActivity) return { label: `Next: ${nextActivity.title}`, go: () => navigate({ name: 'activity', topicId: topic.id, activityId: nextActivity.id }) };
   const { next } = adjacentLessons(topic.id);
-  if (next && nodeState(progress, next) !== 'locked') return { label: `Next lesson: ${next.title}`, go: () => navigate({ name: 'lesson', topicId: next.id }) };
+  if (next && nodeState(progress, next, preview) !== 'locked') return { label: `Next lesson: ${next.title}`, go: () => navigate({ name: 'lesson', topicId: next.id }) };
   return null;
 }
 
 /** Back / next bar under an activity, with the lesson's activities as numbered steps. */
 export function ActivityPager({ topic, activity }: { topic: Topic; activity: Activity }) {
   const progress = useAppState((s) => s.progress);
+  const preview = useAppState((s) => s.settings.previewMode);
   const flow = activityFlow(topic.lesson!);
   const i = flow.findIndex((a) => a.id === activity.id);
   const prev = flow[i - 1];
   const next = flow[i + 1];
   const { next: nextLesson } = adjacentLessons(topic.id);
-  const nextLessonOpen = nextLesson ? nodeState(progress, nextLesson) !== 'locked' : false;
+  const nextLessonOpen = nextLesson ? nodeState(progress, nextLesson, preview) !== 'locked' : false;
   const passed = (a: Activity) => Boolean(progress.activities[activityKey(topic.id, a.id)]?.passed);
   const remaining = topic.lesson!.masteryRequires.filter((id) => !progress.activities[activityKey(topic.id, id)]?.passed).length;
 
@@ -87,8 +89,9 @@ export function ActivityPager({ topic, activity }: { topic: Topic; activity: Act
 /** Previous / next lesson cards at the end of a lesson. */
 export function LessonPager({ topic }: { topic: Topic }) {
   const progress = useAppState((s) => s.progress);
+  const preview = useAppState((s) => s.settings.previewMode);
   const { previous, next } = adjacentLessons(topic.id);
-  const nextLocked = next ? nodeState(progress, next) === 'locked' : false;
+  const nextLocked = next ? nodeState(progress, next, preview) === 'locked' : false;
   const missing = next && nextLocked ? missingPrerequisites(progress, next).map((id) => getTopic(id)?.title ?? id) : [];
 
   return (

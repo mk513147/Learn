@@ -12,7 +12,8 @@ export function TopicPanel({ topicId, onClose, onJump }: { topicId: string; onCl
   const topic = getTopic(topicId)!;
   const module = getModule(topic.moduleId)!;
   const progress = useAppState((s) => s.progress);
-  const state = nodeState(progress, topic);
+  const preview = useAppState((s) => s.settings.previewMode);
+  const state = nodeState(progress, topic, preview);
   const missing = missingPrerequisites(progress, topic);
   const lesson = topic.lesson;
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -50,7 +51,7 @@ export function TopicPanel({ topicId, onClose, onJump }: { topicId: string; onCl
           <ul className="prereq-list">
             {topic.prerequisites.map((id) => {
               const p = getTopic(id)!;
-              const s = nodeState(progress, p);
+              const s = nodeState(progress, p, preview);
               return (
                 <li key={id}>
                   <button className={`prereq state-${s}`} onClick={() => onJump(id)}>

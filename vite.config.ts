@@ -43,7 +43,11 @@ function cspPlugin(): Plugin {
 // or `vite preview` — no CDN, no absolute origin assumptions.
 export default defineConfig({
   base: './',
-  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+    // Preview mode (unlock every topic for testing). Build with CODE_ODYSSEY_PREVIEW=off to remove it.
+    __PREVIEW_MODE__: JSON.stringify(process.env.CODE_ODYSSEY_PREVIEW !== 'off'),
+  },
   plugins: [react(), cspPlugin()],
   build: {
     target: 'es2022',

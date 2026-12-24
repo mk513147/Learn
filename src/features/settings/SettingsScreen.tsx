@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { THEMES } from '../../app/settings';
 import { store, useAppState } from '../../app/store';
 import { UpdatesCard } from '../updates/UpdateViews';
+import { PreviewCard } from './PreviewCard';
 import { backupFileName, createBackup, MAX_BACKUP_BYTES, parseBackup, type BackupFile } from '../../persistence/backup';
 
 const STORAGE_LABEL = { indexeddb: 'IndexedDB (recommended)', localstorage: 'localStorage (fallback)', memory: 'Memory only — NOT saved' } as const;
@@ -154,6 +155,8 @@ export function SettingsScreen() {
       </section>
 
       <UpdatesCard />
+
+      {__PREVIEW_MODE__ && <PreviewCard />}
 
       <section className="card">
         <h2>About</h2>

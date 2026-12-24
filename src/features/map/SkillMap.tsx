@@ -67,6 +67,7 @@ interface Props {
 export const SkillMap = forwardRef<SkillMapHandle, Props>(function SkillMap({ selectedId, onSelect, showMinimap }, ref) {
   const layout = getLayout();
   const progress = useAppState((s) => s.progress);
+  const preview = useAppState((s) => s.settings.previewMode);
   const trackpadScroll = useAppState((s) => s.settings.trackpadScroll);
   const trackpadScrollRef = useRef(trackpadScroll);
   trackpadScrollRef.current = trackpadScroll;
@@ -81,24 +82,28 @@ export const SkillMap = forwardRef<SkillMapHandle, Props>(function SkillMap({ se
 
   const states = useMemo(() => {
     const m = new Map<string, NodeState>();
-    for (const n of layout.nodes) m.set(n.topic.id, nodeState(progress, n.topic));
+    for (const n of layout.nodes) m.set(n.topic.id, nodeState(progress, n.topic, preview));
     return m;
-  }, [progress, layout]);
+  }, [progress, layout, preview]);
 
   // Detect nodes that became available since the last render → play the unlock animation once.
   const prevStates = useRef<Map<string, NodeState> | null>(null);
+  const prevPreview = useRef(preview);
   const [justUnlocked, setJustUnlocked] = useState<Set<string>>(new Set());
   useEffect(() => {
     const prev = prevStates.current;
     prevStates.current = states;
-    if (!prev) return;
+    // Turning preview mode on opens many topics at once: no unlock animation for that.
+    const previewChanged = prevPreview.current !== preview;
+    prevPreview.current = preview;
+    if (!prev || previewChanged) return;
     const unlocked = new Set<string>();
     for (const [id, s] of states) if (prev.get(id) === 'locked' && s !== 'locked') unlocked.add(id);
     if (unlocked.size === 0) return;
     setJustUnlocked(unlocked);
     const t = window.setTimeout(() => setJustUnlocked(new Set()), 1800);
     return () => window.clearTimeout(t);
-  }, [states]);
+  }, [states, preview]);
 
   /* ---------------- viewport ---------------- */
 

@@ -9,7 +9,7 @@ It needs no accounts, internet connection or AI services. Progress stays on the 
 | Area | State |
 |---|---|
 | Windows desktop app (Tauri 2) | **Built and verified.** 3.2 MB NSIS installer and 3.8 MB MSI. 46/46 end-to-end checks pass inside the packaged app. See [`src-tauri/README.md`](src-tauri/README.md). |
-| Web app (React 19, TypeScript strict mode, Vite) | 167 unit tests, and 271/271 end-to-end checks in Microsoft Edge, which open every lesson and activity. See [verification report](docs/implementation/verification-report.md). |
+| Web app (React 19, TypeScript strict mode, Vite) | 171 unit tests, and 272/272 end-to-end checks in Microsoft Edge, which open every lesson and activity. See [verification report](docs/implementation/verification-report.md). |
 | Curriculum map | 12 modules, 214 topics, with prerequisites |
 | Fully authored lessons | All 214 topics in all 12 modules, from Programming Fundamentals to Real-World Engineering. Written for complete beginners: no forward references, short sentences, an analogy and an animated walk-through, diagram or message sequence in each. These rules are checked by `npm test`, which also runs every walk-through, code lab and "what does this print?" answer to prove it is correct; see the [content style guide](docs/product/content-style-guide.md). |
 
@@ -27,7 +27,10 @@ npm run test:e2e     # after `npm run build`: end-to-end run in headless Microso
 npm run typecheck
 npm run check:page-labs   # in Edge: every page lab's solution passes all its checks, and its starter fails one
 node scripts/gen-curriculum-map.ts   # regenerate docs/product/curriculum-map.md
+npm run preview-password -- "<password>"   # set the Settings → Preview mode password (stores only a salted hash)
 ```
+
+**Preview mode** (for testers) opens every topic without changing progress. It is turned on in Settings with a password. Only a salted PBKDF2 hash is kept, in `src/app/previewKey.ts`; the repository is public, so pick a long password. Build with `CODE_ODYSSEY_PREVIEW=off` to remove the feature from the app entirely. To test the unlock end to end, run `test:e2e` with `CODE_ODYSSEY_PREVIEW_PASSWORD` set.
 
 `test:e2e` uses the installed Microsoft Edge through `playwright-core` and blocks every non-localhost request. It writes results to `test-results/e2e-results.json` and screenshots to `test-results/screens/`.
 

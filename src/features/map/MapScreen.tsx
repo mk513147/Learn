@@ -11,6 +11,7 @@ export function MapScreen({ topicId }: { topicId?: string }) {
   const mapRef = useRef<SkillMapHandle>(null);
   const showMinimap = useAppState((s) => s.settings.showMinimap);
   const progress = useAppState((s) => s.progress);
+  const preview = useAppState((s) => s.settings.previewMode);
   const selected = topicId && getTopic(topicId) ? topicId : undefined;
 
   const select = (id: string) => navigate({ name: 'map', topicId: id }, { replace: Boolean(selected) });
@@ -31,7 +32,7 @@ export function MapScreen({ topicId }: { topicId?: string }) {
     let mastered = 0;
     let available = 0;
     for (const t of topics) {
-      const s = nodeState(progress, t);
+      const s = nodeState(progress, t, preview);
       if (s === 'mastered') mastered++;
       else if (s !== 'locked') available++;
     }

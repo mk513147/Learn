@@ -3,7 +3,7 @@ import { getModule, getTopic, topicGlossary } from '../../content/registry';
 import type { Activity, LessonSection, Topic } from '../../content/types';
 import { navigate } from '../../app/router';
 import { store, useAppState } from '../../app/store';
-import { activityKey, isReviewDue, missingPrerequisites, nodeState } from '../../engine/progress/engine';
+import { activityKey, isReviewDue, missingPrerequisites, nodeState, prerequisitesMet } from '../../engine/progress/engine';
 import { CodeBlock } from '../../ui/CodeBlock';
 import { GlossaryContext, RichText, inline } from '../../ui/RichText';
 import { ACTIVITY_KIND_LABEL } from '../activities/labels';
@@ -15,8 +15,9 @@ import { PreviewSection } from './PreviewSection';
 export function LessonScreen({ topicId }: { topicId: string }) {
   const topic = getTopic(topicId);
   const progress = useAppState((s) => s.progress);
+  const preview = useAppState((s) => s.settings.previewMode);
   if (!topic) return <MissingContent what="topic" id={topicId} />;
-  const state = nodeState(progress, topic);
+  const state = nodeState(progress, topic, preview);
   if (!topic.lesson) return <MissingContent what="lesson" id={topicId} topic={topic} />;
   if (state === 'locked') return <LockedTopic topic={topic} />;
   return <Lesson topic={topic} />;
@@ -27,11 +28,14 @@ function Lesson({ topic }: { topic: Topic }) {
   const module = getModule(topic.moduleId)!;
   const progress = useAppState((s) => s.progress);
   const mainRef = useRef<HTMLElement>(null);
-  const state = nodeState(progress, topic);
+  const preview = useAppState((s) => s.settings.previewMode);
+  const state = nodeState(progress, topic, preview);
+  // Open only because of preview mode: just looking does not mark the topic as started.
+  const openByPreviewOnly = !prerequisitesMet(progress, topic);
   const reviewDue = isReviewDue(progress, topic.id, new Date());
 
   useEffect(() => {
-    store.startTopic(topic.id);
+    if (!openByPreviewOnly) store.startTopic(topic.id);
     mainRef.current?.focus();
   }, [topic.id]);
 

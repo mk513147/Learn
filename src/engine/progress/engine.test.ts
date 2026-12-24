@@ -54,6 +54,18 @@ describe('node states', () => {
     expect(nodeState(p, getTopic('fund.variables')!)).toBe('mastered');
   });
 
+  it('preview mode (unlockAll) opens locked topics without touching progress', () => {
+    const p = createProgress(t0);
+    const before = JSON.stringify(p);
+    expect(nodeState(p, getTopic('fund.variables')!, true)).toBe('available');
+    expect(nodeState(p, getTopic('real.concurrent-updates')!, true)).not.toBe('locked');
+    expect(JSON.stringify(p)).toBe(before);
+    const m = pass(p, 'fund.what-is-programming', 'trace-check').progress;
+    expect(nodeState(m, getTopic('fund.what-is-programming')!, true)).toBe('mastered');
+    const r = submitResult(p, curriculum, { submissionId: sid(), topicId: 'fund.variables', activityId: 'variables-check', score: 1, passed: true }, t0, true);
+    expect(r.xpGained).toBeGreaterThan(0);
+  });
+
   it('rejects submissions for topics whose prerequisites are not mastered', () => {
     expect(() => pass(createProgress(t0), 'fund.functions', 'scope-check')).toThrow(/Prerequisites/);
   });
