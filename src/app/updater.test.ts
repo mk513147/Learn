@@ -78,7 +78,8 @@ describe('updater', () => {
     expect(order).toEqual(['save']);
     expect(calls.install).toBe(1);
     expect(seen).toContain(400);
-    expect(u.get()).toMatchObject({ phase: 'installing', downloaded: 1000, total: 1000 });
+    // The fake install returns, as on macOS (on Windows the installer closes the app first).
+    expect(u.get()).toMatchObject({ phase: 'restart-needed', downloaded: 1000, total: 1000 });
   });
 
   it('does not install when progress could not be saved', async () => {

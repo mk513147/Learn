@@ -16,6 +16,7 @@ function Notes({ text }: { text?: string }) {
 }
 
 function Progress({ s }: { s: UpdaterState }) {
+  if (s.phase === 'restart-needed') return <p className="form-ok" role="status">Update installed. Quit Code Odyssey and open it again to start the new version.</p>;
   if (s.phase === 'installing') return <p className="muted small" role="status">Starting the installer… Code Odyssey will close and reopen by itself.</p>;
   const pct = s.total ? Math.min(100, Math.round((s.downloaded / s.total) * 100)) : undefined;
   return (
@@ -33,7 +34,7 @@ function Progress({ s }: { s: UpdaterState }) {
 /** Shown under the top bar when a new version is found (until "Later"). */
 export function UpdateBanner() {
   const s = useUpdater((x) => x);
-  const busy = s.phase === 'downloading' || s.phase === 'installing';
+  const busy = s.phase === 'downloading' || s.phase === 'installing' || s.phase === 'restart-needed';
   if (!s.update || !(s.phase === 'available' || busy)) return null;
   if (s.phase === 'available' && s.dismissedVersion === s.update.version) return null;
   return (
@@ -42,7 +43,7 @@ export function UpdateBanner() {
         <strong>Version {s.update.version} is available</strong>
         <span className="muted small"> (you have {s.update.currentVersion})</span>
         <Notes text={s.update.notes} />
-        {busy ? <Progress s={s} /> : <p className="muted small">Your progress is saved first and stays on this computer. The app restarts by itself.</p>}
+        {busy ? <Progress s={s} /> : <p className="muted small">Your progress is saved first and stays on this computer.</p>}
       </div>
       {!busy && (
         <div className="button-row">
@@ -59,7 +60,7 @@ export function UpdatesCard() {
   const s = useUpdater((x) => x);
   const auto = useAppState((x) => x.settings.checkForUpdates);
   const supported = s.phase !== 'unsupported';
-  const busy = s.phase === 'checking' || s.phase === 'downloading' || s.phase === 'installing';
+  const busy = s.phase === 'checking' || s.phase === 'downloading' || s.phase === 'installing' || s.phase === 'restart-needed';
   return (
     <section className="card" data-testid="updates-card">
       <h2>Updates</h2>
@@ -86,7 +87,7 @@ export function UpdatesCard() {
           <div role="status" aria-live="polite">
             {s.phase === 'up-to-date' && <p className="form-ok">You have the latest version.</p>}
             {s.phase === 'error' && <p className="form-warning">{s.error}</p>}
-            {(s.phase === 'available' || s.phase === 'downloading' || s.phase === 'installing') && s.update && (
+            {(s.phase === 'available' || s.phase === 'downloading' || s.phase === 'installing' || s.phase === 'restart-needed') && s.update && (
               <div className="callout">
                 <strong>Version {s.update.version} is available.</strong>
                 <Notes text={s.update.notes} />

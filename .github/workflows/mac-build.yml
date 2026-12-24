@@ -1,0 +1,73 @@
+# Builds the macOS app (one universal build for Apple Silicon and Intel Macs).
+# Started by `npm run release:mac -- <version>`, which then signs the update
+# package locally with the updater key (the key never goes to GitHub) and
+# attaches the files to that version's GitHub release.
+#
+# Not signed or notarised by Apple: Mac users open it once via
+# System Settings > Privacy & Security > Open Anyway (see README).
+name: mac-build
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to build (must match tauri.conf.json on the chosen branch)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the version
+        env:
+          WANT: ${{ inputs.version }}
+        run: |
+          HAVE=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          if [ "$HAVE" != "$WANT" ]; then echo "tauri.conf.json has $HAVE, expected $WANT"; exit 1; fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - name: Unit and content tests
+        run: npx vitest run
+
+      # Updater signing happens later, on the release machine, so no key is needed here.
+      - name: Build the app
+        run: npx tauri build --target universal-apple-darwin --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - name: Package for download and for the in-app updater
+        env:
+          VERSION: ${{ inputs.version }}
+          COPYFILE_DISABLE: '1'
+        run: |
+          B=src-tauri/target/universal-apple-darwin/release/bundle
+          mkdir -p out
+          cp "$B"/dmg/*.dmg "out/CodeOdyssey_${VERSION}_universal.dmg"
+          # The updater expects a .tar.gz whose top folder is the .app bundle.
+          tar -czf "out/CodeOdyssey_${VERSION}_universal.app.tar.gz" -C "$B/macos" "Code Odyssey.app"
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-${{ inputs.version }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 7

@@ -20,6 +20,7 @@ export type UpdatePhase =
   | 'available'
   | 'downloading'
   | 'installing'
+  | 'restart-needed' // macOS: the new version is installed and starts at the next launch
   | 'error';
 
 export interface UpdateInfo {
@@ -99,7 +100,7 @@ export class Updater {
    * offline is normal for this app and must not nag the learner.
    */
   check = async ({ silent = false } = {}): Promise<void> => {
-    const busy: UpdatePhase[] = ['unsupported', 'checking', 'downloading', 'installing'];
+    const busy: UpdatePhase[] = ['unsupported', 'checking', 'downloading', 'installing', 'restart-needed'];
     if (busy.includes(this.state.phase)) return;
     const before = this.state;
     this.set({ phase: 'checking', error: undefined });
@@ -135,8 +136,8 @@ export class Updater {
         else this.set({ phase: 'installing' });
       });
       // On Windows the installer takes over and this app exits; this line is only
-      // reached on platforms that need a manual restart.
-      this.set({ phase: 'installing' });
+      // reached on macOS, where the app is replaced in place and must be reopened.
+      this.set({ phase: 'restart-needed' });
     } catch (e) {
       this.set({ phase: 'error', error: friendlyError(e) });
     }

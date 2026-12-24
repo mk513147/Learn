@@ -4,11 +4,21 @@ An offline desktop learning game for software engineering. You explore a map of 
 
 It needs no accounts, internet connection or AI services. Progress stays on the computer, and you can export and import it as a file.
 
+## Installing
+
+Download the latest version from the [Releases page](https://github.com/mk513147/Learn/releases/latest).
+
+- **Windows:** run `CodeOdyssey_<version>_x64-setup.exe`.
+- **macOS** (Apple Silicon and Intel, macOS 10.15 or later): open `CodeOdyssey_<version>_universal.dmg` and drag Code Odyssey into Applications.
+
+> **Note for Mac users:** the Mac app is not signed or notarised by Apple, so macOS blocks it the first time. Open it once, close the warning, then go to **System Settings → Privacy & Security** and click **Open Anyway**. If macOS says the app "is damaged", run `xattr -cr "/Applications/Code Odyssey.app"` in Terminal and open it again. You install it at your own discretion; after the first open it starts normally and updates itself like the Windows app.
+
 ## Status
 
 | Area | State |
 |---|---|
 | Windows desktop app (Tauri 2) | **Built and verified.** 3.2 MB NSIS installer and 3.8 MB MSI. 46/46 end-to-end checks pass inside the packaged app. See [`src-tauri/README.md`](src-tauri/README.md). |
+| macOS desktop app | Universal build (Apple Silicon and Intel) made on GitHub Actions. Not signed by Apple; see [Installing](#installing). |
 | Web app (React 19, TypeScript strict mode, Vite) | 171 unit tests, and 272/272 end-to-end checks in Microsoft Edge, which open every lesson and activity. See [verification report](docs/implementation/verification-report.md). |
 | Curriculum map | 12 modules, 214 topics, with prerequisites |
 | Fully authored lessons | All 214 topics in all 12 modules, from Programming Fundamentals to Real-World Engineering. Written for complete beginners: no forward references, short sentences, an analogy and an animated walk-through, diagram or message sequence in each. These rules are checked by `npm test`, which also runs every walk-through, code lab and "what does this print?" answer to prove it is correct; see the [content style guide](docs/product/content-style-guide.md). |
@@ -85,6 +95,8 @@ docs/                 research, product, architecture and implementation documen
 2. Run `npm run release -- <version>`. Add `--dry-run` to build without uploading.
    - The script sets the version in all four files, runs the tests, builds and signs the installer, writes `latest.json` and creates the GitHub release.
    - It needs the GitHub CLI logged in (`gh auth login`) and the updater key at `%USERPROFILE%\.tauri\code-odyssey-updater.key`.
-3. Installed apps offer the update the next time they start while online. New users download the installer from the repository's Releases page.
+3. Commit and push the version bump, then run `npm run release:mac -- <version>`.
+   - It builds the Mac app on GitHub Actions (`.github/workflows/mac-build.yml`), waits for it, signs the Mac update package on this computer (the updater key never goes to GitHub), and adds the `.dmg`, the update package and the Mac entries in `latest.json` to the same release.
+4. Installed apps offer the update the next time they start while online. New users download the installer from the repository's Releases page.
 
 **Never lose the updater key.** Without it, installed apps cannot accept any further update and everyone must reinstall by hand.

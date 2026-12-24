@@ -78,7 +78,7 @@ export function SettingsScreen() {
         <fieldset className="field">
           <legend>Motion</legend>
           <div className="segmented">
-            {([['system', 'Follow Windows'], ['reduced', 'Reduced'], ['full', 'Full']] as const).map(([v, label]) => (
+            {([['system', 'Follow system'], ['reduced', 'Reduced'], ['full', 'Full']] as const).map(([v, label]) => (
               <label key={v} className={settings.motion === v ? 'active' : ''}>
                 <input type="radio" name="motion" checked={settings.motion === v} onChange={() => store.updateSettings({ motion: v })} />
                 {label}

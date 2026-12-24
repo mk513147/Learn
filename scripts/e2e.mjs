@@ -790,7 +790,7 @@ await step('settings: light theme and reduced motion apply and persist', async (
   assert((await page.evaluate(() => document.documentElement.dataset.theme)) === 'light', 'theme not persisted');
   assert((await page.evaluate(() => document.documentElement.dataset.motion)) === 'reduced', 'reduced motion not applied');
   await page.locator('label', { hasText: 'Dark' }).click();
-  await page.locator('label', { hasText: 'Follow Windows' }).click();
+  await page.locator('label', { hasText: 'Follow system' }).click();
 });
 
 // The real password is never in the repo: give it as CODE_ODYSSEY_PREVIEW_PASSWORD to also test unlocking.
