@@ -924,7 +924,20 @@ const DEVOPS = [
   'ops.dev-vs-prod', 'ops.domains-dns', 'ops.hosting', 'ops.ssl', 'ops.reverse-proxy', 'ops.docker', 'ops.ci-cd',
   'ops.deploy-strategies', 'ops.migrations-deploy', 'ops.rollbacks', 'ops.monitoring',
 ];
-const AUTHORED_LATER = [...REACT, ...BACKEND, ...DATABASES, ...SECURITY, ...TESTING, ...DEVOPS];
+const ARCHITECTURE = [
+  'arch.monolith', 'arch.layered', 'arch.modular-monolith', 'arch.microservices', 'arch.api-gateway', 'arch.caching',
+  'arch.queues', 'arch.object-storage', 'arch.scaling', 'arch.load-balancing', 'arch.db-scaling',
+  'arch.high-availability', 'arch.fault-tolerance', 'arch.event-driven', 'arch.distributed', 'arch.consistency',
+  'arch.trade-offs',
+];
+const REAL_WORLD = [
+  'real.session-expiry', 'real.duplicate-submissions', 'real.concurrent-updates', 'real.db-failure',
+  'real.network-interruptions', 'real.slow-apis', 'real.invalid-tokens', 'real.permission-violations',
+  'real.stale-data', 'real.upload-failures', 'real.corrupted-files', 'real.retry-logic', 'real.partial-transactions',
+  'real.failed-payments', 'real.data-inconsistency', 'real.memory-leaks', 'real.bottlenecks', 'real.deploy-failures',
+  'real.bad-migrations', 'real.restore-backup', 'real.data-recovery',
+];
+const AUTHORED_LATER = [...REACT, ...BACKEND, ...DATABASES, ...SECURITY, ...TESTING, ...DEVOPS, ...ARCHITECTURE, ...REAL_WORLD];
 await step('fundamentals: a backup with the whole module mastered unlocks every lesson', async () => {
   const data = JSON.parse(readFileSync(backupPath, 'utf8'));
   const now = new Date().toISOString();

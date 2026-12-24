@@ -9,9 +9,9 @@ It needs no accounts, internet connection or AI services. Progress stays on the 
 | Area | State |
 |---|---|
 | Windows desktop app (Tauri 2) | **Built and verified.** 3.2 MB NSIS installer and 3.8 MB MSI. 46/46 end-to-end checks pass inside the packaged app. See [`src-tauri/README.md`](src-tauri/README.md). |
-| Web app (React 19, TypeScript strict mode, Vite) | 108 unit tests, and 111/111 end-to-end checks in Microsoft Edge. See [verification report](docs/implementation/verification-report.md). |
+| Web app (React 19, TypeScript strict mode, Vite) | 167 unit tests, and 271/271 end-to-end checks in Microsoft Edge, which open every lesson and activity. See [verification report](docs/implementation/verification-report.md). |
 | Curriculum map | 12 modules, 214 topics, with prerequisites |
-| Fully authored lessons | 77 topics, including all 17 in Programming Fundamentals, all 20 in the JavaScript & TypeScript Deep Dive, all 22 in How the Web Works and all 16 in HTML, CSS & Frontend Fundamentals. Written for complete beginners: no forward references, short sentences, an analogy and an animated walk-through, diagram or message sequence in each. These rules are checked by `npm test`, which also runs every walk-through, code lab and "what does this print?" answer to prove it is correct; see the [content style guide](docs/product/content-style-guide.md). Unauthored topics are shown as *outline only*. |
+| Fully authored lessons | All 214 topics in all 12 modules, from Programming Fundamentals to Real-World Engineering. Written for complete beginners: no forward references, short sentences, an analogy and an animated walk-through, diagram or message sequence in each. These rules are checked by `npm test`, which also runs every walk-through, code lab and "what does this print?" answer to prove it is correct; see the [content style guide](docs/product/content-style-guide.md). |
 
 ## Commands
 
