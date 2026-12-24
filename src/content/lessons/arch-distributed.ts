@@ -193,7 +193,7 @@ const faultTolerance: Lesson = {
         'Look at the evidence: how long does the loop wait between tries? How many tries does it make?',
         'Count the tries, and stop after MAX_TRIES even if the service never works.',
         'Before each new try, call `wait(...)`. Start the backoff at BASE_MS and double it after each failure, but never above CAP_MS.',
-        'Jitter: pass `random() * backoff` to wait, not just `backoff`. With random giving 1, the waits are 100, 200, 400.',
+        'Jitter: pass `random() * backoff` to wait, not just `backoff`. The tests swap in a random that always gives 1, so the waits they expect are 100, 200, 400.',
       ],
       ticket: {
         title: 'OPS-311: Stock service down for 9 minutes after a 2-second blip',
@@ -380,7 +380,7 @@ const eventDriven: Lesson = {
     {
       kind: 'text',
       heading: 'Three ways to use events',
-      body: '- **[[event notification|Event notification]].** The event is small: "order 42 was placed". A subscriber that needs more asks the order code for the details. Simple, but it adds calls back to the producer.\n- **[[event-carried state transfer|Event-carried state transfer]].** The event carries everything: the items, the prices, the address. Subscribers keep their own copy, so they never need to ask. Their copy may be a little behind, though.\n- **[[event sourcing|Event sourcing]].** The events themselves are the record. There is no "current balance" stored anywhere. You work it out by replaying every event in order. You get a full history, but the design is harder to change.',
+      body: '- **[[event notification|Event notification]].** The event is small: "order 42 was placed". A subscriber that needs more asks the order code for the details. Simple, but it adds calls back to the producer.\n- **[[event-carried state transfer|Event-carried state transfer]].** The event carries everything: the items, the prices, the address. Subscribers keep their own copy, so they never need to ask. Their copy may be a little behind, though.\n- **[[event sourcing|Event sourcing]].** The events themselves are the record. The events themselves are the main record. Any "current balance" is worked out by replaying every event in order, and can always be rebuilt that way. Real systems usually also keep a saved copy of the result, so they do not replay everything on each read. You get a full history, but the design is harder to change.',
     },
     {
       kind: 'trace',
@@ -772,7 +772,7 @@ const distributed: Lesson = {
             { id: 'c', text: 'Neither, until the network heals', feedback: 'The group of 3 is a majority of 5, so it can carry on.' },
           ],
           correct: ['a'],
-          explanation: 'A decision needs a majority of all the nodes: 3 of 5. Only one group can ever have that, so there is never more than one leader.',
+          explanation: 'A decision needs a majority of all the nodes: 3 of 5. Only one group can ever have that. An old leader cut off in the group of 2 may still think it leads. But it cannot get any change accepted, so the changes never clash.',
         },
       ],
     },
