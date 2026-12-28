@@ -13,6 +13,7 @@ import { MatchActivityView } from './MatchActivity';
 import { OrderActivityView } from './OrderActivity';
 import { QuizActivityView } from './QuizActivity';
 import { JavaSetupView } from './JavaSetup';
+import { ProjectActivityView } from './ProjectActivity';
 import { TerminalActivityView } from './TerminalActivity';
 
 // The code editor bundle (CodeMirror) is only loaded when a code activity opens.
@@ -119,6 +120,7 @@ function ActivityHost({ topic, activity }: { topic: Topic; activity: Activity })
           </Suspense>
         )}
         {activity.kind === 'java-setup' && <JavaSetupView topic={topic} activity={activity} report={report} />}
+        {activity.kind === 'project' && <ProjectActivityView topic={topic} activity={activity} report={report} />}
         {activity.kind === 'java' && (
           <Suspense fallback={<div className="loading">Loading Java lab…</div>}>
             <JavaActivityView topic={topic} activity={activity} report={report} />

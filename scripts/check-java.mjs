@@ -81,7 +81,8 @@ for (const t of mine) {
         if (printed !== said) problems.push(`${t.id} › trace "${s.heading}"\n    narrated: ${JSON.stringify(said)}\n    printed:  ${JSON.stringify(printed)}`);
       });
     }
-    if (s.kind === 'code' && isJava(s.language)) {
+    // Spring code needs Spring's libraries: npm run check:spring builds it.
+    if (s.kind === 'code' && isJava(s.language) && t.moduleId !== 'spring') {
       counts.blocks++;
       jobs.push(async () => {
         if (/does not (build|compile)|will not (build|compile)/i.test(`${s.heading ?? ''} ${s.caption ?? ''}`)) return;

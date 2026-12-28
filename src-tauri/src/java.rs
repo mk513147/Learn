@@ -2,7 +2,7 @@
 //!
 //! A Java program is a normal program with the learner's own rights, not a sandboxed one.
 //! So the surface is kept small:
-//! - the three commands below are allowed only for the main window (capabilities/default.json);
+//! - the commands here and in project.rs are allowed only for the main window (capabilities/default.json);
 //! - a run needs the pass that java_check gives to the page. On Windows, Tauri also puts its bridge
 //!   into the sandboxed frames. Their calls get no answer, so they can never learn the pass;
 //! - no command line, path or option comes from the web side, only file contents, checked
@@ -42,9 +42,9 @@ const MAX_BYTES: usize = 1_000_000;
 static READY: Mutex<Option<(PathBuf, PathBuf)>> = Mutex::new(None);
 /// Random for every start of the app.
 static PASS: LazyLock<String> = LazyLock::new(|| (0..4).map(|i| format!("{:016x}", RandomState::new().hash_one(i))).collect());
-static RUNNING: AtomicBool = AtomicBool::new(false);
-static STOP: AtomicBool = AtomicBool::new(false);
-static NEXT_RUN: AtomicU32 = AtomicU32::new(0);
+pub static RUNNING: AtomicBool = AtomicBool::new(false);
+pub static STOP: AtomicBool = AtomicBool::new(false);
+pub static NEXT_RUN: AtomicU32 = AtomicU32::new(0);
 
 #[derive(Serialize, Clone, Debug)]
 pub struct JavaStatus {
@@ -63,8 +63,8 @@ pub struct CheckAnswer {
 
 #[derive(Deserialize)]
 pub struct SourceFile {
-    name: String,
-    source: String,
+    pub name: String,
+    pub source: String,
 }
 
 #[derive(Deserialize)]
@@ -77,6 +77,10 @@ pub struct RunRequest {
     timeout_ms: u64,
 }
 
+pub fn pass_is(pass: &str) -> bool {
+    pass == *PASS
+}
+
 #[tauri::command(async)]
 pub fn java_check() -> CheckAnswer {
     CheckAnswer { java: describe(&find_homes()), pass: &PASS }
@@ -85,7 +89,7 @@ pub fn java_check() -> CheckAnswer {
 /// Gives back the harness's result as JSON text.
 #[tauri::command(async)]
 pub fn java_run(pass: String, request: RunRequest) -> Result<String, String> {
-    if pass != *PASS {
+    if !pass_is(&pass) {
         return Err("This page may not run Java.".into());
     }
     validate(&request)?;
@@ -130,7 +134,7 @@ struct Home {
     compiler: bool,
 }
 
-fn exe(name: &str) -> String {
+pub fn exe(name: &str) -> String {
     if cfg!(windows) { format!("{name}.exe") } else { name.into() }
 }
 
@@ -227,7 +231,7 @@ fn describe(homes: &[Home]) -> JavaStatus {
 
 /* ---------------- running one exercise ---------------- */
 
-fn is_word(s: &str) -> bool {
+pub fn is_word(s: &str) -> bool {
     s.starts_with(|c: char| c.is_ascii_alphabetic()) && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
@@ -256,12 +260,12 @@ fn validate(r: &RunRequest) -> Result<(), String> {
     Ok(())
 }
 
-fn session_dir() -> PathBuf {
+pub fn session_dir() -> PathBuf {
     std::env::temp_dir().join(format!("code-odyssey-java-{}", std::process::id()))
 }
 
 /// No console window, no settings from outside, and nothing connected to this app.
-fn quiet(c: &mut Command) -> &mut Command {
+pub fn quiet(c: &mut Command) -> &mut Command {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -271,7 +275,7 @@ fn quiet(c: &mut Command) -> &mut Command {
 }
 
 /// Finds Java and compiles the harness, once per session.
-fn prepare() -> Result<(PathBuf, PathBuf), String> {
+pub fn prepare() -> Result<(PathBuf, PathBuf), String> {
     let mut ready = READY.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((home, harness)) = ready.as_ref() {
         if inspect(home).is_some() && harness.join("Harness.class").is_file() {
@@ -297,11 +301,11 @@ fn prepare() -> Result<(PathBuf, PathBuf), String> {
     Ok((home, dir))
 }
 
-fn io(e: std::io::Error) -> String {
+pub fn io(e: std::io::Error) -> String {
     format!("The app could not use its temporary folder or start Java: {e}")
 }
 
-fn write(path: PathBuf, text: &str) -> Result<(), String> {
+pub fn write(path: PathBuf, text: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(io)?;
     }

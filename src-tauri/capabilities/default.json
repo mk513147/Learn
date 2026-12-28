@@ -1,9 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Least privilege: no file system, shell or general network access. The app's own three commands run Java exercises with the JDK on this computer (src/java.rs). Tauri's core defaults plus the official updater (check / download / install a signed update from the one endpoint fixed in tauri.conf.json), and the official opener limited to the AI assistants offered by Ask my AI and the Java download page.",
+  "description": "Least privilege: no file system, shell or general network access. The app's own commands run Java exercises and check the learner's Spring projects with the JDK on this computer (src/java.rs, src/project.rs). Tauri's core defaults plus the official updater (check / download / install a signed update from the one endpoint fixed in tauri.conf.json), and the official opener limited to the AI assistants offered by Ask my AI and the Java download page.",
   "windows": ["main"],
   "permissions": ["core:default", "updater:default", "allow-java-check", "allow-java-run", "allow-java-stop",
+    "allow-project-folder", "allow-project-pick", "allow-project-create", "allow-project-show", "allow-project-check", "allow-project-progress",
     {
       "identifier": "opener:allow-open-url",
       "allow": [

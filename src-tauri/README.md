@@ -24,11 +24,13 @@ npm run desktop:icons    # re-render icons from public/favicon.svg (also writes 
 # The end-to-end suite against the packaged app (refuses to wipe existing learner progress):
 $env:E2E_APP = "$PWD\src-tauri\target\release\code-odyssey.exe"; npm run test:e2e
 ```
+With a test build that has its own `identifier`, also set `E2E_APP_IDENTITY` to that identifier. Then the suite checks a real Spring Boot project through the app (it cannot click in the system's folder window, so it writes the answer where the app keeps it).
+
 The packaged-app run starts the exe with WebView2 remote debugging enabled on a local port, `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333`. That is set only in the test's environment, never in the app.
 
 ## Security configuration (verified inside the packaged app)
 - **IPC permissions:**
-  - `capabilities/default.json` grants `core:default`, `updater:default`, and `opener:allow-open-url` limited to the AI assistant addresses used by Ask my AI and the Java download page. `lib.rs` registers three commands of our own, `java_check`, `java_run` and `java_stop`, for the Java labs (see §2.8 of the [security design](../docs/architecture/security-design.md)). `cargo test` covers them.
+  - `capabilities/default.json` grants `core:default`, `updater:default`, and `opener:allow-open-url` limited to the AI assistant addresses used by Ask my AI and the Java download page. `lib.rs` registers three commands of our own, `java_check`, `java_run` and `java_stop`, for the Java labs, and six `project_…` commands for "Check my project" (see §2.8 and §2.9 of the [security design](../docs/architecture/security-design.md)). `cargo test` covers them.
   - In the packaged app, `plugin:fs|read_text_file` and `plugin:shell|execute` are rejected with *"not allowed by ACL"*. Unknown commands are rejected with *"not found"*.
 - **Sandbox frame and learner code:**
   - Tauri does inject its IPC object into the sandbox iframe. The iframe's CSP (`connect-src 'none'`) blocks the IPC transport, so a call never receives a response.

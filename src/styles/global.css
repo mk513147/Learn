@@ -1376,6 +1376,20 @@ fieldset:disabled .option { cursor: default; }
 .java-message { font-family: var(--font-mono); font-size: 0.92em; white-space: pre-wrap; }
 .java-trace { margin: 8px 0 0; font-size: 0.86em; white-space: pre-wrap; word-break: break-word; }
 .root-cause { margin-top: 16px; }
+/* Project labs */
+.project-lab { display: flex; flex-direction: column; gap: 16px; }
+.project-card { padding: 18px 20px; border-radius: 14px; background: var(--panel); border: 1px solid var(--border); }
+.project-card h2 { font-size: 1.15rem; margin: 0 0 8px; display: flex; align-items: center; gap: 10px; }
+.project-step { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--panel-2); border: 1px solid var(--border-strong); font-size: 0.9rem; }
+.project-path code, .project-card .form-warning code { word-break: break-all; }
+.project-steps { padding-left: 1.4em; display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.project-progress { display: flex; align-items: center; gap: 10px; }
+.project-output { margin-top: 12px; }
+.project-log { margin-top: 14px; }
+.project-log summary { cursor: pointer; color: var(--text-dim); }
+.project-log .console { max-height: 340px; overflow: auto; font-size: 0.82em; }
+.spinner { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--success); animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 .solution-area { margin-top: 18px; }
 
 /* Terminal */

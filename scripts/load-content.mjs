@@ -15,6 +15,8 @@ export { modules } from '${SRC}/content/curriculum.ts';
 export { validateCurriculum } from '${SRC}/content/validate.ts';
 export { checkForwardReferences, checkTermLinks, checkReadability } from '${SRC}/content/lint.ts';
 export { DIAGRAM_TEXT } from '${SRC}/features/lesson/diagrams.tsx';
+export { gradeProject } from '${SRC}/engine/project/grade.ts';
+export { pom } from '${SRC}/content/lessons/spring-kit.ts';
 export { normaliseAnswer } from '${SRC}/engine/grading/grading.ts';
 `;
 

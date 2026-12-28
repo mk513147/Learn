@@ -10,4 +10,5 @@ export const ACTIVITY_KIND_LABEL: Record<ActivityKind, string> = {
   page: 'Page lab',
   java: 'Java lab',
   'java-setup': 'Computer check',
+  project: 'Project lab',
 };

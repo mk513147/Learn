@@ -93,7 +93,7 @@ Even then, prefer a container or WASM toolchain over host execution.
 
 ### 2.5 Tauri capabilities (built and verified 2026-12-12; see `src-tauri/README.md`)
 
-- **Only `core:default`, `updater:default` and a scoped `opener:allow-open-url` are granted to the `main` window, plus the app's own three Java commands.** The app uses no fs, shell, http, sql, dialog or process plugins. The updater is covered in §2.6, the opener in §2.7 and Java in §2.8.
+- **Only `core:default`, `updater:default` and a scoped `opener:allow-open-url` are granted to the `main` window, plus the app's own Java and project commands.** The app uses no fs, shell, http, sql or process plugins. The dialog plugin is there for the native side only (§2.9); the page has no permission for it. The updater is covered in §2.6, the opener in §2.7 and Java in §2.8.
   - **Verified in the packaged app:** `plugin:fs|read_text_file` and `plugin:shell|execute` are rejected as *"not allowed by ACL"*, and unknown commands as *"not found"*.
 - **The Tauri-managed CSP is intentionally `null`.** The two meta-tag policies above remain in force; a Tauri-injected policy would also cover `sandbox.html` and break it.
   - **Verified in WebView2:**
@@ -135,8 +135,20 @@ A Java lab builds and runs the learner's program with the JDK installed on the c
 - **Limits:** one program at a time, 256 MB of memory, 64 KB of output, a time limit enforced inside Java and again by the app, and a temporary folder that is removed after each run.
 - **Finding Java** reads the `release` file of the usual JDK folders. On Windows it also asks the `java` on the PATH. Nothing is downloaded or installed by the app; it only opens the page of adoptium.net.
 
+### 2.9 Project labs: Check my project (added 2026-12-28)
+
+In the Spring Boot lessons, learners build a Maven project in their own editor. The app checks it (`src-tauri/src/project.rs`, `src-tauri/java/Project.java`). Everything of §2.8 holds here too, including the pass and "one program at a time". In addition:
+
+- **The learner's folder is only read.** The project is copied to a temporary folder, without links, build results, `.git` or `.mvn`, up to 3,000 files and 60 MB. The checks are added to the copy, and Maven runs there. The copy is removed afterwards.
+- **It runs the code in that folder,** including what its `pom.xml` asks Maven to do, with the learner's own rights. The screen says so and asks learners to check only projects that they trust.
+- **The page never names a folder.** The learner chooses it in a window of the operating system, which the native side opens. The page only sends a short key. The chosen folders are kept in `project-folders.json` in the app's data folder.
+- **Making a starter project** writes only `pom.xml`, `README.md`, source files and resources with checked names, and the official Maven wrapper that is part of the app. It always makes a new folder and never writes over an existing one.
+- **Maven** is downloaded once from Maven Central, over HTTPS, to the app's data folder. It is used only if its SHA-512 is the one written in `Project.java`. The project's own wrapper is not run. Libraries go to the usual `.m2` folder, so the learner's editor shares them.
+- **Stopping:** the helper ends Maven, the tests and their PostgreSQL when the app closes its input. That also happens when the app crashes.
+
 ## 3. Privacy
 
 - The app has no accounts, no telemetry, no analytics and no remote fonts or CDNs.
-- **The one outgoing request** is the update check: a GET to GitHub for `latest.json`, sent from the native side, a few seconds after start-up and only when online. It carries no progress or personal data; GitHub sees the usual request details, such as the IP address. Learners can turn it off in Settings → Updates.
+- **The one outgoing request the app makes by itself** is the update check: a GET to GitHub for `latest.json`, sent from the native side, a few seconds after start-up and only when online. It carries no progress or personal data; GitHub sees the usual request details, such as the IP address. Learners can turn it off in Settings → Updates.
+- **Checking a project** lets Maven download itself and the project's libraries from Maven Central (or the mirror in the learner's Maven settings). Nothing about the learner or the project is uploaded.
 - The E2E suite records every request **the web page** makes during a full session and asserts that **zero** leave `localhost`. The native update check is outside the page, so this suite does not see it.

@@ -2,7 +2,7 @@
 
 > Generated from `src/content/curriculum.ts` by `node scripts/gen-curriculum-map.ts`. Do not edit by hand.
 
-**15 modules · 257 topics · 257 fully authored lessons.**
+**16 modules · 279 topics · 279 fully authored lessons.**
 
 Tiers: **F** foundation · **C** core · **A** advanced · **X** capstone. ✅ = lesson, exercises and assessment authored; ◌ = outlined (title, summary, prerequisites) and shown honestly as "outline only" in the app.
 
@@ -227,7 +227,36 @@ The language behind many company backends, run for real on your own computer.
 | ✅ | Testing with JUnit | C | Packages & Maven, Annotations, Lambdas & Streams | Write small programs that prove your code works, every time you change it. |
 | ✅ | Build a Library App | X | Testing with JUnit, null & Optional, Equality, Hashing & Sorting | Put it all together: a small app that lends books, saves them and is tested. |
 
-## 10. Database Engineering
+## 10. Spring Boot
+
+Build real Java backends in your own editor, and let the app check your projects.
+
+| | Topic | Tier | Prerequisites | Summary |
+|---|---|---|---|---|
+| ✅ | Your First Spring Boot App | F | *Build a Library App*, *HTTP Methods*, *HTTP Status Codes* | Make a project, start it, and see your own code answer the browser. |
+| ✅ | Beans & Dependency Injection | C | Your First Spring Boot App | Let Spring make your objects and hand them to the classes that need them. |
+| ✅ | Controllers & Addresses | C | Beans & Dependency Injection | Decide which method answers which request, and with which status code. |
+| ✅ | JSON In, JSON Out | C | Controllers & Addresses | Turn JSON into Java objects and back, and choose what the outside world sees. |
+| ✅ | Controllers, Services & Repositories | C | JSON In, JSON Out | Give every class one job, so the project stays easy to change. |
+| ✅ | Checking Input | C | Controllers, Services & Repositories | Refuse bad data at the door, with rules written next to the data. |
+| ✅ | Clear Error Answers | C | Checking Input | Turn exceptions into honest status codes and messages that help. |
+| ✅ | Settings & Profiles | C | Controllers, Services & Repositories, *Environment Variables* | Keep addresses, limits and passwords out of the code, with another set for each place. |
+| ✅ | Connect to PostgreSQL | C | Settings & Profiles, Clear Error Answers, *PostgreSQL*, *Tables, Columns & Keys* | Keep your data when the app stops, and ask the database with SQL from Java. |
+| ✅ | Entities & Repositories | C | Connect to PostgreSQL | Save objects as rows without writing the SQL for every step. |
+| ✅ | Related Entities | C | Entities & Repositories, *Foreign Keys & Relationships* | Connect books, authors and loans, and know when the other side is loaded. |
+| ✅ | Paging & the N+1 Problem | A | Related Entities, *Joins* | Send long lists in pages, and find the hidden queries that make them slow. |
+| ✅ | Transactions in Spring | A | Entities & Repositories, *Transactions & ACID* | Make several changes succeed or fail together, also when two people are quick. |
+| ✅ | Changing the Database with Flyway | C | Related Entities, *Migrations* | Change tables in small numbered steps that every copy of the app runs by itself. |
+| ✅ | Login & Passwords | C | Changing the Database with Flyway, *Password Hashing* | Let only known people in, and store their passwords safely. |
+| ✅ | Roles & Ownership | C | Login & Passwords | Decide who may do what, and make sure people reach only their own things. |
+| ✅ | Tokens with JWT | A | Roles & Ownership | Log in once, then prove who you are with a signed token. |
+| ✅ | Testing Services & Controllers | C | Entities & Repositories | Test your rules without a server, and your addresses without a network. |
+| ✅ | Testing with a Real Database | A | Testing Services & Controllers, Changing the Database with Flyway | Run your queries against a real PostgreSQL in a test. |
+| ✅ | Background Jobs & Other APIs | A | Testing Services & Controllers, Transactions in Spring | Do work on a timetable, and ask other servers without waiting forever. |
+| ✅ | Logs, Health & Docker | A | Background Jobs & Other APIs | See what a running app is doing, and pack it so it runs anywhere. |
+| ✅ | Build a Library Loans API | X | Logs, Health & Docker, Tokens with JWT, Paging & the N+1 Problem, Testing with a Real Database | Put it all together: a tested backend with a database, login and clear errors. |
+
+## 11. Database Engineering
 
 Relational design, SQL, indexes, transactions and recovery.
 
@@ -250,7 +279,7 @@ Relational design, SQL, indexes, transactions and recovery.
 | ✅ | Connection Pooling | A | PostgreSQL, *Node.js Architecture* | Reusing scarce database connections. |
 | ✅ | Backups & Recovery | C | PostgreSQL | Dumps, point-in-time recovery and restore drills. |
 
-## 11. Authentication & Security
+## 12. Authentication & Security
 
 How systems are attacked, and the controls that stop it.
 
@@ -274,7 +303,7 @@ How systems are attacked, and the controls that stop it.
 | ✅ | Security Headers | C | *Headers* | CSP, HSTS, X-Content-Type-Options and friends. |
 | ✅ | Data Retention | A | Audit Logs | Keeping only what you need, for only as long as you need it. |
 
-## 12. Testing & Software Quality
+## 13. Testing & Software Quality
 
 Proving software works, and finding out quickly when it does not.
 
@@ -293,7 +322,7 @@ Proving software works, and finding out quickly when it does not.
 | ✅ | Monitoring | A | Logging for Diagnosis | Metrics, dashboards and alerts. |
 | ✅ | Error Reporting | A | Monitoring | Capturing, grouping and triaging errors. |
 
-## 13. Deployment & Infrastructure
+## 14. Deployment & Infrastructure
 
 The command line, Git, builds, servers and shipping safely.
 
@@ -318,7 +347,7 @@ The command line, Git, builds, servers and shipping safely.
 | ✅ | Rollbacks | A | Deployment Strategies | Getting back to a known-good state quickly. |
 | ✅ | Production Monitoring & Backups | A | *Monitoring*, Hosting, *Backups & Recovery* | Health checks, alerts and backup verification. |
 
-## 14. System Design & Architecture
+## 15. System Design & Architecture
 
 Trade-offs at scale: caching, queues, scaling and consistency.
 
@@ -342,7 +371,7 @@ Trade-offs at scale: caching, queues, scaling and consistency.
 | ✅ | Data Consistency | A | Distributed Systems, *Transactions & ACID* | Strong, eventual and causal consistency. |
 | ✅ | Architectural Trade-offs | X | Data Consistency, Reliability & Fault Tolerance, Modular Monolith | Choosing deliberately and writing down why. |
 
-## 15. Real-World Engineering
+## 16. Real-World Engineering
 
 How production systems fail — and how engineers prevent it.
 

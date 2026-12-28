@@ -12,8 +12,9 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-# Two official plugins only: the updater, and the opener (opens the AI assistants listed in
-# capabilities/default.json for "Ask my AI"). The app needs no fs/shell/sql/http access.
+# Three official plugins only: the updater, the opener (opens the AI assistants listed in
+# capabilities/default.json for "Ask my AI"), and the dialog (the learner chooses a project folder;
+# used from src/project.rs only). The app needs no fs/shell/sql/http access.
 # Add plugins only with a matching, minimal capability.
 tauri = { version = "2", features = [] }
 # Needed by tauri::generate_context! once plugin settings live in tauri.conf.json.
@@ -24,6 +25,7 @@ serde = { version = "1", features = ["derive"] }
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-updater = "2.14.1"
 tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
 
 [profile.release]
 codegen-units = 1

@@ -94,6 +94,23 @@ Java lessons (`java.*`) use the same rules, with these additions:
 - A lab must not read or write anything outside its own folder, use the network, or start other programs.
 - `npm run check:java -- java.flow` runs all of this with a real JDK 25. Read its notes too.
 
+### Spring Boot lessons
+
+Spring lessons (`spring.*`) follow the rules for Java lessons, with these additions. `src/content/lessons/spring-start.ts` is the example to follow.
+
+- Every lesson has one or two **project labs** (`kind: 'project'`). The learner works in their own editor. The app copies the project, adds the `checks` and runs them with Maven. Without a `starter`, learners bring a project they made themselves.
+- Build the project from `src/content/lessons/spring-kit.ts`: `pom(name, parts)`, `application(name)` and, with a database, `localDatabase(name)`, `checkDatabase(name)` and `LOCAL_DATABASE_SETTINGS`. The package is `com.example.<name>`. `folder` starts with `spring-` and is different for every lab.
+- The versions are Spring Boot 4.2, Spring Framework 7, Spring Security 7, Hibernate 7, Jackson 3 (`tools.jackson`), JUnit 6 and Java 25. Much of what you remember is about older versions. Trust the compiler and `npm run check:spring`.
+- `steps` say what to do in the editor, one action per step, and how the learner can try it by hand (run the application class, then open an address or send a request). VS Code and IntelliJ IDEA both work. Comments in the starter say `// 1.`, `// 2.` where the work goes.
+- `checks` are JUnit classes whose names end with `Check`. Each test in `tests` is a method there. **They may only use classes that the starter already has**, or requests through `MockMvcTester`. A class that the learner has yet to write would stop every check from building. Look at the result from outside: status codes, JSON, rows in the database.
+- A check says what is wrong in words that a beginner can act on. `hasStatusOk()` loses the text of `as(...)`, so compare the number: `assertThat(answer.getResponse().getStatus()).as("The status code for GET /books/1").isEqualTo(200)`.
+- The starter must build and start, and fail at least one check. Read the notes of `check:spring`: they are what the learner sees first.
+- For lessons about tests, `ownTests` runs the learner's tests, and `bug` puts a file with a mistake over the copy. Their tests must notice it.
+- With a database, checks use `@ContextConfiguration(initializers = CheckDatabase.class)`. It gives a real, empty PostgreSQL. The learner starts one with `LocalDatabase`, on port 5433. Nobody has to install anything.
+- Code blocks in the text are built with every Spring library and all common imports at hand. Leave out imports unless they are the point. A block may use the classes of the lesson's labs and of earlier blocks. `// File: Book.java` starts another file in the same block. Settings, SQL and JSON use the language `text`, `sql` or `text`; requests and answers use `http`.
+- A `trace` runs as plain Java, without Spring. Use one to show the idea behind the magic (for example, handing an object to a constructor by hand). For what happens inside a running app, use a `sequence` or a `pipeline`.
+- `npm run check:java -- spring.jpa` checks the traces, Java labs and output questions; `npm run check:spring -- spring.jpa` the projects and code blocks (`--code` for only the blocks).
+
 ## 7. Accessibility
 
 - Diagrams and traces must work with the keyboard. Narration goes in an `aria-live` region.

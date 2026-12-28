@@ -103,6 +103,25 @@ function validateActivity(topicId: string, a: NonNullable<Topic['lesson']>['acti
     }
     case 'java-setup':
       break;
+    case 'project': {
+      if (!/^[a-z][a-z0-9-]{0,39}$/.test(a.folder)) errs.push(`${at}: the desktop app does not accept the folder name ${a.folder}`);
+      if (a.steps.length === 0) errs.push(`${at}: no steps`);
+      if (a.bug && !a.ownTests) errs.push(`${at}: a bug needs ownTests`);
+      if (a.tests.length === 0 && !a.ownTests) errs.push(`${at}: no tests`);
+      if (new Set(a.tests.map((t) => t.id)).size !== a.tests.length) errs.push(`${at}: duplicate test ids`);
+      const inChecks = a.checks.filter((f) => f.name.endsWith('Check.java')).map((f) => f.source).join('\n');
+      for (const t of a.tests) if (!new RegExp(`\\bvoid ${t.id}\\(`).test(inChecks)) errs.push(`${at}: no check method is called ${t.id}`);
+      // The same rule as valid_name in src-tauri/src/project.rs.
+      const word = '[A-Za-z][A-Za-z0-9_]*';
+      const plain = '[A-Za-z][A-Za-z0-9_-]*';
+      const ok = new RegExp(`^(pom\\.xml|README\\.md|compose\\.yaml|Dockerfile|src/(main|test)/java/${word}(/${word})*\\.java|src/(main|test)/resources/${plain}(/${plain})*\\.(properties|sql|json|txt|html))$`);
+      for (const files of [a.starter ?? [], a.checks, a.solution, a.bug?.files ?? []]) {
+        if (new Set(files.map((f) => f.name)).size !== files.length) errs.push(`${at}: file names must be unique`);
+        for (const f of files) if (!ok.test(f.name)) errs.push(`${at}: the desktop app does not accept the file name ${f.name}`);
+      }
+      if (![...(a.starter ?? []), ...a.solution].some((f) => f.name === 'pom.xml')) errs.push(`${at}: no pom.xml`);
+      break;
+    }
     case 'terminal': {
       if (!((a.startDirectory.endsWith('/') ? a.startDirectory : `${a.startDirectory}/`) in a.filesystem)) {
         errs.push(`${at}: start directory not in filesystem`);

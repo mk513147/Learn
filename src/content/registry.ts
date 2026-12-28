@@ -37,6 +37,11 @@ import { javaStartLessons } from './lessons/java-start';
 import { javaObjectsLessons } from './lessons/java-objects';
 import { javaDataLessons } from './lessons/java-data';
 import { javaProjectsLessons } from './lessons/java-projects';
+import { springStartLessons } from './lessons/spring-start';
+import { springWebLessons } from './lessons/spring-web';
+import { springDataLessons } from './lessons/spring-data';
+import { springSafeLessons } from './lessons/spring-safe';
+import { springWorkLessons } from './lessons/spring-work';
 import { dbSqlLessons } from './lessons/db-sql';
 import { dbQueryLessons } from './lessons/db-query';
 import { dbConcurrencyLessons } from './lessons/db-concurrency';
@@ -112,6 +117,11 @@ const authoredLessons: Record<TopicId, Lesson> = {
   ...javaObjectsLessons,
   ...javaDataLessons,
   ...javaProjectsLessons,
+  ...springStartLessons,
+  ...springWebLessons,
+  ...springDataLessons,
+  ...springSafeLessons,
+  ...springWorkLessons,
   ...dbSqlLessons,
   ...dbQueryLessons,
   ...dbConcurrencyLessons,

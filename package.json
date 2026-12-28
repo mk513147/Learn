@@ -21,6 +21,7 @@
     "release:mac": "node scripts/release-mac.mjs",
     "check:lessons": "node scripts/check-lessons.mjs",
     "check:java": "node scripts/check-java.mjs",
+    "check:spring": "node scripts/check-spring.mjs",
     "check:page-labs": "node scripts/check-page-labs.mjs",
     "preview-password": "node scripts/set-preview-password.mjs"
   },

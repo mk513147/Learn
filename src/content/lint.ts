@@ -132,6 +132,14 @@ function activityPieces(a: Activity): Piece[] {
       break;
     case 'java-setup':
       break;
+    case 'project': {
+      for (const s of a.steps) add(`${at} step`, s, 'prose');
+      // pom.xml is not read word by word: the lessons explain only the parts that matter.
+      for (const f of [...(a.starter ?? []), ...a.solution]) if (f.name !== 'pom.xml') add(`${at} ${f.name}`, f.source, f.name.endsWith('.java') ? 'js' : 'markup');
+      for (const t of a.tests) add(`${at} test`, t.description, 'prose');
+      add(at, a.bug?.description, 'prose');
+      break;
+    }
     case 'terminal':
       for (const [path, content] of Object.entries(a.filesystem)) { add(at, path, 'prose'); add(at, content, 'prose'); }
       for (const o of a.objectives) add(at, o.text, 'prose');
@@ -271,7 +279,7 @@ export function allowedConcepts(topic: Topic, byId: TopicLookup): Set<string> {
 interface Hit { concept: Concept; match: string }
 
 /** Topics of these modules show Java: code is checked with each concept's `java` patterns instead of its JavaScript ones. */
-const JAVA_MODULES = new Set(['java']);
+const JAVA_MODULES = new Set(['java', 'spring']);
 /** Their words are ordinary English in a Java lesson: "a record", "a promise", "a container for values". */
 const NOT_IN_JAVA = new Set(['dns-records', 'promises', 'docker']);
 

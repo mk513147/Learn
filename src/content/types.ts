@@ -185,7 +185,7 @@ interface ActivityBase {
   hints: string[];
 }
 
-export type Activity = QuizActivity | OrderActivity | MatchActivity | CodeActivity | DebugActivity | TerminalActivity | PageActivity | JavaActivity | JavaSetupActivity;
+export type Activity = QuizActivity | OrderActivity | MatchActivity | CodeActivity | DebugActivity | TerminalActivity | PageActivity | JavaActivity | JavaSetupActivity | ProjectActivity;
 export type ActivityKind = Activity['kind'];
 
 /* --- Quiz / assessment --- */
@@ -346,6 +346,32 @@ export interface JavaActivity extends ActivityBase {
 /** Looks for a JDK on this computer, explains how to install one, and runs a first program with it. */
 export interface JavaSetupActivity extends ActivityBase {
   kind: 'java-setup';
+}
+
+/* --- Project lab: a Maven project in the learner's own editor (desktop app only) --- */
+
+export interface ProjectActivity extends ActivityBase {
+  kind: 'project';
+  /** Name of the new folder, and the key under which the chosen folder is remembered: "spring-beans". */
+  folder: string;
+  /** The files of the new project, with paths from its folder. Left out: the learner brings a project made elsewhere. */
+  starter?: JavaFile[];
+  /** What to do in the editor, in order. Also written to README.md of the new project. */
+  steps: string[];
+  /**
+   * JUnit classes and their helpers, added to a copy of the project: src/test/java/.../BooksCheck.java.
+   * The classes to run have a name that ends with Check. They may only use classes that the starter has.
+   */
+  checks: JavaFile[];
+  /** `id` is the name of a test method in a Check class. */
+  tests: { id: string; description: string }[];
+  /** Runs the learner's own tests too (classes named ...Test or ...Tests) and wants at least this many. */
+  ownTests?: { atLeast: number };
+  /** Files with a mistake in them, put over the copy for a second run. The learner's tests must notice it. Needs ownTests. */
+  bug?: { description: string; files: JavaFile[] };
+  /** Files that change or are new, compared with the starter. Without a starter: the whole project. */
+  solution: JavaFile[];
+  solutionAfterAttempts: number;
 }
 
 /* --- Debugging simulator --- */

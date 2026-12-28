@@ -4,9 +4,14 @@ import { gradeMatch, shuffle, type MatchResult } from '../../engine/grading/grad
 import { inline } from '../../ui/RichText';
 import type { ActivityProps } from './ActivityScreen';
 
+/** The box under the pointer, also when a message (toast) lies on top of it. */
+function under(e: React.PointerEvent, selector: string): HTMLElement | undefined {
+  return document.elementsFromPoint(e.clientX, e.clientY).find((el): el is HTMLElement => el instanceof HTMLElement && el.matches(selector));
+}
+
 /**
  * Drag cards onto targets. Pointer drag uses a floating ghost and
- * elementFromPoint to find the drop zone; keyboard/click users select a card
+ * elementsFromPoint to find the drop zone; keyboard/click users select a card
  * and then activate a target.
  */
 export function MatchActivityView({ activity, report }: ActivityProps<MatchActivity>) {
@@ -42,13 +47,13 @@ export function MatchActivityView({ activity, report }: ActivityProps<MatchActiv
   const moveDrag = (e: React.PointerEvent) => {
     if (!drag) return;
     setDrag({ ...drag, x: e.clientX, y: e.clientY });
-    const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-target]');
+    const el = under(e, '[data-target]');
     setHoverTarget(el?.dataset.target ?? null);
   };
   const endDrag = (e: React.PointerEvent) => {
     if (!drag) return;
     const moved = Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 5;
-    const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-target], [data-pool]');
+    const el = under(e, '[data-target], [data-pool]');
     const id = drag.id;
     if (!moved) {
       // A click (no drag) selects the card for click-to-place.

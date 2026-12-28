@@ -39,12 +39,18 @@ export type JavaOutcome =
   | { kind: 'stopped' }
   | { kind: 'failed'; message: string };
 
-/** Given by java_check, needed by java_run: see src-tauri/src/java.rs. */
+/** Given by java_check, needed to run anything: see src-tauri/src/java.rs. */
 let pass = '';
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const { invoke } = await import('@tauri-apps/api/core');
   return invoke<T>(command, args);
+}
+
+/** For the project commands: the same pass, asked for first if no page has done so yet. */
+export async function withPass<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
+  if (!pass) await checkJava();
+  return call<T>(command, { pass, ...args });
 }
 
 export async function checkJava(): Promise<JavaStatus> {

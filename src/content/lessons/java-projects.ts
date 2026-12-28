@@ -563,6 +563,7 @@ const annotations: Lesson = {
     { id: 'o4', text: 'Write your own annotation and a small program that acts on it.' },
   ],
   newTerms: [
+    { term: 'Spring', plain: 'A popular toolkit for Java web applications. It has a module of its own in this app.', concept: 'spring' },
     { term: 'annotation', plain: 'A note in your code that starts with @. It does nothing by itself: something has to read it.' },
     { term: 'compiler warning', plain: 'A message from the compiler about code that builds, but may be a mistake.', concept: 'compilation' },
     { term: 'retention', plain: 'How long a note is kept: only in your code, or until the program runs.' },
@@ -740,7 +741,7 @@ public class Main {
     {
       kind: 'text',
       heading: 'Why this matters so much',
-      body: 'Look at the program above once more. Nobody wrote `door.unlock()`. You put a note on a method, and a reader found it and ran it.\n\nBig Java tools work in this way. A test tool looks for methods with a test note and runs each one. Spring, a popular toolkit for Java web applications, reads the notes on your classes and connects them for you.\n\nIt can look like magic. It is not. Behind every note is a reader: ordinary Java code, like the loop you just saw.',
+      body: 'Look at the program above once more. Nobody wrote `door.unlock()`. You put a note on a method, and a reader found it and ran it.\n\nBig Java tools work in this way. A test tool looks for methods with a test note and runs each one. [[Spring]], a popular toolkit for Java web applications, reads the notes on your classes and connects them for you.\n\nIt can look like magic. It is not. Behind every note is a reader: ordinary Java code, like the loop you just saw.',
     },
     {
       kind: 'callout',
@@ -2734,7 +2735,7 @@ const libraryApp: Lesson = {
     { term: 'server', plain: 'A computer, or a program on it, that waits for questions from other computers and answers them.', concept: 'client-server' },
     { term: 'request', plain: 'One such question, for example: "Show me book b1".', concept: 'request-response' },
     { term: 'database', plain: 'A program that keeps a lot of data safe, and lets many people use it at the same time.', concept: 'database' },
-    { term: 'Spring Boot', plain: 'A popular set of Java libraries for building the part of a website that visitors do not see.' },
+    { term: 'Spring Boot', plain: 'A popular set of Java libraries for building the part of a website that visitors do not see.', concept: 'spring' },
   ],
   sections: [
     {

@@ -13,6 +13,8 @@ import { existsSync, readFileSync, writeFileSync, mkdtempSync, mkdirSync, readdi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { findJava, runJava } from './java-runner.mjs';
+import { loadContent } from './load-content.mjs';
+import { checkProject, writeFiles } from './project-runner.mjs';
 
 /*
  * Two targets:
@@ -30,10 +32,10 @@ const OUT = TAURI ? 'test-results/tauri' : 'test-results';
 const results = [];
 const metrics = {};
 
-async function step(name, fn) {
+async function step(name, fn, limitMs = 30_000) {
   const t0 = Date.now();
   try {
-    await Promise.race([fn(), new Promise((_, rej) => setTimeout(() => rej(new Error('step timed out after 30s')), 30_000))]);
+    await Promise.race([fn(), new Promise((_, rej) => setTimeout(() => rej(new Error(`step timed out after ${limitMs / 1000}s`)), limitMs))]);
     results.push({ name, ok: true, ms: Date.now() - t0 });
     console.log(`  ✓ ${name} (${Date.now() - t0} ms)`);
   } catch (e) {
@@ -511,6 +513,8 @@ async function javaProbe(marker) {
     check: t ? await wait(() => t.invoke('java_check')) : 'not injected',
     run: t ? await wait(() => t.invoke('java_run', { pass: '', request })) : 'not injected',
     http: await wait(async () => (await fetch('http://ipc.localhost/java_run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pass: '', request }) })).status),
+    projectCheck: t ? await wait(() => t.invoke('project_check', { pass: '', key: 'spring-library', request: { checks: [], bugs: [], ownTests: false, limitMs: 10000 } })) : 'not injected',
+    projectCreate: t ? await wait(() => t.invoke('project_create', { pass: '', key: 'spring-library', name: 'x', files: [] })) : 'not injected',
     parent: await wait(() => window.parent.__TAURI_INTERNALS__.invoke('java_check')),
     rawMessage: post ? 'present: ' + (await wait(() => { post.call(window.chrome?.webview ?? window.ipc, JSON.stringify({ cmd: 'java_run', callback: 1, error: 2, payload: { pass: '', request }, options: {} })); return new Promise(() => {}); })) : 'absent',
   };
@@ -536,11 +540,15 @@ if (TAURI) {
         // ...but no other plugin (process control / opening URLs) is reachable.
         processRestart: await attempt('plugin:process|restart', {}),
         openerOpen: await attempt('plugin:opener|open_url', { url: 'https://example.com' }),
+        // The app's own code may show the folder window. The page may not, and it may not open folders.
+        dialogOpen: await attempt('plugin:dialog|open', { options: { directory: true } }),
+        openerPath: await attempt('plugin:opener|open_path', { path: 'C:\\Windows' }),
+        projectWithoutPass: await attempt('project_check', { pass: 'guess', key: 'spring-library', request: { checks: [], bugs: [], ownTests: false, limitMs: 10000 } }),
       };
     }));
     metrics.tauriIpcFromAppWindow = main;
     if (main.present) {
-      for (const k of ['fsRead', 'shellExec', 'customCommand', 'processRestart', 'openerOpen']) assert(!main[k].startsWith('ALLOWED'), `${k} was allowed: ${main[k]}`);
+      for (const k of ['fsRead', 'shellExec', 'customCommand', 'processRestart', 'openerOpen', 'dialogOpen', 'openerPath', 'projectWithoutPass']) assert(!main[k].startsWith('ALLOWED'), `${k} was allowed: ${main[k]}`);
       // Allowed means "the permission exists"; a network failure is also an answer from the plugin.
       assert(!/not allowed|denied: .*permission/i.test(main.updaterCheck), `updater check was refused: ${main.updaterCheck}`);
     }
@@ -726,10 +734,13 @@ await step('drag & drop (match): pointer drag and click-to-place; wrong matches 
   const target = page.locator('[data-target="403"]');
   const a = await card.boundingBox();
   const b = await target.boundingBox();
+  // Messages can lie on top of a box. A drop must still reach it.
+  await page.evaluate((r) => { const cover = document.createElement('div'); cover.id = 'cover'; cover.style.cssText = `position:fixed;z-index:9999;left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px`; document.body.append(cover); }, b);
   await page.mouse.move(a.x + 10, a.y + 10);
   await page.mouse.down();
   await page.mouse.move(b.x + 40, b.y + 40, { steps: 10 });
   await page.mouse.up();
+  await page.evaluate(() => document.getElementById('cover').remove());
   assert(await page.locator('[data-target="403"] .match-card').count(), 'pointer drop failed');
   for (const [label, t] of entries) {
     if (label === firstLabel) continue;
@@ -1008,6 +1019,12 @@ const JAVA = [
   'java.equality', 'java.null-optional', 'java.exceptions-files', 'java.lambdas-streams', 'java.annotations', 'java.maven',
   'java.junit', 'java.library-app',
 ];
+const SPRING = [
+  'spring.create-project', 'spring.beans', 'spring.controllers', 'spring.json', 'spring.layers', 'spring.validation', 'spring.errors',
+  'spring.settings', 'spring.postgres', 'spring.jpa', 'spring.relationships', 'spring.paging', 'spring.transactions', 'spring.flyway',
+  'spring.login', 'spring.roles', 'spring.jwt', 'spring.testing', 'spring.testing-database', 'spring.jobs-apis', 'spring.production',
+  'spring.loans-api',
+];
 const DATABASES = [
   'db.relational', 'db.sql-basics', 'db.postgres', 'db.design', 'db.relationships', 'db.normalisation', 'db.joins',
   'db.indexes', 'db.query-execution', 'db.transactions', 'db.concurrency', 'db.isolation', 'db.race-conditions',
@@ -1041,7 +1058,7 @@ const REAL_WORLD = [
   'real.failed-payments', 'real.data-inconsistency', 'real.memory-leaks', 'real.bottlenecks', 'real.deploy-failures',
   'real.bad-migrations', 'real.restore-backup', 'real.data-recovery',
 ];
-const AUTHORED_LATER = [...UI_DESIGN, ...TOOLKIT, ...REACT, ...BACKEND, ...JAVA, ...DATABASES, ...SECURITY, ...TESTING, ...DEVOPS, ...ARCHITECTURE, ...REAL_WORLD];
+const AUTHORED_LATER = [...UI_DESIGN, ...TOOLKIT, ...REACT, ...BACKEND, ...JAVA, ...SPRING, ...DATABASES, ...SECURITY, ...TESTING, ...DEVOPS, ...ARCHITECTURE, ...REAL_WORLD];
 await step('fundamentals: a backup with the whole module mastered unlocks every lesson', async () => {
   const data = JSON.parse(readFileSync(backupPath, 'utf8'));
   const now = new Date().toISOString();
@@ -1186,6 +1203,137 @@ if (TAURI) {
     await step('java: Stop ends a running program', async () => { await javaStopWorks(jp); });
   } else console.log('  - java labs skipped: no JDK 25 on this computer');
   await jp.close();
+}
+
+/* ---------------- project labs ("Check my project") ---------------- */
+
+const { topics } = await loadContent();
+const labOf = (topicId) => topics.find((t) => t.id === topicId).lesson.activities.find((a) => a.kind === 'project');
+const projects = mkdtempSync(join(tmpdir(), 'odyssey-'));
+const CHECK_LIMIT = 8 * 60_000; // the first check on a computer downloads Maven and Spring
+
+/** A mistake, an app that does not start, then the right solution: the same in the packaged app and in the browser. */
+async function projectLabWorks(target, project, lab) {
+  const controller = lab.solution.find((f) => f.name.endsWith('HelloController.java'));
+  const check = async () => {
+    await target.getByRole('button', { name: 'Check my project' }).click();
+    await target.locator('.project-progress').waitFor();
+    await target.locator('.run-output').waitFor({ timeout: CHECK_LIMIT });
+  };
+  writeFiles(project, [{ ...controller, source: controller.source.replace('return "Welcome', 'retrun "Welcome') }]);
+  await check();
+  const error = await target.locator('.run-error').textContent();
+  assert(error.includes('HelloController.java') && error.includes('line 11'), `the build error is not shown: ${error}`);
+  writeFiles(project, [{ ...controller, source: controller.source.replace('Open from 9 to 17', 'Closed').replace('public String hello() {', 'public HelloController(String name) { }\n\n    @GetMapping("/hello")\n    public String hello() {').replace('@GetMapping("/hello")\n    public HelloController', 'public HelloController') }]);
+  await check();
+  const start = await target.locator('.run-error').textContent();
+  assert(start.includes('Your app did not start') && start.includes('could not be found'), `the start problem is not shown: ${start}`);
+  writeFiles(project, [{ ...controller, source: controller.source.replace('Open from 9 to 17', 'Closed') }]);
+  await check();
+  assert((await target.locator('.test-list li.fail').count()) === 1, 'expected exactly one failing check');
+  assert((await target.locator('.test-list li.fail').textContent()).includes('Closed'), 'the wrong answer is not shown');
+  writeFiles(project, [controller]);
+  await check();
+  assert((await target.locator('.test-list li.pass').count()) === lab.tests.length, `not every check passed: ${await target.locator('.run-output').textContent()}`);
+  assert(readdirSync(project).sort().join() === 'pom.xml,src', `the check changed the learner's folder: ${readdirSync(project)}`);
+}
+
+if (TAURI) {
+  const lab = labOf('spring.create-project');
+  const project = join(projects, 'Zoë’s projects', 'library');
+  writeFiles(project, lab.solution);
+  await step('projects: the packaged app refuses to check before a folder is chosen', async () => {
+    await go('#/topic/spring.create-project/activity/hello-library');
+    await page.getByRole('button', { name: 'Choose a folder' }).waitFor();
+    assert(await page.getByRole('button', { name: 'Check my project' }).isDisabled(), 'the check is enabled without a project');
+  });
+  // The folder window belongs to the system and cannot be driven from here, so its answer is written where the app keeps it.
+  const identity = process.env.E2E_APP_IDENTITY;
+  if (identity) {
+    writeFileSync(join(process.env.LOCALAPPDATA, identity, 'project-folders.json'), JSON.stringify({ [lab.folder]: project }));
+    await step('projects: the packaged app checks a real Spring Boot project, and explains what is wrong', async () => {
+      await go('#/topic/spring.create-project');
+      await go('#/topic/spring.create-project/activity/hello-library');
+      await page.locator('.project-path').waitFor();
+      await projectLabWorks(page, project, lab);
+      await shot('19-project-lab');
+    }, 4 * CHECK_LIMIT);
+    await step('projects: Stop ends the build, and nothing stays in the temp folder', async () => {
+      await page.getByRole('button', { name: 'Check my project' }).click();
+      await page.locator('.project-progress', { hasText: 'Starting your app' }).waitFor({ timeout: 60_000 });
+      await page.getByRole('button', { name: '■ Stop' }).click();
+      await page.locator('text=You stopped the check.').waitFor({ timeout: 20_000 });
+      const left = readdirSync(tmpdir()).filter((d) => d.startsWith(`code-odyssey-java-${appProc.pid}`)).flatMap((d) => readdirSync(join(tmpdir(), d)));
+      assert(left.every((d) => d === 'harness'), `left in the temp folder: ${left}`);
+    }, 120_000);
+  } else console.log('  - project checks skipped: set E2E_APP_IDENTITY to the identifier of a test build');
+} else {
+  const java = findJava();
+  const folders = {};
+  let abort = null;
+  let progress = '';
+  let answer = null;
+  const describe = (p) => p && { path: p, exists: existsSync(p), hasPom: existsSync(join(p, 'pom.xml')) };
+  const desktop = async (cmd, args) => {
+    switch (cmd) {
+      case 'java_check': return { ok: { status: 'ready', version: '25', home: 'x', pass: 'e2e' } };
+      case 'java_stop': abort?.abort(); return { ok: null };
+      case 'project_folder': return { ok: describe(folders[args.key]) ?? null };
+      case 'project_pick': if (answer) folders[args.key] = answer; return { ok: describe(answer) };
+      case 'project_create': folders[args.key] = join(projects, args.name); writeFiles(folders[args.key], args.files); return { ok: describe(folders[args.key]) };
+      case 'project_progress': return { ok: progress };
+      case 'project_check': {
+        abort = new AbortController();
+        const { checks, bugs, ownTests, limitMs } = args.request;
+        try { return { ok: JSON.stringify(await checkProject(java, { project: folders[args.key], checks, bugs, own: ownTests, limitMs, signal: abort.signal, onProgress: (p) => { progress = p; } })) }; } catch (e) { return { error: e.message }; }
+      }
+      default: return { ok: null };
+    }
+  };
+  await context.exposeFunction('desktopProjects', desktop);
+  const pp = await context.newPage();
+  await pp.addInitScript(() => {
+    window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => { const r = await window.desktopProjects(cmd, args); if (r.error) throw r.error; return r.ok; }, transformCallback: () => 0 };
+  });
+  await step('projects: a starter project is made in a new folder, with its steps in README.md', async () => {
+    const lab = labOf('spring.beans');
+    await pp.goto(`${BASE}#/topic/spring.beans/activity/${lab.id}`);
+    await pp.getByRole('button', { name: 'Create the project folder' }).click();
+    await pp.locator('.project-path', { hasText: lab.folder }).waitFor();
+    const made = readFileSync(join(projects, lab.folder, 'README.md'), 'utf8');
+    assert(made.startsWith(`# ${lab.title}`) && made.includes(`${lab.steps.length}. `), 'README.md does not have the steps');
+    assert(existsSync(join(projects, lab.folder, 'pom.xml')), 'no pom.xml');
+    await pp.screenshot({ path: `${OUT}/screens/19-project-created.png`, fullPage: true });
+  });
+  if (java) {
+    const lab = labOf('spring.create-project');
+    const project = join(projects, 'my library');
+    writeFiles(project, lab.solution);
+    await step('projects: a folder without pom.xml is refused, a closed window changes nothing', async () => {
+      await pp.goto(`${BASE}#/topic/spring.create-project/activity/hello-library`);
+      answer = projects;
+      await pp.getByRole('button', { name: 'Choose a folder' }).click();
+      await pp.locator('.form-warning', { hasText: 'no pom.xml' }).waitFor();
+      assert(await pp.getByRole('button', { name: 'Check my project' }).isDisabled(), 'the check is enabled for a wrong folder');
+      answer = project;
+      await pp.getByRole('button', { name: 'Choose a folder' }).click();
+      await pp.locator('.project-path', { hasText: 'my library' }).waitFor();
+      answer = null;
+      await pp.getByRole('button', { name: 'Choose a folder' }).click();
+      await pp.locator('.project-path', { hasText: 'my library' }).waitFor();
+    });
+    await step('projects: a build error, an app that does not start, a wrong answer and a pass are all explained (real Maven)', async () => {
+      await projectLabWorks(pp, project, lab);
+      await pp.screenshot({ path: `${OUT}/screens/20-project-lab.png`, fullPage: true });
+    }, 4 * CHECK_LIMIT);
+    await step('projects: Stop ends a check', async () => {
+      await pp.getByRole('button', { name: 'Check my project' }).click();
+      await pp.waitForTimeout(4000);
+      await pp.getByRole('button', { name: '■ Stop' }).click();
+      await pp.locator('text=You stopped the check.').waitFor({ timeout: 20_000 });
+    }, 60_000);
+  } else console.log('  - project checks skipped: no JDK 25 on this computer');
+  await pp.close();
 }
 
 /* ---------------- page labs and live examples ---------------- */
