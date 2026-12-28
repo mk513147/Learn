@@ -89,7 +89,16 @@ describe('guided projects: code carried from step to step', () => {
   const step = page('const a = 1;\n\n// Step 2\nfunction two() {\n}\n', { continues: 'x' });
 
   it("goes on with the learner's own code, plus only the new part", () => {
-    expect(carryOver(step, before, { html: 'old', js: 'const mine = 5;' })).toEqual({ html: '<p></p>', js: 'const mine = 5;\n\n// Step 2\nfunction two() {\n}\n' });
+    expect(carryOver(step, before, { html: 'old', js: 'const mine = 5;' })).toEqual({ html: 'old', js: 'const mine = 5;\n\n// Step 2\nfunction two() {\n}\n' });
+  });
+
+  it("carries the learner's own HTML and CSS too, but never a locked file", () => {
+    const one = page('', { starter: { html: '', css: '' }, solution: { html: '<h1>Ada</h1>', css: 'a {}\n' } });
+    const two = page('', { starter: { html: '<h1>Ada</h1>', css: 'a {}\n\n/* Step 2 */\n' } });
+    const own = { html: '<h1>Mine</h1>', css: 'b {}\n' };
+    expect(carryOver(two, one, own)).toEqual({ html: '<h1>Mine</h1>', css: 'b {}\n\n/* Step 2 */\n' });
+    expect(carryOver({ ...two, locked: ['css'] }, one, own)).toEqual({ html: '<h1>Mine</h1>', css: 'a {}\n\n/* Step 2 */\n' });
+    expect(carryOver(two, one, { html: '<h1>Mine</h1>', css: ' ' })).toBe(two.starter);
   });
 
   it('starts from the solution when there is no code to go on with', () => {
@@ -107,6 +116,6 @@ describe('guided projects: code carried from step to step', () => {
     const topic = (starter: string) => [{ id: 'm.t', moduleId: 'm', title: 't', tier: 'core', summary: '', prerequisites: [], lesson: { objectives: [{ id: 'o', text: 'o' }], estimatedMinutes: 1, sections: [], commonMistakes: [], realWorld: [], masteryRequires: ['x'], activities: [{ ...before, tests: [{ id: 't', description: 't', assert: 'true' }] }, { ...page(starter), id: 'y', continues: 'x', tests: [{ id: 't', description: 't', assert: 'true' }] }] } }] as Topic[];
     const m = [{ id: 'm', order: 1, title: '', shortTitle: '', description: '', hue: 1 }];
     expect(validateCurriculum(m, topic('const a = 1;\n// more'))).toEqual([]);
-    expect(validateCurriculum(m, topic('something else'))).toEqual(['m.t/y: the starter must begin with the solution of x']);
+    expect(validateCurriculum(m, topic('something else'))).toEqual(["m.t/y: the starter's js must begin with the solution of x"]);
   });
 });

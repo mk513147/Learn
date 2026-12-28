@@ -54,6 +54,8 @@ Learner code runs through three nested isolation layers.
 | Events as data | Clicks, typing and focus in the preview are prevented there and sent to the Worker as small plain objects; the Worker runs the learner's handlers on the shim | Real navigation or form submission from the preview | E2E: a link and a submit button do nothing |
 | Live session limits | A live page keeps its Worker so handlers can run; the iframe pings it every 500 ms and terminates it if it stops answering, and a handler gets the normal time limit | Infinite loops in event handlers | E2E: a click handler with `while (true) {}` is stopped and reported |
 
+**Practice storage.** A page lab has its own small `localStorage`: a plain object in the Worker, text only, at most 100,000 characters. What the page saves is sent to the app as data, checked again there, and kept with the lab's drafts, so a reloaded page finds it. The real `localStorage` stays out of reach.
+
 Layout checks (computed style, size and position at a set screen width) are measured in a hidden copy of the same preview frame. They return plain numbers and strings only.
 
 **Residual risks (accepted, documented):**

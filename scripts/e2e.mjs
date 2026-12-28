@@ -1058,7 +1058,7 @@ const REAL_WORLD = [
   'real.failed-payments', 'real.data-inconsistency', 'real.memory-leaks', 'real.bottlenecks', 'real.deploy-failures',
   'real.bad-migrations', 'real.restore-backup', 'real.data-recovery',
 ];
-const PROJECTS = ['proj.quiz-game'];
+const PROJECTS = ['proj.quiz-game', 'proj.portfolio', 'proj.expenses', 'proj.weather'];
 const AUTHORED_LATER = [...PROJECTS, ...UI_DESIGN, ...TOOLKIT, ...REACT, ...BACKEND, ...JAVA, ...SPRING, ...DATABASES, ...SECURITY, ...TESTING, ...DEVOPS, ...ARCHITECTURE, ...REAL_WORLD];
 await step('fundamentals: a backup with the whole module mastered unlocks every lesson', async () => {
   const data = JSON.parse(readFileSync(backupPath, 'utf8'));
@@ -1486,6 +1486,88 @@ await step('guided project: the finished quiz can be played to the end, and refu
   await frame.locator('#add button').click();
   await frame.locator('.message', { hasText: 'Your quiz now has 4 questions.' }).waitFor();
   await frame.locator('.place', { hasText: 'Question 1 of 4 · Score 0' }).waitFor();
+});
+
+const projectStep = (topic, id) => topics.find((t) => t.id === topic).lesson.activities.find((a) => a.id === id);
+const failing = () => page.locator('.test-list li.fail').allTextContents();
+
+await step('portfolio project: own HTML goes on to the next step, and a weak contrast is explained', async () => {
+  await go('#/topic/proj.portfolio/activity/parts');
+  await setPageFile('index.html', projectStep('proj.portfolio', 'parts').solution.html.replaceAll('Sam Rivera', 'Kim Osei'));
+  await runPageChecks();
+  assert((await failing()).length === 0, 'step 1 does not pass');
+  await go('#/topic/proj.portfolio/activity/look');
+  await page.locator('.form-warning', { hasText: 'your own code' }).waitFor();
+  await previewFrame().locator('h1', { hasText: 'Kim Osei' }).waitFor();
+  assert((await page.getByRole('tab', { name: 'styles.css' }).getAttribute('aria-selected')) === 'true', 'the file with the new part is not open');
+  const css = projectStep('proj.portfolio', 'look').solution.css;
+  await setEditor(css.replace('color: #1f2937', 'color: #b8c0cc'));
+  await runPageChecks();
+  const weak = await failing();
+  assert(weak.length === 1 && /has a contrast of 1\.\d to 1; expected at least/.test(weak[0]), `unexpected: ${weak.join(' | ')}`);
+  await setEditor(css);
+  await runPageChecks();
+  assert((await failing()).length === 0, 'step 2 does not pass');
+});
+
+await step('portfolio project: the finished page', async () => {
+  await go('#/topic/proj.portfolio/activity/everyone');
+  const done = projectStep('proj.portfolio', 'everyone').solution;
+  await setPageFile('index.html', done.html);
+  await setPageFile('styles.css', done.css);
+  await runPageChecks();
+  assert((await failing()).length === 0, (await failing()).join(' | '));
+  await shot('22-portfolio');
+});
+
+await step('expense project: what the page saves is still there after a reload, and in the next visit', async () => {
+  await go('#/topic/proj.expenses/activity/keep');
+  await setPageFile('script.js', projectStep('proj.expenses', 'keep').solution.js);
+  await runPageChecks();
+  assert((await failing()).length === 0, (await failing()).join(' | '));
+  const frame = previewFrame();
+  assert((await frame.locator('#list li').count()) === 0, 'the data of the checks is in the preview');
+  for (const [what, amount, kind] of [['Bus ticket', '2.80', 'Travel'], ['Soup', '4.50', 'Food']]) {
+    await frame.locator('#what').fill(what);
+    await frame.locator('#amount').fill(amount);
+    await frame.locator('#category').selectOption(kind);
+    await frame.getByRole('button', { name: 'Add expense' }).click();
+    await frame.locator('#list li', { hasText: what }).waitFor();
+  }
+  await page.getByRole('button', { name: 'Reload page' }).click();
+  await frame.locator('#total', { hasText: '7.30' }).waitFor();
+  await shot('23-expenses');
+  await go('#/topic/proj.expenses');
+  await go('#/topic/proj.expenses/activity/keep');
+  await frame.locator('#list li', { hasText: 'Bus ticket' }).waitFor();
+  await frame.locator('#show').selectOption('Food');
+  await frame.locator('#list li', { hasText: 'Bus ticket' }).waitFor({ state: 'detached' });
+  await frame.getByRole('button', { name: 'Delete Soup' }).click();
+  await frame.locator('#total', { hasText: '2.80' }).waitFor();
+});
+
+await step('weather project: the live page waits, copes with a dead line, and ignores a late answer', async () => {
+  await go('#/topic/proj.weather/activity/remember');
+  await setPageFile('script.js', projectStep('proj.weather', 'remember').solution.js);
+  await runPageChecks();
+  assert((await failing()).length === 0, (await failing()).join(' | '));
+  const frame = previewFrame();
+  const search = async (city) => { await frame.locator('#city').fill(city); await frame.getByRole('button', { name: 'Show weather' }).click(); };
+  await frame.getByLabel('There is no connection').check();
+  await search('Cairo');
+  await frame.locator('#status', { hasText: 'Loading the weather for Cairo' }).waitFor();
+  await frame.locator('#status', { hasText: 'There is no connection.' }).waitFor();
+  await frame.getByLabel('It works').check();
+  await frame.getByRole('button', { name: 'Try again' }).click();
+  await frame.locator('#weather h2', { hasText: 'Cairo' }).waitFor();
+  await search('Lima');
+  await search('Oslo');
+  await frame.locator('#weather h2', { hasText: 'Oslo' }).waitFor();
+  await page.waitForTimeout(2300); // Lima needs 2 seconds
+  assert((await frame.locator('#weather h2').textContent()) === 'Oslo', 'the late answer replaced the newer one');
+  await page.getByRole('button', { name: 'Reload page' }).click();
+  await frame.locator('#weather h2', { hasText: 'Oslo' }).waitFor();
+  await shot('24-weather');
 });
 
 await step('page lab: the preview is live, so clicks run the learner\'s script in the sandbox', async () => {

@@ -48,8 +48,9 @@ function validateContinues(topicId: string, a: Activity, all: Activity[]): strin
   const at = `${topicId}/${a.id}`;
   const before = all.slice(0, all.indexOf(a)).find((x) => x.id === a.continues);
   if (before?.kind !== 'page') return [`${at}: continues must name an earlier page lab of the lesson`];
-  if (!a.starter.js?.startsWith(before.solution.js ?? '')) return [`${at}: the starter must begin with the solution of ${before.id}`];
-  return [];
+  return (['html', 'css', 'js'] as const)
+    .filter((f) => !(f !== 'js' && a.locked?.includes(f)) && !(a.starter[f] ?? '').startsWith(before.solution[f] ?? ''))
+    .map((f) => `${at}: the starter's ${f} must begin with the solution of ${before.id}`);
 }
 
 function validateActivity(topicId: string, a: NonNullable<Topic['lesson']>['activities'][number]): string[] {

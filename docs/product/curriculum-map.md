@@ -2,7 +2,7 @@
 
 > Generated from `src/content/curriculum.ts` by `node scripts/gen-curriculum-map.ts`. Do not edit by hand.
 
-**17 modules · 280 topics · 280 fully authored lessons.**
+**17 modules · 283 topics · 283 fully authored lessons.**
 
 Tiers: **F** foundation · **C** core · **A** advanced · **X** capstone. ✅ = lesson, exercises and assessment authored; ◌ = outlined (title, summary, prerequisites) and shown honestly as "outline only" in the app.
 
@@ -406,3 +406,6 @@ Build whole programs, step by step. Each project opens when you know everything 
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
 | ✅ | Project 1: Quiz Game | X | *Debugging Fundamentals* | Build a quiz with your own questions, a score and a shuffled order, and play it. |
+| ✅ | Project 2: Portfolio Page | X | Project 1: Quiz Game, *CSS Positioning*, *Typography*, *Colour & Contrast*, *Spacing & Alignment*, *Responsive Design*, *Accessibility* | Build a page about you and your work that fits every screen and everyone can use. |
+| ✅ | Project 3: Expense Tracker | X | Project 2: Portfolio Page, *Forms People Can Finish*, *Local & Session Storage* | Build a page that takes in what you spend, adds it up and still knows it tomorrow. |
+| ✅ | Project 4: Weather Page | X | Project 3: Expense Tracker, *Empty, Loading & Error States*, *Async / Await*, *HTTP Status Codes* | Ask a server for data, and cope when it is slow, broken or out of reach. |

@@ -13,6 +13,7 @@ export const inspect = new Function(`${inspectSrc}; return inspect;`)() as (v: u
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Host = {
+  saved?: Record<string, string>;
   report(e: unknown): void;
   notice(kind: string, text: string): void;
   compileHandler(src: string): unknown;
@@ -38,7 +39,21 @@ export interface PageRun {
 const describeErr = (e: unknown) => (e instanceof Error ? `${e.name}: ${e.message}` : String(e));
 
 /** Runs a page lab's files and DOM tests with a virtual clock, like public/sandbox.html does. */
-export async function runPage(files: PageFiles, tests: { assert: string }[] = []): Promise<PageRun> {
+export async function runPage(files: PageFiles, tests: { assert: string }[] = [], saved: Record<string, string> = {}): Promise<PageRun> {
+  // A rejected promise that nobody handles belongs to the practice page, not to the test runner.
+  const others = process.listeners('unhandledRejection');
+  const mine: unknown[] = [];
+  process.removeAllListeners('unhandledRejection');
+  process.on('unhandledRejection', (e) => mine.push(e));
+  try {
+    return await run(files, tests, saved, mine);
+  } finally {
+    process.removeAllListeners('unhandledRejection');
+    for (const l of others) process.on('unhandledRejection', l);
+  }
+}
+
+async function run(files: PageFiles, tests: { assert: string }[], saved: Record<string, string>, rejected: unknown[]): Promise<PageRun> {
   const logs: string[] = [];
   const asyncErrors: string[] = [];
   const notices: { kind: string; text: string }[] = [];
@@ -61,6 +76,7 @@ export async function runPage(files: PageFiles, tests: { assert: string }[] = []
   };
   let scopeEval: ((s: string) => unknown) | null = null;
   const page = pageDom({
+    saved,
     report: (e) => asyncErrors.push(describeErr(e)),
     notice: (kind, text) => notices.push({ kind, text }),
     compileHandler: (src) => (scopeEval ? scopeEval(`(function (event) {\n${src}\n})`) : null),
@@ -85,25 +101,37 @@ export async function runPage(files: PageFiles, tests: { assert: string }[] = []
   try { page.ready(); } catch (e) { asyncErrors.push(describeErr(e)); }
   const settle = () => new Promise<void>((r) => setImmediate(r));
   await settle();
-  for (let guard = 0; timers.size > 0 && guard < 5000; guard++) {
+  const tick = async () => {
     const [id, t] = [...timers.entries()].sort((a, b) => a[1].at - b[1].at || a[1].seq - b[1].seq)[0]!;
     now = t.at;
     if (t.every !== undefined) { t.at = now + t.every; t.seq = seq++; } else timers.delete(id);
     try { if (typeof t.cb === 'function') t.cb(...t.args); } catch (e) { asyncErrors.push(describeErr(e)); }
     await settle();
-  }
+    for (const e of rejected.splice(0)) asyncErrors.push(describeErr(e));
+  };
+  for (let guard = 0; timers.size > 0 && guard < 5000; guard++) await tick();
+  for (const e of rejected.splice(0)) asyncErrors.push(describeErr(e));
   const results: boolean[] = [];
   const messages: string[] = [];
-  tests.forEach((_, i) => {
-    if (!thunks) { results.push(false); messages.push('script failed'); return; }
+  for (let i = 0; i < tests.length; i++) {
+    if (!thunks) { results.push(false); messages.push('script failed'); continue; }
     try {
-      const v = thunks[i]!();
+      let v = thunks[i]!();
+      if (v instanceof Promise) {
+        // Time goes on while a check waits.
+        let open = true;
+        const done = v.finally(() => { open = false; });
+        done.catch(() => {});
+        await settle();
+        for (let guard = 0; open && timers.size > 0 && guard < 5000; guard++) await tick();
+        v = open ? 'a promise that never settles' : await done;
+      }
       results.push(v === true);
       messages.push(v === true ? '' : `returned ${inspect(v)}`);
     } catch (e) {
       results.push(false);
       messages.push(describeErr(e));
     }
-  });
+  }
   return { error, results, messages, logs, asyncErrors, notices, page };
 }

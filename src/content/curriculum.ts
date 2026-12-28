@@ -147,6 +147,11 @@ export const topicOutline: Topic[] = [
     ['usability-testing', 'Usability Testing', C, 'Watch real people try your design, and fix what stops them.', ['wireframes']],
     ['design-systems', 'Design Systems', X, 'Agree on colours, sizes and parts once, then reuse them on every screen.', ['typography', 'colour', 'spacing', 'screen-states', 'form-design', 'usability-testing']],
   ]),
+  ...moduleTopics('proj', [
+    ['portfolio', 'Project 2: Portfolio Page', X, 'Build a page about you and your work that fits every screen and everyone can use.', ['quiz-game', 'fe.positioning', 'ui.typography', 'ui.colour', 'ui.spacing', 'fe.responsive', 'fe.accessibility']],
+    ['expenses', 'Project 3: Expense Tracker', X, 'Build a page that takes in what you spend, adds it up and still knows it tomorrow.', ['portfolio', 'ui.form-design', 'web.web-storage']],
+    ['weather', 'Project 4: Weather Page', X, 'Ask a server for data, and cope when it is slow, broken or out of reach.', ['expenses', 'ui.screen-states', 'js.async-await', 'web.status-codes']],
+  ]),
   ...moduleTopics('tools', [
     ['setup', 'Setting Up Your Computer', F, 'Install an editor, Node.js and Git, and check that each one works.', ['ops.command-line']],
     ['vscode', 'Working in VS Code', F, 'Open a project, move around it quickly and run commands without leaving the editor.', ['setup', 'fund.variables']],

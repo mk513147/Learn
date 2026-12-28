@@ -116,9 +116,13 @@ Spring lessons (`spring.*`) follow the rules for Java lessons, with these additi
 A guided project (`proj.*`) is one program that grows over several steps. `src/content/lessons/proj-quiz.ts` is the example to follow.
 
 - Its row in `curriculum.ts` stands right after the lessons it uses, so "Next lesson" leads to it. Its prerequisites are everything it needs.
-- Each step is a page lab. `continues` names the step before, and the starter's script must be that step's solution plus a new part **(checked)**. The learner gets their own passed code plus the new part instead. So a check may only rely on the names that earlier comments ask for, never on the learner's data.
+- Each step is a page lab. `continues` names the step before, and each starter file that is not locked must be that step's solution, plus a new part if there is one **(checked)**. The learner gets their own passed files plus the new parts instead. So a check may only rely on the names that earlier comments ask for, never on the learner's data.
 - Start the new part with a comment `// Step N: ...`. The editor opens there.
 - `pageScript` is a ready-made script that runs after the learner's, and `locked` names files they can only read. Use them for what has not been taught yet. The forward-reference check skips them, and the lab says that nobody has to understand them. A ready-made script must cope with every function that is missing or unfinished.
+- The practice page has a `localStorage`. The preview keeps it between steps and after "Reload page". `savedData` is what the checks find in it.
+- There is no network. `proj-weather.ts` shows how a `fetch` function in the page script plays the server.
+- A check may be a promise (`checkLater` in `proj-kit.ts`). Keep the waiting short: all checks together must fit into the time limit.
+- Leave looks to the learner. Measure what every good page needs, with the render checks `contrast`, `number`, `centred` and `fits`.
 - After every step, something new must be visible in the preview.
 - Give less help in later projects. End with ideas that no check looks at.
 

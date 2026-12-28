@@ -1490,8 +1490,28 @@
     defineHandlers(win);
 
     /** The names learner code sees, in place of the browser's own. */
+    /** Practice storage: plain text in memory. The host decides whether it is kept for the next time the page loads. */
+    function Storage(initial, changed) {
+      var map = new Map(Object.keys(initial || {}).map(function (k) { return [k, String(initial[k])]; }));
+      var save = function () { if (changed) changed(Object.fromEntries(map)); };
+      Object.defineProperty(this, 'length', { get: function () { return map.size; } });
+      hidden(this, 'key', function (i) { return Array.from(map.keys())[i] === undefined ? null : Array.from(map.keys())[i]; });
+      hidden(this, 'getItem', function (k) { return map.has(String(k)) ? map.get(String(k)) : null; });
+      hidden(this, 'setItem', function (k, v) {
+        var used = 0;
+        map.forEach(function (text, name) { if (name !== String(k)) used += name.length + text.length; });
+        if (used + String(k).length + String(v).length > 100000) throw domError("Failed to execute 'setItem' on 'Storage': Setting the value of '" + k + "' exceeded the quota.", 'QuotaExceededError');
+        map.set(String(k), String(v)); save();
+      });
+      hidden(this, 'removeItem', function (k) { if (map.delete(String(k))) save(); });
+      hidden(this, 'clear', function () { map.clear(); save(); });
+      hidden(this, '__inspect', function () { return 'Storage ' + JSON.stringify(Object.fromEntries(map)); });
+    }
+    win.localStorage = new Storage(host.saved, host.stored);
+    win.sessionStorage = new Storage();
+
     var globals = {
-      document: doc, window: win,
+      document: doc, window: win, localStorage: win.localStorage, sessionStorage: win.sessionStorage,
       alert: win.alert, confirm: win.confirm, prompt: win.prompt,
       requestAnimationFrame: win.requestAnimationFrame, cancelAnimationFrame: win.cancelAnimationFrame,
       getComputedStyle: win.getComputedStyle, matchMedia: win.matchMedia,
@@ -1662,6 +1682,8 @@
     // timers and event listeners are shown as console lines, as a browser would.
     var liveAfterDone = false;
     var afterTask = function () {};
+    /** Again once the promise jobs that this task started have run: `await` may change the page too. */
+    function afterTaskAndJobs() { afterTask(); realSetTimeout(function () { afterTask(); }, 0); }
     function reportAsync(e) {
       var d = describeError(e);
       if (liveAfterDone) post({ type: 'log', level: 'error', text: 'Uncaught ' + d.name + ': ' + d.message + (d.line ? ' (line ' + d.line + ')' : '') });
@@ -1674,7 +1696,7 @@
       var id = realSetTimeout(function () {
         if (timeouts.delete(id)) pending--;
         try { if (typeof cb === 'function') cb.apply(null, args); } catch (e) { reportAsync(e); }
-        afterTask();
+        afterTaskAndJobs();
         checkIdle();
       }, ms);
       timeouts.add(id);
@@ -1691,7 +1713,7 @@
       pending++;
       var id = realSetInterval(function () {
         try { if (typeof cb === 'function') cb.apply(null, args); } catch (e) { reportAsync(e); }
-        afterTask();
+        afterTaskAndJobs();
       }, ms);
       intervals.add(id);
       return id;
@@ -1713,7 +1735,7 @@
       if (data.type === 'event' && page) {
         page.fromPreview(data.ev || {});
         // Let promise jobs started by the listeners finish before reporting the new page.
-        Promise.resolve().then(function () { afterTask(); post({ type: 'ack' }); });
+        Promise.resolve().then(function () { afterTaskAndJobs(); post({ type: 'ack' }); });
         return;
       }
       if (data.type === 'ping') { post({ type: 'pong' }); return; }
@@ -1767,6 +1789,7 @@
       var notices = [];
       var started = Date.now();
       var scopeEval = null;
+      var saved = Object.assign({}, data.saved);
       page = pageDom({
         report: reportAsync,
         notice: function (kind, text) {
@@ -1778,6 +1801,8 @@
           if (!scopeEval) return null;
           return scopeEval('(function (event) {\n' + src + '\n})');
         },
+        saved: saved,
+        stored: function (all) { saved = all; if (liveAfterDone) post({ type: 'saved', saved: all }); },
         timers: { setTimeout: self.setTimeout, clearTimeout: self.clearTimeout, setInterval: self.setInterval, clearInterval: self.clearInterval },
       });
       try {
@@ -1823,7 +1848,7 @@
           sent = true;
           finished = true;
           page.takeDirty();
-          post({ type: 'done', phase: 'run', error: error, results: [], asyncErrors: asyncErrors, notices: notices, tree: page.snapshot(), durationMs: Date.now() - started });
+          post({ type: 'done', phase: 'run', error: error, results: [], asyncErrors: asyncErrors, notices: notices, tree: page.snapshot(), saved: saved, durationMs: Date.now() - started });
           liveAfterDone = true;
           afterTask = function () { if (page.takeDirty()) post({ type: 'tree', tree: page.snapshot() }); };
         };
@@ -1834,18 +1859,34 @@
         return;
       }
       onIdle = function () {
-        finished = true;
-        var results = tests.map(function (t, i) {
-          if (!thunks) return { id: t.id, passed: false, message: 'Not run: your script stopped with an error before the checks could run.' };
-          try {
-            var v = thunks[i]();
-            return { id: t.id, passed: v === true, message: v === true ? '' : 'Expected true but the check returned ' + inspect(v, 1) };
-          } catch (e) {
-            var d = describeError(e);
-            return { id: t.id, passed: false, message: d.name + ': ' + d.message };
+        var results = [];
+        // One after the other, because they share the page. A check may give back a promise.
+        var next = function () {
+          var t = tests[results.length];
+          if (!t) {
+            finished = true;
+            post({ type: 'done', phase: 'run', error: error, results: results, asyncErrors: asyncErrors, notices: notices, tree: null, durationMs: Date.now() - started });
+            return;
           }
-        });
-        post({ type: 'done', phase: 'run', error: error, results: results, asyncErrors: asyncErrors, notices: notices, tree: null, durationMs: Date.now() - started });
+          var answered = false;
+          var answer = function (passed, message) {
+            if (answered) return;
+            answered = true;
+            results.push({ id: t.id, passed: passed, message: message });
+            next();
+          };
+          var good = function (v) { answer(v === true, v === true ? '' : 'Expected true but the check returned ' + inspect(v, 1)); };
+          var bad = function (e) { var d = describeError(e); answer(false, d.name + ': ' + d.message); };
+          if (!thunks) { answer(false, 'Not run: your script stopped with an error before the checks could run.'); return; }
+          try {
+            var v = thunks[results.length]();
+            if (v && typeof v.then === 'function') {
+              realSetTimeout(function () { answer(false, 'The check waited for your code, but it did not finish.'); }, 1000);
+              v.then(good, bad);
+            } else good(v);
+          } catch (e) { bad(e); }
+        };
+        next();
       };
       checkIdle();
     }
@@ -1901,6 +1942,7 @@
         if (d.type === 'tree') parent.postMessage({ type: 'page-update', session: live.session, tree: d.tree }, '*');
         else if (d.type === 'log') parent.postMessage({ type: 'page-update', session: live.session, log: { level: String(d.level), text: String(d.text) } }, '*');
         else if (d.type === 'notice') parent.postMessage({ type: 'page-update', session: live.session, notice: d.notice }, '*');
+        else if (d.type === 'saved') parent.postMessage({ type: 'page-update', session: live.session, saved: d.saved }, '*');
       };
       worker.onerror = function (e) {
         e.preventDefault();
@@ -1915,10 +1957,11 @@
     var timeoutMs = clampTimeout(msg.timeoutMs);
     var files = { html: String(msg.html || ''), css: String(msg.css || ''), js: String(msg.js || '') };
     var tests = Array.isArray(msg.tests) ? msg.tests.map(function (t) { return { id: String(t.id), assert: String(t.assert) }; }) : [];
+    var saved = msg.saved || {};
     var started = Date.now();
     Promise.all([
-      pageWorker({ mode: 'page', live: false, html: files.html, css: files.css, js: files.js, tests: tests }, timeoutMs, false),
-      pageWorker({ mode: 'page', live: true, html: files.html, css: files.css, js: files.js, tests: [] }, timeoutMs, true),
+      pageWorker({ mode: 'page', live: false, html: files.html, css: files.css, js: files.js, tests: tests, saved: saved.checks }, timeoutMs, false),
+      pageWorker({ mode: 'page', live: true, html: files.html, css: files.css, js: files.js, tests: [], saved: saved.live }, timeoutMs, true),
     ]).then(function (both) {
       var t = both[0], l = both[1];
       if (generation !== pageGeneration) {
@@ -1931,7 +1974,7 @@
       parent.postMessage({
         type: 'page-result', runId: msg.runId, status: status, phase: lp.phase === 'compile' || tp.phase === 'compile' ? 'compile' : 'run',
         logs: l.logs, error: lp.error || (tp.phase === 'compile' ? tp.error : null) || null, asyncErrors: lp.asyncErrors || [],
-        results: tp.results || [], testError: tp.error || null, tree: lp.tree || null, notices: lp.notices || [],
+        results: tp.results || [], testError: tp.error || null, tree: lp.tree || null, saved: lp.saved || null, notices: lp.notices || [],
         durationMs: Date.now() - started,
       }, '*');
       if (l.status !== 'done') return;

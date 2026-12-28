@@ -289,8 +289,16 @@ export type RenderCheck =
   /** Gaps between the element's edges and the edges of `within`. */
   | { check: 'offset'; selector: string; within: string; top?: number; right?: number; bottom?: number; left?: number; tolerance?: number }
   | { check: 'visible'; selector: string; visible: boolean }
+  /** The number at the start of getComputedStyle(el)[property] lies between min and max: { property: 'font-size', min: 16 }. */
+  | { check: 'number'; selector: string; property: string; min?: number; max?: number; all?: boolean }
+  /** Every matched element with words of its own stands out from what is behind it. Large text needs only 3 to 1. */
+  | { check: 'contrast'; selector: string; min: number }
+  /** The same gap to the left and to the right edge of the page. */
+  | { check: 'centred'; selector: string; tolerance?: number }
+  /** Nobody has to scroll sideways. */
+  | { check: 'fits' }
   /** How many different columns (or rows) the matched elements sit in. */
-  | { check: 'columns' | 'rows'; selector: string; equals: number; tolerance?: number };
+  | { check: 'columns' | 'rows'; selector: string; equals?: number; atLeast?: number; tolerance?: number };
 
 /**
  * A page-lab test. Either a JavaScript `assert` run in the sandbox against the
@@ -298,6 +306,7 @@ export type RenderCheck =
  * text, attr, click, type, choose, press, focus, blur, fire, notices, logs,
  * html, css, js); or a `render` check measured in the real browser, at a
  * page width of `viewport` pixels (default 800).
+ * An `assert` may also be a promise of true.
  */
 export type PageTest =
   | { id: string; description: string; assert: string }
@@ -314,10 +323,12 @@ export interface PageActivity extends ActivityBase {
   pageScript?: string;
   /**
    * A step of a guided project: the earlier activity in this lesson whose code goes on here.
-   * This starter's js must be that activity's solution js plus the new part. The learner gets
-   * their own passed code plus the new part instead.
+   * Each file of this starter that is not locked must be that activity's solution file, plus the
+   * new part if there is one. The learner gets their own passed files plus the new parts instead.
    */
   continues?: ActivityId;
+  /** What the checks find in localStorage when the page loads. The preview keeps what the learner's page saves. */
+  savedData?: Record<string, string>;
   tests: PageTest[];
   solutionAfterAttempts: number;
 }

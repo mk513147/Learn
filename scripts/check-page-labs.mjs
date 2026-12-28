@@ -47,12 +47,12 @@ try {
     for (const { topic, a } of labs) {
       checked++;
       const problems = [];
-      const sol = await page.evaluate(([files, tests]) => window.checkLab(files, tests), [pageToRun(a, a.solution), a.tests]);
+      const sol = await page.evaluate(([files, tests, saved]) => window.checkLab(files, tests, saved), [pageToRun(a, a.solution), a.tests, a.savedData]);
       if (sol.status !== 'done') problems.push(`solution: run status ${sol.status}`);
       if (sol.error) problems.push(`solution: ${sol.error.name}: ${sol.error.message}`);
       for (const e of sol.asyncErrors) problems.push(`solution: ${e.name}: ${e.message}`);
       sol.results.forEach((r, i) => { if (!r.passed) problems.push(`solution fails "${a.tests[i].description}": ${r.message}`); });
-      const start = await page.evaluate(([files, tests]) => window.checkLab(files, tests), [pageToRun(a, a.starter), a.tests]);
+      const start = await page.evaluate(([files, tests, saved]) => window.checkLab(files, tests, saved), [pageToRun(a, a.starter), a.tests, a.savedData]);
       if (start.results.every((r) => r.passed)) problems.push('the starter files already pass every check');
       const n = consoleErrors.splice(0);
       for (const e of n) problems.push(`console error: ${e}`);

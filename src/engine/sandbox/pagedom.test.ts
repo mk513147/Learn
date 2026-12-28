@@ -220,3 +220,32 @@ describe('page DOM shim: the preview copy', () => {
     expect(r.results).toEqual([true]);
   });
 });
+
+describe('page DOM shim: practice storage and checks that wait', () => {
+  it('keeps text, and starts with what was saved before', async () => {
+    const js = 'const seen = localStorage.getItem("a"); localStorage.setItem("n", 5); localStorage.removeItem("a");';
+    const r = await runPage({ html: '', js }, [
+      { assert: 'seen === "old" && localStorage.getItem("n") === "5" && localStorage.getItem("a") === null && window.localStorage.length === 1' },
+      { assert: '(() => { try { localStorage.setItem("big", "x".repeat(100001)); return false; } catch (e) { return e.name === "QuotaExceededError"; } })()' },
+    ], { a: 'old' });
+    expect(r.messages).toEqual(['', '']);
+  });
+
+  it('a check may wait for timers and promises, and a promise that never settles fails', async () => {
+    const js = 'const later = (v) => new Promise((done) => setTimeout(() => done(v), 700));';
+    const r = await runPage({ html: '', js }, [
+      { assert: '(async () => (await later(2)) === 2)()' },
+      { assert: '(async () => { throw new Error("no luck"); })()' },
+      { assert: 'new Promise(() => {})' },
+      { assert: 'true' },
+    ]);
+    expect(r.results).toEqual([true, false, false, true]);
+    expect(r.messages[1]).toBe('Error: no luck');
+    expect(r.asyncErrors).toEqual([]);
+  });
+
+  it('reports a rejection that the page does not handle', async () => {
+    const r = await runPage({ html: '', js: 'Promise.reject(new Error("lost"));' }, [{ assert: 'true' }]);
+    expect(r.asyncErrors).toEqual(['Error: lost']);
+  });
+});

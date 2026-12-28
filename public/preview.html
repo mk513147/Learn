@@ -16,7 +16,7 @@
       sandbox Worker). Every element and attribute is checked against an
       allowlist before it is drawn. Learner JavaScript never runs in this frame.
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-4PANp7AvJuhgSiBb7dWCgxPJMEkpg6xd9K1m1i9/j0w='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; media-src 'none'; connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-TEw0VpeOOmtXgU/veVa1wVsMrWx8GVO4HgW1Lj8/GoE='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; media-src 'none'; connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <title>preview</title>
 <style>:root{color-scheme:light;background:#fff;color:#000}</style>
 <script>
@@ -132,6 +132,41 @@
   function first(sel) { var el = document.body.querySelector(sel); if (!el) throw new Error('Nothing on the page matches ' + sel); return el; }
   function rect(el) { return el.getBoundingClientRect(); }
   function close(a, b, tol) { return Math.abs(a - b) <= tol; }
+  /** Does this element hold visible words itself, not only in its children? */
+  function hasWords(el) {
+    var b = rect(el);
+    return b.width > 0 && b.height > 0 && getComputedStyle(el).visibility !== 'hidden' &&
+      Array.prototype.some.call(el.childNodes, function (n) { return n.nodeType === 3 && n.data.trim() !== ''; });
+  }
+  var pen = null;
+  /** Any CSS colour as [red, green, blue, alpha 0 to 1]. */
+  function rgba(colour) {
+    if (!pen) { var c = document.createElement('canvas'); c.width = c.height = 1; pen = c.getContext('2d', { willReadFrequently: true }); }
+    pen.clearRect(0, 0, 1, 1);
+    pen.fillStyle = colour;
+    pen.fillRect(0, 0, 1, 1);
+    var d = pen.getImageData(0, 0, 1, 1).data;
+    return [d[0], d[1], d[2], d[3] / 255];
+  }
+  function over(top, under) { return [0, 1, 2].map(function (i) { return top[i] * top[3] + under[i] * (1 - top[3]); }).concat(1); }
+  function light(c) {
+    var v = c.slice(0, 3).map(function (x) { x /= 255; return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
+    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  }
+  /** The contrast ratio of WCAG, or null when there is a picture or a gradient behind the text. */
+  function contrast(el) {
+    var layers = [];
+    for (var n = el; n && n.nodeType === 1; n = n.parentNode) {
+      var s = getComputedStyle(n);
+      if (s.backgroundImage !== 'none') return null;
+      var c = rgba(s.backgroundColor);
+      layers.push(c);
+      if (c[3] === 1) break;
+    }
+    var back = layers.reverse().reduce(function (under, top) { return over(top, under); }, [255, 255, 255, 1]);
+    var a = light(over(rgba(getComputedStyle(el).color), back)), b = light(back);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  }
   function evaluate(r) {
     var tol = typeof r.tolerance === 'number' ? r.tolerance : 1;
     var list, i, got;
@@ -187,11 +222,43 @@
         var expect = r.visible !== false;
         return seen === expect ? '' : expect ? 'It cannot be seen on the page.' : 'It can still be seen on the page.';
       }
+      case 'number': {
+        list = r.all ? all(r.selector) : [first(r.selector)];
+        if (!list.length) throw new Error('Nothing on the page matches ' + r.selector);
+        for (i = 0; i < list.length; i++) {
+          got = getComputedStyle(list[i]).getPropertyValue(r.property);
+          var num = parseFloat(got);
+          if (isNaN(num)) return 'Its ' + r.property + ' is ' + got + '. Set it to a size.';
+          if (typeof r.min === 'number' && num < r.min - 0.1) return 'Its ' + r.property + ' is ' + round(num) + 'px; expected at least ' + r.min + 'px.';
+          if (typeof r.max === 'number' && num > r.max + 0.1) return 'Its ' + r.property + ' is ' + round(num) + 'px; expected at most ' + r.max + 'px.';
+        }
+        return '';
+      }
+      case 'contrast': {
+        list = all(r.selector).filter(hasWords);
+        if (!list.length) throw new Error('No text on the page matches ' + r.selector);
+        for (i = 0; i < list.length; i++) {
+          var ratio = contrast(list[i]);
+          var st = getComputedStyle(list[i]), px = parseFloat(st.fontSize);
+          var need = px >= 24 || (px >= 18.66 && Number(st.fontWeight) >= 700) ? Math.min(3, r.min) : r.min;
+          if (ratio !== null && ratio < need) return 'The text "' + list[i].textContent.trim().replace(/\s+/g, ' ').slice(0, 40) + '" has a contrast of ' + Math.floor(ratio * 10) / 10 + ' to 1; expected at least ' + need + '.';
+        }
+        return '';
+      }
+      case 'centred': {
+        var box = rect(first(r.selector)), right = document.documentElement.clientWidth - box.right;
+        return close(box.left, right, typeof r.tolerance === 'number' ? r.tolerance : 2) ? '' : 'There are ' + round(box.left) + 'px on its left and ' + round(right) + 'px on its right.';
+      }
+      case 'fits': {
+        var wide = document.documentElement.scrollWidth, room = document.documentElement.clientWidth;
+        return wide <= room + tol ? '' : 'The page is ' + wide + 'px wide, but the screen has room for ' + room + 'px. Something sticks out.';
+      }
       case 'columns': case 'rows': {
         list = all(r.selector);
         if (!list.length) throw new Error('Nothing on the page matches ' + r.selector);
         var keys = [];
         list.forEach(function (x) { var v = Math.round(r.check === 'columns' ? rect(x).left : rect(x).top); if (!keys.some(function (k) { return Math.abs(k - v) <= tol; })) keys.push(v); });
+        if (typeof r.atLeast === 'number') return keys.length >= r.atLeast ? '' : 'They sit in ' + keys.length + ' ' + (keys.length === 1 ? r.check.slice(0, -1) : r.check) + '; expected at least ' + r.atLeast + '.';
         return keys.length === r.equals ? '' : 'They sit in ' + keys.length + ' ' + (keys.length === 1 ? r.check.slice(0, -1) : r.check) + '; expected ' + r.equals + '.';
       }
       default: throw new Error('Unknown check ' + r.check);

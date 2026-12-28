@@ -34,11 +34,15 @@ export interface PageNotice {
   kind: string;
   text: string;
 }
+/** The content of a practice page's localStorage. */
+export type SavedData = Record<string, string>;
 export interface PageRunResult extends RunResult {
   /** Problems while checking (the live page's own errors are in `error`). */
   testError: SandboxError | null;
   tree: PageTree | null;
   notices: PageNotice[];
+  /** What the page keeps in localStorage. */
+  saved: SavedData;
   /** Identifies the live page, for events and updates. */
   session: string;
 }
@@ -48,6 +52,7 @@ export interface PageUpdate {
   tree?: PageTree;
   log?: { level: string; text: string };
   notice?: PageNotice;
+  saved?: SavedData;
   status?: 'timeout';
 }
 /** A click or keystroke in the preview, sent on to the learner's script. */
@@ -162,9 +167,10 @@ export class SandboxClient {
 
   /**
    * Runs a page lab: checks the page with `tests` in one Worker, and keeps a
-   * second one running the learner's page for the preview.
+   * second one running the learner's page for the preview. `saved` is what
+   * each of them finds in localStorage.
    */
-  async runPage(files: PageFiles, tests: CodeTest[], timeoutMs: number): Promise<PageRunResult> {
+  async runPage(files: PageFiles, tests: CodeTest[], timeoutMs: number, saved: { checks?: SavedData; live?: SavedData } = {}): Promise<PageRunResult> {
     const size = files.html.length + (files.css?.length ?? 0) + (files.js?.length ?? 0);
     if (size > MAX_CODE_LENGTH) return pageFailure('unsupported', `The page is too long (max ${MAX_CODE_LENGTH} characters).`);
     try {
@@ -182,7 +188,7 @@ export class SandboxClient {
       }, timeoutMs + 3000);
       this.pendingPages.set(runId, { resolve, watchdog });
       this.iframe!.contentWindow!.postMessage(
-        { type: 'page-run', runId, html: files.html, css: files.css ?? '', js: files.js ?? '', tests: tests.map((t) => ({ id: t.id, assert: t.assert })), timeoutMs },
+        { type: 'page-run', runId, html: files.html, css: files.css ?? '', js: files.js ?? '', tests: tests.map((t) => ({ id: t.id, assert: t.assert })), timeoutMs, saved },
         '*',
       );
     });
@@ -230,7 +236,7 @@ function failure(status: RunResult['status'], message: string): RunResult {
 }
 
 function pageFailure(status: RunResult['status'], message: string): PageRunResult {
-  return { ...failure(status, message), testError: null, tree: null, notices: [], session: '' };
+  return { ...failure(status, message), testError: null, tree: null, notices: [], saved: {}, session: '' };
 }
 
 function sanitiseTree(t: unknown): PageTree | null {
@@ -239,6 +245,13 @@ function sanitiseTree(t: unknown): PageTree | null {
   const arr = (v: unknown) => (Array.isArray(v) ? v : []);
   // The preview frame checks every element and attribute again before drawing it.
   return { html: arr(o.html), head: arr(o.head), bodyAttrs: arr(o.bodyAttrs), body: arr(o.body) };
+}
+
+/** Text only, and not more than the practice page may keep. */
+export function sanitiseSaved(d: unknown): SavedData {
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return {};
+  const entries = Object.entries(d).filter((e): e is [string, string] => typeof e[1] === 'string');
+  return entries.reduce((n, [k, v]) => n + k.length + v.length, 0) > 100_000 ? {} : Object.fromEntries(entries);
 }
 
 function sanitiseNotice(n: unknown): PageNotice | null {
@@ -255,6 +268,7 @@ function sanitisePage(d: Record<string, unknown>, session: string): PageRunResul
     testError: e && typeof e === 'object' ? { name: String(e.name ?? 'Error'), message: String(e.message ?? ''), line: typeof e.line === 'number' ? e.line : null } : null,
     tree: sanitiseTree(d.tree),
     notices: Array.isArray(d.notices) ? d.notices.map(sanitiseNotice).filter((n): n is PageNotice => n !== null).slice(0, 50) : [],
+    saved: sanitiseSaved(d.saved),
     session,
   };
 }
@@ -266,6 +280,7 @@ function sanitiseUpdate(d: Record<string, unknown>): PageUpdate | null {
   const log = d.log as Record<string, unknown> | undefined;
   if (log && typeof log === 'object') u.log = { level: String(log.level ?? 'log'), text: String(log.text ?? '').slice(0, 2000) };
   if (d.notice) u.notice = sanitiseNotice(d.notice) ?? undefined;
+  if (d.saved) u.saved = sanitiseSaved(d.saved);
   if (d.status === 'timeout') u.status = 'timeout';
   return u;
 }

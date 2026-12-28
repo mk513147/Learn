@@ -2,8 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { PageActivity, PageFiles, PageTest } from '../../content/types';
 import { store, useAppState } from '../../app/store';
 import { activityKey } from '../../engine/progress/engine';
-import { carryOver, pageToRun } from '../../engine/project/carry';
-import { getSandbox, type PageNotice, type PageRunResult, type TestResult } from '../../engine/sandbox/client';
+import { carryOver, newPart, pageToRun } from '../../engine/project/carry';
+import { getSandbox, sanitiseSaved, type PageNotice, type PageRunResult, type SavedData, type TestResult } from '../../engine/sandbox/client';
 import { measurePage, PreviewFrame, type RenderTest } from '../../engine/sandbox/preview';
 import { CodeBlock } from '../../ui/CodeBlock';
 import type { ActivityProps } from './ActivityScreen';
@@ -39,6 +39,18 @@ function saveDraft(key: string, files: PageFiles | null) {
     /* drafts are best-effort; progress itself lives in IndexedDB */
   }
 }
+/** What the learner's page keeps in its practice localStorage. All steps of a project share it. */
+function loadSaved(topicId: string): SavedData {
+  try { return sanitiseSaved(JSON.parse(localStorage.getItem(`${DRAFT_PREFIX}${topicId}:saved`) ?? '{}')); } catch { return {}; }
+}
+function keepSaved(topicId: string, saved: SavedData) {
+  try {
+    if (Object.keys(saved).length === 0) localStorage.removeItem(`${DRAFT_PREFIX}${topicId}:saved`);
+    else localStorage.setItem(`${DRAFT_PREFIX}${topicId}:saved`, JSON.stringify(saved));
+  } catch {
+    /* best-effort, like drafts */
+  }
+}
 const same = (a: PageFiles, b: PageFiles) => a.html === b.html && (a.css ?? '') === (b.css ?? '') && (a.js ?? '') === (b.js ?? '');
 const isRender = (t: PageTest): t is RenderTest => 'render' in t;
 
@@ -64,7 +76,8 @@ export default function PageActivityView({ topic, activity, report }: ActivityPr
   // Ready-made files always come from the lab, never from an old draft.
   if (draft.current) for (const n of activity.locked ?? []) draft.current[n] = activity.starter[n] ?? '';
   const [files, setFiles] = useState<PageFiles>(draft.current ?? starter);
-  const [tab, setTab] = useState<FileName | 'page'>(names.find((n) => !isLocked(n)) ?? 'html');
+  const isNew = (n: FileName) => Boolean(before && !isLocked(n) && newPart(activity, before, n).trim());
+  const [tab, setTab] = useState<FileName | 'page'>(names.find(isNew) ?? names.find((n) => !isLocked(n)) ?? 'html');
   const [resetKey, setResetKey] = useState(0);
   const [running, setRunning] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
@@ -101,6 +114,7 @@ export default function PageActivityView({ topic, activity, report }: ActivityPr
       if (u.tree) void frame.render(u.tree, shownCss.current, true);
       if (u.log) setConsoleLines((l) => (l.length < 220 ? [...l, u.log!] : l));
       if (u.notice) setNotices((n) => [...n.slice(-19), u.notice!]);
+      if (u.saved) keepSaved(topic.id, u.saved);
       if (u.status === 'timeout') setStopped(true);
     });
     return () => {
@@ -110,16 +124,17 @@ export default function PageActivityView({ topic, activity, report }: ActivityPr
       frame.dispose();
       frameRef.current = null;
     };
-  }, []);
+  }, [topic.id]);
 
   /** Loads the page into the preview; with `check`, also runs every test and records the attempt. */
   const load = useCallback(async (current: PageFiles, check: boolean) => {
     const domTests = activity.tests.filter((t): t is Extract<PageTest, { assert: string }> => 'assert' in t);
-    const r = await getSandbox().runPage(pageToRun(activity, current), check ? domTests : [], settings.sandboxTimeoutMs);
+    const r = await getSandbox().runPage(pageToRun(activity, current), check ? domTests : [], settings.sandboxTimeoutMs, { checks: activity.savedData, live: loadSaved(topic.id) });
     if (r.status === 'superseded') return;
     if (sessionRef.current && sessionRef.current !== r.session) getSandbox().stopPage(sessionRef.current);
     sessionRef.current = r.status === 'done' ? r.session : null;
     shownCss.current = current.css ?? '';
+    if (r.status === 'done') keepSaved(topic.id, r.saved);
     setConsoleLines(r.logs);
     setNotices(r.notices);
     setStopped(r.status === 'timeout');
@@ -135,7 +150,7 @@ export default function PageActivityView({ topic, activity, report }: ActivityPr
     const passed = r.status === 'done' && results.length > 0 && passedCount === results.length;
     if (passed) saveDraft(key + PASSED, current);
     if (r.status === 'done' || r.status === 'timeout') report({ score: results.length ? passedCount / results.length : 0, passed });
-  }, [activity, key, report, settings.sandboxTimeoutMs]);
+  }, [activity, key, report, settings.sandboxTimeoutMs, topic.id]);
 
   // Show the page as soon as the lab opens.
   const loaded = useRef(false);
@@ -174,6 +189,7 @@ export default function PageActivityView({ topic, activity, report }: ActivityPr
     setStarter(start);
     setFiles(start);
     saveDraft(key, null);
+    keepSaved(topic.id, {});
     setResetKey((k) => k + 1);
     setOutcome(null);
     setMessage(null);
@@ -182,7 +198,7 @@ export default function PageActivityView({ topic, activity, report }: ActivityPr
   const reset = () => startFrom(starter, 'Reset every file to its starting version? Your changes will be lost.');
   const canSwap = Boolean(own && before);
   // In a later step of a project, the new part stands at the end: open the editor there.
-  const newPart = before ? (activity.starter.js ?? '').slice((before.solution.js ?? '').length).trim().split('\n')[0] : undefined;
+  const openAt = before && tab !== 'page' ? newPart(activity, before, tab).trim().split('\n')[0] : undefined;
   const usesOwn = !same(starter, activity.starter);
 
   const canReveal = Boolean(rec?.passed) || (rec?.attempts ?? 0) >= activity.solutionAfterAttempts;
@@ -223,7 +239,7 @@ export default function PageActivityView({ topic, activity, report }: ActivityPr
               key={`${tab}-${resetKey}`}
               language={tab === 'page' ? 'js' : tab}
               readOnly={isLocked(tab)}
-              openAt={tab === 'js' ? newPart : undefined}
+              openAt={openAt || undefined}
               value={tab === 'page' ? activity.pageScript! : files[tab] ?? ''}
               onChange={(v) => { if (!isLocked(tab)) setFiles((f) => ({ ...f, [tab]: v })); }}
               onRun={() => void run()}
@@ -244,8 +260,9 @@ export default function PageActivityView({ topic, activity, report }: ActivityPr
           <div className="preview-head">
             <h3>Preview</h3>
             <span className="muted">{hasScript ? 'Click and type in it: your script answers.' : 'Your page, drawn by the browser.'}</span>
+            {hasScript && <button className="btn small" onClick={() => void load(files, false)} title="Load the page again, as a visitor would">↻ Reload page</button>}
           </div>
-          <div className="page-preview" ref={previewHost} />
+          <div className={`page-preview${topic.moduleId === 'proj' ? ' tall' : ''}`} ref={previewHost} />
           {stopped && (
             <div className="run-error"><strong>Your page stopped.</strong> A script ran for longer than {settings.sandboxTimeoutMs / 1000}s without finishing. Look for a loop that never ends.</div>
           )}

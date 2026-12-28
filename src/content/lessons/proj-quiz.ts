@@ -1,4 +1,5 @@
-import type { Lesson, PageActivity, PageFiles, PageTest } from '../types';
+import type { Lesson, PageActivity, PageFiles } from '../types';
+import { check, fail } from './proj-kit';
 
 /**
  * Guided project 1: a quiz game. The learner has finished Programming
@@ -329,10 +330,6 @@ const STEP6_DONE = STEP6_START.replace(`function addQuestion(question) {
 `);
 
 const files = (js: string): PageFiles => ({ html: HTML, css: CSS, js });
-
-/** A check with its own small program. It throws an Error that says what is wrong. */
-const check = (id: string, description: string, body: string): PageTest => ({ id, description, assert: `(() => { ${body} return true; })()` });
-const fail = (condition: string, message: string) => `if (${condition}) throw new Error(${message});`;
 
 /** Questions for the checks, so that they do not depend on the learner's own. */
 const SAMPLE = `const sample = [{ text: 'A?', options: ['x', 'y'], answer: 1 }, { text: 'B?', options: ['p', 'q', 'r'], answer: 0 }, { text: 'C?', options: ['m', 'n'], answer: 1 }];`;

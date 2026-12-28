@@ -10,10 +10,10 @@
 import { getSandbox } from '/src/engine/sandbox/client.ts';
 import { measurePage } from '/src/engine/sandbox/preview.ts';
 
-window.checkLab = async (files, tests) => {
+window.checkLab = async (files, tests, savedData) => {
   const dom = tests.filter((t) => 'assert' in t);
   const render = tests.filter((t) => 'render' in t);
-  const r = await getSandbox().runPage(files, dom, 5000);
+  const r = await getSandbox().runPage(files, dom, 5000, { checks: savedData });
   const measured = r.tree && r.status === 'done' ? await measurePage(r.tree, files.css ?? '', render) : [];
   if (r.session) getSandbox().stopPage(r.session);
   return {
