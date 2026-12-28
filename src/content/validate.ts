@@ -1,4 +1,4 @@
-import type { CourseModule, Topic } from './types';
+import type { Activity, CourseModule, Topic } from './types';
 
 /**
  * Structural validation of curriculum content. Run in unit tests (so broken
@@ -29,7 +29,7 @@ export function validateCurriculum(modules: CourseModule[], topics: Topic[]): st
     for (const a of lesson.activities) {
       if (activityIds.has(a.id)) errors.push(`${t.id}: duplicate activity id ${a.id}`);
       activityIds.add(a.id);
-      errors.push(...validateActivity(t.id, a));
+      errors.push(...validateActivity(t.id, a), ...validateContinues(t.id, a, lesson.activities));
     }
     if (lesson.masteryRequires.length === 0) errors.push(`${t.id}: masteryRequires is empty`);
     for (const req of lesson.masteryRequires) {
@@ -40,6 +40,16 @@ export function validateCurriculum(modules: CourseModule[], topics: Topic[]): st
 
   errors.push(...findCycles(topics));
   return errors;
+}
+
+/** A step of a guided project goes on exactly where an earlier step ended. */
+function validateContinues(topicId: string, a: Activity, all: Activity[]): string[] {
+  if (a.kind !== 'page' || !a.continues) return [];
+  const at = `${topicId}/${a.id}`;
+  const before = all.slice(0, all.indexOf(a)).find((x) => x.id === a.continues);
+  if (before?.kind !== 'page') return [`${at}: continues must name an earlier page lab of the lesson`];
+  if (!a.starter.js?.startsWith(before.solution.js ?? '')) return [`${at}: the starter must begin with the solution of ${before.id}`];
+  return [];
 }
 
 function validateActivity(topicId: string, a: NonNullable<Topic['lesson']>['activities'][number]): string[] {
@@ -83,6 +93,8 @@ function validateActivity(topicId: string, a: NonNullable<Topic['lesson']>['acti
       if (a.tests.length === 0) errs.push(`${at}: no tests`);
       const ids = new Set(a.tests.map((t) => t.id));
       if (ids.size !== a.tests.length) errs.push(`${at}: duplicate test ids`);
+      for (const f of a.locked ?? []) if (a.starter[f] === undefined || a.starter[f] !== a.solution[f]) errs.push(`${at}: the locked file ${f} must be the same in starter and solution`);
+      if (a.pageScript && a.starter.js === undefined) errs.push(`${at}: pageScript needs a script of the learner`);
       for (const f of ['css', 'js'] as const) {
         if ((a.starter[f] === undefined) !== (a.solution[f] === undefined)) errs.push(`${at}: starter and solution must have the same files (${f})`);
       }

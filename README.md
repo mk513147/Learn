@@ -1,6 +1,6 @@
 # Code Odyssey
 
-An offline desktop learning game for software engineering. You explore a map of 279 connected topics across 16 modules. Each topic unlocks once you have mastered its prerequisites by passing practical work: code labs in a sandbox, a simulated terminal, debugging incidents, drag-and-drop exercises and assessments built on prediction.
+An offline desktop learning game for software engineering. You explore a map of 280 connected topics across 17 modules. Each topic unlocks once you have mastered its prerequisites by passing practical work: code labs in a sandbox, a simulated terminal, debugging incidents, drag-and-drop exercises and assessments built on prediction.
 
 It needs no accounts, internet connection or AI services. Progress stays on the computer, and you can export and import it as a file.
 
@@ -24,8 +24,8 @@ Download the latest version from the [Releases page](https://github.com/mk513147
 | Windows desktop app (Tauri 2) | **Built and verified.** 3.2 MB NSIS installer and 3.8 MB MSI. 46/46 end-to-end checks pass inside the packaged app. See [`src-tauri/README.md`](src-tauri/README.md). |
 | macOS desktop app | Universal build (Apple Silicon and Intel) made on GitHub Actions. Not signed by Apple; see [Installing](#installing). |
 | Web app (React 19, TypeScript strict mode, Vite) | 171 unit tests, and 272/272 end-to-end checks in Microsoft Edge, which open every lesson and activity. See [verification report](docs/implementation/verification-report.md). |
-| Curriculum map | 16 modules, 279 topics, with prerequisites |
-| Fully authored lessons | All 279 topics in all 16 modules, from Programming Fundamentals to Real-World Engineering. Written for complete beginners: no forward references, short sentences, an analogy and an animated walk-through, diagram or message sequence in each. These rules are checked by `npm test`, which also runs every walk-through, code lab and "what does this print?" answer to prove it is correct (`npm run check:java` does the same for Java with a real JDK, and `npm run check:spring` builds and tests every Spring Boot project with Maven and PostgreSQL); see the [content style guide](docs/product/content-style-guide.md). |
+| Curriculum map | 17 modules, 280 topics, with prerequisites |
+| Fully authored lessons | All 280 topics in all 17 modules, from Programming Fundamentals to Real-World Engineering, plus the first guided project. Written for complete beginners: no forward references, short sentences, an analogy and an animated walk-through, diagram or message sequence in each. These rules are checked by `npm test`, which also runs every walk-through, code lab and "what does this print?" answer to prove it is correct (`npm run check:java` does the same for Java with a real JDK, and `npm run check:spring` builds and tests every Spring Boot project with Maven and PostgreSQL); see the [content style guide](docs/product/content-style-guide.md). |
 
 ## Commands
 

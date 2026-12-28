@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { topics } from './registry';
 import { normaliseAnswer } from '../engine/grading/grading';
 import type { CodeTest } from './types';
+import { pageToRun } from '../engine/project/carry';
 import { runPage } from '../engine/sandbox/pageKit';
 
 /**
@@ -103,11 +104,11 @@ describe('content correctness: the code does what the lesson says', () => {
       for (const a of t.lesson!.activities) {
         if (a.kind !== 'page') continue;
         const scripted = a.tests.filter((x): x is Extract<typeof x, { assert: string }> => 'assert' in x);
-        const sol = await runPage(a.solution, scripted);
+        const sol = await runPage(pageToRun(a, a.solution), scripted);
         expect(sol.error, `${t.id}/${a.id} solution script threw`).toBeUndefined();
         expect(sol.asyncErrors, `${t.id}/${a.id} solution errors later`).toEqual([]);
         scripted.forEach((test, i) => expect(sol.results[i], `${t.id}/${a.id} solution fails "${test.description}": ${sol.messages[i]}`).toBe(true));
-        const starter = await runPage(a.starter, scripted);
+        const starter = await runPage(pageToRun(a, a.starter), scripted);
         const measuredInBrowser = a.tests.length > scripted.length;
         expect(starter.results.every(Boolean) && !measuredInBrowser, `${t.id}/${a.id}: the starter files already pass every check`).toBe(false);
       }

@@ -111,6 +111,17 @@ Spring lessons (`spring.*`) follow the rules for Java lessons, with these additi
 - A `trace` runs as plain Java, without Spring. Use one to show the idea behind the magic (for example, handing an object to a constructor by hand). For what happens inside a running app, use a `sequence` or a `pipeline`.
 - `npm run check:java -- spring.jpa` checks the traces, Java labs and output questions; `npm run check:spring -- spring.jpa` the projects and code blocks (`--code` for only the blocks).
 
+### Guided projects
+
+A guided project (`proj.*`) is one program that grows over several steps. `src/content/lessons/proj-quiz.ts` is the example to follow.
+
+- Its row in `curriculum.ts` stands right after the lessons it uses, so "Next lesson" leads to it. Its prerequisites are everything it needs.
+- Each step is a page lab. `continues` names the step before, and the starter's script must be that step's solution plus a new part **(checked)**. The learner gets their own passed code plus the new part instead. So a check may only rely on the names that earlier comments ask for, never on the learner's data.
+- Start the new part with a comment `// Step N: ...`. The editor opens there.
+- `pageScript` is a ready-made script that runs after the learner's, and `locked` names files they can only read. Use them for what has not been taught yet. The forward-reference check skips them, and the lab says that nobody has to understand them. A ready-made script must cope with every function that is missing or unfinished.
+- After every step, something new must be visible in the preview.
+- Give less help in later projects. End with ideas that no check looks at.
+
 ## 7. Accessibility
 
 - Diagrams and traces must work with the keyboard. Narration goes in an `aria-live` region.

@@ -308,6 +308,16 @@ export interface PageActivity extends ActivityBase {
   starter: PageFiles;
   /** Must pass every test; the starter must fail at least one. */
   solution: PageFiles;
+  /** Files the learner can look at but not change. They come from this lab's starter and solution (which must agree). */
+  locked?: ('html' | 'css')[];
+  /** A ready-made script, shown read only. It runs after the learner's script and may use its functions. */
+  pageScript?: string;
+  /**
+   * A step of a guided project: the earlier activity in this lesson whose code goes on here.
+   * This starter's js must be that activity's solution js plus the new part. The learner gets
+   * their own passed code plus the new part instead.
+   */
+  continues?: ActivityId;
   tests: PageTest[];
   solutionAfterAttempts: number;
 }

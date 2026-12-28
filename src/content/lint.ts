@@ -122,7 +122,12 @@ function activityPieces(a: Activity): Piece[] {
       for (const t of a.tests) add(`${at} test`, t.description, 'prose');
       break;
     case 'page':
-      for (const files of [a.starter, a.solution]) { add(at, files.html, 'markup'); add(at, files.css, 'markup'); add(at, files.js, 'js'); }
+      // Locked files and pageScript are ready-made: the lab says that nobody has to understand them yet.
+      for (const files of [a.starter, a.solution]) {
+        if (!a.locked?.includes('html')) add(at, files.html, 'markup');
+        if (!a.locked?.includes('css')) add(at, files.css, 'markup');
+        add(at, files.js, 'js');
+      }
       for (const t of a.tests) add(`${at} test`, t.description, 'prose');
       break;
     case 'java':

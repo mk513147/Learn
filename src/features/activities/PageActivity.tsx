@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { PageActivity, PageFiles, PageTest } from '../../content/types';
 import { store, useAppState } from '../../app/store';
 import { activityKey } from '../../engine/progress/engine';
+import { carryOver, pageToRun } from '../../engine/project/carry';
 import { getSandbox, type PageNotice, type PageRunResult, type TestResult } from '../../engine/sandbox/client';
 import { measurePage, PreviewFrame, type RenderTest } from '../../engine/sandbox/preview';
 import { CodeBlock } from '../../ui/CodeBlock';
@@ -9,6 +10,9 @@ import type { ActivityProps } from './ActivityScreen';
 
 const CodeEditor = lazy(() => import('./CodeEditor'));
 const DRAFT_PREFIX = 'code-odyssey:draft:';
+
+/** The learner's files when a lab was last passed. The next step of a guided project goes on from them. */
+const PASSED = ':passed';
 
 type FileName = 'html' | 'css' | 'js';
 const FILE_ORDER: FileName[] = ['html', 'css', 'js'];
@@ -52,10 +56,15 @@ interface Outcome {
 export default function PageActivityView({ topic, activity, report }: ActivityProps<PageActivity>) {
   const key = activityKey(topic.id, activity.id);
   const names = FILE_ORDER.filter((n) => activity.starter[n] !== undefined);
-  const starter = activity.starter;
+  const before = topic.lesson!.activities.find((a): a is PageActivity => a.id === activity.continues && a.kind === 'page');
+  const [own] = useState(() => (before ? loadDraft(activityKey(topic.id, before.id) + PASSED, names) : null));
+  const [starter, setStarter] = useState<PageFiles>(() => (before ? carryOver(activity, before, own) : activity.starter));
+  const isLocked = (n: FileName | 'page') => n === 'page' || (n !== 'js' && Boolean(activity.locked?.includes(n)));
   const draft = useRef(loadDraft(key, names));
+  // Ready-made files always come from the lab, never from an old draft.
+  if (draft.current) for (const n of activity.locked ?? []) draft.current[n] = activity.starter[n] ?? '';
   const [files, setFiles] = useState<PageFiles>(draft.current ?? starter);
-  const [tab, setTab] = useState<FileName>(names[0] ?? 'html');
+  const [tab, setTab] = useState<FileName | 'page'>(names.find((n) => !isLocked(n)) ?? 'html');
   const [resetKey, setResetKey] = useState(0);
   const [running, setRunning] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
@@ -63,7 +72,7 @@ export default function PageActivityView({ topic, activity, report }: ActivityPr
   const [notices, setNotices] = useState<PageNotice[]>([]);
   const [stopped, setStopped] = useState(false);
   const [showSolution, setShowSolution] = useState(false);
-  const [message, setMessage] = useState<string | null>(draft.current && !same(draft.current, starter) ? 'Your previous draft was restored.' : null);
+  const [message, setMessage] = useState<string | null>(draft.current && !same(draft.current, starter) ? 'Your previous draft was restored.' : own ? 'This step goes on with your own code from the step before.' : null);
   const settings = useAppState((s) => s.settings);
   const rec = useAppState((s) => s.progress.activities[key]);
   const runningRef = useRef(false);
@@ -106,7 +115,7 @@ export default function PageActivityView({ topic, activity, report }: ActivityPr
   /** Loads the page into the preview; with `check`, also runs every test and records the attempt. */
   const load = useCallback(async (current: PageFiles, check: boolean) => {
     const domTests = activity.tests.filter((t): t is Extract<PageTest, { assert: string }> => 'assert' in t);
-    const r = await getSandbox().runPage(current, check ? domTests : [], settings.sandboxTimeoutMs);
+    const r = await getSandbox().runPage(pageToRun(activity, current), check ? domTests : [], settings.sandboxTimeoutMs);
     if (r.status === 'superseded') return;
     if (sessionRef.current && sessionRef.current !== r.session) getSandbox().stopPage(sessionRef.current);
     sessionRef.current = r.status === 'done' ? r.session : null;
@@ -124,8 +133,9 @@ export default function PageActivityView({ topic, activity, report }: ActivityPr
     setOutcome({ run: r, results });
     const passedCount = results.filter((x) => x.passed).length;
     const passed = r.status === 'done' && results.length > 0 && passedCount === results.length;
+    if (passed) saveDraft(key + PASSED, current);
     if (r.status === 'done' || r.status === 'timeout') report({ score: results.length ? passedCount / results.length : 0, passed });
-  }, [activity.tests, report, settings.sandboxTimeoutMs]);
+  }, [activity, key, report, settings.sandboxTimeoutMs]);
 
   // Show the page as soon as the lab opens.
   const loaded = useRef(false);
@@ -159,14 +169,21 @@ export default function PageActivityView({ topic, activity, report }: ActivityPr
     }
   };
 
-  const reset = () => {
-    if (!same(files, starter) && !window.confirm('Reset every file to its starting version? Your changes will be lost.')) return;
-    setFiles(starter);
+  const startFrom = (start: PageFiles, question: string) => {
+    if (!same(files, starter) && !window.confirm(question)) return;
+    setStarter(start);
+    setFiles(start);
     saveDraft(key, null);
     setResetKey((k) => k + 1);
     setOutcome(null);
-    void load(starter, false);
+    setMessage(null);
+    void load(start, false);
   };
+  const reset = () => startFrom(starter, 'Reset every file to its starting version? Your changes will be lost.');
+  const canSwap = Boolean(own && before);
+  // In a later step of a project, the new part stands at the end: open the editor there.
+  const newPart = before ? (activity.starter.js ?? '').slice((before.solution.js ?? '').length).trim().split('\n')[0] : undefined;
+  const usesOwn = !same(starter, activity.starter);
 
   const canReveal = Boolean(rec?.passed) || (rec?.attempts ?? 0) >= activity.solutionAfterAttempts;
   const reveal = () => {
@@ -185,10 +202,16 @@ export default function PageActivityView({ topic, activity, report }: ActivityPr
           <div className="lab-toolbar">
             <div className="file-tabs" role="tablist" aria-label="Files">
               {names.map((n) => (
-                <button key={n} role="tab" aria-selected={tab === n} className={tab === n ? 'active' : ''} onClick={() => setTab(n)}>{FILE_LABEL[n]}</button>
+                <button key={n} role="tab" aria-selected={tab === n} className={tab === n ? 'active' : ''} onClick={() => setTab(n)}>{FILE_LABEL[n]}{isLocked(n) && <span aria-label="read only"> 🔒</span>}</button>
               ))}
+              {activity.pageScript && <button role="tab" aria-selected={tab === 'page'} className={tab === 'page' ? 'active' : ''} onClick={() => setTab('page')}>page.js<span aria-label="read only"> 🔒</span></button>}
             </div>
             <div className="toolbar-actions">
+              {canSwap && (
+                <button className="btn small" onClick={() => startFrom(usesOwn ? activity.starter : carryOver(activity, before!, own), 'Start this step again? Your changes in this step will be lost.')} title="Choose whose code of the earlier steps this step starts with">
+                  {usesOwn ? 'Start from our code' : 'Start from my code'}
+                </button>
+              )}
               <button className="btn small" onClick={reset}>Reset</button>
               <button className="btn small primary" onClick={() => void run()} disabled={running} title="Check your page (Ctrl+Enter)">
                 {running ? 'Checking…' : '▶ Run checks'}
@@ -198,14 +221,17 @@ export default function PageActivityView({ topic, activity, report }: ActivityPr
           <Suspense fallback={<div className="loading">Loading editor…</div>}>
             <CodeEditor
               key={`${tab}-${resetKey}`}
-              language={tab}
-              value={files[tab] ?? ''}
-              onChange={(v) => setFiles((f) => ({ ...f, [tab]: v }))}
+              language={tab === 'page' ? 'js' : tab}
+              readOnly={isLocked(tab)}
+              openAt={tab === 'js' ? newPart : undefined}
+              value={tab === 'page' ? activity.pageScript! : files[tab] ?? ''}
+              onChange={(v) => { if (!isLocked(tab)) setFiles((f) => ({ ...f, [tab]: v })); }}
               onRun={() => void run()}
               fontSize={settings.editorFontSize}
-              ariaLabel={`${FILE_LABEL[tab]} for ${activity.title}`}
+              ariaLabel={`${tab === 'page' ? 'page.js' : FILE_LABEL[tab]} for ${activity.title}`}
             />
           </Suspense>
+          {isLocked(tab) && <p className="muted editor-help">This file is ready-made. You can look at it, but you do not need to understand it yet.</p>}
           <p className="muted editor-help">
             Ctrl+Enter runs the checks. Press Esc, then Tab, to leave the editor with the keyboard.
             {hasScript
@@ -274,7 +300,7 @@ export default function PageActivityView({ topic, activity, report }: ActivityPr
         {showSolution ? (
           <>
             <h3>Worked solution</h3>
-            {names.map((n) => <CodeBlock key={n} code={activity.solution[n] ?? ''} language={n} caption={FILE_LABEL[n]} />)}
+            {names.filter((n) => !isLocked(n)).map((n) => <CodeBlock key={n} code={activity.solution[n] ?? ''} language={n} caption={FILE_LABEL[n]} />)}
           </>
         ) : canReveal ? (
           <button className="btn" onClick={reveal}>{rec?.passed ? 'Compare with the reference solution' : 'Reveal the solution'}</button>

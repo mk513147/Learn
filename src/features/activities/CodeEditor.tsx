@@ -35,6 +35,8 @@ interface Props {
   resetKey?: number;
   language?: 'js' | 'html' | 'css' | 'java' | 'text';
   readOnly?: boolean;
+  /** Opens the document at this text instead of at the top. */
+  openAt?: string;
 }
 
 const LANGUAGES = { js: () => javascript(), html: () => html({ autoCloseTags: true }), css: () => css(), java: () => [java(), indentUnit.of('    ')], text: () => [] };
@@ -52,7 +54,7 @@ const theme = EditorView.theme({
 });
 
 /** CodeMirror 6 editor. Loaded lazily so it never affects app startup. */
-export default function CodeEditor({ value, onChange, onRun, fontSize, ariaLabel, resetKey = 0, language = 'js', readOnly = false }: Props) {
+export default function CodeEditor({ value, onChange, onRun, fontSize, ariaLabel, resetKey = 0, language = 'js', readOnly = false, openAt }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const fontCompartment = useRef(new Compartment());
@@ -87,6 +89,8 @@ export default function CodeEditor({ value, onChange, onRun, fontSize, ariaLabel
       }),
     });
     view.current = v;
+    const at = openAt ? value.indexOf(openAt) : -1;
+    if (at > 0) v.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: 'start', yMargin: 8 }) });
     return () => {
       v.destroy();
       view.current = null;

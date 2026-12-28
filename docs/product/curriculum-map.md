@@ -2,7 +2,7 @@
 
 > Generated from `src/content/curriculum.ts` by `node scripts/gen-curriculum-map.ts`. Do not edit by hand.
 
-**16 modules · 279 topics · 279 fully authored lessons.**
+**17 modules · 280 topics · 280 fully authored lessons.**
 
 Tiers: **F** foundation · **C** core · **A** advanced · **X** capstone. ✅ = lesson, exercises and assessment authored; ◌ = outlined (title, summary, prerequisites) and shown honestly as "outline only" in the app.
 
@@ -398,3 +398,11 @@ How production systems fail — and how engineers prevent it.
 | ✅ | Incorrect Database Migrations | A | *Migrations During Deployment* | Migrations that lock tables or lose data. |
 | ✅ | Backup Restoration Drill | A | *Production Monitoring & Backups* | A backup you have never restored is a hope, not a backup. |
 | ✅ | Data Recovery | X | Backup Restoration Drill, Data Inconsistency | Reconstructing the truth after an incident. |
+
+## 17. Guided Projects
+
+Build whole programs, step by step. Each project opens when you know everything it needs.
+
+| | Topic | Tier | Prerequisites | Summary |
+|---|---|---|---|---|
+| ✅ | Project 1: Quiz Game | X | *Debugging Fundamentals* | Build a quiz with your own questions, a score and a shuffled order, and play it. |

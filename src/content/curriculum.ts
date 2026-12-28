@@ -23,6 +23,7 @@ export const modules: CourseModule[] = [
   { id: 'ops', order: 14, title: 'Deployment & Infrastructure', shortTitle: 'DevOps', hue: 25, description: 'The command line, Git, builds, servers and shipping safely.' },
   { id: 'arch', order: 15, title: 'System Design & Architecture', shortTitle: 'Architecture', hue: 280, description: 'Trade-offs at scale: caching, queues, scaling and consistency.' },
   { id: 'real', order: 16, title: 'Real-World Engineering', shortTitle: 'Real World', hue: 12, description: 'How production systems fail — and how engineers prevent it.' },
+  { id: 'proj', order: 17, title: 'Guided Projects', shortTitle: 'Projects', hue: 75, description: 'Build whole programs, step by step. Each project opens when you know everything it needs.' },
 ];
 
 type Row = [id: string, title: string, tier: Tier, summary: string, prerequisites: TopicId[]];
@@ -63,6 +64,10 @@ export const topicOutline: Topic[] = [
     ['data-structures', 'Data Structures', A, 'Pick the right container: lists, lookups, sets, stacks, queues and trees.', ['arrays', 'objects']],
     ['algorithms', 'Algorithms & Complexity', A, 'Step-by-step methods for searching and sorting, and how their work grows with the data.', ['data-structures', 'recursion']],
     ['debugging', 'Debugging Fundamentals', C, 'Find the real cause of a bug with a calm, repeatable method.', ['error-handling', 'arrays']],
+  ]),
+  // A project stands right after the lessons it uses, so that "Next lesson" leads to it.
+  ...moduleTopics('proj', [
+    ['quiz-game', 'Project 1: Quiz Game', X, 'Build a quiz with your own questions, a score and a shuffled order, and play it.', ['fund.debugging']],
   ]),
   ...moduleTopics('js', [
     ['execution-context', 'Execution Context', C, 'The record of names and the link to the outer scope that JavaScript creates for each call.', ['fund.how-code-executes', 'fund.scope']],

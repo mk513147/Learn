@@ -59,12 +59,14 @@ import { archDistributedLessons } from './lessons/arch-distributed';
 import { realRequestsLessons } from './lessons/real-requests';
 import { realDataLessons } from './lessons/real-data';
 import { realOpsLessons } from './lessons/real-ops';
+import { quizGame } from './lessons/proj-quiz';
 import { glossaryFor } from './lint';
 import type { Glossary } from '../ui/RichText';
 import type { Achievement, Activity, Course, CourseModule, Lesson, Topic, TopicId } from './types';
 
 /** Authored lessons, keyed by topic id. Adding a lesson = adding one line here. */
 const authoredLessons: Record<TopicId, Lesson> = {
+  'proj.quiz-game': quizGame,
   'fund.what-is-programming': whatIsProgramming,
   'fund.how-code-executes': howCodeExecutes,
   'fund.variables': variables,

@@ -1058,7 +1058,8 @@ const REAL_WORLD = [
   'real.failed-payments', 'real.data-inconsistency', 'real.memory-leaks', 'real.bottlenecks', 'real.deploy-failures',
   'real.bad-migrations', 'real.restore-backup', 'real.data-recovery',
 ];
-const AUTHORED_LATER = [...UI_DESIGN, ...TOOLKIT, ...REACT, ...BACKEND, ...JAVA, ...SPRING, ...DATABASES, ...SECURITY, ...TESTING, ...DEVOPS, ...ARCHITECTURE, ...REAL_WORLD];
+const PROJECTS = ['proj.quiz-game'];
+const AUTHORED_LATER = [...PROJECTS, ...UI_DESIGN, ...TOOLKIT, ...REACT, ...BACKEND, ...JAVA, ...SPRING, ...DATABASES, ...SECURITY, ...TESTING, ...DEVOPS, ...ARCHITECTURE, ...REAL_WORLD];
 await step('fundamentals: a backup with the whole module mastered unlocks every lesson', async () => {
   const data = JSON.parse(readFileSync(backupPath, 'utf8'));
   const now = new Date().toISOString();
@@ -1074,7 +1075,8 @@ await step('fundamentals: a backup with the whole module mastered unlocks every 
 });
 
 metrics.fundamentalsActivitiesOpened = 0;
-for (const id of [...FUNDAMENTALS, ...JS_DEEP_DIVE, ...WEB, ...FRONTEND, ...AUTHORED_LATER]) {
+// E2E_SKIP_LESSONS=1: a quick run while you work on something else. Always run everything before a release.
+for (const id of process.env.E2E_SKIP_LESSONS ? PROJECTS : [...FUNDAMENTALS, ...JS_DEEP_DIVE, ...WEB, ...FRONTEND, ...AUTHORED_LATER]) {
   await step(`lessons: ${id} lesson and all its activities render`, async () => {
     await go(`#/topic/${id}`);
     await page.locator('#lesson-title').waitFor();
@@ -1417,6 +1419,73 @@ await step('page lab security: learner HTML cannot run scripts, reach the app or
   assert(probe.net === 'blocked', 'preview frame reached the network');
   assert(probe.parentAccess === 'SecurityError', 'preview frame reached the app document');
   assert(probe.scripts === 0 && !probe.handlers && probe.jsHref === null && probe.imgSrc === null, `unsafe markup was drawn: ${JSON.stringify(probe)}`);
+});
+
+/* ---------------- Guided projects ---------------- */
+
+const quiz = topics.find((t) => t.id === 'proj.quiz-game').lesson.activities;
+const quizStep = (id) => quiz.find((a) => a.id === id);
+const MY_QUESTION = "text: 'Which question did I write myself?'";
+const mine = (js) => js.replace("text: 'What do bees make?'", MY_QUESTION);
+const openStep = (id) => go(`#/topic/proj.quiz-game/activity/${id}`);
+
+await step('guided project: a step goes on with the learner\'s own code from the step before', async () => {
+  await openStep('questions');
+  await setEditor(mine(quizStep('questions').solution.js));
+  await runPageChecks();
+  assert((await page.locator('.test-list li.fail').count()) === 0, 'step 1 does not pass');
+  await openStep('is-right');
+  await page.locator('.form-warning', { hasText: 'your own code' }).waitFor();
+  await page.locator('.cm-content', { hasText: 'Which question did I write myself?' }).waitFor();
+  await page.locator('.cm-content', { hasText: 'function isRight' }).waitFor();
+});
+
+await step('guided project: the learner can start from our code, and go back to their own', async () => {
+  await page.getByRole('button', { name: 'Start from our code' }).click();
+  await page.locator('.cm-content', { hasText: 'What do bees make?' }).waitFor();
+  await page.getByRole('button', { name: 'Start from my code' }).click();
+  await page.locator('.cm-content', { hasText: 'Which question did I write myself?' }).waitFor();
+});
+
+await step('guided project: the ready-made files can be read but not changed', async () => {
+  await page.getByRole('tab', { name: /page\.js/ }).click();
+  await page.locator('.cm-content', { hasText: 'ready-made' }).waitFor();
+  await page.locator('.cm-content').click();
+  await page.keyboard.insertText('BROKEN');
+  assert(!(await page.locator('.cm-content').textContent()).includes('BROKEN'), 'page.js can be changed');
+  await page.getByRole('tab', { name: /script\.js/ }).click();
+  await page.locator('.cm-content', { hasText: 'Which question did I write myself?' }).waitFor();
+});
+
+await step('guided project: the finished quiz can be played to the end, and refuses a bad question', async () => {
+  await openStep('add-question');
+  // The editor opens at the new part, not at the top of a long file.
+  await page.waitForTimeout(300);
+  const scroller = await page.locator('.cm-scroller').boundingBox();
+  const part = await page.locator('.cm-line', { hasText: '// Step 6:' }).boundingBox();
+  assert(part && part.y >= scroller.y && part.y < scroller.y + scroller.height, 'the editor does not open at the new part');
+  await setEditor(mine(quizStep('add-question').solution.js));
+  await runPageChecks();
+  assert((await page.locator('.test-list li.fail').count()) === 0, 'the last step does not pass');
+  const frame = previewFrame();
+  const right = { 'Which planet is closest to the sun?': 'Mercury', 'How many legs does a spider have?': 'Eight', 'Which question did I write myself?': 'Honey' };
+  for (let n = 1; n <= 3; n++) {
+    await frame.locator('.place', { hasText: `Question ${n} of 3` }).waitFor();
+    const answer = right[await frame.locator('#quiz h2').textContent()];
+    // The second answer is wrong on purpose.
+    await (n === 2 ? frame.locator('.option').filter({ hasNotText: answer }).first() : frame.locator('.option', { hasText: answer })).click();
+    await frame.locator('.message', { hasText: n === 2 ? `The answer is ${answer}.` : 'Right!' }).waitFor();
+  }
+  await frame.locator('#quiz h2', { hasText: 'You got 2 of 3. Nice work!' }).waitFor();
+  await shot('21-quiz-game');
+  await frame.locator('#add button').click();
+  await frame.locator('.message', { hasText: 'Write the question first.' }).waitFor();
+  await frame.locator('#add input').nth(0).fill('Is this new?');
+  await frame.locator('#add input').nth(1).fill('Yes');
+  await frame.locator('#add input').nth(2).fill('No');
+  await frame.locator('#add button').click();
+  await frame.locator('.message', { hasText: 'Your quiz now has 4 questions.' }).waitFor();
+  await frame.locator('.place', { hasText: 'Question 1 of 4 · Score 0' }).waitFor();
 });
 
 await step('page lab: the preview is live, so clicks run the learner\'s script in the sandbox', async () => {

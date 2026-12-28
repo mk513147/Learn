@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { topics } from '../../content/registry';
-import type { ProjectActivity } from '../../content/types';
+import type { PageActivity, ProjectActivity, Topic } from '../../content/types';
+import { validateCurriculum } from '../../content/validate';
+import { carryOver, pageToRun } from './carry';
 import { checkProject, progressText, projectFolder, type ProjectResult, type ProjectTest } from './client';
 import { gradeProject } from './grade';
 
@@ -75,5 +77,36 @@ describe('project labs fit the desktop app', () => {
     const allowed = text('src-tauri/capabilities/default.json');
     for (const [, name] of text('src-tauri/src/project.rs').matchAll(/#\[tauri::command[^\n]*\npub fn (\w+)/g)) expect(allowed).toContain(`"allow-${name!.replaceAll('_', '-')}"`);
     expect(allowed).not.toContain('"dialog:');
+  });
+});
+
+describe('guided projects: code carried from step to step', () => {
+  const page = (js: string, more: Partial<PageActivity> = {}): PageActivity => ({
+    kind: 'page', id: 'x', title: 'x', brief: 'x', difficulty: 1, xp: 1, hints: [], tests: [], solutionAfterAttempts: 1,
+    starter: { html: '<p></p>', js }, solution: { html: '<p></p>', js }, ...more,
+  });
+  const before = page('const a = 1;\n');
+  const step = page('const a = 1;\n\n// Step 2\nfunction two() {\n}\n', { continues: 'x' });
+
+  it("goes on with the learner's own code, plus only the new part", () => {
+    expect(carryOver(step, before, { html: 'old', js: 'const mine = 5;' })).toEqual({ html: '<p></p>', js: 'const mine = 5;\n\n// Step 2\nfunction two() {\n}\n' });
+  });
+
+  it('starts from the solution when there is no code to go on with', () => {
+    expect(carryOver(step, before, null)).toBe(step.starter);
+    expect(carryOver(step, before, { html: '', js: '  \n' })).toBe(step.starter);
+  });
+
+  it('runs the ready-made script after the learner\'s, so line numbers stay right', () => {
+    expect(pageToRun(page('mine', { pageScript: 'ready' }), { html: '', js: 'mine' }).js).toBe('mine\nready');
+    const files = { html: '', js: 'mine' };
+    expect(pageToRun(page('mine'), files)).toBe(files);
+  });
+
+  it('the validator refuses a step whose starter does not go on from the step before', () => {
+    const topic = (starter: string) => [{ id: 'm.t', moduleId: 'm', title: 't', tier: 'core', summary: '', prerequisites: [], lesson: { objectives: [{ id: 'o', text: 'o' }], estimatedMinutes: 1, sections: [], commonMistakes: [], realWorld: [], masteryRequires: ['x'], activities: [{ ...before, tests: [{ id: 't', description: 't', assert: 'true' }] }, { ...page(starter), id: 'y', continues: 'x', tests: [{ id: 't', description: 't', assert: 'true' }] }] } }] as Topic[];
+    const m = [{ id: 'm', order: 1, title: '', shortTitle: '', description: '', hue: 1 }];
+    expect(validateCurriculum(m, topic('const a = 1;\n// more'))).toEqual([]);
+    expect(validateCurriculum(m, topic('something else'))).toEqual(['m.t/y: the starter must begin with the solution of x']);
   });
 });
