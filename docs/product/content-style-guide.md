@@ -79,6 +79,21 @@ Then add common mistakes (what goes wrong, why, and what to do instead), real-wo
 - **Page labs** (`kind: 'page'`) give `starter` and `solution` files (`html`, optional `css` and `js`, the same set in both). Each test is either an `assert` (a JavaScript expression run against the page in the sandbox, with `$t` helpers such as `$t.q`, `$t.text`, `$t.click` and `$t.type`) or a `render` check measured by the real browser (`style`, `size`, `relation`, `offset`, `visible`, `columns` or `rows`), with an optional `viewport` width. `npm test` proves the solution passes every assert check; `npm run check:page-labs` proves, in Edge, that the solution passes *every* check and the starter fails at least one.
 - An activity uses only what its lesson teaches (checked, like the lesson text).
 
+### Java lessons
+
+Java lessons (`java.*`) use the same rules, with these additions:
+
+- Set `language: 'java'` on every `code` and `trace` section, and `codeLanguage: 'java'` on every question with code. The checker then uses the `java` patterns of `src/content/lexicon/java.ts` instead of the JavaScript ones. In these lessons it also checks every `` `span` ``.
+- The reader knows Programming Fundamentals (in JavaScript) and the Setting Up Your Computer lesson. Compare with JavaScript when it helps, but never assume React, Node.js servers or databases.
+- A snippet may leave out the class and `main` when they add nothing. `npm run check:java` puts it inside a `main` method, with `java.util`, `java.util.function`, `java.util.stream`, `java.nio.file` and `java.io` imported. Start the snippet's own classes, records and `static` methods in the first column, so that they are moved out of `main`. Complete programs are run as they are.
+- When a program stops with an error, the last `out` of the trace is the line Java prints: `Exception in thread "main" java.lang.ArithmeticException: / by zero`.
+- A code block that is meant to be wrong needs the words "does not build" in its caption or heading.
+- **Java labs** (`kind: 'java'`) run with the learner's own JDK. `starter` and `solution` are lists of `{ name, source }` with the same names. `mainClass` is `'Main'` unless you say otherwise (`null`: nothing runs except the checks). `input` is what the learner types, one answer per line. `support` files are read only, or `hidden`. Add `rootCause` for a bug hunt.
+- The `assert` of a Java check is a Java expression that uses the learner's classes, or a `{ block }` that returns a boolean. `java.util`, `java.util.function` and `java.util.stream` are imported. Helpers: `Check.same(expected, actual)` (explains the difference, so prefer it), `Check.run("Main", "first answer", ...)` (runs the whole program and gives its output), `Check.prints(() -> ...)`, `Check.throwsA(SomeException.class, () -> ...)` and `Check.source("Main.java")` (the learner's code without comments).
+- The starter should build, so that the learner's first Run shows a normal result. Give a method a wrong but valid body (`return 0;`) instead of leaving it out. A check that uses something the learner has yet to write fails by itself, with Java's message; make sure that message is one a beginner can act on.
+- A lab must not read or write anything outside its own folder, use the network, or start other programs.
+- `npm run check:java -- java.flow` runs all of this with a real JDK 25. Read its notes too.
+
 ## 7. Accessibility
 
 - Diagrams and traces must work with the keyboard. Narration goes in an `aria-live` region.

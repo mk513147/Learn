@@ -44,7 +44,7 @@ export function lessonPieces(lesson: Lesson, diagrams: DiagramText = {}): Piece[
       case 'text': add(at, s.heading, 'prose'); add(at, s.body, 'prose'); break;
       case 'code':
         add(at, s.heading, 'prose'); add(at, s.caption, 'prose');
-        add(at, s.code, s.language === 'js' || s.language === 'ts' || s.language === 'jsx' ? 'js' : 'prose');
+        add(at, s.code, isCode(s.language) ? 'js' : 'prose');
         break;
       case 'callout': add(at, s.title, 'prose'); add(at, s.body, 'prose'); break;
       case 'diagram': add(at, s.caption, 'prose'); for (const t of diagrams[s.diagramId] ?? []) add(`${at} ${s.diagramId}`, t, 'prose'); break;
@@ -83,9 +83,9 @@ export function lessonPieces(lesson: Lesson, diagrams: DiagramText = {}): Piece[
   return out;
 }
 
-/** Quiz code is JavaScript unless the question names another language. */
-function isJs(language: CodeLanguage | undefined): boolean {
-  return language === undefined || language === 'js' || language === 'ts' || language === 'jsx';
+/** Checked as code (JavaScript, or Java in the Java lessons). Quiz code is code unless the question names another language. */
+function isCode(language: CodeLanguage | undefined): boolean {
+  return language === undefined || language === 'js' || language === 'ts' || language === 'jsx' || language === 'java';
 }
 
 function activityPieces(a: Activity): Piece[] {
@@ -99,7 +99,7 @@ function activityPieces(a: Activity): Piece[] {
     case 'quiz':
       for (const q of a.questions) {
         const w = `${at}/${q.id}`;
-        add(w, q.prompt, 'prose'); add(w, q.code, isJs(q.codeLanguage) ? 'js' : 'prose'); add(w, q.explanation, 'prose');
+        add(w, q.prompt, 'prose'); add(w, q.code, isCode(q.codeLanguage) ? 'js' : 'prose'); add(w, q.explanation, 'prose');
         if (q.type === 'choice') for (const o of q.options) { add(w, o.text, 'auto'); add(w, o.feedback, 'prose'); }
       }
       break;
@@ -124,6 +124,13 @@ function activityPieces(a: Activity): Piece[] {
     case 'page':
       for (const files of [a.starter, a.solution]) { add(at, files.html, 'markup'); add(at, files.css, 'markup'); add(at, files.js, 'js'); }
       for (const t of a.tests) add(`${at} test`, t.description, 'prose');
+      break;
+    case 'java':
+      for (const f of [...a.starter, ...a.solution, ...(a.support ?? []).filter((x) => !x.hidden)]) add(`${at} ${f.name}`, f.source, f.name.endsWith('.java') ? 'js' : 'prose');
+      for (const t of a.tests) add(`${at} test`, t.description, 'prose');
+      add(at, a.rootCause, 'prose');
+      break;
+    case 'java-setup':
       break;
     case 'terminal':
       for (const [path, content] of Object.entries(a.filesystem)) { add(at, path, 'prose'); add(at, content, 'prose'); }
@@ -184,6 +191,13 @@ export function splitJs(src: string): { code: string; words: string } {
       const stop = end === -1 ? src.length : end + 2;
       words += ` ${src.slice(i + 2, stop - 2)}\n`;
       i = stop;
+    } else if (src.startsWith('"""', i)) {
+      // A Java text block.
+      const end = src.indexOf('"""', i + 3);
+      const stop = end === -1 ? src.length : end;
+      words += ` ${src.slice(i + 3, stop)}\n`;
+      code += '""';
+      i = stop + 3;
     } else if (c === '"' || c === "'" || c === '`') {
       let j = i + 1;
       let text = '';
@@ -256,11 +270,17 @@ export function allowedConcepts(topic: Topic, byId: TopicLookup): Set<string> {
 
 interface Hit { concept: Concept; match: string }
 
-function scan(text: string, mode: Mode, blocked: Concept[]): Hit[] {
+/** Topics of these modules show Java: code is checked with each concept's `java` patterns instead of its JavaScript ones. */
+const JAVA_MODULES = new Set(['java']);
+/** Their words are ordinary English in a Java lesson: "a record", "a promise", "a container for values". */
+const NOT_IN_JAVA = new Set(['dns-records', 'promises', 'docker']);
+
+function scan(text: string, mode: Mode, blocked: Concept[], java = false): Hit[] {
   const hits: Hit[] = [];
   const test = (src: string, kind: 'code' | 'prose') => {
     for (const c of blocked) {
-      for (const re of (kind === 'code' ? c.code : c.prose) ?? []) {
+      const patterns = kind === 'code' ? (java ? c.java : c.code) : java ? [...(NOT_IN_JAVA.has(c.id) ? [] : c.prose ?? []), ...(c.javaWords ?? [])] : c.prose;
+      for (const re of patterns ?? []) {
         const m = re.exec(src);
         if (m) { hits.push({ concept: c, match: m[0].trim() || m[0] }); break; }
       }
@@ -282,6 +302,8 @@ function scan(text: string, mode: Mode, blocked: Concept[]): Hit[] {
     const { code, words } = splitProse(text);
     test(words, 'prose');
     for (const c of code) scanJs(c);
+    // In Java lessons every `span` is read as code too: `record` alone is already a new idea.
+    if (java) for (const m of text.matchAll(/`([^`]+)`/g)) if (!code.includes(m[1]!)) test(splitJs(m[1]!).code, 'code');
   }
   return hits;
 }
@@ -295,7 +317,7 @@ export function checkForwardReferences(topics: Topic[], diagrams: DiagramText = 
     const blocked = concepts.filter((c) => !allowed.has(c.id));
     const reported = new Set<string>();
     for (const piece of lessonPieces(topic.lesson, diagrams)) {
-      for (const hit of scan(piece.text, piece.mode, blocked)) {
+      for (const hit of scan(piece.text, piece.mode, blocked, JAVA_MODULES.has(topic.moduleId))) {
         const key = `${piece.where}|${hit.concept.id}`;
         if (reported.has(key)) continue;
         reported.add(key);

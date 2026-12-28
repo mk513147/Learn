@@ -133,7 +133,7 @@ export function TraceStepper({ section: s }: { section: Of<'trace'> }) {
             return (
               <div key={i} className={`trace-line ${cls}`} aria-current={current?.line === n ? 'step' : undefined}>
                 <span className="trace-ln" aria-hidden="true">{n}</span>
-                <code>{highlight(l || ' ', 'js').map((tok, j) => (tok.t === 'txt' ? tok.v : <span key={j} className={`tok-${tok.t}`}>{tok.v}</span>))}</code>
+                <code>{highlight(l || ' ', s.language ?? 'js').map((tok, j) => (tok.t === 'txt' ? tok.v : <span key={j} className={`tok-${tok.t}`}>{tok.v}</span>))}</code>
               </div>
             );
           })}

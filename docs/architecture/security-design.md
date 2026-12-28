@@ -93,7 +93,7 @@ Even then, prefer a container or WASM toolchain over host execution.
 
 ### 2.5 Tauri capabilities (built and verified 2026-12-12; see `src-tauri/README.md`)
 
-- **Only `core:default`, `updater:default` and a scoped `opener:allow-open-url` are granted to the `main` window.** The app uses no fs, shell, http, sql, dialog or process plugins, and registers no custom `invoke` commands. The updater is covered in §2.6 and the opener in §2.7.
+- **Only `core:default`, `updater:default` and a scoped `opener:allow-open-url` are granted to the `main` window, plus the app's own three Java commands.** The app uses no fs, shell, http, sql, dialog or process plugins. The updater is covered in §2.6, the opener in §2.7 and Java in §2.8.
   - **Verified in the packaged app:** `plugin:fs|read_text_file` and `plugin:shell|execute` are rejected as *"not allowed by ACL"*, and unknown commands as *"not found"*.
 - **The Tauri-managed CSP is intentionally `null`.** The two meta-tag policies above remain in force; a Tauri-injected policy would also cover `sandbox.html` and break it.
   - **Verified in WebView2:**
@@ -123,6 +123,17 @@ Even then, prefer a container or WASM toolchain over host execution.
 - **Fixed addresses only:** the official `tauri-plugin-opener` may open only the assistant addresses listed in `capabilities/default.json`. Files, folders and other addresses are not granted, and the plugin's automatic link handling is off. A unit test checks that every address the app builds is on that list.
 - **What is shared:** the topic, its summary, the chosen part of the lesson and the learner's question. Progress, notes, exercises and answer keys are never included. The dialog shows the full text before anything is opened.
 - **Exercises:** the button exists only on the lesson screen. This is a learning aid, not a way to prevent cheating.
+
+### 2.8 Java labs (added 2026-12-28)
+
+A Java lab builds and runs the learner's program with the JDK installed on the computer. **This is not a sandbox:** Java has no usable one any more (its Security Manager was switched off for good in Java 24), so the program has the learner's own rights, as it would in any editor. The lab says so under the editor. The design keeps everything else away from that power:
+
+- **Only a press on Run starts it**, with the text in the editor. Lessons, imported progress files and Ask my AI contain nothing that runs.
+- **Three commands of our own** (`src-tauri/src/java.rs`): look for a JDK, run one exercise, stop it. `build.rs` lists them, so each needs a permission in `capabilities/default.json`, for the main window only.
+- **The page cannot choose what is started.** It sends file contents, checked file names (no `..`, drives or absolute paths), keyboard input and a time limit. The program, its options and the folder are fixed on the native side.
+- **Learner JavaScript cannot reach it.** It runs in a Worker without any Tauri object, inside a frame that cannot make requests. As a second lock, a run needs a random pass that only the app window receives. Tauri does put its bridge into sandboxed frames on Windows, but their calls get no answer, so they cannot learn the pass. The packaged-app E2E tries every route from both frames with a program that would leave a file behind.
+- **Limits:** one program at a time, 256 MB of memory, 64 KB of output, a time limit enforced inside Java and again by the app, and a temporary folder that is removed after each run.
+- **Finding Java** reads the `release` file of the usual JDK folders. On Windows it also asks the `java` on the PATH. Nothing is downloaded or installed by the app; it only opens the page of adoptium.net.
 
 ## 3. Privacy
 

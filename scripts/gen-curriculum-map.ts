@@ -20,7 +20,7 @@ const AUTHORED = new Set([
   // HTML, CSS & Frontend Fundamentals: every topic is authored.
   ...topicOutline.filter((t) => t.moduleId === 'fe').map((t) => t.id),
   // UI/UX Design through Real-World Engineering: every topic is authored.
-  ...topicOutline.filter((t) => ['ui', 'tools', 'react', 'be', 'db', 'sec', 'qa', 'ops', 'arch', 'real'].includes(t.moduleId)).map((t) => t.id),
+  ...topicOutline.filter((t) => ['ui', 'tools', 'react', 'be', 'java', 'db', 'sec', 'qa', 'ops', 'arch', 'real'].includes(t.moduleId)).map((t) => t.id),
 ]);
 const TIER_LETTER = { foundation: 'F', core: 'C', advanced: 'A', capstone: 'X' } as const;
 const title = new Map(topicOutline.map((t) => [t.id, t.title]));

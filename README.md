@@ -1,10 +1,12 @@
 # Code Odyssey
 
-An offline desktop learning game for software engineering. You explore a map of 236 connected topics across 14 modules. Each topic unlocks once you have mastered its prerequisites by passing practical work: code labs in a sandbox, a simulated terminal, debugging incidents, drag-and-drop exercises and assessments built on prediction.
+An offline desktop learning game for software engineering. You explore a map of 257 connected topics across 15 modules. Each topic unlocks once you have mastered its prerequisites by passing practical work: code labs in a sandbox, a simulated terminal, debugging incidents, drag-and-drop exercises and assessments built on prediction.
 
 It needs no accounts, internet connection or AI services. Progress stays on the computer, and you can export and import it as a file.
 
 If you already use an AI assistant (Claude, ChatGPT, Copilot, Gemini or another), the optional **Ask my AI** button in lessons opens it with your question and part of the lesson ready. Choose your assistant in Settings. The app never contacts an AI service itself, and the button is not shown in exercises or assessments.
+
+The Java lessons run real Java programs with the free JDK (version 25 or newer) installed on the computer. The first Java lesson checks for it and shows how to install it.
 
 ## Installing
 
@@ -22,8 +24,8 @@ Download the latest version from the [Releases page](https://github.com/mk513147
 | Windows desktop app (Tauri 2) | **Built and verified.** 3.2 MB NSIS installer and 3.8 MB MSI. 46/46 end-to-end checks pass inside the packaged app. See [`src-tauri/README.md`](src-tauri/README.md). |
 | macOS desktop app | Universal build (Apple Silicon and Intel) made on GitHub Actions. Not signed by Apple; see [Installing](#installing). |
 | Web app (React 19, TypeScript strict mode, Vite) | 171 unit tests, and 272/272 end-to-end checks in Microsoft Edge, which open every lesson and activity. See [verification report](docs/implementation/verification-report.md). |
-| Curriculum map | 14 modules, 236 topics, with prerequisites |
-| Fully authored lessons | All 236 topics in all 14 modules, from Programming Fundamentals to Real-World Engineering. Written for complete beginners: no forward references, short sentences, an analogy and an animated walk-through, diagram or message sequence in each. These rules are checked by `npm test`, which also runs every walk-through, code lab and "what does this print?" answer to prove it is correct; see the [content style guide](docs/product/content-style-guide.md). |
+| Curriculum map | 15 modules, 257 topics, with prerequisites |
+| Fully authored lessons | All 257 topics in all 15 modules, from Programming Fundamentals to Real-World Engineering. Written for complete beginners: no forward references, short sentences, an analogy and an animated walk-through, diagram or message sequence in each. These rules are checked by `npm test`, which also runs every walk-through, code lab and "what does this print?" answer to prove it is correct (`npm run check:java` does the same for Java, with a real JDK); see the [content style guide](docs/product/content-style-guide.md). |
 
 ## Commands
 
@@ -38,6 +40,7 @@ npm test             # unit tests (run from PowerShell or cmd; Vitest fails unde
 npm run test:e2e     # after `npm run build`: end-to-end run in headless Microsoft Edge
 npm run typecheck
 npm run check:lessons -- ui. tools.npm   # quick writing check for some lessons only
+npm run check:java -- java.flow   # needs JDK 25: runs every Java lab, walk-through and answer (all of them without a name)
 npm run check:page-labs   # in Edge: every page lab's solution passes all its checks, and its starter fails one
 node scripts/gen-curriculum-map.ts   # regenerate docs/product/curriculum-map.md
 npm run preview-password -- "<password>"   # set the Settings → Preview mode password (stores only a salted hash)
@@ -66,13 +69,14 @@ src/
     grading/    quiz, ordering and matching graders
     terminal/   virtual filesystem, allowlisted shell, mission objectives
     sandbox/    client for the isolated code-execution iframe
+    java/       client for the desktop app's Java commands
   persistence/  IndexedDB → localStorage → memory stores, repository, backups
   features/     map, lesson, activities, profile, settings screens
   ui/           shared components (rich text, code blocks, motion)
   styles/       design system with six colour themes (light and dark)
 public/sandbox.html   sandbox document with its own CSP, which starts a Worker per run
 scripts/              end-to-end runner, curriculum-map generator, release script
-src-tauri/            Tauri 2 shell (least privilege: core:default + the official updater and opener)
+src-tauri/            Tauri 2 shell (least privilege: core:default, the official updater and opener, and three commands that run Java labs)
 release-notes/        what changed in each version (shown in the app's update banner)
 docs/                 research, product, architecture and implementation documents
 ```
@@ -89,14 +93,15 @@ docs/                 research, product, architecture and implementation documen
 - **Learner code** runs only in an opaque-origin, sandboxed iframe. That iframe has its own CSP with `connect-src 'none'`. Each run gets a disposable Worker, which is terminated on timeout. The code has no access to the DOM, storage, the network or the parent window.
 - **Page labs** run the learner's script in that same Worker, against an imitation `document`. The page is drawn by a second sandboxed frame (`public/preview.html`) whose CSP allows only its own script and no network. It rebuilds the page from plain data and drops scripts, event attributes and `javascript:` links.
 - **The terminal is entirely simulated.** It is an in-memory filesystem with an allowlisted command set. No operating-system shell is reachable from the app.
-- **The desktop shell** grants only Tauri's `core:default` capability, the official updater, and the official opener limited to the Ask my AI addresses: no filesystem, shell, HTTP or process plugins.
+- **Java labs** are the one exception to the sandbox. When the learner presses Run, the desktop app builds and runs their Java program with the JDK on the computer, in a temporary folder and with a time limit. It is a normal program with the learner's own rights, and the lab says so. Lesson pages, the sandbox and the preview frames cannot start it. See the [security design](docs/architecture/security-design.md).
+- **The desktop shell** grants only Tauri's `core:default` capability, the official updater, and the official opener limited to the Ask my AI addresses and the Java download page, and the app's own Java commands: no filesystem, shell, HTTP or process plugins.
 - **Updates** come only from this project's GitHub releases, and only if they are signed with the project's updater key.
 
 ## Releasing an update
 
 1. Write `release-notes/<version>.md` in plain words. Lines starting with "- " become a list in the app.
 2. Run `npm run release -- <version>`. Add `--dry-run` to build without uploading.
-   - The script sets the version in all four files, runs the tests, builds and signs the installer, writes `latest.json` and creates the GitHub release.
+   - The script sets the version in all four files, runs the tests (the Java ones need JDK 25), builds and signs the installer, writes `latest.json` and creates the GitHub release.
    - It needs the GitHub CLI logged in (`gh auth login`) and the updater key at `%USERPROFILE%\.tauri\code-odyssey-updater.key`.
 3. Commit and push the version bump, then run `npm run release:mac -- <version>`.
    - It builds the Mac app on GitHub Actions (`.github/workflows/mac-build.yml`), waits for it, signs the Mac update package on this computer (the updater key never goes to GitHub), and adds the `.dmg`, the update package and the Mac entries in `latest.json` to the same release.

@@ -28,7 +28,7 @@ The packaged-app run starts the exe with WebView2 remote debugging enabled on a 
 
 ## Security configuration (verified inside the packaged app)
 - **IPC permissions:**
-  - `capabilities/default.json` grants `core:default`, `updater:default`, and `opener:allow-open-url` limited to the AI assistant addresses used by Ask my AI. `lib.rs` registers no commands.
+  - `capabilities/default.json` grants `core:default`, `updater:default`, and `opener:allow-open-url` limited to the AI assistant addresses used by Ask my AI and the Java download page. `lib.rs` registers three commands of our own, `java_check`, `java_run` and `java_stop`, for the Java labs (see §2.8 of the [security design](../docs/architecture/security-design.md)). `cargo test` covers them.
   - In the packaged app, `plugin:fs|read_text_file` and `plugin:shell|execute` are rejected with *"not allowed by ACL"*. Unknown commands are rejected with *"not found"*.
 - **Sandbox frame and learner code:**
   - Tauri does inject its IPC object into the sandbox iframe. The iframe's CSP (`connect-src 'none'`) blocks the IPC transport, so a call never receives a response.

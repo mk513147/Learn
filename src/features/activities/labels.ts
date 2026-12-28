@@ -8,4 +8,6 @@ export const ACTIVITY_KIND_LABEL: Record<ActivityKind, string> = {
   debug: 'Debugging',
   terminal: 'Terminal',
   page: 'Page lab',
+  java: 'Java lab',
+  'java-setup': 'Computer check',
 };

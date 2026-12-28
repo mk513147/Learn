@@ -10,6 +10,7 @@ import { reactScaleConcepts } from './lexicon/react-scale';
 import { beCoreConcepts } from './lexicon/be-core';
 import { beRobustConcepts } from './lexicon/be-robust';
 import { beOpsConcepts } from './lexicon/be-ops';
+import { javaConcepts } from './lexicon/java';
 import { dbSqlConcepts } from './lexicon/db-sql';
 import { dbQueryConcepts } from './lexicon/db-query';
 import { dbConcurrencyConcepts } from './lexicon/db-concurrency';
@@ -50,6 +51,10 @@ export interface Concept {
   plain?: string;
   /** Matched against JavaScript with strings and comments removed. */
   code?: RegExp[];
+  /** The same for Java code, in the Java lessons only. */
+  java?: RegExp[];
+  /** Extra words that name this idea in the Java lessons only (elsewhere they mean something else). */
+  javaWords?: RegExp[];
   /** Matched against explanatory text (outside `code spans`). */
   prose?: RegExp[];
 }
@@ -121,7 +126,7 @@ export const concepts: Concept[] = [
   { id: 'breakpoints', label: 'breakpoint', taughtIn: ['fund.debugging', 'fe.responsive'], plain: 'A point where something changes: a line where the debugger pauses, or a screen width where a page changes its layout.', prose: [/\bbreakpoints?\b/i] },
 
   /* ---------------- JavaScript deep dive ---------------- */
-  { id: 'callbacks', label: 'callbacks', taughtIn: 'js.callbacks', plain: 'A function you hand to another function, so that function can call it later.', prose: [/\bcallbacks?\b/i] },
+  { id: 'callbacks', label: 'callbacks', taughtIn: ['js.callbacks', 'java.lambdas-streams'], plain: 'A function you hand to another function, so that function can call it later.', prose: [/\bcallbacks?\b/i] },
   { id: 'timers', label: 'setTimeout', taughtIn: 'js.callbacks', plain: 'setTimeout(fn, ms) asks JavaScript to call fn once, after about ms milliseconds.', code: [/\b(set|clear)(Timeout|Interval)\b/], prose: [/\b(set|clear)(Timeout|Interval)\b/] },
   { id: 'event-loop', label: 'event loop', taughtIn: 'js.event-loop', plain: 'The part of JavaScript that waits for the current code to finish, then runs the next waiting job.', prose: [/\bevent loop\b/i] },
   { id: 'microtasks', label: 'microtasks and macrotasks', taughtIn: 'js.micro-macro', plain: 'Two waiting lines: promise jobs (microtasks) always run before timer jobs (macrotasks).', code: [/\bqueueMicrotask\b/], prose: [/\b(micro|macro)tasks?\b/i] },
@@ -138,10 +143,10 @@ export const concepts: Concept[] = [
   { id: 'bind-call', label: 'bind / call / apply', taughtIn: 'js.this', code: [/\.(bind|call|apply)\(/] },
   { id: 'modules', label: 'modules (import / export)', taughtIn: 'js.modules', code: [/\b(import|export|require)\b/] },
   { id: 'copying', label: 'spread and copying', taughtIn: 'js.copying', code: [/\.\.\.(?=[\w$[{(])/, /\bstructuredClone\b/], prose: [/\b(shallow|deep) cop(y|ies)\b/i, /\bspread\b/i] },
-  { id: 'immutability', label: 'immutability', taughtIn: 'js.immutability', code: [/\bObject\.freeze\b/], prose: [/\bimmutab\w*/i, /\bfreez\w*/i] },
+  { id: 'immutability', label: 'immutability', taughtIn: ['js.immutability', 'java.records-enums'], code: [/\bObject\.freeze\b/], prose: [/\bimmutab\w*/i, /\bfreez\w*/i] },
   { id: 'typescript', label: 'TypeScript', taughtIn: 'js.ts-types', plain: 'JavaScript with type labels added. A checker reads the labels and warns about mistakes before the code runs.', code: [/\binterface\s+[A-Z]/, /\btype\s+[A-Z]\w*\s*=/], prose: [/\bTypeScript\b/, /\btype annotations?\b/i] },
   { id: 'union-types', label: 'union types', taughtIn: 'js.ts-types', plain: 'A type that allows one of several types, written with |, such as string | number.', prose: [/\bunion types?\b/i, /\bunions?\b/i] },
-  { id: 'generics', label: 'generics', taughtIn: 'js.generics', plain: 'A type with a blank to fill in, such as Array<T>, so one definition works for many types.', prose: [/\bgenerics?\b/i, /\btype parameters?\b/i] },
+  { id: 'generics', label: 'generics', taughtIn: ['js.generics', 'java.generics'], plain: 'A type with a blank to fill in, such as Array<T>, so one definition works for many types.', prose: [/\bgenerics?\b/i, /\btype parameters?\b/i] },
   { id: 'narrowing', label: 'type narrowing', taughtIn: 'js.narrowing', plain: 'A check such as typeof that lets TypeScript know a more exact type inside an if.', prose: [/\bnarrowing\b/i, /\btype guards?\b/i] },
   { id: 'discriminated-unions', label: 'discriminated unions', taughtIn: 'js.discriminated-unions', prose: [/\bdiscriminat\w*/i, /\btagged unions?\b/i] },
   { id: 'dates', label: 'timestamps and Date', taughtIn: 'real.session-expiry', plain: 'A timestamp is a moment in time stored as one big number of seconds or milliseconds.', code: [/\bDate\b/], prose: [/\bDate\.now\b/, /\btimestamps?\b/i, /\bepoch\b/i] },
@@ -274,13 +279,13 @@ export const concepts: Concept[] = [
   { id: 'security-headers', label: 'CSP, HSTS and security headers', taughtIn: 'sec.headers', plain: 'Response headers that tell the browser to be stricter: CSP limits which scripts may run, HSTS insists on HTTPS.', prose: [/\bContent-Security-Policy\b/, /\bCSP\b/, /\bHSTS\b/, /\bStrict-Transport-Security\b/, /\bX-Content-Type-Options\b/, /\bnosniff\b/] },
 
   /* ---------------- 9. Testing & quality ---------------- */
-  { id: 'automated-testing', label: 'unit tests', taughtIn: 'qa.unit-testing', plain: 'Small programs that run your code with known inputs and check the results, so a mistake shows up at once.', prose: [/\bunit tests?\b/i, /\btest suites?\b/i, /\btest runners?\b/i, /\b(Vitest|Jest)\b/] },
+  { id: 'automated-testing', label: 'unit tests', taughtIn: ['qa.unit-testing', 'java.junit'], plain: 'Small programs that run your code with known inputs and check the results, so a mistake shows up at once.', prose: [/\bunit tests?\b/i, /\btest suites?\b/i, /\btest runners?\b/i, /\b(Vitest|Jest)\b/] },
   { id: 'test-doubles', label: 'mocks, stubs and test doubles', taughtIn: 'qa.test-doubles', plain: 'Stand-ins for a real part of the program during a test: a stub gives a fixed answer, a spy records how it was called, a mock does both and checks.', prose: [/\bmock\w*/i, /\bstub(s|bed|bing)?\b/i, /\btest doubles?\b/i, /\bspies\b/i] },
   { id: 'integration-test', label: 'integration tests', taughtIn: 'qa.integration-testing', prose: [/\bintegration test\w*/i] },
   { id: 'e2e', label: 'end-to-end tests', taughtIn: 'qa.e2e-testing', plain: 'Tests that drive the real app like a person would: open it, click, type, and check what appears.', prose: [/\bend-to-end test\w*/i, /\bE2E\b/, /\b(Playwright|Cypress|Selenium)\b/, /\bflaky\b/i] },
   { id: 'regression', label: 'regression', taughtIn: 'qa.regression', plain: 'A regression is something that used to work and broke again. A regression test keeps a fixed bug fixed.', prose: [/\bregression\w*/i] },
   { id: 'negative-test', label: 'negative tests', taughtIn: 'qa.negative-testing', prose: [/\bnegative test\w*/i, /\bunhappy paths?\b/i] },
-  { id: 'edge-cases', label: 'edge and boundary cases', taughtIn: 'qa.edge-cases', plain: 'Inputs right at the limit, such as exactly at the expiry time, where bugs like to hide.', prose: [/\bedge cases?\b/i, /\bboundary (values?|cases?|tests?|conditions?)\b/i] },
+  { id: 'edge-cases', label: 'edge and boundary cases', taughtIn: ['qa.edge-cases', 'java.junit'], plain: 'Inputs right at the limit, such as exactly at the expiry time, where bugs like to hide.', prose: [/\bedge cases?\b/i, /\bboundary (values?|cases?|tests?|conditions?)\b/i] },
   { id: 'coverage', label: 'test coverage', taughtIn: 'qa.coverage', prose: [/\b(test|code|line|branch|statement) coverage\b/i, /\bmutation test\w*/i] },
   { id: 'logging', label: 'logging and monitoring', taughtIn: ['qa.logging', 'be.logging'], plain: 'A log is a running diary a program writes about what it did.', prose: [/\blogging\b/i, /\blog (files?|lines?|levels?)\b/i, /\bmonitoring\b/i, /\balerts?\b/i] },
   { id: 'bisect', label: 'bisecting', taughtIn: 'qa.debugging-systematic', prose: [/\bbisect\w*/i] },
@@ -299,7 +304,7 @@ export const concepts: Concept[] = [
   { id: 'production', label: 'production', taughtIn: 'ops.dev-vs-prod', plain: 'The real, live copy of an app that real users use, as opposed to the copy on a developer\'s computer.', prose: [/\bproduction\b/i, /\bstaging (servers?|environments?)\b/i] },
   { id: 'deployment', label: 'deploying and servers', taughtIn: ['ops.hosting', 'ops.dev-vs-prod', 'ops.ci-cd'], plain: 'Deploying means copying a new version of an app onto the servers that run it, and starting it there.', prose: [/\bdeploy\w*/i, /\bSSH\b/] },
   { id: 'dns-records', label: 'DNS records', taughtIn: ['web.dns', 'ops.domains-dns'], prose: [/\b(CNAME|TXT|MX|AAAA) records?\b/i, /\bA records?\b/, /\bregistrars?\b/i] },
-  { id: 'hosting', label: 'VMs and platforms', taughtIn: 'ops.hosting', plain: 'A virtual machine (VM) is a pretend computer rented inside a real one. A platform runs your code for you without you managing the machine.', prose: [/\bVMs?\b/, /\bvirtual machines?\b/i, /\b(PaaS|IaaS)\b/, /\bserverless\b/i] },
+  { id: 'hosting', label: 'VMs and platforms', taughtIn: 'ops.hosting', plain: 'A virtual machine (VM) is a pretend computer rented inside a real one. A platform runs your code for you without you managing the machine.', prose: [/\bVMs?\b/, /(?<!\bJava )\bvirtual machines?\b/i, /\b(PaaS|IaaS)\b/, /\bserverless\b/i] },
   { id: 'cert-issuing', label: 'issuing certificates', taughtIn: 'ops.ssl', prose: [/\bLet's Encrypt\b/i, /\bACME\b/, /\bcertbot\b/i] },
   { id: 'tls-termination', label: 'TLS termination', taughtIn: ['ops.ssl', 'ops.reverse-proxy'], prose: [/\bTLS termination\b/i, /\bterminat(e|es|ing) TLS\b/i] },
   { id: 'reverse-proxy', label: 'reverse proxy', taughtIn: 'ops.reverse-proxy', plain: 'A server that stands in front of your app, takes every request first and passes it on.', prose: [/\breverse prox(y|ies)\b/i, /\bnginx\b/i, /\bupstreams?\b/i] },
@@ -345,6 +350,7 @@ export const concepts: Concept[] = [
   ...beCoreConcepts,
   ...beRobustConcepts,
   ...beOpsConcepts,
+  ...javaConcepts,
   ...dbSqlConcepts,
   ...dbQueryConcepts,
   ...dbConcurrencyConcepts,

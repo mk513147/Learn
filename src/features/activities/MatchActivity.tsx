@@ -93,7 +93,7 @@ export function MatchActivityView({ activity, report }: ActivityProps<MatchActiv
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             setSelected((s) => (s === id ? null : id));
-            setAnnounce(`${card.label} selected. Now choose a status code.`);
+            setAnnounce(`${card.label} selected. Now choose a box.`);
           }
         }}
       >
@@ -104,7 +104,7 @@ export function MatchActivityView({ activity, report }: ActivityProps<MatchActiv
 
   return (
     <div className="match-activity">
-      <p className="muted instructions">Drag each outcome onto a status code — or select a card, then select a target. Drag a placed card back to the pool to remove it.</p>
+      <p className="muted instructions">Drag each card onto the box where it belongs. Or click a card, then click the box. To take a card out, drag it back up to the others.</p>
       <div
         className="match-pool"
         data-pool=""
@@ -156,7 +156,7 @@ export function MatchActivityView({ activity, report }: ActivityProps<MatchActiv
       {warning && <p className="form-warning" role="alert">{warning}</p>}
       {result && (
         <div className={`result-summary ${result.passed ? 'pass' : 'fail'}`} role="status">
-          <strong>{result.passed ? 'Every outcome matched correctly.' : `${result.cards.filter((c) => c.correct).length}/${activity.cards.length} correct.`}</strong>
+          <strong>{result.passed ? 'Every card is in the right box.' : `${result.cards.filter((c) => c.correct).length}/${activity.cards.length} correct.`}</strong>
           {!result.passed && (
             <ul className="violation-list">
               {result.cards.filter((c) => !c.correct).map((c) => (

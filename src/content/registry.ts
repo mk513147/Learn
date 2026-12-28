@@ -33,6 +33,10 @@ import { reactScaleLessons } from './lessons/react-scale';
 import { beCoreLessons } from './lessons/be-core';
 import { beRobustLessons } from './lessons/be-robust';
 import { beOpsLessons } from './lessons/be-ops';
+import { javaStartLessons } from './lessons/java-start';
+import { javaObjectsLessons } from './lessons/java-objects';
+import { javaDataLessons } from './lessons/java-data';
+import { javaProjectsLessons } from './lessons/java-projects';
 import { dbSqlLessons } from './lessons/db-sql';
 import { dbQueryLessons } from './lessons/db-query';
 import { dbConcurrencyLessons } from './lessons/db-concurrency';
@@ -104,6 +108,10 @@ const authoredLessons: Record<TopicId, Lesson> = {
   ...beCoreLessons,
   ...beRobustLessons,
   ...beOpsLessons,
+  ...javaStartLessons,
+  ...javaObjectsLessons,
+  ...javaDataLessons,
+  ...javaProjectsLessons,
   ...dbSqlLessons,
   ...dbQueryLessons,
   ...dbConcurrencyLessons,

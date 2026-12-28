@@ -18,6 +18,8 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 # Needed by tauri::generate_context! once plugin settings live in tauri.conf.json.
 serde_json = "1"
+# Reads the requests of the Java exercise commands (src/java.rs).
+serde = { version = "1", features = ["derive"] }
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-updater = "2.14.1"

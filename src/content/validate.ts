@@ -88,6 +88,21 @@ function validateActivity(topicId: string, a: NonNullable<Topic['lesson']>['acti
       }
       break;
     }
+    case 'java': {
+      if (a.tests.length === 0) errs.push(`${at}: no tests`);
+      if (new Set(a.tests.map((t) => t.id)).size !== a.tests.length) errs.push(`${at}: duplicate test ids`);
+      const names = (files: { name: string }[]) => files.map((f) => f.name);
+      if (names(a.starter).join() !== names(a.solution).join()) errs.push(`${at}: starter and solution must have the same files`);
+      const all = names([...a.starter, ...(a.support ?? [])]);
+      if (all.length === 0 || new Set(all).size !== all.length) errs.push(`${at}: file names must be present and unique`);
+      // The same rule as valid_name in src-tauri/src/java.rs.
+      const word = '[A-Za-z][A-Za-z0-9_]*';
+      const ok = new RegExp(`^(${word}(/${word})*\\.java|(?!input\\.)${word}\\.(txt|csv))$`);
+      for (const n of all) if (!ok.test(n)) errs.push(`${at}: the desktop app does not accept the file name ${n}`);
+      break;
+    }
+    case 'java-setup':
+      break;
     case 'terminal': {
       if (!((a.startDirectory.endsWith('/') ? a.startDirectory : `${a.startDirectory}/`) in a.filesystem)) {
         errs.push(`${at}: start directory not in filesystem`);

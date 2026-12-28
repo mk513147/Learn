@@ -7,6 +7,13 @@ const KEYWORDS = new Set([
   'typeof', 'instanceof', 'switch', 'case', 'default', 'this', 'null', 'undefined', 'true', 'false',
 ]);
 
+const JAVA_KEYWORDS = new Set([
+  'abstract', 'assert', 'boolean', 'break', 'byte', 'case', 'catch', 'char', 'class', 'continue', 'default', 'do', 'double', 'else',
+  'enum', 'extends', 'false', 'final', 'finally', 'float', 'for', 'if', 'implements', 'import', 'instanceof', 'int', 'interface', 'long',
+  'new', 'null', 'package', 'permits', 'private', 'protected', 'public', 'record', 'return', 'sealed', 'short', 'static', 'super', 'switch',
+  'synchronized', 'this', 'throw', 'throws', 'true', 'try', 'var', 'void', 'volatile', 'while', 'yield',
+]);
+
 type Tok = { t: 'kw' | 'str' | 'num' | 'com' | 'fn' | 'txt' | 'prop'; v: string };
 
 /** HTML: tags, attribute names, quoted values and comments. */
@@ -78,11 +85,13 @@ export function highlight(code: string, language: string): Tok[] {
   if (language === 'html') return highlightHtml(code);
   if (language === 'css') return highlightCss(code);
   if (language === 'sql') return highlightSql(code);
-  if (language !== 'js' && language !== 'ts' && language !== 'jsx') {
+  if (language !== 'js' && language !== 'ts' && language !== 'jsx' && language !== 'java') {
     // Shell/HTTP/text: only highlight comments.
     return code.split(/(#[^\n]*|\/\/[^\n]*)/g).map((v) => ({ t: v.startsWith('#') || v.startsWith('//') ? 'com' : 'txt', v }));
   }
-  const re = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|(\b\d[\d_]*(?:\.\d+)?\b)|([A-Za-z_$][\w$]*)(?=\s*\()|([A-Za-z_$][\w$]*)/g;
+  const keywords = language === 'java' ? JAVA_KEYWORDS : KEYWORDS;
+  // Java text blocks ("""...""") come before ordinary strings.
+  const re = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("""[\s\S]*?"""|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|(\b\d[\d_]*(?:\.\d+)?\b)|([A-Za-z_$][\w$]*)(?=\s*\()|([A-Za-z_$][\w$]*)/g;
   const out: Tok[] = [];
   let last = 0;
   let m: RegExpExecArray | null;
@@ -91,8 +100,8 @@ export function highlight(code: string, language: string): Tok[] {
     if (m[1]) out.push({ t: 'com', v: m[1] });
     else if (m[2]) out.push({ t: 'str', v: m[2] });
     else if (m[3]) out.push({ t: 'num', v: m[3] });
-    else if (m[4]) out.push({ t: KEYWORDS.has(m[4]) ? 'kw' : 'fn', v: m[4] });
-    else if (m[5]) out.push({ t: KEYWORDS.has(m[5]) ? 'kw' : code[m.index - 1] === '.' ? 'prop' : 'txt', v: m[5] });
+    else if (m[4]) out.push({ t: keywords.has(m[4]) ? 'kw' : 'fn', v: m[4] });
+    else if (m[5]) out.push({ t: keywords.has(m[5]) ? 'kw' : code[m.index - 1] === '.' ? 'prop' : 'txt', v: m[5] });
     last = re.lastIndex;
   }
   if (last < code.length) out.push({ t: 'txt', v: code.slice(last) });

@@ -16,6 +16,8 @@ import { runPage } from '../engine/sandbox/pageKit';
  * - every "watch it run" trace prints exactly the output its steps narrate;
  * - every fill-in question asking "What does this print?" accepts what the code really prints.
  *
+ * Java lessons need a JDK, so scripts/check-java.mjs (npm run check:java) checks those the same way.
+ *
  * Values are formatted with the sandbox's own `inspect`, taken from
  * public/sandbox.html, so `[ 1, 2 ]` here is exactly what a learner sees.
  */
@@ -128,7 +130,7 @@ describe('content correctness: the code does what the lesson says', () => {
   it('every trace prints exactly what its steps narrate', async () => {
     for (const t of authored) {
       for (const s of t.lesson!.sections) {
-        if (s.kind !== 'trace') continue;
+        if (s.kind !== 'trace' || s.language === 'java') continue; // Java: npm run check:java
         const r = await run(s.code);
         const printed = r.error ? [...r.logs, r.error] : r.logs;
         // The code lab adds "(line N)" to errors; narration may show it the same way.

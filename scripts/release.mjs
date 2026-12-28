@@ -109,6 +109,9 @@ writeFileSync(cargoPath, cargoNew);
 step('Running unit and content tests');
 run(process.execPath, [join(ROOT, 'node_modules', 'vitest', 'vitest.mjs'), 'run']);
 
+step('Running the Java in the lessons');
+run(process.execPath, [join(ROOT, 'scripts', 'check-java.mjs')]);
+
 /* ---------- 4. build and sign ---------- */
 
 step('Building and signing the desktop app (several minutes)');

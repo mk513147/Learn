@@ -2,7 +2,7 @@
 
 > Generated from `src/content/curriculum.ts` by `node scripts/gen-curriculum-map.ts`. Do not edit by hand.
 
-**14 modules · 236 topics · 236 fully authored lessons.**
+**15 modules · 257 topics · 257 fully authored lessons.**
 
 Tiers: **F** foundation · **C** core · **A** advanced · **X** capstone. ✅ = lesson, exercises and assessment authored; ◌ = outlined (title, summary, prerequisites) and shown honestly as "outline only" in the app.
 
@@ -199,7 +199,35 @@ Node.js servers, middleware pipelines, APIs and jobs.
 | ✅ | Logging | C | Middleware Pipelines | Structured logs and correlation ids. |
 | ✅ | API Documentation | C | REST API Design | Contracts that clients can rely on. |
 
-## 9. Database Engineering
+## 9. Java
+
+The language behind many company backends, run for real on your own computer.
+
+| | Topic | Tier | Prerequisites | Summary |
+|---|---|---|---|---|
+| ✅ | Install Java & an Editor | F | *Setting Up Your Computer*, *Variables, Values & Types* | Check whether Java is on your computer, install it if it is missing, and see it run. |
+| ✅ | Your First Java Program | F | Install Java & an Editor, *Functions & Scope* | What every line of a small Java program is for, and what happens when you run it. |
+| ✅ | Variables & Types | F | Your First Java Program | Say what kind of value each name holds, and let Java check it for you. |
+| ✅ | Text & Keyboard Input | F | Variables & Types | Work with text, and ask the person at the keyboard a question. |
+| ✅ | Conditions, Loops & Arrays | F | Text & Keyboard Input, *Arrays* | Make choices, repeat work and go through a row of values. |
+| ✅ | Methods | F | Conditions, Loops & Arrays | Give a piece of work a name, tell Java what goes in and what comes out. |
+| ✅ | Classes & Objects | C | Methods, *Memory & References* | Design your own kind of thing, then make as many as you need. |
+| ✅ | Constructors & Private Data | C | Classes & Objects | Make sure every object starts out right and stays right. |
+| ✅ | Interfaces | C | Constructors & Private Data | Agree on what something can do, and leave the how to each class. |
+| ✅ | Inheritance | C | Interfaces | Build a class on top of another one, and know when not to. |
+| ✅ | Records & Enums | C | Constructors & Private Data | Short classes for plain data, and types with a fixed list of values. |
+| ✅ | Lists, Sets & Maps | C | Interfaces, Records & Enums | Keep groups of things in order, without duplicates, or under a key. |
+| ✅ | Generics | C | Lists, Sets & Maps | Write one class or method that works for many types, and stays checked. |
+| ✅ | Equality, Hashing & Sorting | C | Lists, Sets & Maps | Decide when two objects count as the same, and which one comes first. |
+| ✅ | null & Optional | C | Generics | Deal with a value that may be missing, without crashing. |
+| ✅ | Exceptions & Files | C | Lists, Sets & Maps, Inheritance, *Error Handling* | Read and write files, and handle the things that go wrong. |
+| ✅ | Lambdas & Streams | A | null & Optional, Equality, Hashing & Sorting | Pass a small piece of work around, and process a list in clear steps. |
+| ✅ | Annotations | C | Generics, Exceptions & Files | Notes on your code that Java and other tools read and act on. |
+| ✅ | Packages & Maven | C | Exceptions & Files | Organise a real project, and let one tool build it and fetch what it needs. |
+| ✅ | Testing with JUnit | C | Packages & Maven, Annotations, Lambdas & Streams | Write small programs that prove your code works, every time you change it. |
+| ✅ | Build a Library App | X | Testing with JUnit, null & Optional, Equality, Hashing & Sorting | Put it all together: a small app that lends books, saves them and is tested. |
+
+## 10. Database Engineering
 
 Relational design, SQL, indexes, transactions and recovery.
 
@@ -222,7 +250,7 @@ Relational design, SQL, indexes, transactions and recovery.
 | ✅ | Connection Pooling | A | PostgreSQL, *Node.js Architecture* | Reusing scarce database connections. |
 | ✅ | Backups & Recovery | C | PostgreSQL | Dumps, point-in-time recovery and restore drills. |
 
-## 10. Authentication & Security
+## 11. Authentication & Security
 
 How systems are attacked, and the controls that stop it.
 
@@ -246,7 +274,7 @@ How systems are attacked, and the controls that stop it.
 | ✅ | Security Headers | C | *Headers* | CSP, HSTS, X-Content-Type-Options and friends. |
 | ✅ | Data Retention | A | Audit Logs | Keeping only what you need, for only as long as you need it. |
 
-## 11. Testing & Software Quality
+## 12. Testing & Software Quality
 
 Proving software works, and finding out quickly when it does not.
 
@@ -265,7 +293,7 @@ Proving software works, and finding out quickly when it does not.
 | ✅ | Monitoring | A | Logging for Diagnosis | Metrics, dashboards and alerts. |
 | ✅ | Error Reporting | A | Monitoring | Capturing, grouping and triaging errors. |
 
-## 12. Deployment & Infrastructure
+## 13. Deployment & Infrastructure
 
 The command line, Git, builds, servers and shipping safely.
 
@@ -290,7 +318,7 @@ The command line, Git, builds, servers and shipping safely.
 | ✅ | Rollbacks | A | Deployment Strategies | Getting back to a known-good state quickly. |
 | ✅ | Production Monitoring & Backups | A | *Monitoring*, Hosting, *Backups & Recovery* | Health checks, alerts and backup verification. |
 
-## 13. System Design & Architecture
+## 14. System Design & Architecture
 
 Trade-offs at scale: caching, queues, scaling and consistency.
 
@@ -314,7 +342,7 @@ Trade-offs at scale: caching, queues, scaling and consistency.
 | ✅ | Data Consistency | A | Distributed Systems, *Transactions & ACID* | Strong, eventual and causal consistency. |
 | ✅ | Architectural Trade-offs | X | Data Consistency, Reliability & Fault Tolerance, Modular Monolith | Choosing deliberately and writing down why. |
 
-## 14. Real-World Engineering
+## 15. Real-World Engineering
 
 How production systems fail — and how engineers prevent it.
 

@@ -102,7 +102,7 @@ export interface TraceStep {
 }
 
 /** jsx: JavaScript with React's HTML-like tags; highlighted and checked as JavaScript. */
-export type CodeLanguage = 'js' | 'ts' | 'jsx' | 'text' | 'http' | 'sql' | 'shell' | 'html' | 'css';
+export type CodeLanguage = 'js' | 'ts' | 'jsx' | 'java' | 'text' | 'http' | 'sql' | 'shell' | 'html' | 'css';
 
 /** One lane (a machine or program) in a message sequence diagram. */
 export interface SequenceLane {
@@ -138,7 +138,7 @@ export type LessonSection =
   /** An everyday comparison: each everyday thing is paired with the idea it stands for. */
   | { kind: 'analogy'; title: string; intro: string; pairs: { icon: string; everyday: string; idea: string }[]; limits?: string }
   /** Animated, step-by-step run of a short program: current line, variables and output. */
-  | { kind: 'trace'; heading: string; intro?: string; code: string; steps: TraceStep[] }
+  | { kind: 'trace'; heading: string; intro?: string; code: string; steps: TraceStep[]; language?: 'js' | 'java' }
   /** The few things to remember, in plain words. */
   | { kind: 'summary'; points: string[] }
   /** Animated messages between machines (2–5 lanes), one step at a time. */
@@ -185,7 +185,7 @@ interface ActivityBase {
   hints: string[];
 }
 
-export type Activity = QuizActivity | OrderActivity | MatchActivity | CodeActivity | DebugActivity | TerminalActivity | PageActivity;
+export type Activity = QuizActivity | OrderActivity | MatchActivity | CodeActivity | DebugActivity | TerminalActivity | PageActivity | JavaActivity | JavaSetupActivity;
 export type ActivityKind = Activity['kind'];
 
 /* --- Quiz / assessment --- */
@@ -310,6 +310,42 @@ export interface PageActivity extends ActivityBase {
   solution: PageFiles;
   tests: PageTest[];
   solutionAfterAttempts: number;
+}
+
+/* --- Java lab: runs with the learner's own JDK (desktop app only) --- */
+
+export interface JavaFile {
+  /** Main.java, shop/Item.java (package shop), or a data file such as scores.txt. */
+  name: string;
+  source: string;
+}
+
+export interface JavaActivity extends ActivityBase {
+  kind: 'java';
+  /** The files the learner edits. The solution has files with the same names. */
+  starter: JavaFile[];
+  solution: JavaFile[];
+  /** Files the learner can read but not change. Hidden ones are only there to make the program work. */
+  support?: (JavaFile & { hidden?: boolean })[];
+  /** The class whose main method runs, "Main" when left out. null: only the checks run. */
+  mainClass?: string | null;
+  /** What the program reads from the keyboard, one line per answer. Shown in a box the learner can change. */
+  input?: string;
+  /**
+   * `assert` is a Java expression, or a { block } that returns a boolean, compiled next to
+   * the learner's classes. Helpers: Check.same(expected, actual), Check.run("Main", "input line"...),
+   * Check.prints(() -> ...), Check.throwsA(Some.class, () -> ...), Check.source("Main.java").
+   */
+  tests: CodeTest[];
+  solutionAfterAttempts: number;
+  timeoutMs?: number;
+  /** For bug hunts: explanation shown once every check passes. */
+  rootCause?: string;
+}
+
+/** Looks for a JDK on this computer, explains how to install one, and runs a first program with it. */
+export interface JavaSetupActivity extends ActivityBase {
+  kind: 'java-setup';
 }
 
 /* --- Debugging simulator --- */

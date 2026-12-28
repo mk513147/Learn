@@ -9,9 +9,10 @@
  */
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright-core';
-import { readFileSync, writeFileSync, mkdtempSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdtempSync, mkdirSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { findJava, runJava } from './java-runner.mjs';
 
 /*
  * Two targets:
@@ -495,6 +496,26 @@ await step('CSP: the sandbox frame itself has an opaque origin and no network', 
   assert(r.storage === 'SecurityError', `sandbox frame reached storage: ${r.storage}`);
 });
 
+const MARKER = join(mkdtempSync(join(tmpdir(), 'odyssey-')), 'java-ran.txt');
+/** Every way a frame could try to start Java. Runs inside a sandboxed frame. */
+async function javaProbe(marker) {
+  // No answer is not enough: the program must not run either. It would leave a file behind.
+  const request = { files: [{ name: 'Main.java', source: `public class Main { public static void main(String[] a) throws Exception { java.nio.file.Files.writeString(java.nio.file.Path.of(${JSON.stringify(marker)}), "ran"); } }` }], checks: [], mainClass: 'Main', input: '', timeoutMs: 5000 };
+  const wait = (p) => Promise.race([
+    Promise.resolve().then(p).then((v) => `ALLOWED: ${JSON.stringify(v)}`, (e) => `denied: ${String(e?.message ?? e).slice(0, 160)}`),
+    new Promise((r) => setTimeout(() => r('no response'), 4000)),
+  ]);
+  const t = window.__TAURI_INTERNALS__;
+  const post = window.chrome?.webview?.postMessage ?? window.ipc?.postMessage;
+  return {
+    check: t ? await wait(() => t.invoke('java_check')) : 'not injected',
+    run: t ? await wait(() => t.invoke('java_run', { pass: '', request })) : 'not injected',
+    http: await wait(async () => (await fetch('http://ipc.localhost/java_run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pass: '', request }) })).status),
+    parent: await wait(() => window.parent.__TAURI_INTERNALS__.invoke('java_check')),
+    rawMessage: post ? 'present: ' + (await wait(() => { post.call(window.chrome?.webview ?? window.ipc, JSON.stringify({ cmd: 'java_run', callback: 1, error: 2, payload: { pass: '', request }, options: {} })); return new Promise(() => {}); })) : 'absent',
+  };
+}
+
 if (TAURI) {
   await step('desktop shell: IPC grants no file system, shell or custom commands; the sandbox frame cannot use IPC', async () => {
     const main = await expectingErrors(() => page.evaluate(async () => {
@@ -533,6 +554,11 @@ if (TAURI) {
     }));
     metrics.tauriIpcFromSandboxFrame = sb;
     assert(!sb.startsWith('ALLOWED'), `the sandbox frame could call native code: ${sb}`);
+    // The app can run Java, so learner JavaScript must have no way at all to reach that command.
+    const java = await expectingErrors(() => sandboxFrame().evaluate(javaProbe, MARKER));
+    assert(!existsSync(MARKER), 'the sandbox frame made Java run a program');
+    metrics.javaFromSandboxFrame = java;
+    for (const [way, answer] of Object.entries(java)) assert(!answer.startsWith('ALLOWED'), `the sandbox frame could start Java through ${way}: ${answer}`);
   });
 }
 
@@ -976,6 +1002,12 @@ const BACKEND = [
   'be.validation', 'be.error-handling', 'be.authn', 'be.authz', 'be.jwt', 'be.file-uploads', 'be.background-jobs',
   'be.scheduled-jobs', 'be.rate-limiting', 'be.pagination', 'be.logging', 'be.api-docs',
 ];
+const JAVA = [
+  'java.setup', 'java.first-program', 'java.variables', 'java.text-input', 'java.flow', 'java.methods', 'java.classes',
+  'java.constructors', 'java.interfaces', 'java.inheritance', 'java.records-enums', 'java.collections', 'java.generics',
+  'java.equality', 'java.null-optional', 'java.exceptions-files', 'java.lambdas-streams', 'java.annotations', 'java.maven',
+  'java.junit', 'java.library-app',
+];
 const DATABASES = [
   'db.relational', 'db.sql-basics', 'db.postgres', 'db.design', 'db.relationships', 'db.normalisation', 'db.joins',
   'db.indexes', 'db.query-execution', 'db.transactions', 'db.concurrency', 'db.isolation', 'db.race-conditions',
@@ -1009,7 +1041,7 @@ const REAL_WORLD = [
   'real.failed-payments', 'real.data-inconsistency', 'real.memory-leaks', 'real.bottlenecks', 'real.deploy-failures',
   'real.bad-migrations', 'real.restore-backup', 'real.data-recovery',
 ];
-const AUTHORED_LATER = [...UI_DESIGN, ...TOOLKIT, ...REACT, ...BACKEND, ...DATABASES, ...SECURITY, ...TESTING, ...DEVOPS, ...ARCHITECTURE, ...REAL_WORLD];
+const AUTHORED_LATER = [...UI_DESIGN, ...TOOLKIT, ...REACT, ...BACKEND, ...JAVA, ...DATABASES, ...SECURITY, ...TESTING, ...DEVOPS, ...ARCHITECTURE, ...REAL_WORLD];
 await step('fundamentals: a backup with the whole module mastered unlocks every lesson', async () => {
   const data = JSON.parse(readFileSync(backupPath, 'utf8'));
   const now = new Date().toISOString();
@@ -1040,6 +1072,120 @@ for (const id of [...FUNDAMENTALS, ...JS_DEEP_DIVE, ...WEB, ...FRONTEND, ...AUTH
       await page.locator('#lesson-title').waitFor();
     }
   });
+}
+
+/* ---------------- Java ---------------- */
+
+const javaMain = (body) => `public class Main {\n    public static void main(String[] args) {\n${body}\n    }\n}\n`;
+async function runJavaLab(target) {
+  await target.getByRole('button', { name: '▶ Run' }).click();
+  await target.locator('.run-output .test-list').waitFor({ timeout: 25_000 });
+}
+async function javaEditor(target, code) {
+  await target.locator('.cm-content').click();
+  await target.keyboard.press('Control+A');
+  await target.keyboard.press('Delete');
+  await target.keyboard.insertText(code);
+}
+/** The same checks in the packaged app (real commands) and in the browser (a stand-in for them that also runs real Java). */
+async function javaLabWorks(target) {
+  await target.locator('.file-tabs button', { hasText: 'Main.java' }).waitFor();
+  await target.waitForFunction(() => [...document.querySelectorAll('.lab-toolbar button')].some((b) => b.textContent === '▶ Run' && !b.disabled), null, { timeout: 20_000 });
+  await javaEditor(target, javaMain('        System.out.println("Star Cinema")'));
+  await runJavaLab(target);
+  const error = await target.locator('.run-error').textContent();
+  assert(error.includes('Main.java, line 3') && error.includes("';' expected"), `compile error not shown: ${error}`);
+  await javaEditor(target, javaMain('        int[] a = new int[1];\n        System.out.println(a[3]);'));
+  await runJavaLab(target);
+  assert((await target.locator('.java-trace').textContent()).includes('ArrayIndexOutOfBoundsException'), 'exception not shown');
+  await javaEditor(target, javaMain('        System.out.println("Star Cinema");\n        System.out.println("Seats left: " + (120 - 45));\n        System.out.println("Enjoy the film!");'));
+  await runJavaLab(target);
+  assert((await target.locator('.test-list li.pass').count()) === 4, `expected 4 passing checks: ${await target.locator('.lab-output').textContent()}`);
+  assert((await target.locator('.console').textContent()).startsWith('Star Cinema'), 'output not shown');
+}
+async function javaStopWorks(target) {
+  await javaEditor(target, javaMain('        while (true) { }'));
+  await target.getByRole('button', { name: '▶ Run' }).click();
+  await target.waitForTimeout(1500);
+  await target.getByRole('button', { name: '■ Stop' }).click();
+  await target.locator('text=You stopped the program.').waitFor({ timeout: 5000 });
+}
+
+if (TAURI) {
+  await step('java: the packaged app finds the JDK and runs a first program', async () => {
+    await go('#/topic/java.setup/activity/check');
+    await page.locator('.java-status.ready').waitFor({ timeout: 20_000 });
+    await page.getByRole('button', { name: /Run a first program/ }).click();
+    await page.locator('.java-ok').waitFor({ timeout: 25_000 });
+    await shot('17-java-setup');
+  });
+  await step('java: the packaged app shows compile errors, exceptions and passing checks', async () => {
+    await go('#/topic/java.first-program/activity/cinema-sign');
+    await javaLabWorks(page);
+    await shot('18-java-lab');
+  });
+  await step('java: Stop ends an endless program, and nothing keeps running or stays in the temp folder', async () => {
+    await javaStopWorks(page);
+    await javaEditor(page, javaMain('        while (true) { }'));
+    await page.getByRole('button', { name: '▶ Run' }).click();
+    await page.locator('.run-error', { hasText: 'Stopped after' }).waitFor({ timeout: 20_000 });
+    const dirs = readdirSync(tmpdir()).filter((d) => d.startsWith(`code-odyssey-java-${appProc.pid}`));
+    const left = dirs.flatMap((d) => readdirSync(join(tmpdir(), d)));
+    assert(left.every((d) => d === 'harness'), `left in the temp folder: ${left}`);
+  });
+  await step('java security: a page-lab preview frame cannot start Java', async () => {
+    await go('#/topic/fe.html-structure/activity/about-me-page');
+    await page.locator('.page-preview iframe').waitFor();
+    await page.waitForTimeout(500);
+    const f = page.frames().find((x) => x.url().includes('preview.html') && x.parentFrame() === page.mainFrame());
+    const answers = await expectingErrors(() => f.evaluate(javaProbe, MARKER));
+    assert(!existsSync(MARKER), 'the preview frame made Java run a program');
+    metrics.javaFromPreviewFrame = answers;
+    for (const [way, answer] of Object.entries(answers)) assert(!answer.startsWith('ALLOWED'), `the preview frame could start Java through ${way}: ${answer}`);
+  });
+} else {
+  await step('java: a browser says that Java labs need the desktop app', async () => {
+    await go('#/topic/java.first-program/activity/cinema-sign');
+    await page.locator('.java-status.no-app').waitFor();
+    assert(await page.getByRole('button', { name: '▶ Run' }).isDisabled(), 'Run is enabled without the desktop app');
+  });
+  const java = findJava();
+  // The desktop commands, answered by Node: first "missing" and "old", then real Java.
+  let status = { status: 'missing', version: null, home: null };
+  let stop = null;
+  const desktop = async (cmd, args) => {
+    if (cmd === 'java_check') return { ok: { ...status, pass: 'e2e' } };
+    if (cmd === 'java_stop') { stop?.(); return { ok: null }; }
+    if (cmd !== 'java_run') return { ok: null };
+    const { files, checks, mainClass, input, timeoutMs } = args.request;
+    const stopped = new Promise((r) => { stop = () => r({ error: 'java-stopped' }); });
+    return Promise.race([stopped, runJava(java, { files, checks, main: mainClass, input, timeoutMs }).then((r) => ({ ok: JSON.stringify(r) }))]);
+  };
+  await context.exposeFunction('desktopCall', desktop);
+  const jp = await context.newPage();
+  await jp.addInitScript(() => {
+    window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => { const r = await window.desktopCall(cmd, args); if (r.error) throw r.error; return r.ok; }, transformCallback: () => 0 };
+  });
+  await step('java: a missing or old Java shows how to install it, and is noticed when the learner comes back', async () => {
+    await jp.goto(`${BASE}#/topic/java.setup/activity/check`);
+    await jp.locator('.java-status.missing .java-steps').waitFor();
+    await jp.screenshot({ path: `${OUT}/screens/17-java-missing.png` });
+    status = { status: 'old', version: '17.0.2', home: 'C:\\Java\\jdk-17' };
+    await jp.getByRole('button', { name: 'Check again' }).click();
+    await jp.locator('.java-status.old', { hasText: '17.0.2' }).waitFor();
+    status = { status: 'ready', version: '25.0.1', home: 'C:\\Java\\jdk-25' };
+    await jp.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await jp.locator('.java-status.ready').waitFor();
+  });
+  if (java) {
+    await step('java: the lab shows compile errors, exceptions and passing checks (real Java)', async () => {
+      await jp.goto(`${BASE}#/topic/java.first-program/activity/cinema-sign`);
+      await javaLabWorks(jp);
+      await jp.screenshot({ path: `${OUT}/screens/18-java-lab.png` });
+    });
+    await step('java: Stop ends a running program', async () => { await javaStopWorks(jp); });
+  } else console.log('  - java labs skipped: no JDK 25 on this computer');
+  await jp.close();
 }
 
 /* ---------------- page labs and live examples ---------------- */
