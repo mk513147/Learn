@@ -196,7 +196,7 @@ function Section({ section: s }: { section: LessonSection }) {
     case 'callout':
       return (
         <aside className={`callout tone-${s.tone}`}>
-          <strong>{s.title}</strong>
+          <strong>{inline(s.title)}</strong>
           <RichText text={s.body} />
         </aside>
       );
@@ -214,7 +214,7 @@ function Section({ section: s }: { section: LessonSection }) {
           <ol className="step-list">
             {s.steps.map((st, i) => (
               <li key={i}>
-                <strong>{st.title}</strong>
+                <strong>{inline(st.title)}</strong>
                 <span>{inline(st.detail)}</span>
               </li>
             ))}

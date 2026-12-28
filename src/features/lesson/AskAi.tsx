@@ -14,7 +14,10 @@ export function AskAi({ topic }: { topic: Topic }) {
   if (choice === 'off') return null;
   return (
     <>
-      <button className="btn small ask-ai-button" onClick={() => setOpen(true)}>Ask my AI</button>
+      <button className="ask-ai-button" onClick={() => setOpen(true)} aria-label="Ask my AI">
+        <span className="ask-ai-icon" aria-hidden="true">💬</span>
+        <span><strong>Ask my AI</strong><small>Stuck? Get help with this lesson</small></span>
+      </button>
       {open && <AskDialog topic={topic} onClose={() => setOpen(false)} />}
     </>
   );

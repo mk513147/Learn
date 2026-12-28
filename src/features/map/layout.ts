@@ -6,7 +6,7 @@ import type { CourseModule, Tier, Topic } from '../../content/types';
  * Each module is a "constellation" region. Inside a region, a topic's column
  * is its depth — the length of the longest prerequisite chain within the same
  * module — so prerequisites always sit to the left of what they unlock.
- * Regions are arranged on a 4 × 3 grid in module order.
+ * Regions are arranged on a grid four columns wide, in module order.
  */
 
 export interface PositionedNode {

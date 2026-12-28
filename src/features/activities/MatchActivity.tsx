@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import type { MatchActivity } from '../../content/types';
 import { gradeMatch, shuffle, type MatchResult } from '../../engine/grading/grading';
+import { inline } from '../../ui/RichText';
 import type { ActivityProps } from './ActivityScreen';
 
 /**
@@ -159,7 +160,7 @@ export function MatchActivityView({ activity, report }: ActivityProps<MatchActiv
           {!result.passed && (
             <ul className="violation-list">
               {result.cards.filter((c) => !c.correct).map((c) => (
-                <li key={c.cardId}><b>{cardById.get(c.cardId)!.label}</b>: {c.feedback}</li>
+                <li key={c.cardId}><b>{cardById.get(c.cardId)!.label}</b>: {c.feedback && inline(c.feedback)}</li>
               ))}
             </ul>
           )}

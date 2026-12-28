@@ -14,7 +14,7 @@ describe('curriculum integrity', () => {
     expect(validateCurriculum(modules, topics)).toEqual([]);
   });
 
-  it('covers all 12 modules with topics', () => {
+  it('covers every module with topics', () => {
     for (const m of modules) expect(topics.filter((t) => t.moduleId === m.id).length).toBeGreaterThan(5);
   });
 

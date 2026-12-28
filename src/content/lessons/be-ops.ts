@@ -1339,6 +1339,7 @@ const apiDocs: Lesson = {
     // concept: the react-refs prose pattern also matches the bare word "ref" in "$ref". This term is
     // OpenAPI's pointer, not a React ref; naming the concept only lets this lesson write "$ref".
     { term: '$ref', plain: 'OpenAPI\'s pointer to a shape defined elsewhere in the same file, such as #/components/schemas/Note. The shape is written once and used in many places.', concept: 'react-refs' },
+    { term: 'UI', plain: 'Short for user interface: the part of a program that a person sees and uses.', concept: 'user-experience' },
     { term: 'Swagger UI', plain: 'A tool that turns an OpenAPI file into a web page, where you can read each endpoint and try it out.', concept: 'openapi' },
     { term: 'Redoc', plain: 'A tool that turns an OpenAPI file into a tidy documentation page.', concept: 'redoc' },
     { term: 'contract test', plain: 'A test that sends real requests to your server and checks that every answer matches what the OpenAPI file says.' },

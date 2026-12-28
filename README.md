@@ -1,6 +1,6 @@
 # Code Odyssey
 
-An offline desktop learning game for software engineering. You explore a map of 214 connected topics across 12 modules. Each topic unlocks once you have mastered its prerequisites by passing practical work: code labs in a sandbox, a simulated terminal, debugging incidents, drag-and-drop exercises and assessments built on prediction.
+An offline desktop learning game for software engineering. You explore a map of 236 connected topics across 14 modules. Each topic unlocks once you have mastered its prerequisites by passing practical work: code labs in a sandbox, a simulated terminal, debugging incidents, drag-and-drop exercises and assessments built on prediction.
 
 It needs no accounts, internet connection or AI services. Progress stays on the computer, and you can export and import it as a file.
 
@@ -22,8 +22,8 @@ Download the latest version from the [Releases page](https://github.com/mk513147
 | Windows desktop app (Tauri 2) | **Built and verified.** 3.2 MB NSIS installer and 3.8 MB MSI. 46/46 end-to-end checks pass inside the packaged app. See [`src-tauri/README.md`](src-tauri/README.md). |
 | macOS desktop app | Universal build (Apple Silicon and Intel) made on GitHub Actions. Not signed by Apple; see [Installing](#installing). |
 | Web app (React 19, TypeScript strict mode, Vite) | 171 unit tests, and 272/272 end-to-end checks in Microsoft Edge, which open every lesson and activity. See [verification report](docs/implementation/verification-report.md). |
-| Curriculum map | 12 modules, 214 topics, with prerequisites |
-| Fully authored lessons | All 214 topics in all 12 modules, from Programming Fundamentals to Real-World Engineering. Written for complete beginners: no forward references, short sentences, an analogy and an animated walk-through, diagram or message sequence in each. These rules are checked by `npm test`, which also runs every walk-through, code lab and "what does this print?" answer to prove it is correct; see the [content style guide](docs/product/content-style-guide.md). |
+| Curriculum map | 14 modules, 236 topics, with prerequisites |
+| Fully authored lessons | All 236 topics in all 14 modules, from Programming Fundamentals to Real-World Engineering. Written for complete beginners: no forward references, short sentences, an analogy and an animated walk-through, diagram or message sequence in each. These rules are checked by `npm test`, which also runs every walk-through, code lab and "what does this print?" answer to prove it is correct; see the [content style guide](docs/product/content-style-guide.md). |
 
 ## Commands
 
@@ -37,6 +37,7 @@ npm run preview      # serve dist/ at http://localhost:4173
 npm test             # unit tests (run from PowerShell or cmd; Vitest fails under Git Bash because of drive-letter casing)
 npm run test:e2e     # after `npm run build`: end-to-end run in headless Microsoft Edge
 npm run typecheck
+npm run check:lessons -- ui. tools.npm   # quick writing check for some lessons only
 npm run check:page-labs   # in Edge: every page lab's solution passes all its checks, and its starter fails one
 node scripts/gen-curriculum-map.ts   # regenerate docs/product/curriculum-map.md
 npm run preview-password -- "<password>"   # set the Settings → Preview mode password (stores only a salted hash)

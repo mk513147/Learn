@@ -957,6 +957,14 @@ const FRONTEND = [
   'fe.flexbox', 'fe.grid', 'fe.responsive', 'fe.accessibility', 'fe.dom-manipulation', 'fe.events', 'fe.forms',
   'fe.validation', 'fe.performance', 'fe.compat',
 ];
+const UI_DESIGN = [
+  'ui.good-design', 'ui.users', 'ui.hierarchy', 'ui.spacing', 'ui.typography', 'ui.colour', 'ui.user-flows',
+  'ui.wireframes', 'ui.screen-states', 'ui.form-design', 'ui.usability-testing', 'ui.design-systems',
+];
+const TOOLKIT = [
+  'tools.setup', 'tools.vscode', 'tools.run-node', 'tools.read-errors', 'tools.npm', 'tools.lint-format',
+  'tools.debugger', 'tools.devtools', 'tools.docs', 'tools.first-project',
+];
 const REACT = [
   'react.components', 'react.props', 'react.state', 'react.rendering', 'react.reconciliation', 'react.hooks',
   'react.effects', 'react.refs', 'react.context', 'react.composition', 'react.routing', 'react.forms',
@@ -1001,7 +1009,7 @@ const REAL_WORLD = [
   'real.failed-payments', 'real.data-inconsistency', 'real.memory-leaks', 'real.bottlenecks', 'real.deploy-failures',
   'real.bad-migrations', 'real.restore-backup', 'real.data-recovery',
 ];
-const AUTHORED_LATER = [...REACT, ...BACKEND, ...DATABASES, ...SECURITY, ...TESTING, ...DEVOPS, ...ARCHITECTURE, ...REAL_WORLD];
+const AUTHORED_LATER = [...UI_DESIGN, ...TOOLKIT, ...REACT, ...BACKEND, ...DATABASES, ...SECURITY, ...TESTING, ...DEVOPS, ...ARCHITECTURE, ...REAL_WORLD];
 await step('fundamentals: a backup with the whole module mastered unlocks every lesson', async () => {
   const data = JSON.parse(readFileSync(backupPath, 'utf8'));
   const now = new Date().toISOString();

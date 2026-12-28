@@ -1,4 +1,8 @@
 import type { ConceptId, TopicId } from './types';
+import { toolsStartConcepts } from './lexicon/tools-start';
+import { toolsWorkConcepts } from './lexicon/tools-work';
+import { uiLookConcepts } from './lexicon/ui-look';
+import { uiPlanConcepts } from './lexicon/ui-plan';
 import { reactBasicsConcepts } from './lexicon/react-basics';
 import { reactHooksConcepts } from './lexicon/react-hooks';
 import { reactAppsConcepts } from './lexicon/react-apps';
@@ -330,6 +334,10 @@ export const concepts: Concept[] = [
   { id: 'flame-graph', label: 'profiling and flame graphs', taughtIn: 'real.bottlenecks', prose: [/\bflame (graphs?|charts?)\b/i] },
 
   /* ---------------- Extra concepts, one file per lesson group (src/content/lexicon/) ---------------- */
+  ...toolsStartConcepts,
+  ...toolsWorkConcepts,
+  ...uiLookConcepts,
+  ...uiPlanConcepts,
   ...reactBasicsConcepts,
   ...reactHooksConcepts,
   ...reactAppsConcepts,

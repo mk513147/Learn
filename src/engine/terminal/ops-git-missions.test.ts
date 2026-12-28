@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { opsGitLessons } from '../../content/lessons/ops-git';
+import { toolsStartLessons } from '../../content/lessons/tools-start';
+import { toolsWorkLessons } from '../../content/lessons/tools-work';
 import type { TerminalActivity } from '../../content/types';
 import { checkAll } from './objectives';
 import { Shell } from './shell';
 import { VirtualFileSystem } from './vfs';
 
 /**
- * Proves that every terminal mission in the ops-git lessons can be completed:
+ * Proves that every terminal mission in the ops-git and Toolkit lessons can be completed:
  * the mission's hidden setup runs, then a learner's solution, and every
  * objective must pass. Before the solution, at least one must still fail.
  */
@@ -70,9 +72,27 @@ const solutions: Record<string, string[]> = {
     'echo "API_KEY=" > .env.example',
     'echo ".env" > .gitignore',
   ],
+  'path-hunt': [
+    'echo $PATH',
+    'ls /usr/local/bin',
+    'echo "/usr/local/bin/node" > /home/learner/node-path.txt',
+    'mkdir -p code/practice',
+    'cd code/practice',
+  ],
+  'publish-project': [
+    'cd tip-splitter',
+    'git init',
+    'echo "node_modules/" > .gitignore',
+    'echo ".env" >> .gitignore',
+    'echo "Run it with npm start" > README.md',
+    'git add .',
+    'git commit -m "Add tip splitter"',
+    'git remote add origin https://github.com/learner/tip-splitter.git',
+    'git push -u origin main',
+  ],
 };
 
-const missions: [string, TerminalActivity][] = Object.entries(opsGitLessons).flatMap(([topic, lesson]) =>
+const missions: [string, TerminalActivity][] = Object.entries({ ...opsGitLessons, ...toolsStartLessons, ...toolsWorkLessons }).flatMap(([topic, lesson]) =>
   lesson.activities.filter((a): a is TerminalActivity => a.kind === 'terminal').map((a) => [`${topic} › ${a.id}`, a] as [string, TerminalActivity]),
 );
 
@@ -82,7 +102,7 @@ const start = (a: TerminalActivity) => {
   return sh;
 };
 
-describe('ops-git terminal missions can be completed', () => {
+describe('git and Toolkit terminal missions can be completed', () => {
   it('has a solution for every mission', () => {
     expect(missions.map(([, a]) => a.id).sort()).toEqual(Object.keys(solutions).sort());
   });

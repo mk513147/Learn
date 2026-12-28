@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { OrderActivity } from '../../content/types';
 import { gradeOrder, shuffle, type OrderResult } from '../../engine/grading/grading';
+import { inline } from '../../ui/RichText';
 import type { ActivityProps } from './ActivityScreen';
 
 /**
@@ -140,7 +141,7 @@ export function OrderActivityView({ activity, report }: ActivityProps<OrderActiv
             <ul className="violation-list">
               {result.violations.slice(0, 3).map((v) => (
                 <li key={`${v.before}-${v.after}`}>
-                  <b>{itemById.get(v.before)!.label}</b> must come before <b>{itemById.get(v.after)!.label}</b>: {v.reason}
+                  <b>{itemById.get(v.before)!.label}</b> must come before <b>{itemById.get(v.after)!.label}</b>: {inline(v.reason)}
                 </li>
               ))}
             </ul>

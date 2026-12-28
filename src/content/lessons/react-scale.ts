@@ -1523,7 +1523,7 @@ const architecture: Lesson = {
   objectives: [
     { id: 'o1', text: 'Organise a React app into feature folders and a small shared ui folder.' },
     { id: 'o2', text: 'Separate presentational components from logic in custom hooks and plain functions.' },
-    { id: 'o3', text: 'Choose one home for each kind of data: server data, shared state, UI state and derived values.' },
+    { id: 'o3', text: 'Choose one home for each kind of data: server data, shared state, local state and derived values.' },
     { id: 'o4', text: 'Judge a component design for growing lists of flags, or for abstraction that came too early.' },
   ],
   newTerms: [
@@ -1677,7 +1677,7 @@ function NotesPage({ notes }) {
       points: [
         'Group code by feature. Keep a small shared ui folder for plain pieces that two features really use.',
         'Presentational components show things. Custom hooks hold the logic that needs React. Plain functions hold the rules.',
-        'Give each piece of data one home: server data in its library, UI state colocated, shared state lifted or in a store, app-wide values in context.',
+        'Give each piece of data one home: server data in its library, local state colocated, shared state lifted or in a store, app-wide values in context.',
         'Work out derived values while rendering, instead of storing a second copy.',
         'Prefer few props and composition over a growing list of flags. Do not abstract before you need to.',
       ],

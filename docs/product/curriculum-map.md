@@ -2,7 +2,7 @@
 
 > Generated from `src/content/curriculum.ts` by `node scripts/gen-curriculum-map.ts`. Do not edit by hand.
 
-**12 modules · 214 topics · 214 fully authored lessons.**
+**14 modules · 236 topics · 236 fully authored lessons.**
 
 Tiers: **F** foundation · **C** core · **A** advanced · **X** capstone. ✅ = lesson, exercises and assessment authored; ◌ = outlined (title, summary, prerequisites) and shown honestly as "outline only" in the app.
 
@@ -111,7 +111,43 @@ Structure, layout, accessibility and the DOM.
 | ✅ | Frontend Performance | A | *The Rendering Pipeline*, DOM Manipulation | Loading, rendering and interaction cost. |
 | ✅ | Browser Compatibility | A | Responsive Design, DOM Manipulation | Feature detection, progressive enhancement and polyfills. |
 
-## 5. React Engineering
+## 5. UI/UX Design
+
+Plan, lay out and test screens that people find clear and easy to use.
+
+| | Topic | Tier | Prerequisites | Summary |
+|---|---|---|---|---|
+| ✅ | What Good Design Does | F | *HTML Structure* | Design is how a thing works for people, not decoration. |
+| ✅ | Understanding Users | F | What Good Design Does | Find out who the screen is for and what they are trying to do. |
+| ✅ | Visual Hierarchy | F | What Good Design Does, *CSS Selectors* | Show people what to look at first, second and third. |
+| ✅ | Spacing & Alignment | C | Visual Hierarchy, *The Box Model*, *Flexbox* | Use space and straight edges to show what belongs together. |
+| ✅ | Typography | C | Visual Hierarchy, *The Box Model* | Choose text sizes, line lengths and fonts that are easy to read. |
+| ✅ | Colour & Contrast | C | Visual Hierarchy, *Accessibility* | Use a few colours with clear jobs, and make every word readable. |
+| ✅ | User Flows | C | Understanding Users | Draw every step a person takes to finish a task, including what goes wrong. |
+| ✅ | Wireframes & Prototypes | C | User Flows, Visual Hierarchy, *Responsive Design* | Sketch screens cheaply before you write any code. |
+| ✅ | Empty, Loading & Error States | C | Spacing & Alignment, User Flows, Colour & Contrast | Design the screens people see when things are missing, slow or broken. |
+| ✅ | Forms People Can Finish | C | Spacing & Alignment, Colour & Contrast, *Form Validation* | Ask for less, label clearly and help people fix mistakes. |
+| ✅ | Usability Testing | C | Wireframes & Prototypes | Watch real people try your design, and fix what stops them. |
+| ✅ | Design Systems | X | Typography, Colour & Contrast, Spacing & Alignment, Empty, Loading & Error States, Forms People Can Finish, Usability Testing | Agree on colours, sizes and parts once, then reuse them on every screen. |
+
+## 6. Developer Toolkit
+
+Set up your own computer and work with the tools developers use every day.
+
+| | Topic | Tier | Prerequisites | Summary |
+|---|---|---|---|---|
+| ✅ | Setting Up Your Computer | F | *The Command Line* | Install an editor, Node.js and Git, and check that each one works. |
+| ✅ | Working in VS Code | F | Setting Up Your Computer, *Variables, Values & Types* | Open a project, move around it quickly and run commands without leaving the editor. |
+| ✅ | Running JavaScript with Node.js | C | Setting Up Your Computer, *Functions & Scope*, *Arrays* | Run your own files from the terminal, and give them input. |
+| ✅ | Reading Error Messages | C | Running JavaScript with Node.js, *Debugging Fundamentals* | Find the file, the line and the reason in a wall of red text. |
+| ✅ | npm & Packages | C | Running JavaScript with Node.js, *Modules* | Use code other people wrote, and give your project its own commands. |
+| ✅ | Formatters & Linters | C | npm & Packages, Working in VS Code | Let tools tidy your code and point out likely mistakes. |
+| ✅ | Using a Debugger | C | Working in VS Code, Reading Error Messages | Pause a running program and look inside it, one line at a time. |
+| ✅ | Browser DevTools | C | *Browser Events*, *Flexbox*, *HTTP Status Codes*, *Debugging Fundamentals* | Inspect a page, its messages and its network requests. |
+| ✅ | Reading Docs & Asking for Help | C | Reading Error Messages, npm & Packages | Find answers in official documentation, and ask questions people can answer. |
+| ✅ | Start a Project from Zero | X | Formatters & Linters, Using a Debugger, Reading Docs & Asking for Help, *GitHub* | Go from an empty folder to a working project on GitHub. |
+
+## 7. React Engineering
 
 Components, rendering, state and the architecture of real React apps.
 
@@ -138,7 +174,7 @@ Components, rendering, state and the architecture of real React apps.
 | ✅ | React Performance | A | Reconciliation & Keys, Refs | Measuring before memoising. |
 | ✅ | Component Architecture | X | Component Composition, State Management, React Performance, React Query, Lazy Loading & Code Splitting, Error Boundaries | Designing a maintainable React codebase. |
 
-## 6. Backend Engineering
+## 8. Backend Engineering
 
 Node.js servers, middleware pipelines, APIs and jobs.
 
@@ -163,7 +199,7 @@ Node.js servers, middleware pipelines, APIs and jobs.
 | ✅ | Logging | C | Middleware Pipelines | Structured logs and correlation ids. |
 | ✅ | API Documentation | C | REST API Design | Contracts that clients can rely on. |
 
-## 7. Database Engineering
+## 9. Database Engineering
 
 Relational design, SQL, indexes, transactions and recovery.
 
@@ -186,7 +222,7 @@ Relational design, SQL, indexes, transactions and recovery.
 | ✅ | Connection Pooling | A | PostgreSQL, *Node.js Architecture* | Reusing scarce database connections. |
 | ✅ | Backups & Recovery | C | PostgreSQL | Dumps, point-in-time recovery and restore drills. |
 
-## 8. Authentication & Security
+## 10. Authentication & Security
 
 How systems are attacked, and the controls that stop it.
 
@@ -210,7 +246,7 @@ How systems are attacked, and the controls that stop it.
 | ✅ | Security Headers | C | *Headers* | CSP, HSTS, X-Content-Type-Options and friends. |
 | ✅ | Data Retention | A | Audit Logs | Keeping only what you need, for only as long as you need it. |
 
-## 9. Testing & Software Quality
+## 11. Testing & Software Quality
 
 Proving software works, and finding out quickly when it does not.
 
@@ -229,7 +265,7 @@ Proving software works, and finding out quickly when it does not.
 | ✅ | Monitoring | A | Logging for Diagnosis | Metrics, dashboards and alerts. |
 | ✅ | Error Reporting | A | Monitoring | Capturing, grouping and triaging errors. |
 
-## 10. Deployment & Infrastructure
+## 12. Deployment & Infrastructure
 
 The command line, Git, builds, servers and shipping safely.
 
@@ -254,7 +290,7 @@ The command line, Git, builds, servers and shipping safely.
 | ✅ | Rollbacks | A | Deployment Strategies | Getting back to a known-good state quickly. |
 | ✅ | Production Monitoring & Backups | A | *Monitoring*, Hosting, *Backups & Recovery* | Health checks, alerts and backup verification. |
 
-## 11. System Design & Architecture
+## 13. System Design & Architecture
 
 Trade-offs at scale: caching, queues, scaling and consistency.
 
@@ -278,7 +314,7 @@ Trade-offs at scale: caching, queues, scaling and consistency.
 | ✅ | Data Consistency | A | Distributed Systems, *Transactions & ACID* | Strong, eventual and causal consistency. |
 | ✅ | Architectural Trade-offs | X | Data Consistency, Reliability & Fault Tolerance, Modular Monolith | Choosing deliberately and writing down why. |
 
-## 12. Real-World Engineering
+## 14. Real-World Engineering
 
 How production systems fail — and how engineers prevent it.
 

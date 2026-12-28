@@ -22,6 +22,10 @@ import { webHttpLessons } from './lessons/web-http';
 import { webNetworkLessons } from './lessons/web-network';
 import { webPerformanceLessons } from './lessons/web-performance';
 import { webStateLessons } from './lessons/web-state';
+import { toolsStartLessons } from './lessons/tools-start';
+import { toolsWorkLessons } from './lessons/tools-work';
+import { uiLookLessons } from './lessons/ui-look';
+import { uiPlanLessons } from './lessons/ui-plan';
 import { reactBasicsLessons } from './lessons/react-basics';
 import { reactHooksLessons } from './lessons/react-hooks';
 import { reactAppsLessons } from './lessons/react-apps';
@@ -89,6 +93,10 @@ const authoredLessons: Record<TopicId, Lesson> = {
   ...feResponsiveLessons,
   ...feDomLessons,
   ...feFormsLessons,
+  ...toolsStartLessons,
+  ...toolsWorkLessons,
+  ...uiLookLessons,
+  ...uiPlanLessons,
   ...reactBasicsLessons,
   ...reactHooksLessons,
   ...reactAppsLessons,

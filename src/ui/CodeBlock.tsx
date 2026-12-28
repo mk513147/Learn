@@ -1,4 +1,5 @@
 import { memo, useState } from 'react';
+import { inline } from './RichText';
 
 const KEYWORDS = new Set([
   'const', 'let', 'var', 'function', 'return', 'if', 'else', 'for', 'of', 'in', 'while', 'do', 'break', 'continue',
@@ -126,7 +127,7 @@ export const CodeBlock = memo(function CodeBlock({ code, language = 'js', captio
           {highlight(code, language).map((tok, i) => (tok.t === 'txt' ? tok.v : <span key={i} className={`tok-${tok.t}`}>{tok.v}</span>))}
         </code>
       </pre>
-      {caption && <figcaption>{caption}</figcaption>}
+      {caption && <figcaption>{inline(caption)}</figcaption>}
     </figure>
   );
 });
