@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { THEMES } from '../../app/settings';
+import { ASSISTANTS } from '../../app/assistants';
 import { store, useAppState } from '../../app/store';
 import { UpdatesCard } from '../updates/UpdateViews';
 import { PreviewCard } from './PreviewCard';
@@ -117,6 +118,27 @@ export function SettingsScreen() {
         </label>
       </section>
 
+      <section className="card" data-testid="ask-ai-card">
+        <h2>Ask my AI</h2>
+        <p>Lessons can have an <strong>Ask my AI</strong> button. It opens the AI assistant you already use, with your question and part of the lesson ready.</p>
+        <fieldset className="field">
+          <legend>My assistant</legend>
+          <div className="option-list">
+            {ASSISTANTS.map((a) => (
+              <label key={a.id}>
+                <input type="radio" name="ai-assistant" checked={settings.aiAssistant === a.id} onChange={() => store.updateSettings({ aiAssistant: a.id })} />
+                <span>{a.label} <span className="muted small">{a.detail}</span></span>
+              </label>
+            ))}
+            <label>
+              <input type="radio" name="ai-assistant" checked={settings.aiAssistant === 'off'} onChange={() => store.updateSettings({ aiAssistant: 'off' })} />
+              <span>Off <span className="muted small">Hides the button in lessons.</span></span>
+            </label>
+          </div>
+        </fieldset>
+        <p className="muted small">Nothing is sent until you press the button. Your question then goes to that company under its own terms, and you may need an account and an internet connection. AI answers can be wrong. The button is not shown in exercises and assessments.</p>
+      </section>
+
       <section className="card">
         <h2>Your data</h2>
         <p>Everything is stored only on this computer. Storage: <strong>{STORAGE_LABEL[storageKind]}</strong>.</p>
@@ -160,7 +182,7 @@ export function SettingsScreen() {
 
       <section className="card">
         <h2>About</h2>
-        <p className="muted small">Code Odyssey v{__APP_VERSION__}. Works fully offline. No accounts and no telemetry. The only network request is the optional update check above. Learner code runs in an isolated sandbox with no network or file access.</p>
+        <p className="muted small">Code Odyssey v{__APP_VERSION__}. Works fully offline. No accounts and no telemetry. The app itself only goes online for the optional update check above. Ask my AI opens your own assistant, and only when you press it. Learner code runs in an isolated sandbox with no network or file access.</p>
       </section>
     </div>
   );

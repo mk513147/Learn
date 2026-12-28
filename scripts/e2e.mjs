@@ -833,6 +833,41 @@ await step('settings: every colour theme applies its palette and light/dark sche
   }
 });
 
+await step('ask my AI: opens the chosen assistant from a lesson, is absent in exercises, and can be turned off', async () => {
+  await go('#/topic/fund.variables');
+  await page.evaluate(() => { window.__opened = []; window.__realOpen = window.open; window.open = (u) => { window.__opened.push(u); return null; }; });
+  const button = page.getByRole('button', { name: 'Ask my AI' });
+  await button.click();
+  const dialog = page.locator('dialog.ask-ai');
+  await dialog.waitFor();
+  assert(await dialog.locator('button[type=submit]').isDisabled(), 'can ask before choosing an assistant');
+  await dialog.locator('select').first().selectOption('chatgpt');
+  await dialog.locator('select').nth(1).selectOption({ index: 1 });
+  await dialog.locator('textarea').fill('Why does this happen?');
+  await shot('ask-my-ai');
+  if (!TAURI) { // in the packaged app this would open a real browser window
+    await dialog.getByRole('button', { name: 'Ask ChatGPT' }).click();
+    await dialog.getByRole('status').waitFor();
+    const opened = await page.evaluate(() => window.__opened);
+    assert(opened.length === 1 && opened[0].startsWith('https://chatgpt.com/?q=') && decodeURIComponent(opened[0]).includes('Why does this happen?'), 'opened ' + JSON.stringify(opened));
+  }
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
+  await page.evaluate(() => { window.open = window.__realOpen; });
+  await go('#/topic/fund.variables/activity/make-variables');
+  await page.locator('.cm-content').waitFor();
+  assert((await button.count()) === 0, 'button shown in an exercise');
+  await go('#/settings');
+  const card = page.getByTestId('ask-ai-card');
+  assert(await card.getByRole('radio', { name: /ChatGPT/ }).isChecked(), 'choice not saved in Settings');
+  await card.scrollIntoViewIfNeeded();
+  await shot('ask-my-ai-settings');
+  await card.getByRole('radio', { name: /^Off/ }).check();
+  await go('#/topic/fund.variables');
+  await page.locator('#lesson-title').waitFor();
+  assert((await button.count()) === 0, 'button shown although turned off');
+});
+
 await step(`updates: Settings shows the Updates card (${TAURI ? 'desktop: manual check answers' : 'browser: explains updates come with the desktop app'})`, async () => {
   await go('#/settings');
   const card = page.getByTestId('updates-card');

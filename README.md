@@ -4,6 +4,8 @@ An offline desktop learning game for software engineering. You explore a map of 
 
 It needs no accounts, internet connection or AI services. Progress stays on the computer, and you can export and import it as a file.
 
+If you already use an AI assistant (Claude, ChatGPT, Copilot, Gemini or another), the optional **Ask my AI** button in lessons opens it with your question and part of the lesson ready. Choose your assistant in Settings. The app never contacts an AI service itself, and the button is not shown in exercises or assessments.
+
 ## Installing
 
 Download the latest version from the [Releases page](https://github.com/mk513147/Learn/releases/latest).
@@ -69,7 +71,7 @@ src/
   styles/       design system with six colour themes (light and dark)
 public/sandbox.html   sandbox document with its own CSP, which starts a Worker per run
 scripts/              end-to-end runner, curriculum-map generator, release script
-src-tauri/            Tauri 2 shell (least privilege: core:default + the official updater)
+src-tauri/            Tauri 2 shell (least privilege: core:default + the official updater and opener)
 release-notes/        what changed in each version (shown in the app's update banner)
 docs/                 research, product, architecture and implementation documents
 ```
@@ -86,7 +88,7 @@ docs/                 research, product, architecture and implementation documen
 - **Learner code** runs only in an opaque-origin, sandboxed iframe. That iframe has its own CSP with `connect-src 'none'`. Each run gets a disposable Worker, which is terminated on timeout. The code has no access to the DOM, storage, the network or the parent window.
 - **Page labs** run the learner's script in that same Worker, against an imitation `document`. The page is drawn by a second sandboxed frame (`public/preview.html`) whose CSP allows only its own script and no network. It rebuilds the page from plain data and drops scripts, event attributes and `javascript:` links.
 - **The terminal is entirely simulated.** It is an in-memory filesystem with an allowlisted command set. No operating-system shell is reachable from the app.
-- **The desktop shell** grants only Tauri's `core:default` capability plus the official updater: no filesystem, shell, HTTP or process plugins.
+- **The desktop shell** grants only Tauri's `core:default` capability, the official updater, and the official opener limited to the Ask my AI addresses: no filesystem, shell, HTTP or process plugins.
 - **Updates** come only from this project's GitHub releases, and only if they are signed with the project's updater key.
 
 ## Releasing an update

@@ -1,7 +1,18 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Least privilege: no file system, shell, general network or process access. Tauri's core defaults plus the official updater (check / download / install a signed update from the one endpoint fixed in tauri.conf.json).",
+  "description": "Least privilege: no file system, shell, general network or process access. Tauri's core defaults plus the official updater (check / download / install a signed update from the one endpoint fixed in tauri.conf.json), and the official opener limited to the AI assistants offered by Ask my AI.",
   "windows": ["main"],
-  "permissions": ["core:default", "updater:default"]
+  "permissions": ["core:default", "updater:default",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "claude://claude.ai/new*" },
+        { "url": "https://claude.ai/new*" },
+        { "url": "https://chatgpt.com/*" },
+        { "url": "https://copilot.microsoft.com/*" },
+        { "url": "https://gemini.google.com/app*" }
+      ]
+    }
+  ]
 }

@@ -62,5 +62,5 @@ Build an offline desktop learning game that develops **transferable engineering 
 
 - Real OS command execution.
 - Multi-user use, accounts or sync.
-- AI tutoring.
+- Built-in AI tutoring. (Since 0.7.0, Ask my AI can open the learner's own assistant from a lesson; the app itself runs no AI.)
 - Mobile layouts beyond graceful narrowing.

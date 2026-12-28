@@ -10,6 +10,7 @@ import { ACTIVITY_KIND_LABEL } from '../activities/labels';
 import { Diagram } from './diagrams';
 import { firstOpenActivity, LessonPager } from './FlowNav';
 import { AnalogyCard, NewWords, PipelineDiagram, SequenceDiagram, SummaryBox, TraceStepper } from './explainers';
+import { AskAi } from './AskAi';
 import { PreviewSection } from './PreviewSection';
 
 export function LessonScreen({ topicId }: { topicId: string }) {
@@ -61,6 +62,7 @@ function Lesson({ topic }: { topic: Topic }) {
     <div className="lesson-layout" style={{ ['--hue' as string]: module.hue }}>
       <nav className="lesson-toc" aria-label="Lesson sections">
         <button className="link-button back" onClick={() => navigate({ name: 'map', topicId: topic.id })}>← Back to map</button>
+        <AskAi topic={topic} />
         <ol>
           {toc.map(([id, label]) => (
             <li key={id}>

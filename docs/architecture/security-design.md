@@ -93,7 +93,7 @@ Even then, prefer a container or WASM toolchain over host execution.
 
 ### 2.5 Tauri capabilities (built and verified 2026-12-12; see `src-tauri/README.md`)
 
-- **Only `core:default` and `updater:default` are granted to the `main` window.** The app uses no fs, shell, http, sql, dialog, opener or process plugins, and registers no custom `invoke` commands. The updater is covered in §2.6.
+- **Only `core:default`, `updater:default` and a scoped `opener:allow-open-url` are granted to the `main` window.** The app uses no fs, shell, http, sql, dialog or process plugins, and registers no custom `invoke` commands. The updater is covered in §2.6 and the opener in §2.7.
   - **Verified in the packaged app:** `plugin:fs|read_text_file` and `plugin:shell|execute` are rejected as *"not allowed by ACL"*, and unknown commands as *"not found"*.
 - **The Tauri-managed CSP is intentionally `null`.** The two meta-tag policies above remain in force; a Tauri-injected policy would also cover `sandbox.html` and break it.
   - **Verified in WebView2:**
@@ -116,6 +116,13 @@ Even then, prefer a container or WASM toolchain over host execution.
 - **Before installing,** the app writes progress to storage and refuses to start the update if that fails.
 - **The sandbox frame cannot call the updater.** Its `connect-src 'none'` blocks the IPC transport, as in §2.5.
 - **This is not code signing.** Windows SmartScreen still warns on the first manual install until the app has an Authenticode certificate.
+
+### 2.7 Ask my AI (added 2026-12-28)
+
+- **The app never contacts an AI service.** It builds a question, copies it to the clipboard and asks the operating system to open the learner's own assistant.
+- **Fixed addresses only:** the official `tauri-plugin-opener` may open only the assistant addresses listed in `capabilities/default.json`. Files, folders and other addresses are not granted, and the plugin's automatic link handling is off. A unit test checks that every address the app builds is on that list.
+- **What is shared:** the topic, its summary, the chosen part of the lesson and the learner's question. Progress, notes, exercises and answer keys are never included. The dialog shows the full text before anything is opened.
+- **Exercises:** the button exists only on the lesson screen. This is a learning aid, not a way to prevent cheating.
 
 ## 3. Privacy
 
