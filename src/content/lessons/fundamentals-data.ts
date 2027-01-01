@@ -1,4 +1,5 @@
 import type { Lesson } from '../types';
+import { holds } from './fund-kit';
 
 /**
  * Programming Fundamentals, part 3: working with collections of data.
@@ -46,7 +47,7 @@ export const arrays: Lesson = {
       kind: 'code',
       heading: 'Making and reading an array',
       language: 'js',
-      code: 'const colours = ["red", "green", "blue"];\n\nconsole.log(colours[0]);       // red   (the first item)\nconsole.log(colours[2]);       // blue  (the third item)\nconsole.log(colours.length);   // 3\nconsole.log(colours[colours.length - 1]);  // blue (the last item)\nconsole.log(colours[5]);       // undefined: nothing there\n\ncolours[1] = "yellow";         // change one item\nconsole.log(colours);          // [ "red", "yellow", "blue" ]',
+      code: 'const colours = ["red", "green", "blue"];\n\nconsole.log(colours[0]);       // red   (the first item)\nconsole.log(colours[2]);       // blue  (the third item)\nconsole.log(colours.length);   // 3\nconsole.log(colours[colours.length - 1]);  // blue (the last item)\nconsole.log(colours[5]);       // undefined: nothing there\n\n// Two values in one console.log come on one line, with a space between them:\nconsole.log(colours[0], colours.length);   // red 3\n\ncolours[1] = "yellow";         // change one item\nconsole.log(colours);          // [ "red", "yellow", "blue" ]',
       caption: 'Square brackets make an array. Square brackets after its name read one item by index. Reading past the end gives `undefined`, not an error.',
     },
     {
@@ -81,21 +82,55 @@ export const arrays: Lesson = {
       body: 'Like objects, arrays are shared through a [[references|reference]]. `const scores = [7, 3]` stops `scores` from pointing at a different array. It does not stop `scores.push(5)` changing this one.',
     },
     {
+      kind: 'code',
+      heading: 'A list of objects',
+      language: 'js',
+      code: 'const pets = [\n  { name: "Rex", age: 4 },\n  { name: "Mia", age: 9 },\n];\n\nconsole.log(pets[0].name);   // Rex\n\nfor (const pet of pets) {\n  console.log(pet.name + " is " + pet.age);\n}\n// Rex is 4\n// Mia is 9',
+      caption: 'This shape is everywhere in real programs. Read `pets[0].name` from left to right: take the list, then its first item, then the name of that item.',
+    },
+    {
+      kind: 'code',
+      heading: 'The long way to change every item',
+      language: 'js',
+      code: 'const prices = [5, 12, 8];\n\nconst doubled = [];            // start with an empty list\nfor (const p of prices) {\n  doubled.push(p * 2);         // add one result each round\n}\n\nconsole.log(doubled);          // [ 10, 24, 16 ]',
+      caption: 'You know every part of this already. Programmers write this loop so often that arrays have a short form for it. It is called `map`.',
+    },
+    {
       kind: 'text',
       heading: 'Making new arrays: map and filter',
-      body: 'Often you want a **new** array, built from an old one. Two methods do this. You give each one a small function, and it calls your function once for every item.\n\n- `map` changes every item: it gives back a new array of the results.\n- `filter` keeps some items: it gives back a new array of the items where your function returned `true`.\n\nThe original array is not changed.',
+      body: 'Two methods build a **new** array from an old one. You hand each of them a small function. It then calls your function once for every item, so you do not write the loop.\n\n- `map` changes every item: it gives back a new array of the results.\n- `filter` keeps some items: it gives back a new array of the items where your function returned `true`.\n\nThe original array is not changed.',
     },
     {
       kind: 'code',
       heading: 'map and filter',
       language: 'js',
       code: 'const prices = [5, 12, 8];\n\nconst doubled = prices.map((p) => p * 2);\nconsole.log(doubled);   // [ 10, 24, 16 ]\n\nconst cheap = prices.filter((p) => p < 10);\nconsole.log(cheap);     // [ 5, 8 ]\n\nconsole.log(prices);    // [ 5, 12, 8 ]: unchanged',
-      caption: '`(p) => p * 2` is a small arrow function. `map` calls it with 5, then 12, then 8, and collects what it returns.',
+      caption: '`(p) => p * 2` is a small arrow function. You do not call it yourself. `map` calls it with 5, then 12, then 8, and collects what it returns. The name `p` is your choice.',
     },
     {
       kind: 'text',
       heading: 'Boiling down to one value: reduce',
-      body: '`reduce` goes through the items and keeps one running result. It is often used for totals:\n\n`const total = prices.reduce((sum, p) => sum + p, 0);`\n\nThe `0` at the end is the starting value of `sum`. Each round, your function gets the result so far and the next item, and returns the new result. For `[5, 12, 8]` that is 0 + 5 + 12 + 8 = 25.\n\nAlways give a starting value. On an empty array without one, `reduce` stops the program with a TypeError.',
+      body: '`reduce` goes through the items and keeps one running result. It is often used for totals.\n\nIt needs two things: a function, and a starting value. Each round, your function gets the result so far and the next item. What it returns becomes the new result.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Follow reduce, round by round',
+      intro: 'Line 2 runs your small function three times. Watch `sum` grow.',
+      code: 'const prices = [5, 12, 8];\nconst total = prices.reduce((sum, p) => sum + p, 0);\nconsole.log(total);',
+      steps: [
+        { line: 1, say: 'Three prices.', vars: { prices: '[ 5, 12, 8 ]' } },
+        { line: 2, say: 'The `0` at the end is the starting value. So `sum` starts at 0, and `p` is the first price.', vars: { prices: '[ 5, 12, 8 ]', sum: '0', p: '5' } },
+        { line: 2, say: '0 + 5 = 5. That is the new `sum`. The next price is 12.', vars: { prices: '[ 5, 12, 8 ]', sum: '5', p: '12' } },
+        { line: 2, say: '5 + 12 = 17. That is the new `sum`. The last price is 8.', vars: { prices: '[ 5, 12, 8 ]', sum: '17', p: '8' } },
+        { line: 2, say: '17 + 8 = 25. No items are left, so `reduce` gives back 25.', vars: { prices: '[ 5, 12, 8 ]', total: '25' } },
+        { line: 3, say: 'Print the total.', vars: { prices: '[ 5, 12, 8 ]', total: '25' }, out: '25' },
+      ],
+    },
+    {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'A plain loop is fine too',
+      body: 'If `reduce` feels hard, use a `for ... of` loop with a `let total = 0` above it. It gives the same answer, and many programmers find it easier to read.\n\nWith `reduce`, always give a starting value. On an empty array without one, `reduce` stops the program with a TypeError.',
     },
     {
       kind: 'text',
@@ -125,6 +160,28 @@ export const arrays: Lesson = {
     'A playlist is an array of songs; "next song" moves to the next index.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'shopping-list',
+      title: 'The Shopping List',
+      brief: 'A warm-up. Four small jobs with one list.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `basket.push("tea");`. Job 2: the first item is at index 0.',
+        'Job 3: read `basket.length` after the push, so that it is 4.',
+        'Job 4: `const shout = basket.map((item) => item + "!");`.',
+      ],
+      starterCode: 'const basket = ["milk", "bread", "apples"];\n\n// 1. Add "tea" to the end of the basket.\n\n// 2. Make a const called first: the first item in the basket.\n\n// 3. Make a const called howMany: how many items are in the basket now.\n\n// 4. Make a const called shout. Use map to put "!" after every item:\n//    "milk!", "bread!" and so on.\n',
+      tests: [
+        { id: 't1', description: 'The basket holds milk, bread, apples and tea', assert: '(() => { const got = basket.join(", "); if (got !== "milk, bread, apples, tea") throw new Error("The basket holds: " + got); return true; })()' },
+        holds('t2', 'first', 'milk'),
+        holds('t3', 'howMany', 4),
+        { id: 't4', description: 'shout has every item with "!" after it', assert: '(() => { if (typeof shout === "undefined") throw new Error("There is no shout yet."); const got = JSON.stringify(shout); if (got !== JSON.stringify(["milk!", "bread!", "apples!", "tea!"])) throw new Error("shout is " + got); return true; })()' },
+      ],
+      solution: 'const basket = ["milk", "bread", "apples"];\n\nbasket.push("tea");\n\nconst first = basket[0];\nconst howMany = basket.length;\nconst shout = basket.map((item) => item + "!");',
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'quiz',
       id: 'arrays-check',
@@ -165,7 +222,7 @@ export const arrays: Lesson = {
           id: 'q4', type: 'fill', style: 'predict-output',
           prompt: 'What does this print?',
           code: 'const ages = [12, 30, 17, 45];\nconst adults = ages.filter((a) => a >= 18);\nconsole.log(ages.length, adults.length);',
-          accept: ['4 2', '4, 2'],
+          accept: ['4 2', '4, 2', '4,2'],
           explanation: '`filter` makes a new array with 30 and 45. The original still has all 4 ages.',
         },
         {
@@ -338,7 +395,7 @@ export const memoryReferences: Lesson = {
           id: 'q1', type: 'fill', style: 'predict-output',
           prompt: 'What does this print?',
           code: 'const a = [1, 2];\nconst b = a;\nb.push(3);\nconsole.log(a);',
-          accept: ['[ 1, 2, 3 ]', '[1, 2, 3]', '[1,2,3]'],
+          accept: ['[ 1, 2, 3 ]', '[1, 2, 3]', '[1,2,3]', '1, 2, 3', '1 2 3'],
           explanation: '`b = a` copies the arrow. There is only one array, so `a` sees the 3.',
         },
         {
@@ -434,9 +491,9 @@ export const dataStructures: Lesson = {
   newTerms: [
     { term: 'data structure', plain: 'A way of arranging data so that the jobs you need are easy and quick.' },
     { term: 'key', plain: 'The label you look a value up by, like a name in a phone\'s contacts.' },
-    { term: 'Map', plain: 'A structure that stores values under keys, so you can find any value by its key.', concept: 'map-set' },
+    { term: 'Map', plain: 'A structure that stores values under keys, so you can find any value by its key. Its capital M matters: it is not the array method `map`.', concept: 'map-set' },
     { term: 'Set', plain: 'A collection that holds each value at most once. Adding a value twice keeps one copy.', concept: 'map-set' },
-    { term: 'stack', plain: 'A pile where the last item put on is the first one taken off, like a stack of plates.', concept: 'stack-queue' },
+    { term: 'stack', plain: 'A pile where the last item put on is the first one taken off, like a stack of plates. This is not the memory area from the last lesson, although that one works the same way.', concept: 'stack-queue' },
     { term: 'queue', plain: 'A line where the first item in is the first one out, like people waiting at a shop.', concept: 'stack-queue' },
     { term: 'tree', plain: 'Data shaped like a family tree: one item at the top, and each item can have children below it.' },
   ],
@@ -513,11 +570,22 @@ export const dataStructures: Lesson = {
       body: 'Some data has a natural shape of parents and children. Folders hold files and other folders. A company has managers with teams.\n\nIn JavaScript, a tree is often an object with a `children` array. Each child is another object of the same shape, which can have its own children.',
     },
     {
-      kind: 'code',
+      kind: 'trace',
       heading: 'Visiting every part of a tree',
-      language: 'js',
-      code: 'const home = {\n  name: "Home",\n  children: [\n    { name: "Photos", children: [] },\n    { name: "Work", children: [\n      { name: "Report", children: [] },\n    ] },\n  ],\n};\n\n// A stack of places still to visit:\nconst toVisit = [home];\nlet count = 0;\nwhile (toVisit.length > 0) {\n  const folder = toVisit.pop();\n  count++;\n  for (const child of folder.children) {\n    toVisit.push(child);\n  }\n}\nconsole.log(count);   // 4: Home, Work, Report, Photos',
-      caption: 'Take one item off the stack, count it, and put its children on. When the stack is empty, every part has been visited.',
+      intro: 'Keep a stack of folders still to visit. Take one off, then put its children on. When the stack is empty, you have seen everything.',
+      code: 'const report = { name: "Report", children: [] };\nconst photos = { name: "Photos", children: [] };\nconst work = { name: "Work", children: [report] };\nconst home = { name: "Home", children: [photos, work] };\n\nconst toVisit = [home];\nlet count = 0;\nwhile (toVisit.length > 0) {\n  const folder = toVisit.pop();\n  console.log(folder.name);\n  count++;\n  for (const child of folder.children) {\n    toVisit.push(child);\n  }\n}\nconsole.log(count);',
+      steps: [
+        { line: 4, say: 'The tree is ready. Home holds Photos and Work. Work holds Report.', vars: {} },
+        { line: 6, say: 'Only the top folder is waiting at the start.', vars: { toVisit: '[ Home ]' } },
+        { line: 10, say: 'Take Home off the stack and print its name.', vars: { toVisit: '[ ]', folder: 'Home', count: '0' }, out: 'Home' },
+        { line: 13, say: 'Home is counted. Its two children go onto the stack.', vars: { toVisit: '[ Photos, Work ]', folder: 'Home', count: '1' } },
+        { line: 10, say: '`pop` takes the newest one: Work.', vars: { toVisit: '[ Photos ]', folder: 'Work', count: '1' }, out: 'Work' },
+        { line: 13, say: 'Work has one child. Report goes onto the stack.', vars: { toVisit: '[ Photos, Report ]', folder: 'Work', count: '2' } },
+        { line: 10, say: 'The newest one is Report. It has no children, so nothing is added.', vars: { toVisit: '[ Photos ]', folder: 'Report', count: '2' }, out: 'Report' },
+        { line: 10, say: 'Photos was waiting all this time. It has no children either.', vars: { toVisit: '[ ]', folder: 'Photos', count: '3' }, out: 'Photos' },
+        { line: 8, say: 'The stack is empty, so the loop ends. Every folder was visited once.', vars: { toVisit: '[ ]', count: '4' } },
+        { line: 16, say: 'Print how many folders there were.', vars: { count: '4' }, out: '4' },
+      ],
     },
     {
       kind: 'steps',
@@ -599,7 +667,7 @@ export const dataStructures: Lesson = {
           id: 'q2', type: 'fill', style: 'predict-output',
           prompt: 'What does this print?',
           code: 'const stock = new Map();\nstock.set("apple", 5);\nstock.set("pear", 2);\nstock.set("apple", 9);\nconsole.log(stock.get("apple"), stock.size);',
-          accept: ['9 2', '9, 2'],
+          accept: ['9 2', '9, 2', '9,2'],
           explanation: 'Setting "apple" again replaces its value with 9. There are still only 2 keys.',
         },
         {
@@ -745,11 +813,11 @@ export const algorithms: Lesson = {
     {
       kind: 'text',
       heading: 'How the work grows: Big-O',
-      body: 'Programmers describe an algorithm by how its work grows as the data grows. `n` stands for the number of items.\n\n- **O(1):** the same work, however big the data. Reading `list[5]`, or `has` on a Set (on average).\n- **O(log n):** the work grows very slowly. Each step halves the problem, as in binary search.\n- **O(n):** twice the data, twice the work. Linear search, or one loop over the list.\n- **O(n²):** twice the data, four times the work. A loop inside a loop that compares every pair.',
+      body: 'Programmers describe an algorithm by how its work grows as the data grows. `n` stands for the number of items. Say O(n) as "oh of n".\n\n- **O(1):** the same work, however big the data. Reading `list[5]`, or `has` on a Set (on average).\n- **O(log n):** the work grows very slowly. Each step halves the problem, as in binary search.\n- **O(n):** twice the data, twice the work. Linear search, or one loop over the list.\n- **O(n²):** twice the data, four times the work. A loop inside a loop that compares every pair.',
     },
     {
       kind: 'steps',
-      heading: 'What that means for a million items',
+      heading: 'What that means for a thousand and a million items',
       steps: [
         { title: 'O(1)', detail: 'About 1 step, for 1,000 items or 1,000,000 items.' },
         { title: 'O(log n)', detail: 'About 10 steps for 1,000 items. Only about 20 for 1,000,000.' },
@@ -758,9 +826,15 @@ export const algorithms: Lesson = {
       ],
     },
     {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'What does "log n" mean?',
+      body: 'You need no maths for this. Here, `log n` is the answer to one question: how many times can you halve n before only 1 is left?\n\nTake 8 items: 4, then 2, then 1. That is 3 halvings. For 1,000 items it is about 10.\n\nNobody expects you to count exactly. What matters is which one grows faster.',
+    },
+    {
       kind: 'text',
       heading: 'Sorting with sort',
-      body: 'Arrays have a built-in `sort` method. Two things surprise everyone:\n\n1. **It changes the array itself.** Use `toSorted` instead if you want a sorted copy.\n2. **By default it sorts as text.** So `[10, 9, 1].sort()` gives `[1, 10, 9]`: "10" comes before "9" in dictionary order, just as "ba" comes before "c".\n\nTo sort numbers, pass a function that compares two of them: `numbers.sort((a, b) => a - b)`. A negative answer puts `a` first.',
+      body: 'Arrays have a built-in `sort` method. Two things surprise everyone:\n\n1. **It changes the array itself.** Use `toSorted` instead if you want a sorted copy.\n2. **By default it sorts as text.** So `[10, 9, 1].sort()` gives `[1, 10, 9]`: "10" comes before "9" in dictionary order, just as "ba" comes before "c".\n\nTo sort numbers, pass a function that compares two of them: `numbers.sort((a, b) => a - b)`. `sort` calls it again and again, each time with two items:\n\n- For 1 and 9, the sum is 1 - 9 = -8. Below zero means: put `a` first.\n- For 9 and 1, the sum is 9 - 1 = 8. Above zero means: put `b` first.\n\nEither way, 1 ends up before 9.',
     },
     {
       kind: 'code',
@@ -853,14 +927,14 @@ export const algorithms: Lesson = {
           id: 'q3', type: 'fill', style: 'predict-output',
           prompt: 'What does this print?',
           code: 'console.log([10, 9, 1].sort());',
-          accept: ['[ 1, 10, 9 ]', '[1, 10, 9]', '[1,10,9]'],
+          accept: ['[ 1, 10, 9 ]', '[1, 10, 9]', '[1,10,9]', '1, 10, 9', '1 10 9'],
           explanation: 'Without a compare function, `sort` compares the values as text. "10" comes before "9" because "1" comes before "9".',
         },
         {
           id: 'q4', type: 'fill', style: 'predict-output',
           prompt: 'What does this print?',
           code: 'console.log([10, 9, 1].sort((a, b) => a - b));',
-          accept: ['[ 1, 9, 10 ]', '[1, 9, 10]', '[1,9,10]'],
+          accept: ['[ 1, 9, 10 ]', '[1, 9, 10]', '[1,9,10]', '1, 9, 10', '1 9 10'],
           explanation: 'The compare function sorts by number, smallest first.',
         },
         {

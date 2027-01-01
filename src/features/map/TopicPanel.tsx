@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { getModule, getTopic } from '../../content/registry';
-import { navigate } from '../../app/router';
+import { mapRoute, navigate } from '../../app/router';
 import { useAppState } from '../../app/store';
 import { activityKey, isReviewDue, missingPrerequisites, nodeState } from '../../engine/progress/engine';
 import { ACTIVITY_KIND_LABEL } from '../activities/labels';
@@ -94,6 +94,10 @@ export function TopicPanel({ topicId, onClose, onJump }: { topicId: string; onCl
         <div className="callout tone-insight">
           <strong>Outline only.</strong> This topic is part of the curriculum map, but its lesson and exercises have not been authored yet. It is shown so you can see where it fits and what it depends on.
         </div>
+      )}
+
+      {topic.moduleId === 'proj' && (
+        <button className="btn wide" onClick={() => navigate(mapRoute(topic.id))}>Show its steps on the projects map</button>
       )}
 
       {topic.related && topic.related.length > 0 && (

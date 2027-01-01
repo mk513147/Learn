@@ -73,6 +73,12 @@ describe('beginner-friendliness lint', () => {
     }
   });
 
+  it('every Programming Fundamentals lesson has an exercise in which the learner writes or repairs code', () => {
+    for (const t of topics.filter((x) => x.moduleId === 'fund' && x.lesson)) {
+      expect(t.lesson!.activities.some((a) => a.kind === 'code' || a.kind === 'debug'), t.id).toBe(true);
+    }
+  });
+
   it('sequence diagrams only send messages between their own lanes, and have 2–5 lanes', () => {
     for (const t of topics) {
       for (const s of t.lesson?.sections ?? []) {

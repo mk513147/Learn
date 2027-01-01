@@ -1,11 +1,8 @@
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { modules } from '../../content/curriculum';
-import { topics } from '../../content/registry';
-import { activityKey, isReviewDue, nodeState } from '../../engine/progress/engine';
-import type { NodeState, UserProgress } from '../../engine/progress/types';
+import type { NodeState } from '../../engine/progress/types';
 import { useAppState } from '../../app/store';
 import { usePrefersReducedMotion } from '../../ui/motion';
-import { computeLayout, edgePath, type MapLayout, type PositionedNode } from './layout';
+import { edgePath, type MapLayout, type PositionedNode } from './layout';
 import { Minimap } from './Minimap';
 
 export interface Viewport {
@@ -27,17 +24,11 @@ const MAX_K = 2.2;
 const MAP_MARGIN = 360;
 /** Width the topic panel covers on the right, plus breathing room. */
 const PANEL_CLEARANCE = 460;
-const VIEWPORT_KEY = 'code-odyssey:viewport';
 /** Zoom per pixel of wheel movement: a mouse notch is about 100 px, a trackpad sends many small steps. */
 const WHEEL_ZOOM = 0.0018;
 const TRACKPAD_ZOOM = 0.0025;
 /** A pause this long (ms) ends a trackpad scroll, so the next one can choose zoom or pan afresh. */
 const TRACKPAD_GAP = 250;
-
-let layoutCache: MapLayout | null = null;
-export function getLayout(): MapLayout {
-  return (layoutCache ??= computeLayout(modules, topics));
-}
 
 function wrapTitle(title: string, max = 19): string[] {
   const words = title.split(' ');
@@ -51,22 +42,33 @@ function wrapTitle(title: string, max = 19): string[] {
   return lines;
 }
 
-function activityFraction(progress: UserProgress, topicId: string): number {
-  const lesson = topics.find((t) => t.id === topicId)?.lesson;
-  if (!lesson) return 0;
-  const passed = lesson.masteryRequires.filter((a) => progress.activities[activityKey(topicId, a)]?.passed).length;
-  return passed / lesson.masteryRequires.length;
-}
-
 interface Props {
+  /** Never changes while the map is on screen. */
+  layout: MapLayout;
+  states: Map<string, NodeState>;
+  /** How much of a node in progress is done, from 0 to 1. */
+  fractionOf(id: string): number;
+  reviewDue?(id: string): boolean;
+  /** The node to continue with. It gets a "You are here" sign. */
+  hereId?: string;
+  /** The region to frame on the first visit: the first one when left out. */
+  startRegionId?: string;
+  /** What the map is called, for screen readers: "Knowledge map". */
+  name: string;
+  /** What its nodes are called: "topics". */
+  nodeNoun: string;
+  /** Where this map remembers its position for the session. Each map needs its own. */
+  viewportKey: string;
+  className?: string;
   selectedId?: string;
   onSelect(topicId: string): void;
   showMinimap: boolean;
+  /** Pixels that a box covers at the left. "Fit whole map" keeps the map clear of it. */
+  coveredLeft?: number;
 }
 
-export const SkillMap = forwardRef<SkillMapHandle, Props>(function SkillMap({ selectedId, onSelect, showMinimap }, ref) {
-  const layout = getLayout();
-  const progress = useAppState((s) => s.progress);
+/** The pan-and-zoom canvas behind the knowledge map and the projects map. */
+export const SkillMap = forwardRef<SkillMapHandle, Props>(function SkillMap({ layout, states, fractionOf, reviewDue, hereId, startRegionId, name, nodeNoun, viewportKey, className, selectedId, onSelect, showMinimap, coveredLeft = 0 }, ref) {
   const preview = useAppState((s) => s.settings.previewMode);
   const trackpadScroll = useAppState((s) => s.settings.trackpadScroll);
   const trackpadScrollRef = useRef(trackpadScroll);
@@ -75,16 +77,10 @@ export const SkillMap = forwardRef<SkillMapHandle, Props>(function SkillMap({ se
   const containerRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<SVGGElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
-  const viewRef = useRef<Viewport>(loadViewport());
+  const viewRef = useRef<Viewport>(loadViewport(viewportKey));
   const [viewTick, setViewTick] = useState(0); // drives minimap viewport + LOD after interaction settles
   const [zoomBand, setZoomBand] = useState(bandFor(viewRef.current.k));
   const animRef = useRef<number | undefined>(undefined);
-
-  const states = useMemo(() => {
-    const m = new Map<string, NodeState>();
-    for (const n of layout.nodes) m.set(n.topic.id, nodeState(progress, n.topic, preview));
-    return m;
-  }, [progress, layout, preview]);
 
   // Detect nodes that became available since the last render → play the unlock animation once.
   const prevStates = useRef<Map<string, NodeState> | null>(null);
@@ -152,9 +148,9 @@ export const SkillMap = forwardRef<SkillMapHandle, Props>(function SkillMap({ se
 
   const settle = useCallback(() => {
     commit();
-    saveViewport(viewRef.current);
+    saveViewport(viewportKey, viewRef.current);
     setViewTick((t) => t + 1);
-  }, [commit]);
+  }, [commit, viewportKey]);
 
   const clampView = (v: Viewport): Viewport => {
     const el = containerRef.current;
@@ -206,9 +202,11 @@ export const SkillMap = forwardRef<SkillMapHandle, Props>(function SkillMap({ se
     if (!el) return;
     const { width, height } = el.getBoundingClientRect();
     const b = layout.bounds;
-    const k = Math.min(width / (b.maxX - b.minX + 120), height / (b.maxY - b.minY + 120));
-    animateTo({ k, x: (width - (b.maxX + b.minX) * k) / 2, y: (height - (b.maxY + b.minY) * k) / 2 });
-  }, [animateTo, layout]);
+    // On a narrow screen there is no room to spare beside the box.
+    const left = width > coveredLeft * 2.5 ? coveredLeft : 0;
+    const k = Math.min((width - left) / (b.maxX - b.minX + 120), height / (b.maxY - b.minY + 120));
+    animateTo({ k, x: Math.max(left - b.minX * k, (width - (b.maxX + b.minX) * k) / 2), y: (height - (b.maxY + b.minY) * k) / 2 });
+  }, [animateTo, layout, coveredLeft]);
 
   const flyTo = useCallback((topicId: string) => {
     const n = layout.nodeById.get(topicId);
@@ -247,11 +245,11 @@ export const SkillMap = forwardRef<SkillMapHandle, Props>(function SkillMap({ se
 
   // First paint: restore the saved viewport, or frame the starting topics.
   useEffect(() => {
-    if (sessionStorage.getItem(VIEWPORT_KEY)) setView(viewRef.current);
+    if (sessionStorage.getItem(viewportKey)) setView(viewRef.current);
     else {
       const el = containerRef.current!;
       const { width, height } = el.getBoundingClientRect();
-      const start = layout.regions[0]!;
+      const start = layout.regions.find((r) => r.module.id === startRegionId) ?? layout.regions[0]!;
       const k = 0.9;
       setView({ k, x: width * 0.42 - (start.x + start.width / 2) * k, y: height / 2 - (start.y + start.height / 2) * k });
     }
@@ -478,15 +476,13 @@ export const SkillMap = forwardRef<SkillMapHandle, Props>(function SkillMap({ se
     return ids;
   }, [selectedId, layout]);
 
-  const now = useMemo(() => new Date(), [progress]);
-
   return (
     <div
       ref={containerRef}
-      className={`skill-map zoom-${zoomBand}${related ? ' has-selection' : ''}`}
+      className={`skill-map zoom-${zoomBand}${related ? ' has-selection' : ''}${className ? ` ${className}` : ''}`}
       tabIndex={0}
       role="application"
-      aria-label={`Knowledge map. Drag to pan${trackpadScroll === 'zoom' ? '; scroll up or down to zoom, sideways to pan' : '; scroll with two fingers to pan'}; pinch or use the mouse wheel to zoom. Use arrow keys to pan, plus and minus to zoom, 0 to fit. Tab to move between topics.`}
+      aria-label={`${name}. Drag to pan${trackpadScroll === 'zoom' ? '; scroll up or down to zoom, sideways to pan' : '; scroll with two fingers to pan'}; pinch or use the mouse wheel to zoom. Use arrow keys to pan, plus and minus to zoom, 0 to fit. Tab to move between ${nodeNoun}.`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={endDrag}
@@ -500,7 +496,7 @@ export const SkillMap = forwardRef<SkillMapHandle, Props>(function SkillMap({ se
       </div>
       <svg ref={svgRef} className="map-svg" style={{ ['--map-margin' as string]: `${MAP_MARGIN}px` }}>
         <defs>
-          {modules.map((m) => (
+          {layout.regions.map(({ module: m }) => (
             <radialGradient key={m.id} id={`grad-${m.id}`} cx="35%" cy="30%" r="75%">
               <stop offset="0%" stopColor={`hsl(${m.hue} 85% 72%)`} />
               <stop offset="55%" stopColor={`hsl(${m.hue} 65% 46%)`} />
@@ -538,8 +534,9 @@ export const SkillMap = forwardRef<SkillMapHandle, Props>(function SkillMap({ se
                 selected={n.topic.id === selectedId}
                 dimmed={related ? !related.has(n.topic.id) : false}
                 unlocked={justUnlocked.has(n.topic.id)}
-                fraction={states.get(n.topic.id) === 'in-progress' ? activityFraction(progress, n.topic.id) : 0}
-                reviewDue={isReviewDue(progress, n.topic.id, now)}
+                fraction={states.get(n.topic.id) === 'in-progress' ? fractionOf(n.topic.id) : 0}
+                reviewDue={reviewDue?.(n.topic.id) ?? false}
+                here={n.topic.id === hereId}
                 onSelect={onSelect}
               />
             ))}
@@ -548,6 +545,7 @@ export const SkillMap = forwardRef<SkillMapHandle, Props>(function SkillMap({ se
       </svg>
       {showMinimap && (
         <Minimap
+          name={name}
           layout={layout}
           states={states}
           viewport={viewRef.current}
@@ -567,9 +565,9 @@ function bandFor(k: number): 'far' | 'mid' | 'near' {
   return k < 0.42 ? 'far' : k < 0.75 ? 'mid' : 'near';
 }
 
-function loadViewport(): Viewport {
+function loadViewport(key: string): Viewport {
   try {
-    const v = JSON.parse(sessionStorage.getItem(VIEWPORT_KEY) ?? 'null') as Viewport | null;
+    const v = JSON.parse(sessionStorage.getItem(key) ?? 'null') as Viewport | null;
     if (v && [v.x, v.y, v.k].every(Number.isFinite)) return v;
   } catch {
     /* ignore */
@@ -577,9 +575,9 @@ function loadViewport(): Viewport {
   return { x: 0, y: 0, k: 0.9 };
 }
 
-function saveViewport(v: Viewport) {
+function saveViewport(key: string, v: Viewport) {
   try {
-    sessionStorage.setItem(VIEWPORT_KEY, JSON.stringify(v));
+    sessionStorage.setItem(key, JSON.stringify(v));
   } catch {
     /* non-critical */
   }
@@ -595,10 +593,11 @@ interface NodeProps {
   unlocked: boolean;
   fraction: number;
   reviewDue: boolean;
+  here: boolean;
   onSelect(id: string): void;
 }
 
-const MapNode = memo(function MapNode({ node, state, selected, dimmed, unlocked, fraction, reviewDue, onSelect }: NodeProps) {
+const MapNode = memo(function MapNode({ node, state, selected, dimmed, unlocked, fraction, reviewDue, here, onSelect }: NodeProps) {
   const { topic, x, y, r } = node;
   const authored = Boolean(topic.lesson);
   const lines = wrapTitle(topic.title);
@@ -610,7 +609,7 @@ const MapNode = memo(function MapNode({ node, state, selected, dimmed, unlocked,
       data-topic={topic.id}
       role="button"
       tabIndex={0}
-      aria-label={`${topic.title}, ${STATE_LABEL[state]}${authored ? '' : ', lesson not yet authored'}${reviewDue ? ', review due' : ''}`}
+      aria-label={`${topic.title}, ${STATE_LABEL[state]}${authored ? '' : ', lesson not yet authored'}${reviewDue ? ', review due' : ''}${here ? ', you are here' : ''}`}
       aria-pressed={selected}
       onClick={() => onSelect(topic.id)}
       onKeyDown={(e) => {
@@ -635,6 +634,7 @@ const MapNode = memo(function MapNode({ node, state, selected, dimmed, unlocked,
       )}
       {state !== 'locked' && state !== 'mastered' && !authored && <circle r={3} className="glyph-dot" />}
       {reviewDue && <circle r={5} cx={r * 0.75} cy={-r * 0.75} className="review-dot" />}
+      {here && <text className="here-sign" y={r + 20 + lines.length * 14} textAnchor="middle" aria-hidden="true">You are here</text>}
       <text className="label" y={r + 17} textAnchor="middle">
         {lines.map((l, i) => (
           <tspan key={i} x={0} dy={i === 0 ? 0 : 14}>{l}</tspan>

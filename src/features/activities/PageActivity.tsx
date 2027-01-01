@@ -275,7 +275,7 @@ export default function PageActivityView({ topic, activity, report }: ActivityPr
           {run_?.status === 'done' && run_.error && (
             <div className="run-error">
               <strong>{run_.error.name}{run_.error.line ? ` (line ${run_.error.line})` : ''}:</strong> {run_.error.message}
-              {run_.phase === 'compile' && <p className="muted">This is a syntax error, so none of your script ran. Check brackets, quotes and commas near the reported spot.</p>}
+              {run_.phase === 'compile' && <p className="muted">This is a syntax error, so none of your script ran. Look for a bracket or a quote without its partner, or a missing comma.</p>}
             </div>
           )}
           {run_?.asyncErrors.map((e, i) => <div key={i} className="run-error"><strong>{e.name}:</strong> {e.message}</div>)}

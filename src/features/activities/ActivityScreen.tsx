@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { getActivity, getModule, getTopic, topicGlossary } from '../../content/registry';
 import type { Activity, Topic } from '../../content/types';
-import { navigate } from '../../app/router';
+import { mapRoute, navigate } from '../../app/router';
 import { store, useAppState } from '../../app/store';
 import { activityKey, nodeState } from '../../engine/progress/engine';
 import type { SubmissionOutcome } from '../../engine/progress/types';
@@ -47,7 +47,7 @@ export function ActivityScreen({ topicId, activityId }: { topicId: string; activ
       <div className="center-message">
         <h1>🔒 This activity is locked</h1>
         <p>Master the prerequisites for {topic.title} first.</p>
-        <button className="btn primary" onClick={() => navigate({ name: 'map', topicId })}>Back to map</button>
+        <button className="btn primary" onClick={() => navigate(mapRoute(topicId))}>Back to map</button>
       </div>
     );
   }
@@ -85,7 +85,7 @@ function ActivityHost({ topic, activity }: { topic: Topic; activity: Activity })
     <div className="activity-screen" style={{ ['--hue' as string]: module.hue }}>
       <header className="activity-header">
         <nav className="breadcrumbs" aria-label="Breadcrumb">
-          <button className="link-button" onClick={() => navigate({ name: 'map', topicId: topic.id })}>Map</button>
+          <button className="link-button" onClick={() => navigate(mapRoute(topic.id, activity.id))}>{topic.moduleId === 'proj' ? 'Projects' : 'Map'}</button>
           <span aria-hidden="true">›</span>
           <button className="link-button" onClick={() => navigate({ name: 'lesson', topicId: topic.id })}>{topic.title}</button>
           <span aria-hidden="true">›</span>
@@ -178,7 +178,7 @@ function OutcomeBanner({ outcome, topic, activity, onDismiss }: { outcome: Submi
       <span>{parts.join(' · ')}</span>
       <div className="outcome-actions">
         {passed && next && <button className="btn small primary" onClick={next.go}>{next.label} →</button>}
-        {outcome.newlyMastered && <button className={`btn small${next ? '' : ' primary'}`} onClick={() => navigate({ name: 'map', topicId: topic.id })}>See what unlocked</button>}
+        {outcome.newlyMastered && <button className={`btn small${next ? '' : ' primary'}`} onClick={() => navigate(mapRoute(topic.id))}>See what unlocked</button>}
         <button className="btn small" onClick={() => navigate({ name: 'lesson', topicId: topic.id })}>Back to lesson</button>
         <button className="icon-button" onClick={onDismiss} aria-label="Dismiss">×</button>
       </div>

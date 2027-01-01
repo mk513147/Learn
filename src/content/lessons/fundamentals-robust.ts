@@ -75,6 +75,13 @@ export const errorHandling: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'Checking text before you trust it',
+      language: 'js',
+      code: '// Number(...) turns text into a number.\nconsole.log(Number("42"));            // 42\nconsole.log(Number("abc"));           // NaN: "not a number"\nconsole.log(Number(""));              // 0: a surprise!\n\n// Number.isInteger(...) asks: is this a whole number?\nconsole.log(Number.isInteger(42));    // true\nconsole.log(Number.isInteger(4.5));   // false\nconsole.log(Number.isInteger(NaN));   // false\n\n// trim() gives back the text without spaces at its ends.\nconsole.log("  42 ".trim());          // 42\nconsole.log("   ".trim() === "");     // true: nothing but spaces',
+      caption: 'People type all kinds of things. None of these lines throws an error, so your code has to check and then `throw` by itself. In an `if`, `NaN` counts as false. You use all three in the exercise below.',
+    },
+    {
       kind: 'text',
       heading: 'What is inside an error?',
       body: 'An error is an object. Its two most useful properties are:\n\n- `error.name`: the kind of error, such as "Error", "TypeError" or "RangeError".\n- `error.message`: the text that explains it, such as "Cannot divide by zero".\n\nJavaScript has a few kinds built in. Use `new TypeError(...)` when a value is the wrong kind of thing, and `new RangeError(...)` when a number is outside the allowed range.',
@@ -93,7 +100,7 @@ export const errorHandling: Lesson = {
     {
       kind: 'text',
       heading: 'finally: always tidy up',
-      body: 'A `finally` block runs in every case: after `try` succeeds, after `catch` handles an error, and even after a `return` inside `try`.\n\nUse it for things that must always happen, such as hiding a "Loading…" message or closing something you opened.',
+      body: 'A `finally` block runs in every case: after `try` succeeds, after `catch` handles an error, and even when there is a `return` inside `try`. Then `finally` runs first, and only after that is the value handed back.\n\nYou can leave out `catch`. Then `try` and `finally` tidy up, and an error travels on.\n\nUse it for things that must always happen, such as hiding a "Loading…" message or closing something you opened.',
     },
     {
       kind: 'text',
@@ -203,7 +210,7 @@ export const errorHandling: Lesson = {
         'Check the empty case first: `text.trim() === ""`. Note that `Number("")` is 0, not an error!',
         'In `ageOrNull`: `try { return parseAge(text); } catch (error) { return null; }`',
       ],
-      starterCode: '// 1. parseAge(text): give back the age as a number.\n//    Throw an Error if the text is empty ("" or only spaces).\n//    Throw an Error if it is not a whole number, such as "abc" or "4.5".\n//    Throw a RangeError if it is below 0 or above 150.\nfunction parseAge(text) {\n  // your code here\n}\n\n// 2. ageOrNull(text): like parseAge, but gives back null instead of throwing.\nfunction ageOrNull(text) {\n  // your code here\n}\n\nconsole.log(parseAge("42"));     // 42\nconsole.log(ageOrNull("abc"));   // null\n',
+      starterCode: '// Your tools (see "Checking text before you trust it" in the lesson):\n//    text.trim()            the text without spaces at its ends\n//    Number(text)           turns text into a number\n//    Number.isInteger(n)    true for a whole number\n\n// 1. parseAge(text): give back the age as a number.\n//    Throw an Error if the text is empty ("" or only spaces).\n//    Throw an Error if it is not a whole number, such as "abc" or "4.5".\n//    Throw a RangeError if it is below 0 or above 150.\nfunction parseAge(text) {\n  // your code here\n}\n\n// 2. ageOrNull(text): like parseAge, but gives back null instead of throwing.\nfunction ageOrNull(text) {\n  // your code here\n}\n\nconsole.log(parseAge("42"));     // 42\nconsole.log(ageOrNull("abc"));   // null\n',
       tests: [
         { id: 't1', description: 'parseAge("42") gives the number 42', assert: 'parseAge("42") === 42' },
         { id: 't2', description: 'parseAge("abc") throws an error', assert: '(() => { try { parseAge("abc"); return false; } catch (e) { return e instanceof Error; } })()' },
@@ -278,7 +285,7 @@ export const debugging: Lesson = {
         { title: 'TypeError: Cannot read properties of undefined (reading \'price\')', detail: 'The thing **before** `.price` is undefined. Ask why it is missing, such as an index past the end of an array.' },
         { title: 'TypeError: user.getName is not a function', detail: 'You tried to call something that is not a function. Check the spelling, and what the value really is.' },
         { title: 'TypeError: Assignment to constant variable.', detail: 'A `const` was given a new value. Use `let` if it really needs to change.' },
-        { title: 'SyntaxError: Unexpected end of input', detail: 'The code ended too early, so JavaScript could not run any of it. Usually a `{` or `(` was never closed.' },
+        { title: 'SyntaxError: Unexpected end of input', detail: 'The code ended too early, so JavaScript could not run any of it. Usually a `{` was never closed. For a missing `)`, the message is "missing ) after argument list".' },
       ],
     },
     {

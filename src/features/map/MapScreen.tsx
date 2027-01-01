@@ -1,11 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { modules } from '../../content/curriculum';
 import { getModule, getTopic, topics } from '../../content/registry';
 import { navigate } from '../../app/router';
 import { useAppState } from '../../app/store';
-import { dueReviews, nodeState } from '../../engine/progress/engine';
+import { activityKey, dueReviews, isReviewDue, nodeState } from '../../engine/progress/engine';
 import { curriculum } from '../../app/store';
 import { SkillMap, type SkillMapHandle } from './SkillMap';
 import { TopicPanel } from './TopicPanel';
+import { computeLayout, type MapLayout } from './layout';
+
+let layoutCache: MapLayout | null = null;
+const getLayout = (): MapLayout => (layoutCache ??= computeLayout(modules, topics));
 
 export function MapScreen({ topicId }: { topicId?: string }) {
   const mapRef = useRef<SkillMapHandle>(null);
@@ -28,20 +33,38 @@ export function MapScreen({ topicId }: { topicId?: string }) {
     if (selected) mapRef.current?.reveal(selected);
   }, [selected]);
 
+  const states = useMemo(() => new Map(topics.map((t) => [t.id, nodeState(progress, t, preview)])), [progress, preview]);
+  const now = useMemo(() => new Date(), [progress]);
+  const fractionOf = (id: string) => {
+    const required = getTopic(id)?.lesson?.masteryRequires ?? [];
+    return required.filter((a) => progress.activities[activityKey(id, a)]?.passed).length / Math.max(1, required.length);
+  };
+
   const stats = useMemo(() => {
     let mastered = 0;
     let available = 0;
-    for (const t of topics) {
-      const s = nodeState(progress, t, preview);
+    for (const s of states.values()) {
       if (s === 'mastered') mastered++;
       else if (s !== 'locked') available++;
     }
     return { mastered, available, reviews: dueReviews(progress, curriculum, new Date()).length };
-  }, [progress]);
+  }, [progress, states]);
 
   return (
     <div className="map-screen">
-      <SkillMap ref={mapRef} selectedId={selected} onSelect={select} showMinimap={showMinimap} />
+      <SkillMap
+        ref={mapRef}
+        name="Knowledge map"
+        nodeNoun="topics"
+        viewportKey="code-odyssey:viewport"
+        layout={getLayout()}
+        states={states}
+        fractionOf={fractionOf}
+        reviewDue={(id) => isReviewDue(progress, id, now)}
+        selectedId={selected}
+        onSelect={select}
+        showMinimap={showMinimap}
+      />
 
       <div className="map-hud top-left">
         <MapSearch onPick={(id) => { mapRef.current?.flyTo(id); select(id); }} />
@@ -56,12 +79,7 @@ export function MapScreen({ topicId }: { topicId?: string }) {
         </div>
       </div>
 
-      <div className="map-hud bottom-left map-controls" role="toolbar" aria-label="Map controls">
-        <button className="icon-button" onClick={() => mapRef.current?.zoomBy(1.25)} aria-label="Zoom in" title="Zoom in (+)">+</button>
-        <button className="icon-button" onClick={() => mapRef.current?.zoomBy(0.8)} aria-label="Zoom out" title="Zoom out (−)">−</button>
-        <button className="icon-button" onClick={() => mapRef.current?.fit()} aria-label="Fit whole map" title="Fit whole map (0)">⤢</button>
-        <Legend />
-      </div>
+      <MapControls map={mapRef}><Legend /></MapControls>
 
       {selected && (
         <TopicPanel
@@ -71,6 +89,18 @@ export function MapScreen({ topicId }: { topicId?: string }) {
           onJump={(id) => { mapRef.current?.flyTo(id); select(id); }}
         />
       )}
+    </div>
+  );
+}
+
+/** The zoom buttons, with the legend of the map beside them. */
+export function MapControls({ map, children }: { map: RefObject<SkillMapHandle | null>; children: ReactNode }) {
+  return (
+    <div className="map-hud bottom-left map-controls" role="toolbar" aria-label="Map controls">
+      <button className="icon-button" onClick={() => map.current?.zoomBy(1.25)} aria-label="Zoom in" title="Zoom in (+)">+</button>
+      <button className="icon-button" onClick={() => map.current?.zoomBy(0.8)} aria-label="Zoom out" title="Zoom out (−)">−</button>
+      <button className="icon-button" onClick={() => map.current?.fit()} aria-label="Fit whole map" title="Fit whole map (0)">⤢</button>
+      {children}
     </div>
   );
 }

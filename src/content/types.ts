@@ -252,7 +252,9 @@ export interface CodeTest {
   description: string;
   /**
    * JavaScript expression evaluated after the learner's code, in the same
-   * scope. It must evaluate to `true` for the test to pass.
+   * scope. It must evaluate to `true` for the test to pass. `$printed` holds
+   * the printed lines. An `Error` it throws tells the learner what is wrong
+   * (lessons/fund-kit.ts has ready-made checks that do).
    */
   assert: string;
 }

@@ -200,6 +200,16 @@ async function runCode() {
   await page.waitForFunction(() => !document.querySelector('.lab-toolbar .btn.primary')?.disabled);
 }
 
+const { topics } = await loadContent();
+const solutionOf = (topicId, id) => topics.find((t) => t.id === topicId).lesson.activities.find((a) => a.id === id).solution;
+/** Solve a code lab with its own solution, through the editor. */
+async function solveLab(topicId, id) {
+  await go(`#/topic/${topicId}/activity/${id}`);
+  await setEditor(solutionOf(topicId, id));
+  await runCode();
+  assert((await page.locator('.test-list li.fail').count()) === 0 && (await page.locator('.test-list li.pass').count()) > 0, `${id}: the solution does not pass`);
+}
+
 console.log(`\nCode Odyssey - end-to-end verification (${TAURI ? `packaged Tauri app: ${APP}` : 'Microsoft Edge, production build'})\n`);
 
 /* ================================================================== */
@@ -330,7 +340,7 @@ await step('lesson: opens with all sections, new words, analogy, walk-through an
   for (const id of ['objectives', 'prerequisites', 'concept', 'mistakes', 'real-world', 'assessment', 'related', 'notes']) {
     assert(await page.locator(`#${id}`).count(), `missing section ${id}`);
   }
-  assert((await page.locator('.new-words dt').count()) === 4, 'new words box missing');
+  assert((await page.locator('.new-words dt').count()) === 5, 'new words box missing');
   await page.locator('.analogy').scrollIntoViewIfNeeded();
   await page.locator('.analogy.in-view').waitFor();
   assert((await page.locator('.analogy-pairs li').count()) === 5, 'analogy pairs missing');
@@ -346,11 +356,11 @@ await step('lesson: opens with all sections, new words, analogy, walk-through an
   await trace.getByRole('button', { name: 'Next step' }).click();
   await trace.getByRole('button', { name: 'Next step' }).click();
   assert((await trace.locator('.trace-line.active .trace-ln').textContent()) === '2', 'current line not highlighted');
-  assert((await trace.locator('.trace-output').textContent()).includes('One book costs:1250'), 'output did not accumulate');
+  assert((await trace.locator('.trace-output').textContent()).includes('One book costs:12'), 'output did not accumulate');
   await trace.getByRole('button', { name: 'Previous step' }).click();
-  assert(!(await trace.locator('.trace-output').textContent()).includes('1250'), 'stepping back did not undo output');
+  assert(!(await trace.locator('.trace-output').textContent()).includes('12'), 'stepping back did not undo output');
   await trace.getByRole('button', { name: 'Play' }).click();
-  await trace.locator('.trace-output', { hasText: '3750' }).waitFor({ timeout: 15_000 });
+  await trace.locator('.trace-output', { hasText: '36' }).waitFor({ timeout: 15_000 });
   assert(await trace.getByRole('button', { name: 'Replay' }).count(), 'play did not finish');
   await shot('03-lesson');
 });
@@ -574,6 +584,13 @@ await step('sandbox: syntax and runtime errors are reported with line numbers', 
   await setEditor('const heroName = ("Ada";');
   await runCode();
   assert((await page.locator('.run-error').textContent()).includes('SyntaxError'), 'syntax error not reported');
+  assert(!/line|reported/.test(await page.locator('.run-error').first().textContent()), 'promises a place that it does not show');
+  for (const open of ['const age = 3;\nif (age > 2) {\n  console.log(age);', '[1, 2].map((n) => {\n  return n;', 'const pet = { name: "Rex"']) {
+    await setEditor(open);
+    await runCode();
+    const text = await page.locator('.run-error').first().textContent();
+    assert(text.includes('A { has no closing }'), `a missing } is not explained: ${text}`);
+  }
   await setEditor("const x = 1;\nconst y = null;\nconsole.log(y.name);");
   await runCode();
   const err = await page.locator('.run-error').first().textContent();
@@ -609,20 +626,30 @@ await step('walk-through: variable values flash when they change (Variables less
 await step('assessment + mastery: Operators, Conditionals and Objects', async () => {
   await go('#/topic/fund.operators/activity/operators-check');
   assert(await answerQuiz({ q1: '14', q2: '2', q3: 'b', q4: 'b', q5: 'a', q6: '3' }), 'operators quiz failed');
+  assert((await page.locator('.outcome-banner', { hasText: 'mastered' }).count()) === 0, 'mastered without the required lab');
+  await solveLab('fund.operators', 'cinema-trip');
   await page.locator('.outcome-banner', { hasText: 'mastered' }).waitFor();
   await go('#/topic/fund.conditionals/activity/conditionals-check');
   assert(await answerQuiz({ q1: 'B', q2: 'b', q3: 'a', q4: 'abd', q5: 'adult' }), 'conditionals quiz failed');
+  await solveLab('fund.conditionals', 'shop-decisions');
   await page.locator('.outcome-banner', { hasText: 'mastered' }).waitFor();
   await go('#/topic/fund.objects/activity/objects-check');
   assert(await answerQuiz({ q1: '5', q2: 'cat', q3: 'c', q4: 'a', q5: 'Rex has 3 legs' }), 'objects quiz failed');
+  await solveLab('fund.objects', 'make-a-pet');
   await page.locator('.outcome-banner', { hasText: 'mastered' }).waitFor();
 });
 
-await step('Functions & Scope: scope diagram, quiz, pure-function lab', async () => {
-  await go('#/topic/fund.functions');
-  await page.locator('#lesson-title').waitFor();
-  await page.locator('.scope-name', { hasText: 'secret' }).click();
-  assert((await page.locator('.scope .diagram-note').textContent()).includes('ReferenceError'), 'scope diagram did not resolve');
+await step('code lab: a failed check says what it found, and checks can read the printed lines', async () => {
+  await go('#/topic/fund.functions/activity/small-machines');
+  await setEditor('function double(n) {\n  console.log(n * 2);\n}\nfunction greet(name) {\n  return "Hi, " + name;\n}\nfunction area(a, b) {\n  return a * b;\n}');
+  await runCode();
+  const text = await page.locator('.test-list').textContent();
+  assert(text.includes('Is there a return?') && text.includes('It gave back "Hi, Ada"'), `unhelpful messages: ${text}`);
+  await solveLab('fund.functions', 'small-machines');
+  await solveLab('fund.what-is-programming', 'first-lines');
+});
+
+await step('Functions: quiz, pure-function lab', async () => {
   await go('#/topic/fund.functions/activity/scope-check');
   assert(await answerQuiz({ q1: '10', q2: 'b', q3: 'c', q4: '0', q5: 'a', q6: 'b' }), 'scope quiz failed');
   await go('#/topic/fund.functions/activity/price-with-tax');
@@ -693,9 +720,14 @@ await step('drag & drop (order): wrong order explains dependencies; real pointer
   const top = page.locator('.order-item').first();
   if ((await top.textContent()).includes(labels[0]) === false) {
     // The shuffle is random: put the top of the list just under the header so both ends of the drag are on screen.
-    const t0 = await top.boundingBox();
-    await page.evaluate((dy) => window.scrollBy(0, dy), t0.y - 80);
+    // The screen scrolls inside a panel of its own, not in the window.
+    await top.evaluate((el) => {
+      let panel = el.parentElement;
+      while (panel && !(panel.scrollHeight > panel.clientHeight && /auto|scroll/.test(getComputedStyle(panel).overflowY))) panel = panel.parentElement;
+      (panel ?? document.scrollingElement).scrollBy({ top: el.getBoundingClientRect().top - 80, behavior: 'instant' });
+    });
     await page.waitForTimeout(100);
+    assert((await top.boundingBox()).y >= 60, 'the top of the list is still under the header');
     const a = await item.boundingBox();
     const b = await top.boundingBox();
     await page.mouse.move(a.x + 12, a.y + a.height / 2);
@@ -1209,7 +1241,7 @@ if (TAURI) {
 
 /* ---------------- project labs ("Check my project") ---------------- */
 
-const { topics } = await loadContent();
+
 const labOf = (topicId) => topics.find((t) => t.id === topicId).lesson.activities.find((a) => a.kind === 'project');
 const projects = mkdtempSync(join(tmpdir(), 'odyssey-'));
 const CHECK_LIMIT = 8 * 60_000; // the first check on a computer downloads Maven and Spring
@@ -1419,6 +1451,52 @@ await step('page lab security: learner HTML cannot run scripts, reach the app or
   assert(probe.net === 'blocked', 'preview frame reached the network');
   assert(probe.parentAccess === 'SecurityError', 'preview frame reached the app document');
   assert(probe.scripts === 0 && !probe.handlers && probe.jsHref === null && probe.imgSrc === null, `unsafe markup was drawn: ${JSON.stringify(probe)}`);
+});
+
+await step('scope diagram: a name that cannot be found ends in a ReferenceError', async () => {
+  await go('#/topic/fund.scope');
+  await page.locator('.scope-name', { hasText: 'secret' }).click();
+  assert((await page.locator('.scope .diagram-note').textContent()).includes('ReferenceError'), 'scope diagram did not resolve');
+});
+
+/* ---------------- Projects map ---------------- */
+
+const projectTopics = topics.filter((t) => t.moduleId === 'proj' && t.lesson);
+
+await step('projects map: its tab shows every written project with its steps, and nothing else', async () => {
+  await page.getByRole('navigation').getByRole('button', { name: 'Projects', exact: true }).or(page.getByRole('link', { name: 'Projects', exact: true })).first().click();
+  await page.locator('.projects-map g.node').first().waitFor();
+  const want = projectTopics.flatMap((t) => [t.id, ...t.lesson.activities.map((a) => `${t.id}/${a.id}`)]);
+  const got = await page.locator('.projects-map g.node').evaluateAll((els) => els.map((e) => e.dataset.topic));
+  assert(got.length === want.length, `expected ${want.length} nodes, got ${got.length}: ${got.slice(0, 6)}`);
+  await page.waitForTimeout(500);
+  await shot('20-projects-map');
+  await page.locator('.map-controls button[aria-label="Fit whole map"]').click();
+  await page.waitForTimeout(600);
+  await shot('21-projects-map-whole');
+});
+
+await step('projects map: project panel, step panel, start a step, and back to this map', async () => {
+  const quizSteps = projectTopics[0].lesson.activities;
+  // Messages from earlier steps stay until they are closed, and may cover the panel's button.
+  for (const close of await page.locator('.notice button').all()) await close.click();
+  await page.locator('.projects-map g.node').first().click();
+  await page.locator('.topic-panel .project-steps li').first().waitFor();
+  assert((await page.locator('.project-steps li').count()) === quizSteps.length, 'steps missing in the panel');
+  await page.waitForTimeout(600);
+  await shot('22-projects-panel');
+  await page.locator('.project-steps button').nth(1).click();
+  await page.locator('#panel-title', { hasText: quizSteps[1].title }).waitFor();
+  await page.waitForTimeout(600);
+  await shot('23-projects-step');
+  await page.locator('.topic-panel .panel-footer .btn').click();
+  await page.locator('.cm-content').waitFor();
+  assert((await page.evaluate(() => location.hash)).endsWith(`/activity/${quizSteps[1].id}`), 'the step did not open');
+  await go(`#/topic/${projectTopics[0].id}`);
+  await page.getByRole('button', { name: '← Back to map' }).click();
+  await page.locator('.projects-map g.node').first().waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.topic-panel').waitFor({ state: 'detached' });
 });
 
 /* ---------------- Guided projects ---------------- */

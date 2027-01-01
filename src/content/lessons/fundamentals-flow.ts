@@ -1,4 +1,5 @@
 import type { Lesson } from '../types';
+import { printsLine } from './fund-kit';
 
 /**
  * Programming Fundamentals, part 2: controlling the flow of a program.
@@ -51,7 +52,7 @@ export const loops: Lesson = {
       heading: 'The shape of a for loop',
       language: 'js',
       code: '//   start       keep going while   after each round\nfor (let i = 1; i <= 3;            i++) {\n  console.log("Lap " + i);\n}\n// Lap 1\n// Lap 2\n// Lap 3',
-      caption: 'A `for` loop has three parts in its brackets, separated by semicolons: where the counter starts, when to keep going, and how to change the counter.',
+      caption: 'A `for` loop has three parts in its brackets, separated by semicolons: where the counter starts, when to keep going, and how to change the counter. The name `i` is only a habit. Any name works.',
     },
     {
       kind: 'text',
@@ -73,6 +74,23 @@ export const loops: Lesson = {
         { line: 3, say: '3 + 3 = 6.', vars: { total: '6', i: '3' } },
         { line: 2, say: '`i` becomes 4. Is 4 <= 3? No. The loop ends. `i` only existed inside the loop, so it is gone now.', vars: { total: '6' } },
         { line: 5, say: 'Print the total.', vars: { total: '6' }, out: '6' },
+      ],
+    },
+    {
+      kind: 'trace',
+      heading: 'Building a text, piece by piece',
+      intro: 'A loop can also make a text longer on every round. Start with an empty text, and add to it.',
+      code: 'let stars = "";\nfor (let i = 1; i <= 3; i++) {\n  stars = stars + "*";\n}\nconsole.log(stars);',
+      steps: [
+        { line: 1, say: 'Two quotes with nothing between them: an empty text.', vars: { stars: '""' } },
+        { line: 2, say: '`i` is 1. Is 1 <= 3? Yes.', vars: { stars: '""', i: '1' } },
+        { line: 3, say: 'Take the old text, join a star to its end, and store the longer text.', vars: { stars: '"*"', i: '1' } },
+        { line: 2, say: '`i` is 2. Is 2 <= 3? Yes.', vars: { stars: '"*"', i: '2' } },
+        { line: 3, say: 'One more star.', vars: { stars: '"**"', i: '2' } },
+        { line: 2, say: '`i` is 3. Is 3 <= 3? Yes.', vars: { stars: '"**"', i: '3' } },
+        { line: 3, say: 'And another one.', vars: { stars: '"***"', i: '3' } },
+        { line: 2, say: '`i` is 4. Is 4 <= 3? No. The loop ends.', vars: { stars: '"***"' } },
+        { line: 5, say: 'Print the finished text. This line stands after the loop, so it runs only once.', vars: { stars: '"***"' }, out: '***' },
       ],
     },
     {
@@ -139,6 +157,28 @@ export const loops: Lesson = {
     'A download that fails is often retried a few times in a loop before the app gives up.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'first-loop',
+      title: 'Your First Loops',
+      brief: 'A warm-up. Change a loop that works. Then write a second one that looks almost the same.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'For 5 laps, change one number: the 3 in `i <= 3`.',
+        'The second loop starts with `let i = 2` and goes on while `i <= 6`.',
+        'Its last part is `i += 2`, which adds 2 instead of 1. Inside, write `console.log(i);`.',
+      ],
+      starterCode: '// 1. This loop prints 3 laps. Run it. Then change it, so that it prints 5 laps.\nfor (let i = 1; i <= 3; i++) {\n  console.log("Lap " + i);\n}\n\n// 2. Write a loop that prints the numbers 2, 4 and 6.\n//    Start at 2 and add 2 after each round: i += 2\n',
+      tests: [
+        { id: 't1', description: 'The first loop prints Lap 1 to Lap 5', assert: '(() => { const laps = $printed.filter((x) => x.startsWith("Lap ")); if (laps.length !== 5) throw new Error("It printed " + laps.length + " laps."); return laps.join() === "Lap 1,Lap 2,Lap 3,Lap 4,Lap 5"; })()' },
+        printsLine('t2', 6, '2', 'After the laps comes 2'),
+        printsLine('t3', 7, '4', 'Then comes 4'),
+        { id: 't4', description: 'Then comes 6, and nothing after it', assert: '(() => { if ($printed.length < 8) throw new Error("The program printed only " + $printed.length + " lines."); if ($printed.length > 8) throw new Error("The program printed " + $printed.length + " lines. It should be 8."); return $printed[7] === "6"; })()' },
+      ],
+      solution: 'for (let i = 1; i <= 5; i++) {\n  console.log("Lap " + i);\n}\n\nfor (let i = 2; i <= 6; i += 2) {\n  console.log(i);\n}',
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'quiz',
       id: 'loops-check',
@@ -275,7 +315,7 @@ export const scope: Lesson = {
     {
       kind: 'text',
       heading: 'How JavaScript finds a name',
-      body: 'When code uses a name, JavaScript looks in the current block first. If the name is not there, it looks in the block around it. It keeps going outwards to the global level.\n\nIf the name is nowhere, the program stops with a ReferenceError. JavaScript never looks **inwards**. That is why the outside cannot see names inside a function.',
+      body: 'When code uses a name, JavaScript looks in the current block first. If the name is not there, it looks in the block around it. It keeps going outwards to the global level.\n\n"Around" means where the function is **written**. Where it is called from makes no difference.\n\nIf the name is nowhere, the program stops with a ReferenceError. JavaScript never looks **inwards**. That is why the outside cannot see names inside a function.',
     },
     { kind: 'diagram', diagramId: 'scope-chain', caption: 'Click a name in the innermost box. JavaScript searches the current box first, then each box around it.' },
     {
@@ -473,21 +513,34 @@ export const closures: Lesson = {
       limits: 'A backpack holds copies of things. A closure holds the variables themselves. If the variable changes, the closure sees the new value.',
     },
     {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'This one takes time',
+      body: 'Closures are hard for nearly everybody at first. Read the lesson, try the walk-through, and come back tomorrow if it does not click. You can build a lot of programs before you need them.',
+    },
+    {
+      kind: 'code',
+      heading: 'First: a function is a value',
+      language: 'js',
+      code: 'const greet = () => "Hi!";\n\nconst sameGreet = greet;     // no brackets: the function itself\nconst text = greet();        // brackets: run it, and keep the result\n\nconsole.log(sameGreet());    // Hi!\nconsole.log(text);           // Hi!',
+      caption: '`() => "Hi!"` is an arrow function. Its empty brackets mean: no input. You can store a function in a variable, like a number or a text. The brackets make the difference between "the machine" and "what the machine makes".',
+    },
+    {
       kind: 'text',
       heading: 'A function can return a function',
-      body: 'A function can make another function inside it and return it. Normally, a function\'s variables vanish when it finishes.\n\nBut if an inner function still uses them, JavaScript keeps them alive. The inner function can read and change them, every time it is called.',
+      body: 'So a function can also make another function inside it and return it. Normally, a function\'s variables vanish when it finishes.\n\nBut if an inner function still uses them, JavaScript keeps them alive. The inner function can read and change them, every time it is called.',
     },
     {
       kind: 'code',
       heading: 'A counter that remembers',
       language: 'js',
       code: 'function makeCounter() {\n  let count = 0;              // will be remembered\n  return function () {\n    count = count + 1;\n    return count;\n  };\n}\n\nconst next = makeCounter();   // makeCounter is finished now...\nconsole.log(next());          // 1  ...but count lives on\nconsole.log(next());          // 2\nconsole.log(next());          // 3',
-      caption: '`makeCounter` ran once and finished. The function it returned still has `count` in its backpack, and keeps adding to it.',
+      caption: '`return function () { ... }` hands back a function without a name. It gets its name outside: `next`. `makeCounter` is finished, but `next` still has `count` in its backpack, and keeps adding to it.',
     },
     {
       kind: 'trace',
       heading: 'Two counters, two backpacks',
-      intro: 'Each call to `makeCounter` makes a brand new `count`. Watch `a` and `b` keep separate totals.',
+      intro: '`() => { ... }` in line 3 is the same as `function () { ... }`, only shorter. Each call to `makeCounter` makes a brand new `count`. Watch `a` and `b` keep separate totals.',
       code: 'function makeCounter() {\n  let count = 0;\n  return () => {\n    count++;\n    return count;\n  };\n}\nconst a = makeCounter();\nconst b = makeCounter();\nconsole.log(a());\nconsole.log(a());\nconsole.log(b());',
       steps: [
         { line: 1, say: 'JavaScript learns `makeCounter`. Nothing runs yet.', vars: {} },
@@ -508,7 +561,7 @@ export const closures: Lesson = {
       heading: 'A wallet with a private balance',
       language: 'js',
       code: 'function makeWallet(start) {\n  let balance = start;                 // private\n  return {\n    pay: (amount) => {\n      if (amount > balance) {\n        return false;                  // not enough money\n      }\n      balance = balance - amount;\n      return true;\n    },\n    check: () => balance,\n  };\n}\n\nconst wallet = makeWallet(20);\nwallet.pay(5);\nconsole.log(wallet.check());   // 15\nconsole.log(wallet.balance);   // undefined: it is private',
-      caption: 'The object\'s two functions share one backpack. Only `pay` can lower the balance, and it refuses to go below zero.',
+      caption: '`pay` and `check` are properties that hold functions, so you call them with a dot and brackets: `wallet.pay(5)`. Both share one backpack. Only `pay` can lower the balance, and it refuses to go below zero.',
     },
     {
       kind: 'text',
@@ -667,6 +720,12 @@ export const recursion: Lesson = {
       limits: 'A cinema has a few dozen rows. JavaScript can only keep a limited number of calls waiting, often around ten thousand. Go deeper and the program stops.',
     },
     {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'It feels strange at first',
+      body: 'Nobody thinks in recursion naturally. Do not try to keep every call in your head. Trust that the smaller call gives the right answer, and only ask what this one call does with it.',
+    },
+    {
       kind: 'text',
       heading: 'Two parts, every time',
       body: 'A function that calls itself needs two parts:\n\n1. **A base case.** For the smallest input, it returns the answer directly.\n2. **A recursive case.** For anything bigger, it calls itself with a **smaller** input, then uses that answer.\n\nEach call must get closer to the base case. Otherwise the calls never stop.',
@@ -675,7 +734,7 @@ export const recursion: Lesson = {
       kind: 'code',
       heading: 'Counting down by calling itself',
       language: 'js',
-      code: 'function countdown(n) {\n  if (n === 0) {          // base case\n    console.log("Go!");\n    return;\n  }\n  console.log(n);\n  countdown(n - 1);       // recursive case: a smaller n\n}\n\ncountdown(3);   // 3, 2, 1, Go!',
+      code: 'function countdown(n) {\n  if (n === 0) {          // base case\n    console.log("Go!");\n    return;              // stop here: nothing to hand back\n  }\n  console.log(n);\n  countdown(n - 1);       // recursive case: a smaller n\n}\n\ncountdown(3);   // 3, 2, 1, Go!',
       caption: 'Each call prints its number, then asks a smaller countdown to do the rest. The call with 0 prints "Go!" and stops.',
     },
     {
@@ -812,7 +871,7 @@ export const recursion: Lesson = {
         'The last digit of `n` is `n % 10`. The rest of the number is `Math.floor(n / 10)`.',
         'Recursive case: `return (n % 10) + sumDigits(Math.floor(n / 10));`',
       ],
-      starterCode: '// sumDigits(472) → 4 + 7 + 2 = 13\n// 1. Base case: if n is less than 10, return n.\n// 2. Otherwise: last digit + sumDigits(the rest).\n//    Last digit:   n % 10\n//    The rest:     Math.floor(n / 10)\nfunction sumDigits(n) {\n  // your code here\n}\n\nconsole.log(sumDigits(472)); // should print 13\n',
+      starterCode: '// sumDigits(472) → 4 + 7 + 2 = 13\n// 1. Base case: if n is less than 10, return n.\n// 2. Otherwise: last digit + sumDigits(the rest).\n//    Last digit:   n % 10\n//    The rest:     Math.floor(n / 10)   (472 / 10 is 47.2, rounded down: 47)\nfunction sumDigits(n) {\n  // your code here\n}\n\nconsole.log(sumDigits(472)); // should print 13\n',
       tests: [
         { id: 't1', description: 'sumDigits(472) is 13', assert: 'sumDigits(472) === 13' },
         { id: 't2', description: 'A single digit gives itself: sumDigits(7) is 7', assert: 'sumDigits(7) === 7' },

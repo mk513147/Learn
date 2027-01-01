@@ -1,4 +1,5 @@
 import type { Lesson } from '../types';
+import { givesBack, holds, printsLine } from './fund-kit';
 
 /*
  * Fundamentals lessons. Every lesson follows docs/product/content-style-guide.md:
@@ -12,7 +13,7 @@ import type { Lesson } from '../types';
 /* ================================================================== */
 
 export const whatIsProgramming: Lesson = {
-  estimatedMinutes: 15,
+  estimatedMinutes: 20,
   objectives: [
     { id: 'o1', text: 'Describe a program as a list of exact instructions that the computer follows in order.' },
     { id: 'o2', text: 'Use `console.log` to print text and the result of a sum.' },
@@ -20,6 +21,7 @@ export const whatIsProgramming: Lesson = {
   ],
   newTerms: [
     { term: 'program', plain: 'A list of instructions for a computer, written in a language it can follow.' },
+    { term: 'JavaScript', plain: 'The programming language you learn here. Every web browser can run it.' },
     { term: 'instruction', plain: 'One step in a program, usually one line. In code it is also called a **statement**.' },
     { term: 'output', plain: 'What a program shows or produces. Here, the lines it prints.' },
     { term: 'string', plain: 'A piece of text in a program. You write it inside quotes: `"Hello"`.' },
@@ -41,7 +43,7 @@ export const whatIsProgramming: Lesson = {
     {
       kind: 'text',
       heading: 'The computer does exactly what you write',
-      body: 'A [[program]] is a list of [[instruction|instructions]]. The computer follows them **exactly**. It does not guess what you meant.\n\nIf you tell it to add a price to a quantity, it adds them. It will not notice that you meant to multiply. That is why programmers check their steps carefully.',
+      body: 'A [[program]] is a list of [[instruction|instructions]]. The computer follows them **exactly**. It does not guess what you meant.\n\nIf you tell it to add when you meant to multiply, it adds. It will not notice your mistake. That is why programmers check their steps carefully.\n\nComputers do not understand English. So we write the instructions in a programming language. Here you learn [[JavaScript]]. It has few words and strict spelling.',
     },
     {
       kind: 'code',
@@ -53,25 +55,41 @@ export const whatIsProgramming: Lesson = {
     {
       kind: 'text',
       heading: 'What console.log does',
-      body: '`console.log(...)` means "show this". Whatever you put inside the brackets is printed as one line of [[output]].\n\nText goes inside quotes. A piece of text in a program is called a [[string]]. Numbers and sums go in without quotes.\n\nYou can use `+` (add), `-` (subtract), `*` (multiply) and `/` (divide).',
+      body: '`console.log(...)` means "show this". Whatever you put inside the brackets appears as one line of [[output]]. Programmers say that the line is **printed**. No paper is involved: it appears on the screen.',
+    },
+    {
+      kind: 'steps',
+      heading: 'The same line, piece by piece: console.log("Hello!");',
+      steps: [
+        { title: '`console`', detail: 'The place where a program writes its messages. In the exercises it is the box called Console.' },
+        { title: '`.log`', detail: 'Write something down there. The dot joins the two words: the `log` of the `console`.' },
+        { title: '`(` and `)`', detail: 'Round brackets. What you want to show goes between them. Every opening bracket needs a closing one.' },
+        { title: '`"Hello!"`', detail: 'A text. The quotes show where it starts and where it ends. They are not printed.' },
+        { title: '`;`', detail: 'A semicolon. It ends the instruction, like the full stop at the end of a sentence.' },
+      ],
+    },
+    {
+      kind: 'text',
+      heading: 'Text and sums',
+      body: 'A piece of text in a program is called a [[string]]. It always goes inside quotes. Numbers and sums go in without quotes.\n\nYou can use `+` (add), `-` (subtract), `*` (multiply) and `/` (divide). The star means "times", because the letter x would look like a word.',
     },
     {
       kind: 'trace',
       heading: 'Watch a program run, line by line',
-      intro: 'A shop sells books for 1250 cents each. This program prints the price of one book and of three books. Press **Play** or **Next**.',
-      code: 'console.log("One book costs:");\nconsole.log(1250);\nconsole.log("Three books cost:");\nconsole.log(1250 * 3);',
+      intro: 'A shop sells books for 12 dollars each. This program prints the price of one book and of three books. Press **Play** or **Next**.',
+      code: 'console.log("One book costs:");\nconsole.log(12);\nconsole.log("Three books cost:");\nconsole.log(12 * 3);',
       steps: [
         { line: 1, say: 'The computer starts at the top. This line prints the text inside the quotes.', out: 'One book costs:' },
-        { line: 2, say: 'Next line. 1250 is a number, so it is printed as a number.', out: '1250' },
+        { line: 2, say: 'Next line. 12 is a number, so it is printed as a number.', out: '12' },
         { line: 3, say: 'Another piece of text is printed.', out: 'Three books cost:' },
-        { line: 4, say: 'First the sum is worked out: 1250 × 3 = 3750. Then 3750 is printed.', out: '3750' },
+        { line: 4, say: 'First the sum is worked out: 12 × 3 = 36. Then 36 is printed.', out: '36' },
       ],
     },
     {
       kind: 'callout',
       tone: 'tip',
-      title: 'Why cents and not dollars?',
-      body: 'Computers store some decimal numbers, like 0.1, only approximately. Counting money in whole cents (1250 instead of 12.50) keeps sums exact.',
+      title: 'You learn this by doing it',
+      body: 'You do not have to remember everything on this page. In the exercises you type code yourself, and you can come back here at any time.\n\nMake mistakes on purpose, too. Nothing you type there can damage your computer.',
     },
     {
       kind: 'callout',
@@ -97,9 +115,30 @@ export const whatIsProgramming: Lesson = {
   realWorld: [
     'A shopping app adds up your basket with the same kind of multiply-and-add rules you saw here.',
     'When an app shows a wrong number, programmers read its instructions one line at a time. That is exactly what the walk-through above did.',
-    'Shops and banks store prices in whole cents to keep their sums exact.',
+    'A ticket machine runs a program. Your choice goes in, the price rules run, and a ticket comes out.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'first-lines',
+      title: 'Write Your First Program',
+      brief: 'A warm-up. Type your own instructions, press **Run tests** and see what they print.',
+      difficulty: 1,
+      xp: 30,
+      hints: [
+        'Copy the finished line and change only the part between the quotes.',
+        'Line 2 could be `console.log("My name is Ada");`.',
+        'Line 3 is `console.log(6 * 7);`, without quotes, so that the computer works it out.',
+      ],
+      starterCode: '// Lines that start with // are notes for people. The computer skips them.\n\n// 1. This instruction is finished. Press "Run tests" and look at the Console box.\nconsole.log("Hello!");\n\n// 2. Below this note, print a text of your own, such as your name.\n\n// 3. Below this note, print the answer to 6 times 7. Let the computer do the sum.\n',
+      tests: [
+        printsLine('t1', 1, 'Hello!'),
+        { id: 't2', description: 'Line 2 of the output is a text of your own', assert: '(() => { const got = $printed[1]; if (got === undefined) throw new Error("The program did not print a second line yet."); if (got.trim() === "" || got === "42") throw new Error("Line 2 should be your own text."); return true; })()' },
+        printsLine('t3', 3, '42', 'Line 3 of the output is the answer to 6 times 7'),
+      ],
+      solution: 'console.log("Hello!");\nconsole.log("My name is Ada");\nconsole.log(6 * 7);',
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'quiz',
       id: 'trace-check',
@@ -161,14 +200,14 @@ export const whatIsProgramming: Lesson = {
         },
         {
           id: 'q6', type: 'choice', style: 'scenario',
-          prompt: 'A program should print 3750, but it prints 1250 * 3 instead. What is the most likely mistake?',
+          prompt: 'A program should print 36, but it prints 12 * 3 instead. What is the most likely mistake?',
           options: [
             { id: 'a', text: 'The sum was written inside quotes, so it was printed as text.' },
             { id: 'b', text: 'The computer made a mistake in the maths.', feedback: 'Computers do arithmetic exactly. The instruction itself must be different from what was meant.' },
-            { id: 'c', text: 'The numbers are too big for the computer.', feedback: '3750 is a small number for a computer.' },
+            { id: 'c', text: 'The numbers are too big for the computer.', feedback: '36 is a small number for a computer.' },
           ],
           correct: ['a'],
-          explanation: '`console.log("1250 * 3")` prints the text. `console.log(1250 * 3)` prints 3750.',
+          explanation: '`console.log("12 * 3")` prints the text. `console.log(12 * 3)` prints 36.',
         },
       ],
     },
@@ -192,7 +231,6 @@ export const howCodeExecutes: Lesson = {
     { term: 'parsing', plain: 'Reading code and checking its grammar before running it. The part that does this is the **parser**.' },
     { term: 'syntax error', plain: 'A grammar mistake in code, such as a missing bracket. The program cannot start until it is fixed.' },
     { term: 'runtime error', plain: 'A problem found while the program is running. The lines before it have already run.' },
-    { term: 'bytecode', plain: 'Short, simple instructions that the engine makes from your code, so it can run them quickly.' },
   ],
   sections: [
     {
@@ -210,7 +248,7 @@ export const howCodeExecutes: Lesson = {
     {
       kind: 'text',
       heading: 'Your code is text until something runs it',
-      body: 'The file you write is just text. Inside every browser is an [[engine]]: a program that reads JavaScript and runs it.\n\nThe engine never starts at line 1 straight away. First it reads the whole file and checks the grammar. This is called [[parsing]]. Only then does it run your instructions.',
+      body: 'The code you write is just text, like a letter. Inside every browser is an [[engine]]: a program that reads JavaScript and runs it.\n\nThe engine works in two rounds:\n\n1. **Check.** It reads all of your code and checks the grammar. This is called [[parsing]].\n2. **Run.** Only if the grammar is right does it start at line 1 and follow your instructions.\n\nThat is why there are two kinds of error: one for each round.',
     },
     { kind: 'diagram', diagramId: 'execution-pipeline', caption: 'Click each stage, or use Next, to follow one line from text to result.' },
     {
@@ -235,8 +273,22 @@ export const howCodeExecutes: Lesson = {
     {
       kind: 'callout',
       tone: 'tip',
-      title: 'Read the error message first',
-      body: 'An error message tells you two things: the **kind** of error and the **line** it happened on. `SyntaxError` means fix the grammar. Names like `ReferenceError` and `TypeError` mean a problem while running.',
+      title: 'Errors are normal',
+      body: 'An error message is not a telling-off. It is help. Every programmer sees several of them every day. Read the message, repair one thing and run the program again.',
+    },
+    {
+      kind: 'steps',
+      heading: 'How to read "ReferenceError: oops is not defined (line 3)"',
+      steps: [
+        { title: 'ReferenceError', detail: 'The **kind** of error. This kind means: "You used a name that I do not know."' },
+        { title: 'oops is not defined', detail: 'The **reason**. The unknown name is `oops`. "Not defined" means that nothing in the program has that name.' },
+        { title: 'line 3', detail: 'The **place**. Count the lines from the top, or look at the numbers beside your code. A SyntaxError comes without a line in this app. Then look for a bracket or a quote without its partner.' },
+      ],
+    },
+    {
+      kind: 'text',
+      heading: 'Three names you will see often',
+      body: '- **SyntaxError:** the grammar is wrong. Look for a missing bracket or quote. Nothing has run.\n- **ReferenceError:** a name is unknown. Look for a typing mistake, or for text without quotes.\n- **TypeError:** you tried something that this kind of value cannot do. You will meet it later.',
     },
     {
       kind: 'summary',
@@ -244,13 +296,13 @@ export const howCodeExecutes: Lesson = {
         'An engine runs your JavaScript. It reads and checks the whole file first (parsing), then runs it.',
         'A syntax error is a grammar mistake. Nothing runs, not even the first line.',
         'A runtime error happens while running. Lines before it have already run; lines after it do not run.',
-        'Error messages tell you the kind of error and the line number. Start there.',
+        'An error message tells you the kind of error, the reason and often the line. Start there.',
       ],
     },
   ],
   commonMistakes: [
-    { mistake: 'Thinking the lines before a grammar mistake still run.', why: 'Parsing happens before running. One syntax error stops the whole file from starting.', fix: 'Fix syntax errors first. The message names the line.' },
-    { mistake: 'Ignoring the error message and guessing.', why: 'The message already says what kind of error happened and where.', fix: 'Read the first line of the message, then go to the line number it gives.' },
+    { mistake: 'Thinking the lines before a grammar mistake still run.', why: 'Parsing happens before running. One syntax error stops the whole file from starting.', fix: 'Fix syntax errors first. Look for a bracket or a quote without its partner.' },
+    { mistake: 'Ignoring the error message and guessing.', why: 'The message already says what kind of error happened and where.', fix: 'Read the first line of the message, then go to the line, if it gives one.' },
     { mistake: 'Assuming nothing happened because the program crashed.', why: 'With a runtime error, every line before it has already run.', fix: 'Check the output: it shows how far the program got.' },
   ],
   realWorld: [
@@ -259,6 +311,23 @@ export const howCodeExecutes: Lesson = {
     'Browsers each contain a JavaScript engine. Chrome and Edge use V8; Firefox uses SpiderMonkey.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'repair-two-errors',
+      title: 'Repair a Broken Program',
+      brief: 'A warm-up. This program has two mistakes. Run it, read the message, repair one mistake, and run it again.',
+      difficulty: 1,
+      xp: 40,
+      hints: [
+        'The first message is "missing ) after argument list". It gives no line, so search for it: somewhere a `(` has no closing `)`.',
+        'Repair line 6: `console.log(3 * 4);`. Then run it again: you get a new message. That is progress!',
+        'The new message says that Goodbye is not defined. It is a text, so it needs quotes: `console.log("Goodbye");`.',
+      ],
+      starterCode: '// This program should print three lines:\n//   Good morning\n//   12\n//   Goodbye\nconsole.log("Good morning");\nconsole.log(3 * 4;\nconsole.log(Goodbye);\n',
+      tests: [printsLine('t1', 1, 'Good morning'), printsLine('t2', 2, '12'), printsLine('t3', 3, 'Goodbye')],
+      solution: 'console.log("Good morning");\nconsole.log(3 * 4);\nconsole.log("Goodbye");',
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'quiz',
       id: 'execution-check',
@@ -302,7 +371,7 @@ export const howCodeExecutes: Lesson = {
             { id: 'c', text: 'Sends it to another computer to be checked.', feedback: 'The engine is inside your browser. It does the work itself.' },
           ],
           correct: ['b'],
-          explanation: 'Parsing comes first. Only a file with correct grammar is turned into bytecode and run.',
+          explanation: 'Parsing comes first. Only a file with correct grammar is run.',
         },
         {
           id: 'q4', type: 'fill', style: 'predict-output',
@@ -365,6 +434,11 @@ export const variables: Lesson = {
       body: '`let score = 0;` means: make a variable called `score` and put 0 in it.\n\nThe `=` sign does not mean "is equal to". It means **store**. Read `score = 10` as "score becomes 10". Storing a value is called [[assign|assigning]] it.\n\nAfter that, writing `score` anywhere means "the value in score".',
     },
     {
+      kind: 'text',
+      heading: 'Choosing a name',
+      body: 'You choose the name yourself. There are a few rules:\n\n- Use letters and digits, and start with a letter. `player1` is fine, `1player` is not.\n- No spaces. Join the words and start each new word with a capital letter: `heroName`, `ticketPrice`.\n- Small and capital letters are different. `score` and `Score` are two names.\n\nPick a name that says what is inside. `price` helps the next reader. `x` does not.',
+    },
+    {
       kind: 'trace',
       heading: 'Watch the variables change',
       intro: 'Look at the **Variables** panel. It shows what the computer remembers after each line.',
@@ -381,12 +455,25 @@ export const variables: Lesson = {
     {
       kind: 'text',
       heading: 'let or const?',
-      body: '- `let` makes a variable you can give a new value later.\n- `const` makes a variable that keeps its first value. Trying to change it stops the program with a TypeError.\n\nUse `const` unless the value really needs to change. Then, when you read the code, you know it stays the same.\n\nOlder code uses `var`. It behaves in surprising ways, so use `let` or `const` instead.',
+      body: '- `let` makes a variable you can give a new value later.\n- `const` makes a variable that keeps its first value. Trying to change it stops the program with a TypeError.\n\nUse `const` unless the value really needs to change. Then, when you read the code, you know it stays the same.\n\nWrite `let` only **once**, when you make the variable. After that, use the name alone: `score = 10`. Writing `let score` a second time is a SyntaxError.\n\nOlder code uses `var`. It behaves in surprising ways, so use `let` or `const` instead.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Copying a value into another variable',
+      intro: 'What happens to `b` when `a` changes? Make a guess before you press **Play**.',
+      code: 'let a = 5;\nlet b = a;\na = 9;\nconsole.log(a);\nconsole.log(b);',
+      steps: [
+        { line: 1, say: 'Make `a` and store 5 in it.', vars: { a: '5' } },
+        { line: 2, say: 'Right side first: what is in `a`? It is 5. So 5 is stored in `b`. Now there are two boxes, each with its own 5.', vars: { a: '5', b: '5' } },
+        { line: 3, say: 'Store 9 in `a`. Nobody touches the box `b`.', vars: { a: '9', b: '5' } },
+        { line: 4, say: 'Print what is in `a`.', vars: { a: '9', b: '5' }, out: '9' },
+        { line: 5, say: 'Print what is in `b`. It still holds 5. `b` got a copy of the value, not a link to `a`.', vars: { a: '9', b: '5' }, out: '5' },
+      ],
     },
     {
       kind: 'text',
       heading: 'Kinds of value',
-      body: 'Every value has a [[type]]. These are the ones you will use most:\n\n- **string**: text, in quotes: `"Ada"`\n- **number**: `42` or `3.5`\n- **boolean**: `true` or `false`\n- **undefined**: "nothing has been stored here yet"\n- **null**: "empty", set on purpose\n\nThese simple values are called **primitives**. JavaScript has two rarer ones, bigint and symbol. You can ignore them for now.',
+      body: 'Every value has a [[type]]. These are the ones you will use most:\n\n- **string**: text, in quotes: `"Ada"`\n- **number**: `42` or `3.5`\n- **boolean**: `true` or `false`\n- **undefined**: nothing has been stored here yet. Nobody has used the box.\n- **null**: empty on purpose. Somebody put a note in the box that says "empty".\n\nThe first three are the ones you need every day.',
     },
     {
       kind: 'code',
@@ -407,7 +494,7 @@ export const variables: Lesson = {
         'A variable is a name for a value. `let` values can change; `const` values cannot.',
         '`=` means "store". The right side is worked out first, then stored on the left.',
         'Values have types: string, number, boolean, undefined and null. `typeof` tells you which.',
-        'Copying a variable copies its value. Changing one afterwards does not change the other.',
+        '`let b = a` copies the value. Changing `a` afterwards does not change `b`.',
       ],
     },
   ],
@@ -556,7 +643,14 @@ export const operators: Lesson = {
     {
       kind: 'text',
       heading: 'Doing sums',
-      body: 'You have met `+ - * /` already. A piece of code that works out to a value is called an [[expression]].\n\nJavaScript follows the school rule: `*` and `/` are done before `+` and `-`. So `2 + 3 * 4` is 14, not 20. Use brackets to choose the order: `(2 + 3) * 4` is 20.\n\nThe `%` operator gives the remainder. `10 % 3` is 1. A number is even when `% 2` gives 0.',
+      body: 'You have met `+ - * /` already. A piece of code that works out to a value is called an [[expression]].\n\nJavaScript follows the school rule: `*` and `/` are done before `+` and `-`. So `2 + 3 * 4` is 14, not 20. Use brackets to choose the order: `(2 + 3) * 4` is 20.\n\nThe `%` operator gives the remainder. Share 10 sweets between 3 children. Each child gets 3, and 1 sweet is left. So `10 % 3` is 1. A number is even when `% 2` gives 0.',
+    },
+    {
+      kind: 'code',
+      heading: 'Joining text with +',
+      language: 'js',
+      code: 'const name = "Ada";\nconst coins = 7;\n\nconsole.log("Hello, " + name);             // Hello, Ada\nconsole.log(name + " has " + coins + " coins");  // Ada has 7 coins\nconsole.log("Total: " + (2 + 3));          // Total: 5\nconsole.log("Total: " + 2 + 3);            // Total: 23  (oops!)',
+      caption: 'Between numbers, + adds. Next to text, it joins the pieces into one longer text. It adds no spaces, so write them inside the quotes. Put sums in brackets, or the digits are joined too.',
     },
     {
       kind: 'code',
@@ -593,6 +687,13 @@ export const operators: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'And, or, not: see the difference',
+      language: 'js',
+      code: 'const isRaining = true;\nconst isCold = false;\n\nconsole.log(isRaining && isCold);   // false: only one of them is true\nconsole.log(isRaining || isCold);   // true:  one is enough\nconsole.log(!isCold);               // true:  not cold',
+      caption: 'Read the lines aloud: "raining and cold", "raining or cold", "not cold".',
+    },
+    {
+      kind: 'code',
       heading: 'Shortcuts for changing a number',
       language: 'js',
       code: 'let points = 10;\npoints += 5;   // same as: points = points + 5   → 15\npoints -= 3;   // same as: points = points - 3   → 12\npoints++;      // add one                        → 13\npoints--;      // take one away                  → 12\nconsole.log(points);',
@@ -603,6 +704,12 @@ export const operators: Lesson = {
       tone: 'tip',
       title: 'Turning text into a number',
       body: '`"5" * 2` gives 10, but `"5" + 1` gives `"51"`, because `+` joins text. To be safe, turn text into a number first: `Number("5") + 1` gives 6.',
+    },
+    {
+      kind: 'callout',
+      tone: 'insight',
+      title: 'Why programs count money in cents',
+      body: 'Try `0.1 + 0.2`. The answer is 0.30000000000000004. Computers store most decimal numbers only approximately.\n\nWhole numbers are exact. So a price of 12.50 is often kept as 1250 cents, and only shown as 12.50.',
     },
     {
       kind: 'summary',
@@ -626,6 +733,28 @@ export const operators: Lesson = {
     'Prices arriving from a form are often text. Shops convert them to numbers before doing any sums.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'cinema-trip',
+      title: 'A Trip to the Cinema',
+      brief: 'Work out what the trip costs and whether you can go. Let the computer do every sum and every comparison.',
+      difficulty: 1,
+      xp: 80,
+      hints: [
+        'Step 1: `const total = ticketPrice * people;`. Use the names, not the numbers.',
+        'Step 3 has two questions with "and" between them: `total <= money && isOpen`.',
+        'Step 4: `const message = "Total: " + total;`. The space goes inside the quotes.',
+      ],
+      starterCode: 'const ticketPrice = 8;\nconst people = 3;\nconst money = 30;\nconst isOpen = true;\n\n// 1. Make a const called total: the ticket price times the number of people.\n\n// 2. Make a const called moneyLeft: the money minus the total.\n\n// 3. Make a const called canGo. It is true when the total is at most the money\n//    AND the cinema is open.\n\n// 4. Make a const called message: the text "Total: " joined with the total.\n',
+      tests: [
+        holds('t1', 'total', 24),
+        holds('t2', 'moneyLeft', 6),
+        holds('t3', 'canGo', true),
+        holds('t4', 'message', 'Total: 24'),
+      ],
+      solution: 'const ticketPrice = 8;\nconst people = 3;\nconst money = 30;\nconst isOpen = true;\n\nconst total = ticketPrice * people;\nconst moneyLeft = money - total;\nconst canGo = total <= money && isOpen;\nconst message = "Total: " + total;',
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'quiz',
       id: 'operators-check',
@@ -694,7 +823,7 @@ export const operators: Lesson = {
       ],
     },
   ],
-  masteryRequires: ['operators-check'],
+  masteryRequires: ['cinema-trip', 'operators-check'],
 };
 
 /* ================================================================== */
@@ -738,6 +867,12 @@ export const conditionals: Lesson = {
       body: '1. JavaScript works out the condition. The answer is `true` or `false`.\n2. If it is `true`, the first [[block]] runs.\n3. If it is `false`, the `else` block runs instead.\n\nThe `else` part is optional. Without it, nothing happens when the condition is false.',
     },
     {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'Keep the brackets tidy',
+      body: 'Every `{` needs its `}`. Start the lines between them two spaces further to the right. The computer ignores those spaces. But you can see at a glance which lines belong together.\n\nThere is no semicolon after the closing `}`.',
+    },
+    {
       kind: 'trace',
       heading: 'Choosing a ticket price',
       intro: 'Children under 12 pay 5. People 65 and over pay 6. Everyone else pays 10. Watch which lines run.',
@@ -760,7 +895,7 @@ export const conditionals: Lesson = {
     {
       kind: 'text',
       heading: 'Values that count as false',
-      body: 'A condition does not have to be a comparison. Any value works. These count as false: `false`, `0`, `""` (empty text), `undefined` and `null`. They are called **falsy**.\n\nEverything else counts as true (**truthy**), even `"0"` and `"false"`, because they are non-empty text.',
+      body: 'A condition does not have to be a comparison. Any value works. These count as false: `false`, `0`, `""` (empty text), `undefined` and `null`. They are called **falsy**.\n\nNearly everything else counts as true (**truthy**), even `"0"` and `"false"`, because they are non-empty text.',
     },
     {
       kind: 'code',
@@ -774,7 +909,7 @@ export const conditionals: Lesson = {
       points: [
         '`if (condition) { ... }` runs the block only when the condition is true.',
         '`else` runs when it is false. In an `else if` chain, the first true check wins and the rest are skipped.',
-        '`false`, `0`, `""`, `undefined` and `null` count as false. Everything else counts as true.',
+        '`false`, `0`, `""`, `undefined` and `null` count as false. Nearly everything else counts as true.',
         'Use `===` in conditions. A single `=` stores a value instead of comparing.',
       ],
     },
@@ -790,6 +925,27 @@ export const conditionals: Lesson = {
     'Apps choose which message to show, such as "Good morning" or "Good evening", based on the hour.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'shop-decisions',
+      title: 'Three Decisions in a Shop',
+      brief: 'Write three small decisions for an online shop. When they work, change the numbers at the top of each part and see what happens.',
+      difficulty: 2,
+      xp: 90,
+      hints: [
+        'Part 1: `if (basket >= 50) { delivery = 0; }`. There is no `let` inside: the variable exists already.',
+        'Part 2: check the most special case first. `if (stock === 0)`, then `else if (stock < 5)`, then `else`.',
+        'Part 3: one of the two is enough, so use `||`: `if (isMember || hasCoupon)`.',
+      ],
+      starterCode: '// 1. Delivery costs 4. It is free (0) for a basket of 50 or more.\nconst basket = 62;\nlet delivery = 4;\n// Write an if here that changes delivery.\n// Do not write let again: the variable is already there.\n\n// 2. The stock message is "Sold out" when stock is 0,\n//    "Almost gone" when it is below 5, and "In stock" otherwise.\nconst stock = 3;\nlet stockMessage = "";\n// Write if, else if and else here.\n\n// 3. The discount is 10 for members. People with a coupon get it too.\nconst isMember = false;\nconst hasCoupon = true;\nlet discount = 0;\n// Write one if here, with || in it.\n\nconsole.log(delivery);\nconsole.log(stockMessage);\nconsole.log(discount);\n',
+      tests: [
+        { id: 't1', description: 'Delivery is free from 50, and costs 4 below that', assert: '(() => { const want = basket >= 50 ? 0 : 4; if (delivery !== want) throw new Error("With a basket of " + basket + ", delivery is " + delivery + ". It should be " + want + "."); return true; })()' },
+        { id: 't2', description: 'The stock message fits the stock', assert: '(() => { const want = stock === 0 ? "Sold out" : stock < 5 ? "Almost gone" : "In stock"; if (stockMessage !== want) throw new Error("With a stock of " + stock + ", the message is \\"" + stockMessage + "\\". It should be \\"" + want + "\\"."); return true; })()' },
+        { id: 't3', description: 'Members and people with a coupon get 10 off', assert: '(() => { const want = isMember || hasCoupon ? 10 : 0; if (discount !== want) throw new Error("The discount is " + discount + ". It should be " + want + "."); return true; })()' },
+      ],
+      solution: 'const basket = 62;\nlet delivery = 4;\nif (basket >= 50) {\n  delivery = 0;\n}\n\nconst stock = 3;\nlet stockMessage = "";\nif (stock === 0) {\n  stockMessage = "Sold out";\n} else if (stock < 5) {\n  stockMessage = "Almost gone";\n} else {\n  stockMessage = "In stock";\n}\n\nconst isMember = false;\nconst hasCoupon = true;\nlet discount = 0;\nif (isMember || hasCoupon) {\n  discount = 10;\n}\n\nconsole.log(delivery);\nconsole.log(stockMessage);\nconsole.log(discount);',
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'quiz',
       id: 'conditionals-check',
@@ -853,7 +1009,7 @@ export const conditionals: Lesson = {
       ],
     },
   ],
-  masteryRequires: ['conditionals-check'],
+  masteryRequires: ['shop-decisions', 'conditionals-check'],
 };
 
 /* ================================================================== */
@@ -870,9 +1026,9 @@ export const functions: Lesson = {
   ],
   newTerms: [
     { term: 'function', plain: 'A named set of instructions. You give it inputs, it does its job, and it can give back a result.' },
-    { term: 'call', plain: 'To run a function, by writing its name and brackets: `addTax(100)`.' },
-    { term: 'parameter', plain: 'A name in the function\'s brackets that stands for an input, such as `price`.' },
-    { term: 'argument', plain: 'The actual value you pass in when you call the function, such as `100`.' },
+    { term: 'call', plain: 'To run a function, by writing its name and brackets: `addTip(20)`.' },
+    { term: 'parameter', plain: 'A name in the function\'s brackets that stands for an input, such as `bill`.' },
+    { term: 'argument', plain: 'The actual value you pass in when you call the function, such as `20`.' },
     { term: 'return', plain: 'To send a result back out of a function, to the place that called it.' },
     { term: 'scope', plain: 'The part of the program where a name can be used. Names made inside a function stay inside it.' },
   ],
@@ -888,32 +1044,58 @@ export const functions: Lesson = {
         { icon: '🔘', everyday: 'Pressing the button', idea: '[[call|Calling]] the function: `makeJuice(orange)`' },
         { icon: '🧃', everyday: 'The juice that comes out', idea: 'The [[return]] value: the result handed back' },
       ],
-      limits: 'A real machine uses up the fruit. A function does not use up its inputs. You can call it again and again, and the same inputs give the same result.',
+      limits: 'A real machine uses up the fruit. A function does not use up its inputs. You can call it again and again with the same ones.',
     },
     {
       kind: 'text',
       heading: 'Why functions exist',
-      body: 'Imagine adding tax to prices in ten places. You would write the same sum ten times. If the tax rate changed, you would need to fix all ten.\n\nA function gives a set of instructions a **name**. You write them once, then use the name wherever you need them.',
+      body: 'Imagine adding tax to prices in ten places. You would write the same sum ten times. If the tax changed, you would need to fix all ten.\n\nA function gives a set of instructions a **name**. You write them once, then use the name wherever you need them.\n\nWe build one up in three small steps: a function that only does something, one with an input, and one that gives a result back.',
     },
     {
       kind: 'code',
-      heading: 'Writing and calling a function',
+      heading: 'Step 1: a function that does something',
       language: 'js',
-      code: '//       name    parameter\nfunction addTax(price) {\n  const withTax = price * 1.2;\n  return withTax;            // send the result back\n}\n\nconsole.log(addTax(100));    // 120\nconsole.log(addTax(50));     // 60',
-      caption: '`price` is the parameter. 100 and 50 are the arguments. Each call runs the function again with a new value for `price`.',
+      code: 'function sayHello() {\n  console.log("Hello!");\n}\n\nsayHello();   // Hello!\nsayHello();   // Hello!',
+      caption: 'The first three lines only teach JavaScript the name `sayHello`. They print nothing. Each `sayHello();` below is a call: it runs the lines between the curly brackets.',
+    },
+    {
+      kind: 'code',
+      heading: 'Step 2: a function with an input',
+      language: 'js',
+      code: 'function greet(name) {\n  console.log("Hello, " + name + "!");\n}\n\ngreet("Ada");   // Hello, Ada!\ngreet("Bo");    // Hello, Bo!',
+      caption: '`name` is the parameter: an empty box that waits for a value. "Ada" and "Bo" are the arguments. Each call puts a new value into the box.',
+    },
+    {
+      kind: 'code',
+      heading: 'Step 3: a function that gives a result back',
+      language: 'js',
+      code: '//       name   parameter\nfunction addTip(bill) {\n  const total = bill + 5;\n  return total;              // hand the result back\n}\n\nconsole.log(addTip(20));     // 25\nconsole.log(addTip(50));     // 55',
+      caption: 'After `return`, the result takes the place of the call. So `console.log(addTip(20))` becomes `console.log(25)`.',
     },
     {
       kind: 'trace',
       heading: 'Follow one call',
-      intro: 'Watch the program jump into the function and back out again. Notice when `price` exists.',
-      code: 'function addTax(price) {\n  return Math.round(price * 1.2);\n}\n\nconst book = addTax(1250);\nconsole.log(book);',
+      intro: 'Watch the program jump into the function and back out again. Notice when `bill` exists.',
+      code: 'function addTip(bill) {\n  return bill + 5;\n}\n\nconst lunch = addTip(20);\nconsole.log(lunch);',
       steps: [
         { line: 1, say: 'JavaScript learns the function. Nothing inside it runs yet. It waits until it is called.', vars: {} },
-        { line: 5, say: '`addTax(1250)` is a call. The program jumps into the function, and 1250 goes into the parameter `price`.', vars: {} },
-        { line: 2, say: 'Inside the function, `price` is 1250. 1250 × 1.2 = 1500. `Math.round` rounds to a whole number. `return` sends 1500 back.', vars: { price: '1250' } },
-        { line: 5, say: 'Back where the call was. The returned 1500 is stored in `book`. `price` is gone: it only existed during the call.', vars: { book: '1500' } },
-        { line: 6, say: 'Print the result.', vars: { book: '1500' }, out: '1500' },
+        { line: 5, say: '`addTip(20)` is a call. The program jumps into the function, and 20 goes into the parameter `bill`.', vars: {} },
+        { line: 2, say: 'Inside the function, `bill` is 20. 20 + 5 = 25. `return` hands 25 back and ends the call.', vars: { bill: '20' } },
+        { line: 5, say: 'Back where the call was. The returned 25 is stored in `lunch`. `bill` is gone: it only existed during the call.', vars: { lunch: '25' } },
+        { line: 6, say: 'Print the result.', vars: { lunch: '25' }, out: '25' },
       ],
+    },
+    {
+      kind: 'text',
+      heading: 'Printing is not returning',
+      body: 'This is the point where most beginners get stuck, so take your time.\n\n- `console.log` shows a value to a **person**. The program itself cannot use it any more.\n- `return` hands a value back to the **program**. Nobody sees it, but the next line can use it.\n\nThink of a shop assistant. Printing is saying the price aloud. Returning is handing you a note with the price on it. You can take the note to the till.',
+    },
+    {
+      kind: 'code',
+      heading: 'The difference in code',
+      language: 'js',
+      code: 'function showDouble(n) {\n  console.log(n * 2);\n}\nfunction getDouble(n) {\n  return n * 2;\n}\n\nconst a = showDouble(4);   // prints 8, but hands nothing back\nconst b = getDouble(4);    // prints nothing, but hands 8 back\n\nconsole.log(a);            // undefined\nconsole.log(b + 1);        // 9',
+      caption: 'Only the result of `getDouble` can be used in the next sum.',
     },
     {
       kind: 'callout',
@@ -922,31 +1104,40 @@ export const functions: Lesson = {
       body: 'If a function has no `return`, it gives back `undefined`. The sum inside still happens, but its answer is lost. Forgetting `return` is one of the most common beginner bugs.',
     },
     {
-      kind: 'text',
-      heading: 'A shorter way to write a function',
-      body: 'You will also see **arrow functions**. They do the same job with less typing:\n\n`const addTax = (price) => price * 1.2;`\n\nWhen the arrow is followed by one expression, its value is returned automatically.',
+      kind: 'code',
+      heading: 'More than one input',
+      language: 'js',
+      code: 'function area(width, height) {\n  return width * height;\n}\n\nconsole.log(area(3, 4));   // 12',
+      caption: 'Put a comma between the inputs. The order decides which is which: 3 goes into `width` and 4 goes into `height`.',
+    },
+    {
+      kind: 'code',
+      heading: 'A shorter way: arrow functions',
+      language: 'js',
+      code: '// The way you know:\nfunction double(n) {\n  return n * 2;\n}\n\n// The same function, written with an arrow:\nconst twice = (n) => n * 2;\n\nconsole.log(double(4));   // 8\nconsole.log(twice(4));    // 8',
+      caption: 'Read `(n) => n * 2` as "take n, give back n times 2". After the arrow, a single sum is returned without the word `return`. Both ways are fine.',
     },
     {
       kind: 'text',
       heading: 'Ready-made functions',
-      body: 'JavaScript comes with many functions you can call. `Math.round(2.6)` gives 3. `Math.max(4, 9)` gives 9. `Math.min(4, 9)` gives 4.\n\nEven `console.log` is a function. You have been calling one since the first lesson.',
+      body: 'JavaScript comes with many functions you can call:\n\n- `Math.round(2.6)` gives 3: the nearest whole number.\n- `Math.floor(2.6)` gives 2: it always rounds down.\n- `Math.max(4, 9)` gives 9, and `Math.min(4, 9)` gives 4.\n- `Math.random()` gives a number between 0 and 1, a different one each time.\n\nEven `console.log` is a function. You have been calling one since the first lesson.',
     },
     {
       kind: 'text',
       heading: 'Names inside a function stay inside',
-      body: 'A parameter, or a variable made inside a function, only exists inside that function. The part of a program where a name can be used is its [[scope]].\n\nCode inside a function **can** use names from outside it. Code outside **cannot** see names inside. The diagram below shows how JavaScript searches.',
+      body: 'A parameter, or a variable made inside a function, only exists inside that function. The part of a program where a name can be used is its [[scope]].\n\nCode inside a function **can** use names from outside it. Code outside **cannot** see names inside. To get a value out, `return` it. A later lesson looks at this more closely.',
     },
-    { kind: 'diagram', diagramId: 'scope-chain', caption: 'Click a name in the innermost box. JavaScript looks in the current box first, then the box around it, and so on.' },
     {
       kind: 'text',
       heading: 'Pure functions and side effects',
-      body: 'A **pure function** only uses its inputs and only gives back a result. Same inputs, same result, every time. `addTax` is pure.\n\nAnything else a function does is a **side effect**. Printing with `console.log` is one: it changes what is on the screen. Changing a variable outside the function is another.\n\nSide effects are often needed. But pure functions are much easier to check and to trust.',
+      body: 'A **pure function** only uses its inputs and only gives back a result. Same inputs, same result, every time. `addTip` is pure.\n\nAnything else a function does is a **side effect**. Printing with `console.log` is one: it changes what is on the screen. Changing a variable outside the function is another.\n\nSide effects are often needed: a program that shows nothing is no use. But pure functions are much easier to check and to trust.',
     },
     {
       kind: 'summary',
       points: [
         'A function is a named set of instructions. Define it once, call it many times.',
         'Arguments go into parameters. `return` sends a result back to where the call was.',
+        '`console.log` shows a value to a person. `return` hands it to the program.',
         'Without `return`, a function gives back `undefined`.',
         'Names made inside a function only exist inside it.',
         'A pure function depends only on its inputs and changes nothing outside itself.',
@@ -955,7 +1146,7 @@ export const functions: Lesson = {
   ],
   commonMistakes: [
     { mistake: 'Forgetting to `return` the result.', why: 'The function gives back `undefined`, and the problem shows up later, where the value is used.', fix: 'Check that every function meant to produce a value ends with `return`.' },
-    { mistake: 'Writing the name without brackets: `addTax` instead of `addTax(5)`.', why: 'Without brackets, the function is not called. You get the function itself, not its result.', fix: 'Add brackets, with the arguments inside them.' },
+    { mistake: 'Writing the name without brackets: `addTip` instead of `addTip(5)`.', why: 'Without brackets, the function is not called. You get the function itself, not its result.', fix: 'Add brackets, with the arguments inside them.' },
     { mistake: 'Using a variable from inside a function, outside it.', why: 'It only exists inside, so the program stops with a ReferenceError.', fix: 'Return the value from the function and store it outside.' },
     { mistake: 'Relying on a variable outside the function that keeps changing.', why: 'Then the same call can give different results. That is a hidden input.', fix: 'Pass everything the function needs in as arguments.' },
   ],
@@ -965,6 +1156,29 @@ export const functions: Lesson = {
     '`Math.round`, `Math.max` and `console.log` are functions other people wrote, so you do not have to.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'small-machines',
+      title: 'Three Small Machines',
+      brief: 'A warm-up. Each function needs just one line between its curly brackets.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Each line starts with `return`. Printing with `console.log` is not enough here.',
+        '`double`: `return n * 2;`.',
+        '`greet`: join three pieces of text: "Hello, " and `name` and "!".',
+      ],
+      starterCode: '// 1. double(4) gives back 8.\nfunction double(n) {\n\n}\n\n// 2. greet("Ada") gives back the text "Hello, Ada!"\nfunction greet(name) {\n\n}\n\n// 3. area(3, 4) gives back 12: the width times the height.\nfunction area(width, height) {\n\n}\n\nconsole.log(double(4));\nconsole.log(greet("Ada"));\nconsole.log(area(3, 4));\n',
+      tests: [
+        givesBack('t1', 'double(4)', 8),
+        givesBack('t2', 'double(50)', 100),
+        givesBack('t3', 'greet("Ada")', 'Hello, Ada!'),
+        givesBack('t4', 'greet("Bo")', 'Hello, Bo!'),
+        givesBack('t5', 'area(3, 4)', 12),
+      ],
+      solution: 'function double(n) {\n  return n * 2;\n}\n\nfunction greet(name) {\n  return "Hello, " + name + "!";\n}\n\nfunction area(width, height) {\n  return width * height;\n}\n\nconsole.log(double(4));\nconsole.log(greet("Ada"));\nconsole.log(area(3, 4));',
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'quiz',
       id: 'scope-check',
@@ -1050,7 +1264,7 @@ export const functions: Lesson = {
         '`Math.round(x)` rounds x to the nearest whole number.',
         'Do not forget `return`. Without it, the function gives back undefined.',
       ],
-      starterCode: '// priceInCents: a whole number, e.g. 1000 for $10.00\n// taxRate: e.g. 0.2 for 20% tax\n// Return the price including tax, rounded to whole cents.\nfunction priceWithTax(priceInCents, taxRate) {\n  // your code here\n}\n\nconsole.log(priceWithTax(1000, 0.2)); // should print 1200\n',
+      starterCode: '// priceInCents: a whole number, such as 1000 for $10.00\n// taxRate: 0.2 means 20% tax\n//\n// The sum: the price, plus 20% of the price, is the price times 1.2.\n// Where does 1.2 come from? It is 1 + taxRate.\n//\n// Return the price including tax, rounded to whole cents.\nfunction priceWithTax(priceInCents, taxRate) {\n  // your code here\n}\n\nconsole.log(priceWithTax(1000, 0.2)); // should print 1200\n',
       tests: [
         { id: 't1', description: '1000 cents with 20% tax → 1200', assert: 'priceWithTax(1000, 0.2) === 1200' },
         { id: 't2', description: 'Rounds to whole cents: 333 with 10% tax → 366', assert: 'priceWithTax(333, 0.1) === 366' },
@@ -1100,6 +1314,19 @@ export const objects: Lesson = {
       language: 'js',
       code: 'const user = {\n  name: "Ada",\n  age: 36,\n  isAdmin: false,\n};\n\nconsole.log(user.name);   // Ada\nconsole.log(user.age);    // 36\n\nuser.age = 37;            // change a property\nuser.city = "London";     // add a new property\nconsole.log(user.city);   // London\nconsole.log(user.email);  // undefined: no such property',
       caption: 'Curly brackets make an object. Each property is a name, a colon and a value. A dot reads or changes one property.',
+    },
+    {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'Colon inside, equals sign outside',
+      body: 'While you write the object, use a colon and end each line with a comma: `name: "Ada",`.\n\nLater, when you change it, use a dot and an equals sign: `user.age = 37;`.',
+    },
+    {
+      kind: 'code',
+      heading: 'An object inside an object',
+      language: 'js',
+      code: 'const user = {\n  name: "Ada",\n  address: { city: "London", street: "Main Street" },\n};\n\nconsole.log(user.address.city);   // London',
+      caption: 'The value of a property can be another object. Read `user.address.city` from left to right: take the user, then the address, then its city.',
     },
     {
       kind: 'text',
@@ -1159,6 +1386,29 @@ export const objects: Lesson = {
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'make-a-pet',
+      title: 'Make a Pet',
+      brief: 'Make an object for a dog called Rex. Then change it as his day goes on.',
+      difficulty: 1,
+      xp: 80,
+      hints: [
+        'Step 1: `const pet = { name: "Rex", age: 3, isHungry: true };`. Put a comma between the properties.',
+        'Steps 2 to 4 use a dot and an equals sign, such as `pet.age = 4;`. There is no `let` or `const` before it.',
+        'Step 5: `const label = pet.name + " belongs to " + pet.owner;`. Mind the spaces inside the quotes.',
+      ],
+      starterCode: '// 1. Make a const called pet. It is an object with three properties:\n//    name is "Rex", age is 3 and isHungry is true.\n\n// 2. It is his birthday. Change his age to 4.\n\n// 3. He has had his dinner. Change isHungry to false.\n\n// 4. Add a new property called owner with the text "Ada".\n\n// 5. Make a const called label with the text "Rex belongs to Ada".\n//    Build it from the name and the owner of the pet.\n',
+      tests: [
+        holds('t1', 'pet.name', 'Rex'),
+        holds('t2', 'pet.age', 4),
+        holds('t3', 'pet.isHungry', false),
+        holds('t4', 'pet.owner', 'Ada'),
+        holds('t5', 'label', 'Rex belongs to Ada'),
+      ],
+      solution: 'const pet = { name: "Rex", age: 3, isHungry: true };\n\npet.age = 4;\npet.isHungry = false;\npet.owner = "Ada";\n\nconst label = pet.name + " belongs to " + pet.owner;',
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'quiz',
       id: 'objects-check',
       title: 'Shared or Separate?',
@@ -1216,5 +1466,5 @@ export const objects: Lesson = {
       ],
     },
   ],
-  masteryRequires: ['objects-check'],
+  masteryRequires: ['make-a-pet', 'objects-check'],
 };

@@ -20,17 +20,17 @@ What code is, how it runs, and the building blocks every program is made from.
 | ✅ | Operators & Expressions | F | Variables, Values & Types | Do sums, compare values and combine true/false answers. |
 | ✅ | Conditional Statements | F | Operators & Expressions | Make the program choose: run some code only when something is true. |
 | ✅ | Loops | F | Conditional Statements | Repeat instructions without copying them, and stop at exactly the right moment. |
-| ✅ | Functions & Scope | C | Operators & Expressions | Name a set of instructions, give it inputs and get a result back. |
-| ✅ | Lexical Scope in Depth | C | Functions & Scope, Loops | Where each name can be used: blocks, nested functions and names that hide other names. |
-| ✅ | Closures | A | Lexical Scope in Depth, Objects | Functions that remember the variables around them, even after the outer function has finished. |
-| ✅ | Arrays | C | Loops, Functions & Scope, Objects | Keep many values in order in one list, then search it, change it and transform it. |
+| ✅ | Functions | C | Operators & Expressions | Name a set of instructions, give it inputs and get a result back. |
+| ✅ | Where Names Can Be Used (Scope) | C | Functions, Loops | Where each name can be used: blocks, nested functions and names that hide other names. |
 | ✅ | Objects | C | Variables, Values & Types | Group related values under one name, and share them safely. |
-| ✅ | Memory & References | C | Objects, Arrays | Where values live, why two names can share one list, and how to avoid surprise changes. |
-| ✅ | Recursion | A | Functions & Scope, Loops | Functions that call themselves to solve a smaller piece of the same problem. |
-| ✅ | Error Handling | C | Functions & Scope, Conditional Statements, Objects | Report problems on purpose, recover from them, and always tidy up. |
-| ✅ | Data Structures | A | Arrays, Objects | Pick the right container: lists, lookups, sets, stacks, queues and trees. |
-| ✅ | Algorithms & Complexity | A | Data Structures, Recursion | Step-by-step methods for searching and sorting, and how their work grows with the data. |
+| ✅ | Arrays | C | Loops, Functions, Objects | Keep many values in order in one list, then search it, change it and transform it. |
+| ✅ | Error Handling | C | Functions, Conditional Statements, Objects | Report problems on purpose, recover from them, and always tidy up. |
 | ✅ | Debugging Fundamentals | C | Error Handling, Arrays | Find the real cause of a bug with a calm, repeatable method. |
+| ✅ | Memory & References | C | Objects, Arrays | Where values live, why two names can share one list, and how to avoid surprise changes. |
+| ✅ | Data Structures | A | Arrays, Objects | Pick the right container: lists, lookups, sets, stacks, queues and trees. |
+| ✅ | Recursion | A | Functions, Loops | Functions that call themselves to solve a smaller piece of the same problem. |
+| ✅ | Algorithms & Complexity | A | Data Structures, Recursion | Step-by-step methods for searching and sorting, and how their work grows with the data. |
+| ✅ | Closures | A | Where Names Can Be Used (Scope), Objects | Functions that remember the variables around them, even after the outer function has finished. |
 
 ## 2. JavaScript & TypeScript Deep Dive
 
@@ -38,22 +38,22 @@ The engine room: execution contexts, the event loop, memory and the type system.
 
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
-| ✅ | Execution Context | C | *How Source Code Executes*, *Lexical Scope in Depth* | The record of names and the link to the outer scope that JavaScript creates for each call. |
+| ✅ | Execution Context | C | *How Source Code Executes*, *Where Names Can Be Used (Scope)* | The record of names and the link to the outer scope that JavaScript creates for each call. |
 | ✅ | The Call Stack | C | Execution Context, *Recursion* | How nested calls are tracked, and what a stack overflow is. |
 | ✅ | Heap Memory & Garbage Collection | A | The Call Stack, *Memory & References* | Where objects live and how unreachable ones are reclaimed. |
 | ✅ | Hoisting & the TDZ | C | Execution Context | Declarations are processed before execution; let/const live in a temporal dead zone. |
-| ✅ | Callback Functions | C | *Functions & Scope*, *Arrays* | Passing behaviour as a value. |
+| ✅ | Callback Functions | C | *Functions*, *Arrays* | Passing behaviour as a value. |
 | ✅ | The Event Loop | A | The Call Stack, Callback Functions | One thread, a task queue and why long tasks freeze the UI. |
 | ✅ | Microtasks vs Macrotasks | A | The Event Loop, Promises | Why promise callbacks run before setTimeout callbacks. |
 | ✅ | Promises | A | Callback Functions, The Event Loop, *Error Handling* | Values that arrive later, chaining and error propagation. |
 | ✅ | Async / Await | A | Promises | Sequential-looking asynchronous code and its pitfalls. |
 | ✅ | Closures in Practice | A | *Closures*, Execution Context | Memoisation, private state and stale closures. |
-| ✅ | Prototypes | A | *Objects*, *Functions & Scope*, *Conditional Statements* | Property lookup along the prototype chain; what class desugars to. |
+| ✅ | Prototypes | A | *Objects*, *Functions*, *Conditional Statements* | Property lookup along the prototype chain; what class desugars to. |
 | ✅ | The this Keyword | A | Execution Context, Prototypes | Call-site binding, arrow functions and lost context. |
-| ✅ | Modules | C | *Lexical Scope in Depth*, *Objects* | import/export, module scope and dependency graphs. |
+| ✅ | Modules | C | *Where Names Can Be Used (Scope)*, *Objects* | import/export, module scope and dependency graphs. |
 | ✅ | Shallow vs Deep Copying | C | *Memory & References* | Spread copies one level; structuredClone copies the graph. |
 | ✅ | Immutability | C | Shallow vs Deep Copying | Updating data without mutating it, and why UIs depend on it. |
-| ✅ | TypeScript Types & Interfaces | C | *Objects*, *Functions & Scope*, *Arrays* | Describing the shape of data so the compiler can check it. |
+| ✅ | TypeScript Types & Interfaces | C | *Objects*, *Functions*, *Arrays* | Describing the shape of data so the compiler can check it. |
 | ✅ | Generics | A | TypeScript Types & Interfaces | Types parameterised by other types. |
 | ✅ | Type Narrowing | C | TypeScript Types & Interfaces | typeof, in, instanceof and control-flow analysis. |
 | ✅ | Discriminated Unions | A | Type Narrowing | Modelling states that cannot be mixed up. |
@@ -78,13 +78,13 @@ Follow a request from the address bar to a server and back again.
 | ✅ | Cookies | C | Headers | Server-set state the browser sends back automatically. |
 | ✅ | Sessions | C | Cookies | Remembering a user between stateless requests. |
 | ✅ | Local & Session Storage | C | Sessions, *Objects* | Browser key–value storage and its security limits. |
-| ✅ | CORS | A | Headers, HTTP Methods, *Functions & Scope*, *Conditional Statements*, *Objects* | The same-origin policy and how servers relax it. |
+| ✅ | CORS | A | Headers, HTTP Methods, *Functions*, *Conditional Statements*, *Objects* | The same-origin policy and how servers relax it. |
 | ✅ | How Browsers Work | C | Client–Server Architecture | Processes, the networking stack and the rendering engine. |
 | ✅ | The DOM | C | How Browsers Work | The live object tree built from HTML. |
 | ✅ | The CSSOM | C | How Browsers Work | Parsed styles and how they combine with the DOM. |
 | ✅ | The Rendering Pipeline | A | The DOM, The CSSOM | Style, layout, paint, composite — and what triggers each. |
 | ✅ | Browser Networking | A | HTTP, TLS & HTTPS | Connection reuse, HTTP/2 multiplexing and priorities. |
-| ✅ | HTTP Caching | A | Headers, *Functions & Scope*, *Conditional Statements*, *Objects* | Cache-Control, ETags and stale data. |
+| ✅ | HTTP Caching | A | Headers, *Functions*, *Conditional Statements*, *Objects* | Cache-Control, ETags and stale data. |
 | ✅ | CDNs | A | HTTP Caching, DNS | Serving content from the edge. |
 | ✅ | WebSockets | A | HTTP | Long-lived bidirectional connections. |
 
@@ -138,7 +138,7 @@ Set up your own computer and work with the tools developers use every day.
 |---|---|---|---|---|
 | ✅ | Setting Up Your Computer | F | *The Command Line* | Install an editor, Node.js and Git, and check that each one works. |
 | ✅ | Working in VS Code | F | Setting Up Your Computer, *Variables, Values & Types* | Open a project, move around it quickly and run commands without leaving the editor. |
-| ✅ | Running JavaScript with Node.js | C | Setting Up Your Computer, *Functions & Scope*, *Arrays* | Run your own files from the terminal, and give them input. |
+| ✅ | Running JavaScript with Node.js | C | Setting Up Your Computer, *Functions*, *Arrays* | Run your own files from the terminal, and give them input. |
 | ✅ | Reading Error Messages | C | Running JavaScript with Node.js, *Debugging Fundamentals* | Find the file, the line and the reason in a wall of red text. |
 | ✅ | npm & Packages | C | Running JavaScript with Node.js, *Modules* | Use code other people wrote, and give your project its own commands. |
 | ✅ | Formatters & Linters | C | npm & Packages, Working in VS Code | Let tools tidy your code and point out likely mistakes. |
@@ -206,7 +206,7 @@ The language behind many company backends, run for real on your own computer.
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
 | ✅ | Install Java & an Editor | F | *Setting Up Your Computer*, *Variables, Values & Types* | Check whether Java is on your computer, install it if it is missing, and see it run. |
-| ✅ | Your First Java Program | F | Install Java & an Editor, *Functions & Scope* | What every line of a small Java program is for, and what happens when you run it. |
+| ✅ | Your First Java Program | F | Install Java & an Editor, *Functions* | What every line of a small Java program is for, and what happens when you run it. |
 | ✅ | Variables & Types | F | Your First Java Program | Say what kind of value each name holds, and let Java check it for you. |
 | ✅ | Text & Keyboard Input | F | Variables & Types | Work with text, and ask the person at the keyboard a question. |
 | ✅ | Conditions, Loops & Arrays | F | Text & Keyboard Input, *Arrays* | Make choices, repeat work and go through a row of values. |
@@ -309,7 +309,7 @@ Proving software works, and finding out quickly when it does not.
 
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
-| ✅ | Unit Testing | C | *Functions & Scope*, *Arrays*, *Error Handling* | Fast tests for small units of behaviour. |
+| ✅ | Unit Testing | C | *Functions*, *Arrays*, *Error Handling* | Fast tests for small units of behaviour. |
 | ✅ | Mocking & Test Doubles | C | Unit Testing | Stubs, spies, fakes — and over-mocking. |
 | ✅ | Integration Testing | C | Unit Testing, *Express* | Testing components together with real boundaries. |
 | ✅ | End-to-End Testing | A | Integration Testing | Driving the real app like a user. |
@@ -377,7 +377,7 @@ How production systems fail — and how engineers prevent it.
 
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
-| ✅ | Incident: Expired Sessions Accepted | C | *Functions & Scope*, *Conditional Statements*, *Objects*, *The Life of a Request* | A login system keeps letting in users whose sessions expired. Find out why. |
+| ✅ | Incident: Expired Sessions Accepted | C | *Functions*, *Conditional Statements*, *Objects*, *The Life of a Request* | A login system keeps letting in users whose sessions expired. Find out why. |
 | ✅ | Duplicate Submissions | C | *REST API Design* | Double clicks, retries and idempotency keys. |
 | ✅ | Concurrent User Updates | A | *Race Conditions* | Two users, one record, lost changes. |
 | ✅ | Database Failure | A | *Error Handling*, *Connection Pooling* | What your app does when the database disappears. |

@@ -61,7 +61,7 @@ async function run(code: string, tests: CodeTest[] = []): Promise<Run> {
   let thunks: (() => unknown)[] | null = null;
   let error: string | undefined;
   try {
-    thunks = new Function('console', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', body)(fakeConsole, setTimeout_, clear, setInterval_, clear) as (() => unknown)[];
+    thunks = new Function('console', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', '$printed', body)(fakeConsole, setTimeout_, clear, setInterval_, clear, logs) as (() => unknown)[];
   } catch (e) {
     error = describe_(e);
   }

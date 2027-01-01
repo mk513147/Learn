@@ -31,6 +31,7 @@ Build an offline desktop learning game that develops **transferable engineering 
 | ID | Requirement | MVP status |
 |---|---|---|
 | F1 | Interactive knowledge map: connected circular nodes; locked, available, in-progress and mastered states; foundation and advanced tiers; pan and zoom; search; minimap; prerequisite highlighting; unlock animation | **Done** |
+| F1b | Projects map: the guided projects and their steps on a map of their own, with "You are here" and a button to continue | **Done** |
 | F2 | Topic panel: title, objectives, prerequisites, activities and related topics, without leaving the map | **Done** |
 | F3 | Lesson page: objectives, prerequisites, concept explanation, interactive diagram, code examples, common mistakes, real-world uses, practice, assessment, related topics, notes | **Done** |
 | F4 | Curriculum covering all 12 modules with meaningful prerequisites | **Map done** (214 topics); **21 lessons fully authored**, including all 17 Programming Fundamentals topics, all checked for beginner-friendliness (no forward references) |

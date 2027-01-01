@@ -1,8 +1,9 @@
 import { Component, lazy, Suspense, useEffect, type ErrorInfo, type ReactNode } from 'react';
 import { MapScreen } from '../features/map/MapScreen';
+import { ProjectsScreen } from '../features/map/ProjectsScreen';
 import { LessonScreen } from '../features/lesson/LessonScreen';
 import { levelFromXp } from '../engine/progress/engine';
-import { navigate, parseRoute, useHash, type Route } from './router';
+import { mapRoute, navigate, parseRoute, useHash, type Route } from './router';
 import { store, useAppState } from './store';
 import { themeScheme } from './settings';
 import { usePrefersReducedMotion } from '../ui/motion';
@@ -59,6 +60,8 @@ function Screen({ route }: { route: Route }) {
   switch (route.name) {
     case 'map':
       return <MapScreen topicId={route.topicId} />;
+    case 'projects':
+      return <ProjectsScreen topicId={route.topicId} activityId={route.activityId} />;
     case 'lesson':
       return <LessonScreen topicId={route.topicId} />;
     case 'activity':
@@ -85,8 +88,10 @@ function TopBar({ route }: { route: Route }) {
   const storageKind = useAppState((s) => s.storageKind);
   const preview = useAppState((s) => s.settings.previewMode);
   const { level, intoLevel, levelSize } = levelFromXp(xp);
+  // A lesson or activity belongs to the map it is shown on.
+  const here = route.name === 'lesson' || route.name === 'activity' ? mapRoute(route.topicId).name : route.name;
   const tab = (name: Route['name'], label: string, target: Route) => (
-    <button className={`nav-tab${route.name === name || (name === 'map' && (route.name === 'lesson' || route.name === 'activity')) ? ' active' : ''}`} onClick={() => navigate(target)} aria-current={route.name === name ? 'page' : undefined}>
+    <button className={`nav-tab${here === name ? ' active' : ''}`} onClick={() => navigate(target)} aria-current={route.name === name ? 'page' : undefined}>
       {label}
     </button>
   );
@@ -103,6 +108,7 @@ function TopBar({ route }: { route: Route }) {
       </button>
       <nav className="nav-tabs" aria-label="Main">
         {tab('map', 'Knowledge map', { name: 'map' })}
+        {tab('projects', 'Projects', { name: 'projects' })}
         {tab('profile', 'Journey', { name: 'profile' })}
         {tab('settings', 'Settings', { name: 'settings' })}
       </nav>

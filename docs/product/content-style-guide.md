@@ -76,6 +76,11 @@ Then add common mistakes (what goes wrong, why, and what to do instead), real-wo
 - Quizzes test understanding. They are not trivia. Prefer "what does this print?" and "what is wrong here?".
 - Every wrong option that a learner might pick gets `feedback` explaining why it is wrong.
 - Code labs give numbered steps in comments. Test names say what is checked, in plain words.
+- Every Programming Fundamentals lesson has at least one exercise in which the learner writes or repairs code **(checked)**. Reading and quizzes alone are not enough.
+- Start a hard topic with a **warm-up lab**: a few one-line jobs, `difficulty: 1`, about 50 XP, left out of `masteryRequires`.
+- Every objective is explained in the lesson, and every quiz answer can be found there. If a lab needs a tool such as `trim`, show the tool first.
+- Introduce one new idea per example. Show the long way that the learner knows before the short form, such as a loop before `map`.
+- Checks of a code lab can read `$printed`, the list of printed lines. `src/content/lessons/fund-kit.ts` has ready checks that say what they found: `printsLine`, `holds` and `givesBack`. Throw an `Error` with a plain message to do the same in your own check.
 - **Page labs** (`kind: 'page'`) give `starter` and `solution` files (`html`, optional `css` and `js`, the same set in both). Each test is either an `assert` (a JavaScript expression run against the page in the sandbox, with `$t` helpers such as `$t.q`, `$t.text`, `$t.click` and `$t.type`) or a `render` check measured by the real browser (`style`, `size`, `relation`, `offset`, `visible`, `columns` or `rows`), with an optional `viewport` width. `npm test` proves the solution passes every assert check; `npm run check:page-labs` proves, in Edge, that the solution passes *every* check and the starter fails at least one.
 - An activity uses only what its lesson teaches (checked, like the lesson text).
 

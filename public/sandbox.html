@@ -1642,7 +1642,7 @@
       if (printed.length < MAX_LOG_LINES) printed.push(text);
       post({ type: 'log', level: level, text: text });
     }
-    /** Every line printed so far, for page-lab checks such as "logs the name". */
+    /** Every line printed so far, for checks such as "logs the name" ($printed in code labs, $t.logs in page labs). */
     var printed = [];
 
     self.console = {
@@ -1668,6 +1668,24 @@
       var m = /<anonymous>:(\d+):(\d+)/.exec(String(err.stack));
       var line = m ? Number(m[1]) - LINE_OFFSET : null;
       return { name: err.name, message: err.message, line: line && line > 0 ? line : null };
+    }
+
+    /**
+     * The learner's code runs inside a function of ours. So when they forget a closing
+     * bracket, the engine complains about our next bracket, which they cannot see.
+     * Say what a browser would say, and what to do about it.
+     */
+    function describeSyntaxError(err, code) {
+      var d = describeError(err);
+      var closers = ['}', '}}', '}}}', '})', '}})', '})})'];
+      for (var i = 0; i < closers.length; i++) {
+        try {
+          new Function('"use strict";\n' + code + '\n' + closers[i]);
+          d.message = 'Unexpected end of input. A { has no closing }.';
+          break;
+        } catch (e) { /* not this one */ }
+      }
+      return { name: d.name, message: d.message, line: null };
     }
 
     // Track pending timers so "done" waits for asynchronous code to finish.
@@ -1749,14 +1767,13 @@
         tests.map(function (t) { return 'function () { return (' + t.assert + '); }'; }).join(',\n') + '];';
       var fn;
       try {
-        fn = new Function(body);
+        fn = new Function('$printed', body);
       } catch (e) {
-        var d = describeError(e);
-        post({ type: 'done', phase: 'compile', error: { name: d.name, message: d.message, line: null }, results: [], asyncErrors: [], durationMs: 0 });
+        post({ type: 'done', phase: 'compile', error: describeSyntaxError(e, code), results: [], asyncErrors: [], durationMs: 0 });
         return;
       }
       try {
-        thunks = fn();
+        thunks = fn(printed);
       } catch (e) {
         error = describeError(e);
       }
@@ -1767,10 +1784,11 @@
           if (!thunks) return { id: t.id, passed: false, message: 'Not run: your code threw an error before the tests could run.' };
           try {
             var v = thunks[i]();
-            return { id: t.id, passed: v === true, message: v === true ? '' : 'Expected true but the check returned ' + inspect(v, 1) };
+            return { id: t.id, passed: v === true, message: typeof v === 'boolean' ? '' : 'Expected true but the check returned ' + inspect(v, 1) };
           } catch (e) {
             var d = describeError(e);
-            return { id: t.id, passed: false, message: d.name + ': ' + d.message };
+            // A plain Error comes from the check itself and is written for the learner.
+            return { id: t.id, passed: false, message: d.name === 'Error' ? d.message : d.name + ': ' + d.message };
           }
         });
         post({ type: 'done', phase: 'run', error: error, results: results, asyncErrors: asyncErrors, durationMs: Date.now() - started });
@@ -1826,8 +1844,7 @@
       try {
         fn = Function.apply(null, names.concat(['$t', body]));
       } catch (e) {
-        var ce = describeError(e);
-        post({ type: 'done', phase: 'compile', error: { name: ce.name, message: ce.message, line: null }, results: [], asyncErrors: [], notices: notices, tree: page.snapshot(), durationMs: 0 });
+        post({ type: 'done', phase: 'compile', error: describeSyntaxError(e, String(data.js || '')), results: [], asyncErrors: [], notices: notices, tree: page.snapshot(), durationMs: 0 });
         return;
       }
       var thunks = null;

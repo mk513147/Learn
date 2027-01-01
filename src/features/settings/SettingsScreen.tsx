@@ -90,10 +90,10 @@ export function SettingsScreen() {
         </fieldset>
         <label className="field check">
           <input type="checkbox" checked={settings.showMinimap} onChange={(e) => store.updateSettings({ showMinimap: e.target.checked })} />
-          Show minimap on the knowledge map
+          Show minimap on the maps
         </label>
         <fieldset className="field">
-          <legend>Two-finger scroll on a trackpad (knowledge map)</legend>
+          <legend>Two-finger scroll on a trackpad (on the maps)</legend>
           <div className="segmented">
             {([['zoom', 'Zooms in and out'], ['pan', 'Moves the map']] as const).map(([v, label]) => (
               <label key={v} className={settings.trackpadScroll === v ? 'active' : ''}>

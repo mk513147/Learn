@@ -179,7 +179,7 @@ function RunOutput({ result, activity, timeoutMs }: { result: RunResult; activit
       {result.status === 'done' && result.error && (
         <div className="run-error">
           <strong>{result.error.name}{result.error.line ? ` (line ${result.error.line})` : ''}:</strong> {result.error.message}
-          {result.phase === 'compile' && <p className="muted">This is a syntax error, so none of your code ran. Check brackets, quotes and commas near the reported spot.</p>}
+          {result.phase === 'compile' && <p className="muted">This is a syntax error, so none of your code ran. Look for a bracket or a quote without its partner, or a missing comma.</p>}
         </div>
       )}
       {result.asyncErrors.map((e, i) => (

@@ -6,6 +6,8 @@ import type { Viewport } from './SkillMap';
 const W = 200;
 
 interface Props {
+  /** What the map is called, for screen readers. */
+  name: string;
   layout: MapLayout;
   states: Map<string, NodeState>;
   viewport: Viewport;
@@ -16,7 +18,7 @@ interface Props {
 }
 
 /** Overview of the whole map with the visible area outlined. Click or drag to navigate. */
-export function Minimap({ layout, states, viewport, containerRef, onNavigate }: Props) {
+export function Minimap({ name, layout, states, viewport, containerRef, onNavigate }: Props) {
   const b = layout.bounds;
   const scale = W / (b.maxX - b.minX);
   const H = (b.maxY - b.minY) * scale;
@@ -37,7 +39,7 @@ export function Minimap({ layout, states, viewport, containerRef, onNavigate }: 
         width={W}
         height={H}
         role="img"
-        aria-label="Minimap of the knowledge map. Click to jump to an area."
+        aria-label={`${name}, small overview. Click to jump to an area.`}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
           toWorld(e);

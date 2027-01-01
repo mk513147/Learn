@@ -43,12 +43,11 @@ function Stepper({ index, count, onChange, label }: { index: number; count: numb
 /* ------------------------------------------------------------------ */
 
 const PIPELINE = [
-  { name: 'Source text', detail: 'Your file is just characters. Nothing has been understood yet.', view: 'console.log(2 + 3);' },
-  { name: 'Tokens', detail: 'The engine splits the text into small pieces called **tokens**: names, numbers and symbols.', view: 'console   .   log   (   2   +   3   )   ;' },
-  { name: 'Syntax tree', detail: 'The **parser** checks the grammar and builds a tree of what the code means. A **SyntaxError** is found here, before any line runs.', view: 'Call: console.log\n└─ with the value of: 2 + 3\n   ├─ 2\n   └─ 3' },
-  { name: 'Bytecode', detail: 'The tree is turned into **bytecode**: short, simple instructions the engine can run quickly.', view: 'load 2\nadd 3\ncall console.log' },
-  { name: 'Running', detail: 'The engine runs the bytecode, one instruction at a time. **Runtime errors** such as TypeError or ReferenceError happen here. Earlier lines have already run.', view: 'prints: 5' },
-  { name: 'Speeding up', detail: 'Code that runs many times is turned into fast **machine code**, the processor\'s own instructions.', view: 'runs very often → machine code' },
+  { name: 'Your text', detail: 'Your file is just letters and symbols. Nothing has been understood yet.', view: 'console.log(2 + 3);' },
+  { name: 'Pieces', detail: 'The engine splits the text into small pieces: names, numbers and symbols. You do the same when you split a sentence into words.', view: 'console   .   log   (   2   +   3   )   ;' },
+  { name: 'Grammar check', detail: 'The engine checks that the pieces fit together, and works out what they mean. A **SyntaxError** is found here, before any line runs.', view: 'Call: console.log\n└─ with the value of: 2 + 3\n   ├─ 2\n   └─ 3' },
+  { name: 'Small steps', detail: 'The engine writes your code down again as short, simple steps that it can follow quickly. You never see these.', view: 'take 2\nadd 3\nprint the result' },
+  { name: 'Running', detail: 'The engine follows the steps, one at a time. **Runtime errors** such as TypeError or ReferenceError happen here. Earlier lines have already run.', view: 'prints: 5' },
 ];
 
 function ExecutionPipeline() {
@@ -83,14 +82,14 @@ interface RefState {
   note: string;
 }
 
-const REF_CODE = ["let a = 2;", 'let b = a;', 'b = 3;', "const user = { name: 'Ada' };", 'const alias = user;', "alias.name = 'Grace';"];
+const REF_CODE = ["let a = 2;", 'let b = a;', 'b = 3;', 'const user = { name: "Ada" };', 'const alias = user;', 'alias.name = "Grace";'];
 const REF_STEPS: RefState[] = [
   { names: [{ name: 'a', value: '2' }], heap: [], note: '`a` holds the number 2.' },
   { names: [{ name: 'a', value: '2' }, { name: 'b', value: '2' }], heap: [], note: 'The **value** 2 is copied into `b`. The two variables are separate.' },
   { names: [{ name: 'a', value: '2' }, { name: 'b', value: '3' }], heap: [], note: 'Changing `b` does not touch `a`.' },
-  { names: [{ name: 'a', value: '2' }, { name: 'b', value: '3' }, { name: 'user', ref: 'o1' }], heap: [{ id: 'o1', text: "{ name: 'Ada' }" }], note: 'The object is stored on its own. `user` holds a **reference** to it: an arrow that points at it.' },
-  { names: [{ name: 'a', value: '2' }, { name: 'b', value: '3' }, { name: 'user', ref: 'o1' }, { name: 'alias', ref: 'o1' }], heap: [{ id: 'o1', text: "{ name: 'Ada' }" }], note: 'Only the **reference** is copied. Both arrows now point at the same object.' },
-  { names: [{ name: 'a', value: '2' }, { name: 'b', value: '3' }, { name: 'user', ref: 'o1' }, { name: 'alias', ref: 'o1' }], heap: [{ id: 'o1', text: "{ name: 'Grace' }" }], note: 'Changing the object through `alias` changes the one shared object. `user.name` is now "Grace" too.' },
+  { names: [{ name: 'a', value: '2' }, { name: 'b', value: '3' }, { name: 'user', ref: 'o1' }], heap: [{ id: 'o1', text: '{ name: "Ada" }' }], note: 'The object is stored on its own. `user` holds a **reference** to it: an arrow that points at it.' },
+  { names: [{ name: 'a', value: '2' }, { name: 'b', value: '3' }, { name: 'user', ref: 'o1' }, { name: 'alias', ref: 'o1' }], heap: [{ id: 'o1', text: '{ name: "Ada" }' }], note: 'Only the **reference** is copied. Both arrows now point at the same object.' },
+  { names: [{ name: 'a', value: '2' }, { name: 'b', value: '3' }, { name: 'user', ref: 'o1' }, { name: 'alias', ref: 'o1' }], heap: [{ id: 'o1', text: '{ name: "Grace" }' }], note: 'Changing the object through `alias` changes the one shared object. `user.name` is now "Grace" too.' },
 ];
 
 function ReferenceBoxes() {
@@ -159,11 +158,11 @@ function ScopeChain() {
     <div className="diagram scope">
       <div className={cls('global')}>
         <span className="scope-label">global scope</span>
-        <code>const level = 'global';</code>
-        <code>const appName = 'Odyssey';</code>
+        <code>const level = "global";</code>
+        <code>const appName = "Odyssey";</code>
         <div className={cls('outer')}>
           <span className="scope-label">outer()</span>
-          <code>const level = 'outer';</code>
+          <code>const level = "outer";</code>
           <div className={cls('inner')}>
             <span className="scope-label">inner()</span>
             <code>
@@ -378,7 +377,7 @@ function ModuleGraph() {
 export const DIAGRAM_TEXT: Record<DiagramId, string[]> = {
   'execution-pipeline': PIPELINE.flatMap((s) => [s.name, s.detail, s.view]),
   'reference-boxes': [...REF_CODE, ...REF_STEPS.map((s) => s.note), ...REF_STEPS.flatMap((s) => s.heap.map((h) => h.text)), 'Variables', 'Objects'],
-  'scope-chain': [...Object.values(LOOKUPS).map((l) => l.note), 'global scope', "const level = 'global';", "const appName = 'Odyssey';", "const level = 'outer';", 'console.log(level, appName, secret);', 'function secretKeeper() { const secret = 42; }'],
+  'scope-chain': [...Object.values(LOOKUPS).map((l) => l.note), 'global scope', 'const level = "global";', 'const appName = "Odyssey";', 'const level = "outer";', 'console.log(level, appName, secret);', 'function secretKeeper() { const secret = 42; }'],
   'message-exchange': [...EXCHANGE.flatMap((s) => [s.bubble, s.note]), 'Client', 'your browser', 'Server', 'another computer'],
   'request-journey': [...JOURNEY.flatMap((s) => [s.title, s.detail]), ...STATIONS],
   'filesystem-tree': [...FS_TREE, ...FS_EXAMPLES.flatMap((e) => [e.from, e.input, e.result, e.why])],

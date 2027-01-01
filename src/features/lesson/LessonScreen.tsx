@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getModule, getTopic, topicGlossary } from '../../content/registry';
 import type { Activity, LessonSection, Topic } from '../../content/types';
-import { navigate } from '../../app/router';
+import { mapRoute, navigate } from '../../app/router';
 import { store, useAppState } from '../../app/store';
 import { activityKey, isReviewDue, missingPrerequisites, nodeState, prerequisitesMet } from '../../engine/progress/engine';
 import { CodeBlock } from '../../ui/CodeBlock';
@@ -61,7 +61,7 @@ function Lesson({ topic }: { topic: Topic }) {
     <GlossaryContext.Provider value={topicGlossary(topic)}>
     <div className="lesson-layout" style={{ ['--hue' as string]: module.hue }}>
       <nav className="lesson-toc" aria-label="Lesson sections">
-        <button className="link-button back" onClick={() => navigate({ name: 'map', topicId: topic.id })}>← Back to map</button>
+        <button className="link-button back" onClick={() => navigate(mapRoute(topic.id))}>← Back to map</button>
         <AskAi topic={topic} />
         <ol>
           {toc.map(([id, label]) => (
@@ -77,6 +77,7 @@ function Lesson({ topic }: { topic: Topic }) {
           </div>
           <div className="meter"><span style={{ width: `${(passedRequired / required) * 100}%` }} /></div>
           {state === 'mastered' && <p className="meter-note">✦ Mastered{reviewDue ? ' — review due' : ''}</p>}
+          {state === 'mastered' && passedRequired < required && <p className="meter-note">This lesson has a new exercise. It stays mastered, and trying the exercise is good practice.</p>}
         </div>
       </nav>
 
@@ -159,7 +160,7 @@ function Lesson({ topic }: { topic: Topic }) {
           <h2>Related topics</h2>
           <div className="chip-row">
             {(topic.related ?? []).map((id) => (
-              <button key={id} className="chip" onClick={() => navigate({ name: 'map', topicId: id })}>{getTopic(id)?.title ?? id}</button>
+              <button key={id} className="chip" onClick={() => navigate(mapRoute(id))}>{getTopic(id)?.title ?? id}</button>
             ))}
             {!topic.related?.length && <span className="muted">None yet.</span>}
           </div>
@@ -327,10 +328,10 @@ function LockedTopic({ topic }: { topic: Topic }) {
       <p>Master these topics first:</p>
       <div className="chip-row center">
         {missing.map((id) => (
-          <button key={id} className="chip" onClick={() => navigate({ name: 'map', topicId: id })}>{getTopic(id)?.title}</button>
+          <button key={id} className="chip" onClick={() => navigate(mapRoute(id))}>{getTopic(id)?.title}</button>
         ))}
       </div>
-      <button className="btn" onClick={() => navigate({ name: 'map', topicId: topic.id })}>Back to map</button>
+      <button className="btn" onClick={() => navigate(mapRoute(topic.id))}>Back to map</button>
     </div>
   );
 }
@@ -340,7 +341,7 @@ export function MissingContent({ what, id, topic }: { what: string; id: string; 
     <div className="center-message">
       <h1>{topic ? `${topic.title}: lesson not authored yet` : `Unknown ${what}`}</h1>
       <p className="muted">{topic ? 'This topic is on the curriculum map, but its lesson has not been written yet.' : `No ${what} with id “${id}” exists. The link may be outdated.`}</p>
-      <button className="btn primary" onClick={() => navigate({ name: 'map', topicId: topic?.id })}>Back to map</button>
+      <button className="btn primary" onClick={() => navigate(mapRoute(topic?.id))}>Back to map</button>
     </div>
   );
 }

@@ -34,6 +34,17 @@ Visual behaviour:
 - **Node glyphs:** a lock (locked), a progress arc (in progress), a check (mastered), a dashed ring plus a centre dot (outline only), and an amber dot (review due).
 - **Unlock:** the node pops and its halo pulses once, about 1.6 s. This is skipped with reduced motion.
 
+## Projects map
+
+A second map (`#/projects`, the **Projects** tab) shows only the guided projects that are written. It uses the same canvas as the knowledge map, so everything in the table above works here too, except search.
+
+- **One region per project.** The big circle is the project itself; the small circles below it are its steps, in order.
+- **"You are here"** marks the next thing to do. The box at the top left has a button that goes there, and counts the finished projects.
+- **Panels.** A project shows its steps, the lessons it needs and a Start or Continue button. A step shows its brief and a button that opens it.
+- All steps of an open project are open. The panel of a later step points out an earlier one that is not done yet.
+- "Back to map" from a project or a step leads to this map. Projects also stay on the knowledge map, where their panel has a button to this one.
+- A new project appears by itself once its lesson is written (`src/features/map/projects.ts`).
+
 ## Activities
 
 | Activity | Interactions |

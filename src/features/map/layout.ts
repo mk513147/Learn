@@ -1,16 +1,28 @@
-import type { CourseModule, Tier, Topic } from '../../content/types';
+import type { CourseModule, Lesson, Tier } from '../../content/types';
 
 /**
- * Deterministic layout for the knowledge map.
+ * Deterministic layout for the knowledge map and the projects map.
  *
- * Each module is a "constellation" region. Inside a region, a topic's column
+ * Each module (or project) is a "constellation" region. Inside a region, a topic's column
  * is its depth — the length of the longest prerequisite chain within the same
  * module — so prerequisites always sit to the left of what they unlock.
- * Regions are arranged on a grid four columns wide, in module order.
+ * Regions are arranged on a grid (four columns wide unless told otherwise), in module order.
  */
 
+/** What a map draws as one node. Every Topic is one; the projects map makes its own (see projects.ts). */
+export interface MapItem {
+  id: string;
+  /** The region this node belongs to. */
+  moduleId: string;
+  title: string;
+  tier: Tier;
+  prerequisites: string[];
+  /** Missing when the lesson has not been written yet: the node is drawn as an outline. */
+  lesson?: Lesson;
+}
+
 export interface PositionedNode {
-  topic: Topic;
+  topic: MapItem;
   x: number;
   y: number;
   r: number;
@@ -43,20 +55,19 @@ const REGION_PAD_X = 70;
 const REGION_PAD_TOP = 96;
 const REGION_PAD_BOTTOM = 56;
 const REGION_GAP = 120;
-const GRID_COLS = 4;
 
-export function computeLayout(modules: CourseModule[], topics: Topic[]): MapLayout {
-  const byModule = new Map<string, Topic[]>();
+export function computeLayout(modules: CourseModule[], topics: readonly MapItem[], gridCols = 4): MapLayout {
+  const byModule = new Map<string, MapItem[]>();
   for (const t of topics) byModule.set(t.moduleId, [...(byModule.get(t.moduleId) ?? []), t]);
 
   // 1. Per-module local layout (relative coordinates).
-  const local = new Map<string, { nodes: { topic: Topic; col: number; row: number }[]; cols: number; rows: number }>();
+  const local = new Map<string, { nodes: { topic: MapItem; col: number; row: number }[]; cols: number; rows: number }>();
   for (const m of modules) {
     const list = byModule.get(m.id) ?? [];
     const ids = new Set(list.map((t) => t.id));
     const depth = new Map<string, number>();
     const byId = new Map(list.map((t) => [t.id, t]));
-    const depthOf = (t: Topic, guard = 0): number => {
+    const depthOf = (t: MapItem, guard = 0): number => {
       const known = depth.get(t.id);
       if (known !== undefined) return known;
       if (guard > 100) return 0; // cycles are rejected by content validation; never loop forever
@@ -64,9 +75,9 @@ export function computeLayout(modules: CourseModule[], topics: Topic[]): MapLayo
       depth.set(t.id, d);
       return d;
     };
-    const columns: Topic[][] = [];
+    const columns: MapItem[][] = [];
     for (const t of list) (columns[depthOf(t)] ??= []).push(t);
-    const nodes: { topic: Topic; col: number; row: number }[] = [];
+    const nodes: { topic: MapItem; col: number; row: number }[] = [];
     let rows = 0;
     columns.forEach((col, ci) => {
       rows = Math.max(rows, col.length);
@@ -81,15 +92,15 @@ export function computeLayout(modules: CourseModule[], topics: Topic[]): MapLayo
     const l = local.get(id)!;
     return { width: Math.max(1, l.cols - 1) * COL_GAP + REGION_PAD_X * 2, height: Math.max(1, l.rows - 1) * ROW_GAP + REGION_PAD_TOP + REGION_PAD_BOTTOM };
   };
-  const gridRows = Math.ceil(sorted.length / GRID_COLS);
-  const colWidths = Array.from({ length: GRID_COLS }, (_, c) => Math.max(0, ...sorted.filter((_, i) => i % GRID_COLS === c).map((m) => sizeOf(m.id).width)));
-  const rowHeights = Array.from({ length: gridRows }, (_, r) => Math.max(0, ...sorted.slice(r * GRID_COLS, r * GRID_COLS + GRID_COLS).map((m) => sizeOf(m.id).height)));
+  const gridRows = Math.ceil(sorted.length / gridCols);
+  const colWidths = Array.from({ length: gridCols }, (_, c) => Math.max(0, ...sorted.filter((_, i) => i % gridCols === c).map((m) => sizeOf(m.id).width)));
+  const rowHeights = Array.from({ length: gridRows }, (_, r) => Math.max(0, ...sorted.slice(r * gridCols, r * gridCols + gridCols).map((m) => sizeOf(m.id).height)));
 
   const regions: Region[] = [];
   const nodes: PositionedNode[] = [];
   sorted.forEach((m, i) => {
-    const c = i % GRID_COLS;
-    const r = Math.floor(i / GRID_COLS);
+    const c = i % gridCols;
+    const r = Math.floor(i / gridCols);
     const cellX = colWidths.slice(0, c).reduce((s, w) => s + w + REGION_GAP, 0);
     const cellY = rowHeights.slice(0, r).reduce((s, h) => s + h + REGION_GAP, 0);
     const size = sizeOf(m.id);
