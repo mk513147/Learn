@@ -1,4 +1,5 @@
-import type { Lesson, TopicId } from '../types';
+import type { CodeTest, Lesson, TopicId } from '../types';
+import { givesBack, holds } from './fund-kit';
 
 /**
  * JavaScript & TypeScript Deep Dive, part 3: objects in depth.
@@ -11,12 +12,15 @@ import type { Lesson, TopicId } from '../types';
  * produces in strict mode, which is how the code lab runs code.
  */
 
+/** A check made of statements. It fails with the plain message of the Error it throws. */
+const check = (id: string, description: string, body: string): CodeTest => ({ id, description, assert: `(() => { ${body} return true; })()` });
+
 /* ================================================================== */
 /* js.prototypes                                                        */
 /* ================================================================== */
 
 const prototypes: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain how JavaScript finds a property that an object does not have itself.' },
     { id: 'o2', text: 'Link one object to another with `Object.create`, and predict what reads and writes do.' },
@@ -78,7 +82,14 @@ const prototypes: Lesson = {
     {
       kind: 'text',
       heading: 'Why have prototypes? Sharing methods',
-      body: 'Imagine 1,000 dog objects. Each one needs a `bark` [[method]]. Copying the same function into every dog wastes memory.\n\nInstead, put `bark` on one shared prototype. Every dog finds it through the chain. There is only one copy of the function, and all dogs use it.',
+      body: 'Imagine 1,000 dog objects. Each one needs a `bark` [[method]]. Copying the same function into every dog wastes memory.\n\nInstead, put `bark` on one shared prototype. Every dog finds it through the chain. There is only one copy of the function, and all dogs use it.\n\nThe search happens each time you read. So if the shared object changes, every object that borrows from it sees the change at once.',
+    },
+    {
+      kind: 'code',
+      heading: 'Many dogs, the way you know',
+      language: 'js',
+      code: 'function makeDog(name) {\n  return {\n    name: name,\n    bark: function () { return "Woof!"; },\n  };\n}\n\nconst rex = makeDog("Rex");\nconst fido = makeDog("Fido");\nconsole.log(rex.bark());              // Woof!\nconsole.log(rex.bark === fido.bark);  // false: two copies',
+      caption: 'This works. But each call makes a new `bark` function that does the same job. A class solves that, and it is the usual way to write this.',
     },
     {
       kind: 'code',
@@ -86,6 +97,17 @@ const prototypes: Lesson = {
       language: 'js',
       code: 'class Dog {\n  constructor(name) {\n    this.name = name;          // each dog gets its own name\n  }\n  bark() {\n    return this.name + " says woof";\n  }\n}\n\nconst rex = new Dog("Rex");\nconsole.log(rex.bark());   // Rex says woof\nconsole.log(rex);          // Dog { name: "Rex" }',
       caption: 'Inside the class, [[this]] means the object being made or used. `bark` is stored once, on `Dog.prototype`.',
+    },
+    {
+      kind: 'steps',
+      heading: 'The class, piece by piece',
+      steps: [
+        { title: '`class Dog { }`', detail: 'The template. Its name starts with a capital letter by habit. This alone makes no dog.' },
+        { title: '`constructor(name) { }`', detail: 'The set-up instructions. They run once for each new dog. The name `constructor` is fixed: you cannot choose another one.' },
+        { title: '`this.name = name;`', detail: 'On the right is the value that came in. On the left is a new property of this dog. The two names may be different.' },
+        { title: '`bark() { }`', detail: 'A method. Inside a class you leave out the word `function`, and there is no comma between methods.' },
+        { title: '`new Dog("Rex")`', detail: 'Now a dog is made. "Rex" goes into the constructor.' },
+      ],
     },
     {
       kind: 'steps',
@@ -115,7 +137,7 @@ const prototypes: Lesson = {
     {
       kind: 'text',
       heading: 'Longer chains with extends',
-      body: '`class Puppy extends Dog { }` makes a longer chain. A puppy looks on itself, then on `Puppy.prototype`, then on `Dog.prototype`.\n\nAt the very end of every chain is `Object.prototype`. That is why every object has methods like `toString`, even though you never wrote them.',
+      body: '`class Puppy extends Dog { }` makes a longer chain. A puppy looks on itself, then on `Puppy.prototype`, then on `Dog.prototype`.\n\nAt the end of nearly every chain is `Object.prototype`. That is why your objects have methods like `toString`, even though you never wrote them.',
     },
     {
       kind: 'callout',
@@ -146,6 +168,28 @@ const prototypes: Lesson = {
     'When a property comes back `undefined` by surprise, checking the prototype chain often explains why.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'first-class',
+      title: 'Your First Class',
+      brief: 'A warm-up. Finish a small template for books, then make a book with it.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'The constructor needs two lines: `this.title = title;` and `this.pages = pages;`.',
+        '`isLong` needs one line: `return this.pages > 300;`.',
+        'Then write `const dune = new Book("Dune", 412);` and `const answer = dune.isLong();`.',
+      ],
+      starterCode: 'class Book {\n  // 1. Store the title and the pages on the new book.\n  constructor(title, pages) {\n\n  }\n\n  // 2. Give back true when this book has more than 300 pages, and false otherwise.\n  isLong() {\n\n  }\n}\n\n// 3. Make a const called dune: a new Book with the title "Dune" and 412 pages.\n\n// 4. Make a const called answer. Ask dune whether it is long.\n',
+      tests: [
+        holds('t1', 'dune.title', 'Dune'),
+        holds('t2', 'dune.pages', 412),
+        givesBack('t3', 'new Book("Tiny", 20).isLong()', false, 'A book with 20 pages is not long'),
+        holds('t4', 'answer', true),
+      ],
+      solution: 'class Book {\n  constructor(title, pages) {\n    this.title = title;\n    this.pages = pages;\n  }\n\n  isLong() {\n    return this.pages > 300;\n  }\n}\n\nconst dune = new Book("Dune", 412);\nconst answer = dune.isLong();',
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'quiz',
       id: 'proto-check',
@@ -223,12 +267,12 @@ const prototypes: Lesson = {
       ],
       starterCode: 'class BankAccount {\n  // 1. The constructor stores the owner\'s name and a balance of 0.\n  constructor(owner) {\n    // your code here\n  }\n\n  // 2. deposit(amount): add amount to the balance and give back the new balance.\n  deposit(amount) {\n    // your code here\n  }\n\n  // 3. withdraw(amount): if there is not enough money, give back false and change nothing.\n  //    Otherwise take the amount away and give back true.\n  withdraw(amount) {\n    // your code here\n  }\n}\n\nconst account = new BankAccount("Ada");\nconsole.log(account.deposit(50));   // 50\nconsole.log(account.withdraw(80));  // false\n',
       tests: [
-        { id: 't1', description: 'A new account keeps its owner\'s name', assert: 'new BankAccount("Ada").owner === "Ada"' },
-        { id: 't2', description: 'A new account starts with a balance of 0', assert: 'new BankAccount("Ada").balance === 0' },
-        { id: 't3', description: 'deposit adds money and gives back the new balance', assert: '(() => { const a = new BankAccount("Ada"); a.deposit(20); return a.deposit(30) === 50 && a.balance === 50; })()' },
-        { id: 't4', description: 'withdraw takes money away and gives back true', assert: '(() => { const a = new BankAccount("Ada"); a.deposit(50); return a.withdraw(20) === true && a.balance === 30; })()' },
-        { id: 't5', description: 'withdraw gives back false, and changes nothing, when there is not enough money', assert: '(() => { const a = new BankAccount("Ada"); a.deposit(10); return a.withdraw(80) === false && a.balance === 10; })()' },
-        { id: 't6', description: 'Two accounts keep separate balances', assert: '(() => { const a = new BankAccount("Ada"); const b = new BankAccount("Bob"); a.deposit(5); return a.balance === 5 && b.balance === 0; })()' },
+        check('t1', 'A new account keeps its owner\'s name', 'const a = new BankAccount("Ada"); if (a.owner !== "Ada") throw new Error("The owner is " + a.owner + ".");'),
+        check('t2', 'A new account starts with a balance of 0', 'const a = new BankAccount("Ada"); if (a.balance !== 0) throw new Error("The balance is " + a.balance + ".");'),
+        check('t3', 'deposit adds money and gives back the new balance', 'const a = new BankAccount("Ada"); a.deposit(20); const got = a.deposit(30); if (a.balance !== 50) throw new Error("After putting in 20 and 30, the balance is " + a.balance + "."); if (got !== 50) throw new Error("The balance is right, but deposit gave back " + got + ".");'),
+        check('t4', 'withdraw takes money away and gives back true', 'const a = new BankAccount("Ada"); a.balance = 50; const got = a.withdraw(20); if (a.balance !== 30) throw new Error("With 50, taking out 20 leaves a balance of " + a.balance + "."); if (got !== true) throw new Error("The balance is right, but withdraw gave back " + got + ".");'),
+        check('t5', 'withdraw gives back false, and changes nothing, when there is not enough money', 'const a = new BankAccount("Ada"); a.balance = 10; const got = a.withdraw(80); if (a.balance !== 10) throw new Error("With only 10, taking out 80 changed the balance to " + a.balance + "."); if (got !== false) throw new Error("withdraw gave back " + got + ".");'),
+        check('t6', 'Two accounts keep separate balances', 'const a = new BankAccount("Ada"); const b = new BankAccount("Bob"); a.deposit(5); if (a.balance !== 5 || b.balance !== 0) throw new Error("Ada put in 5. Now Ada has " + a.balance + " and Bob has " + b.balance + ".");'),
         { id: 't7', description: 'The methods are shared on the prototype, not copied into each account', assert: 'Object.hasOwn(new BankAccount("Ada"), "deposit") === false && typeof BankAccount.prototype.withdraw === "function"' },
       ],
       solution: 'class BankAccount {\n  constructor(owner) {\n    this.owner = owner;\n    this.balance = 0;\n  }\n\n  deposit(amount) {\n    this.balance = this.balance + amount;\n    return this.balance;\n  }\n\n  withdraw(amount) {\n    if (amount > this.balance) {\n      return false;\n    }\n    this.balance = this.balance - amount;\n    return true;\n  }\n}\n\nconst account = new BankAccount("Ada");\nconsole.log(account.deposit(50));\nconsole.log(account.withdraw(80));',
@@ -243,7 +287,7 @@ const prototypes: Lesson = {
 /* ================================================================== */
 
 const thisKeyword: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Work out what `this` is from how a function is called, not where it is written.' },
     { id: 'o2', text: 'Recognise "lost `this`" and the TypeError it causes.' },
@@ -300,16 +344,29 @@ const thisKeyword: Lesson = {
       ],
     },
     {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'Learn the first two rules now',
+      body: 'Nearly every `this` you meet follows rule 1 or rule 2: is there something before the dot, or not? You can look up the other three when you need them.',
+    },
+    {
+      kind: 'code',
+      heading: 'call and bind: choosing this yourself',
+      language: 'js',
+      code: 'function introduce() {\n  return "I am " + this.name;\n}\nconst cy = { name: "Cy" };   // cy has no introduce method\n\nconsole.log(introduce.call(cy));         // I am Cy\n\nconst sayCy = introduce.bind(cy);        // nothing runs yet\nconsole.log(sayCy());                    // I am Cy',
+      caption: 'There are no brackets after `introduce`, because you mean the function itself. `call` runs it at once. `bind` hands you a new function to run later.',
+    },
+    {
       kind: 'trace',
       heading: 'Losing this, and fixing it',
-      intro: 'Line 7 copies the method into a plain variable. The function is the same, but the call on line 10 has nothing before the dot.',
+      intro: 'Line 7 copies the method into a plain variable. The function is the same, but the call on line 11 has nothing before it: no object and no dot.',
       code: 'const user = {\n  name: "Ada",\n  greet: function () {\n    return "Hi, " + this.name;\n  }\n};\nconst greet = user.greet;\nconst fixed = user.greet.bind(user);\nconsole.log(user.greet());\nconsole.log(fixed());\nconsole.log(greet());',
       steps: [
         { line: 1, say: 'Make an object with a `name` and a `greet` method.', vars: { user: '{ name: "Ada", greet: (a function) }' } },
         { line: 7, say: 'Copy the method into a variable. Only the function is copied, not the link to `user`.', vars: { user: '{ name: "Ada", greet: (a function) }', greet: '(the greet function)' } },
         { line: 8, say: '`bind(user)` makes a new function whose `this` is always `user`.', vars: { user: '{ name: "Ada", greet: (a function) }', greet: '(the greet function)', fixed: '(greet, bound to user)' } },
         { line: 9, say: '`user` is before the dot, so `this` is `user`.', vars: { user: '{ name: "Ada", greet: (a function) }', greet: '(the greet function)', fixed: '(greet, bound to user)' }, out: 'Hi, Ada' },
-        { line: 10, say: 'Nothing is before the dot, but `fixed` was bound. `this` is still `user`.', vars: { user: '{ name: "Ada", greet: (a function) }', greet: '(the greet function)', fixed: '(greet, bound to user)' }, out: 'Hi, Ada' },
+        { line: 10, say: 'There is no dot here, but `fixed` was bound. `this` is still `user`.', vars: { user: '{ name: "Ada", greet: (a function) }', greet: '(the greet function)', fixed: '(greet, bound to user)' }, out: 'Hi, Ada' },
         { line: 11, say: 'A plain call. `this` is `undefined`, so reading `this.name` on line 4 stops the program.', vars: { user: '{ name: "Ada", greet: (a function) }', greet: '(the greet function)', fixed: '(greet, bound to user)' }, out: 'TypeError: Cannot read properties of undefined (reading \'name\') (line 4)' },
       ],
     },
@@ -324,6 +381,13 @@ const thisKeyword: Lesson = {
       language: 'js',
       code: 'const kettle = {\n  label: "Tea",\n  start: function () {\n    const say = () => this.label + " is ready";  // borrows start\'s this\n    return say();\n  }\n};\nconsole.log(kettle.start());   // Tea is ready',
       caption: 'If `say` were a normal `function`, the plain call `say()` would give it `this` = `undefined`.',
+    },
+    {
+      kind: 'code',
+      heading: 'Two ways to keep this',
+      language: 'js',
+      code: 'const user = {\n  name: "Ada",\n  greet: function () {\n    return "Hi, " + this.name;\n  }\n};\n\nconst a = user.greet.bind(user);   // locked to user\nconst b = () => user.greet();      // the dot is back\n\nconsole.log(a());   // Hi, Ada\nconsole.log(b());   // Hi, Ada',
+      caption: 'The arrow function in `b` calls `user.greet()` with `user` before the dot. So `this` is right again. Use the way that you find easier to read.',
     },
     {
       kind: 'callout',
@@ -354,6 +418,28 @@ const thisKeyword: Lesson = {
     'When you see "Cannot read properties of undefined" inside a method, a lost `this` is one of the first things to check.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'whose-name',
+      title: 'One Function, Many Names',
+      brief: 'A warm-up. Use the same function with four different ways to choose `this`.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `const first = ada.introduce();`. Job 2 needs two lines: `bob.introduce = introduce;`, then `const second = bob.introduce();`.',
+        'Job 3: `const third = introduce.call(cy);`.',
+        'Job 4: `const always = introduce.bind(ada);`. Do not add more brackets after it, or you store the text instead of the function.',
+      ],
+      starterCode: 'function introduce() {\n  return "I am " + this.name;\n}\nconst ada = { name: "Ada", introduce: introduce };\nconst bob = { name: "Bob" };\nconst cy = { name: "Cy" };\n\n// 1. Make a const called first: call introduce on ada, with a dot.\n\n// 2. Bob has no introduce yet. Add that property to bob.\n//    Then make a const called second: call introduce on bob.\n\n// 3. Leave cy as it is. Make a const called third: run introduce for cy, with call.\n\n// 4. Make a const called always: a new function that is bound to ada.\n',
+      tests: [
+        holds('t1', 'first', 'I am Ada'),
+        holds('t2', 'second', 'I am Bob'),
+        holds('t3', 'third', 'I am Cy'),
+        check('t4', 'always is a function that gives back "I am Ada"', 'if (typeof always === "undefined") throw new Error("There is no always yet."); if (typeof always !== "function") throw new Error("always is not a function. It holds: " + always); const got = always(); if (got !== "I am Ada") throw new Error("always() gave back: " + got);'),
+      ],
+      solution: 'function introduce() {\n  return "I am " + this.name;\n}\nconst ada = { name: "Ada", introduce: introduce };\nconst bob = { name: "Bob" };\nconst cy = { name: "Cy" };\n\nconst first = ada.introduce();\n\nbob.introduce = introduce;\nconst second = bob.introduce();\n\nconst third = introduce.call(cy);\n\nconst always = introduce.bind(ada);',
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'quiz',
       id: 'this-check',
@@ -470,7 +556,7 @@ const thisKeyword: Lesson = {
 /* ================================================================== */
 
 const modules: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Explain why each file being its own module stops names from clashing.' },
     { id: 'o2', text: 'Share code between files with `export` and `import`, both named and default.' },
@@ -501,7 +587,7 @@ const modules: Lesson = {
     {
       kind: 'text',
       heading: 'The problem modules solve',
-      body: 'A big program is split across many files. Without modules, every file shared one big global scope.\n\nTwo files could both create a variable called `total`. One would quietly replace the other. Finding that bug was miserable.\n\nWith modules, each file has its **own** scope. Its names are private unless it chooses to share them.',
+      body: 'A big program is split across many files. In old programs, all of these files shared one big global scope.\n\nTwo files could both create a variable called `total`. One would quietly replace the other. Finding that bug was miserable.\n\nWith modules, each file has its **own** scope. Its names are private unless it chooses to share them.',
     },
     {
       kind: 'code',
@@ -524,14 +610,22 @@ const modules: Lesson = {
     },
     {
       kind: 'text',
-      heading: 'Default exports and renaming',
-      body: 'A module can have one [[default export]]: its main thing. Import it **without** curly brackets, and give it any name you like.\n\nYou can also rename a named import with `as`. This helps when two modules share a name.',
+      heading: 'Sharing one main thing: the default export',
+      body: 'What you saw so far are **named** exports. A module can have as many of them as it likes.\n\nA module can also have one [[default export]]: its main thing. Import it **without** curly brackets, and give it any name you like.',
     },
     {
       kind: 'code',
-      heading: 'Default and renamed imports',
+      heading: 'A default export and its import',
       language: 'js',
-      code: '// greet.js\nexport default function greet(name) {\n  return "Hello, " + name;\n}\n\n// app.js\nimport greet from "./greet.js";            // default: no curly brackets\nimport { square as sq } from "./math.js";  // renamed to sq\nconsole.log(greet("Ada"), sq(3));         // Hello, Ada 9',
+      code: '// greet.js\nexport default function greet(name) {\n  return "Hello, " + name;\n}\n\n// app.js\nimport greet from "./greet.js";   // no curly brackets\nconsole.log(greet("Ada"));        // Hello, Ada',
+      caption: 'Another file could write `import hello from "./greet.js"` and call `hello("Ada")`. It is the same function.',
+    },
+    {
+      kind: 'code',
+      heading: 'Two files, one name: rename it with as',
+      language: 'js',
+      code: '// app.js\nimport { total } from "./cart.js";\nimport { total as gameTotal } from "./game.js";\n\nconsole.log(total(), gameTotal());',
+      caption: 'Both files share a function called `total`. Here the second one is called `gameTotal`. Nothing changes inside game.js.',
     },
     {
       kind: 'steps',
@@ -555,6 +649,13 @@ const modules: Lesson = {
       body: 'An imported name works like a `const`. Writing `PI = 3` in app.js stops with "TypeError: Assignment to constant variable."\n\nOnly the module that owns a name can change it. That keeps each piece of data in one clear place.',
     },
     {
+      kind: 'code',
+      heading: 'The same idea without files',
+      language: 'js',
+      code: 'function makeMath() {\n  const secret = 42;             // private\n  function square(n) {\n    return n * n;\n  }\n  return { square: square };     // the counter: what is shared\n}\n\nconst math = makeMath();\nconsole.log(math.square(4));     // 16\nconsole.log(math.secret);        // undefined: it stays private',
+      caption: 'Before JavaScript had modules, programmers hid names like this. The function plays the part of the file. The object that it returns plays the part of the exports.',
+    },
+    {
       kind: 'summary',
       points: [
         'Each file is a module with its own scope. Its names are private unless exported.',
@@ -568,7 +669,7 @@ const modules: Lesson = {
   commonMistakes: [
     { mistake: 'Importing a name the other file does not export.', why: 'Names are private unless exported. JavaScript checks every import before running anything.', fix: 'Add `export` in the other file, or fix the spelling of the name.' },
     { mistake: 'Using curly brackets for a default export: `import { greet } from "./greet.js"`.', why: 'Curly brackets ask for a named export called `greet`. A default export has no such name.', fix: 'Write `import greet from "./greet.js"` for a default export.' },
-    { mistake: 'Leaving out `./` or `.js`: `import { square } from "math"`.', why: 'Without `./`, JavaScript does not look for your own file next to this one.', fix: 'Write the path from this file: `"./math.js"`.' },
+    { mistake: 'Leaving out `./` or `.js`: `import { square } from "math"`.', why: 'Without `./`, JavaScript does not look for your own file next to this one.', fix: 'Write the path from this file, with the ending: `"./math.js"`. Some tools let you leave out `.js`, but a browser does not.' },
     { mistake: 'Trying to change an imported value: `PI = 3`.', why: 'Imported names are read-only in the importing file.', fix: 'Export a function from the owning module that changes the value, and call that.' },
   ],
   realWorld: [
@@ -577,6 +678,28 @@ const modules: Lesson = {
     'Tools that prepare an app for release read the dependency graph. They leave out modules that nothing imports.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'what-to-share',
+      title: 'What Goes on the Counter?',
+      brief: 'Real modules need several files, and this exercise has only one. So each function here plays the part of a file, and the object it returns plays the part of its exports.',
+      difficulty: 2,
+      xp: 80,
+      hints: [
+        'Job 1: the last line of `makePrices` becomes `return { label: label };`.',
+        'Job 2: `const tag = prices.label(10);`.',
+        'Job 3: inside the function, write `const WORD = "Hello";` and a function `greet(name)` that returns `WORD + ", " + name + "!"`. Then return `{ greet: greet }`.',
+      ],
+      starterCode: '// ---------- "prices.js" ----------\nfunction makePrices() {\n  const TAX = 0.2;\n  function addTax(price) {\n    return price + price * TAX;\n  }\n  function label(price) {\n    return "$" + addTax(price);\n  }\n\n  // 1. Everything is on the counter. Other files only need label.\n  //    Share label, and keep TAX and addTax private.\n  return { TAX: TAX, addTax: addTax, label: label };\n}\n\n// ---------- "greetings.js" ----------\nfunction makeGreetings() {\n  // 3. Make a private const called WORD with the text "Hello".\n  //    Share one function, greet(name). greet("Ada") gives back "Hello, Ada!"\n\n}\n\n// ---------- "app.js" ----------\nconst prices = makePrices();\nconst greetings = makeGreetings();\n\n// 2. Make a const called tag: the label for a price of 10. Ask prices for it.\n',
+      tests: [
+        check('t1', 'prices shares label and nothing else', 'const got = Object.keys(prices || {}).join(", "); if (got !== "label") throw new Error("prices shares: " + (got || "nothing"));'),
+        holds('t2', 'tag', '$12'),
+        check('t3', 'greetings shares greet and nothing else', 'const got = Object.keys(greetings || {}).join(", "); if (got !== "greet") throw new Error("greetings shares: " + (got || "nothing"));'),
+        check('t4', 'greet("Ada") gives back "Hello, Ada!"', 'if (!greetings || typeof greetings.greet !== "function") throw new Error("greetings has no function called greet yet."); const got = greetings.greet("Ada"); if (got !== "Hello, Ada!") throw new Error("It gave back: " + got);'),
+      ],
+      solution: '// ---------- "prices.js" ----------\nfunction makePrices() {\n  const TAX = 0.2;\n  function addTax(price) {\n    return price + price * TAX;\n  }\n  function label(price) {\n    return "$" + addTax(price);\n  }\n  return { label: label };\n}\n\n// ---------- "greetings.js" ----------\nfunction makeGreetings() {\n  const WORD = "Hello";\n  function greet(name) {\n    return WORD + ", " + name + "!";\n  }\n  return { greet: greet };\n}\n\n// ---------- "app.js" ----------\nconst prices = makePrices();\nconst greetings = makeGreetings();\n\nconst tag = prices.label(10);',
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'quiz',
       id: 'modules-check',
@@ -707,8 +830,11 @@ const modules: Lesson = {
 /* js.copying                                                           */
 /* ================================================================== */
 
+/** Starts a check of withCity: u is the original user, r the result. */
+const MOVE = 'const u = { name: "Ada", address: { city: "London", street: "Main St" } }; const r = withCity(u, "Paris"); if (r === undefined) throw new Error("withCity gave back undefined. Is there a return?"); if (!r.address) throw new Error("The new user has no address.");';
+
 const copying: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Copy an object or array with spread syntax (`...`).' },
     { id: 'o2', text: 'Predict which changes to a shallow copy also change the original.' },
@@ -737,14 +863,28 @@ const copying: Lesson = {
     {
       kind: 'text',
       heading: 'Remember: = does not copy',
-      body: '`const b = a` gives the **same** object a second name. Change `b.score` and `a.score` changes too.\n\nTo get a separate object, you must make a new one. The quickest way is [[spread]] syntax: three dots.',
+      body: '`const b = a` gives the **same** object a second name. Change `b.score` and `a.score` changes too.\n\nTo get a separate object, you must make a new one. You have done that with `Object.assign` and `slice`. There is a shorter way, and it is the one you will see most: [[spread]] syntax, which is three dots.',
     },
     {
       kind: 'code',
-      heading: 'Copying with spread',
+      heading: 'Copying an object',
       language: 'js',
-      code: 'const user = { name: "Ada", age: 36 };\nconst copy = { ...user };              // a new object, same properties\nconst older = { ...user, age: 37 };    // copy, then change age\n\nconst nums = [1, 2];\nconst more = [...nums, 3];             // [ 1, 2, 3 ]',
-      caption: 'Later properties win. In `{ ...user, age: 37 }`, the `age: 37` comes after the spread, so it replaces 36.',
+      code: 'const user = { name: "Ada", age: 36 };\n\n// The way you know:\nconst first = Object.assign({}, user);\n\n// The same with spread:\nconst second = { ...user };\n\nsecond.age = 37;\nconsole.log(user.age, second.age);   // 36 37',
+      caption: 'Read `{ ...user }` as "a new object, with all the properties of `user` laid out inside it".',
+    },
+    {
+      kind: 'code',
+      heading: 'Copying an array',
+      language: 'js',
+      code: 'const nums = [1, 2];\n\nconst copy = [...nums];        // [ 1, 2 ], a new array\nconst more = [...nums, 3];     // [ 1, 2, 3 ]\nconst front = [0, ...nums];    // [ 0, 1, 2 ]\n\nconsole.log(nums);             // [ 1, 2 ]: unchanged',
+      caption: 'Square brackets make a new array. The dots lay out the old items inside it. You can add your own items before or after them.',
+    },
+    {
+      kind: 'code',
+      heading: 'Copy and change in one go',
+      language: 'js',
+      code: 'const pet = { name: "Rex", age: 3 };\n\nconst right = { ...pet, age: 4 };   // { name: "Rex", age: 4 }\nconst wrong = { age: 4, ...pet };   // { age: 3, name: "Rex" }\n\nconsole.log(right.age, wrong.age);  // 4 3',
+      caption: 'JavaScript goes from left to right, and the last value wins. In `wrong`, the old age comes last, so it replaces the 4. Put your change after the spread.',
     },
     {
       kind: 'text',
@@ -753,9 +893,9 @@ const copying: Lesson = {
     },
     {
       kind: 'trace',
-      heading: 'Shallow, then deep',
+      heading: 'A shallow copy shares what is inside',
       intro: 'Line 4 changes a nested object through the copy. Watch the original change with it.',
-      code: 'const user = { name: "Ada", address: { city: "London" } };\nconst copy = { ...user };\ncopy.name = "Grace";\ncopy.address.city = "Paris";\nconsole.log(user.name);\nconsole.log(user.address.city);\nconsole.log(copy.address === user.address);\nconst deep = structuredClone(user);\ndeep.address.city = "Rome";\nconsole.log(user.address.city, deep.address.city);',
+      code: 'const user = { name: "Ada", address: { city: "London" } };\nconst copy = { ...user };\ncopy.name = "Grace";\ncopy.address.city = "Paris";\nconsole.log(user.name);\nconsole.log(user.address.city);\nconsole.log(copy.address === user.address);',
       steps: [
         { line: 1, say: 'An object with a nested `address` object.', vars: { user: '{ name: "Ada", address: { city: "London" } }' } },
         { line: 2, say: 'Spread makes a new outer object. Its `address` is the same object as `user.address`.', vars: { user: '{ name: "Ada", address: { city: "London" } }', copy: '{ name: "Ada", address: { city: "London" } }' } },
@@ -764,21 +904,50 @@ const copying: Lesson = {
         { line: 5, say: 'The original name is safe.', vars: { user: '{ name: "Ada", address: { city: "Paris" } }', copy: '{ name: "Grace", address: { city: "Paris" } }' }, out: 'Ada' },
         { line: 6, say: 'But the original city changed!', vars: { user: '{ name: "Ada", address: { city: "Paris" } }', copy: '{ name: "Grace", address: { city: "Paris" } }' }, out: 'Paris' },
         { line: 7, say: 'Proof: both point at the very same `address` object.', vars: { user: '{ name: "Ada", address: { city: "Paris" } }', copy: '{ name: "Grace", address: { city: "Paris" } }' }, out: 'true' },
-        { line: 8, say: '`structuredClone` copies everything, nested objects too.', vars: { user: '{ name: "Ada", address: { city: "Paris" } }', deep: '{ name: "Ada", address: { city: "Paris" } }' } },
-        { line: 9, say: 'Change the deep copy\'s city. It has its own `address`.', vars: { user: '{ name: "Ada", address: { city: "Paris" } }', deep: '{ name: "Ada", address: { city: "Rome" } }' } },
-        { line: 10, say: 'The original is untouched this time.', vars: { user: '{ name: "Ada", address: { city: "Paris" } }', deep: '{ name: "Ada", address: { city: "Rome" } }' }, out: 'Paris Rome' },
       ],
-    },
-    {
-      kind: 'text',
-      heading: 'Copy only the part you change',
-      body: 'A deep copy copies everything, even parts you never touch. Often you only need a new version of one nested object.\n\nSpread each level on the path to your change: `{ ...user, address: { ...user.address, city: "Paris" } }`. The rest is shared, which is fine, because nobody changes it.',
     },
     {
       kind: 'callout',
       tone: 'warning',
-      title: 'Spread is shallow, every time',
-      body: '`{ ...obj }` and `[...list]` copy one level only. Nested objects and arrays are still shared.\n\nIf you will change something nested, copy that level too, or use `structuredClone`.',
+      title: 'Lists work the same way',
+      body: '`[...list]` copies one level only, too. Say `list` is `[[1, 2], [3, 4]]`, and `copy` is `[...list]`.\n\n- `copy[0][0] = 99` changes an inner list. It is shared, so `list` sees the 99.\n- `copy[1] = [0, 0]` puts a new list into `copy` only. `list` stays the same.',
+    },
+    {
+      kind: 'text',
+      heading: 'Copying everything: a deep copy',
+      body: 'Sometimes you want nothing to be shared, however deep it lies. That is a [[deep copy]].\n\nJavaScript has a ready-made function for it, with a long name: [[structuredClone]].',
+    },
+    {
+      kind: 'code',
+      heading: 'structuredClone in action',
+      language: 'js',
+      code: 'const user = { name: "Ada", address: { city: "London" } };\n\nconst deep = structuredClone(user);\ndeep.address.city = "Rome";\n\nconsole.log(user.address.city);                // London\nconsole.log(deep.address.city);                // Rome\nconsole.log(deep.address === user.address);    // false',
+      caption: 'The deep copy has its own `address`. This time the original is safe.',
+    },
+    {
+      kind: 'text',
+      heading: 'Copy only the part you change',
+      body: 'A deep copy copies everything, even parts you never touch. Often you only need a new version of one nested object.\n\nSo you copy each level on the way to your change, and share the rest. Start with the inner object. Then make the outer one.',
+    },
+    {
+      kind: 'trace',
+      heading: 'A new city, step by step',
+      intro: 'Ada moves house. The old `user` must stay as it is.',
+      code: 'const user = { name: "Ada", address: { city: "London", zip: "N1" } };\nconst newAddress = { ...user.address, city: "Paris" };\nconst moved = { ...user, address: newAddress };\nconsole.log(user.address.city);\nconsole.log(moved.address.city);\nconsole.log(moved.name);',
+      steps: [
+        { line: 1, say: 'The original user, with an address inside.', vars: { user: '{ name: "Ada", address: { city: "London", zip: "N1" } }' } },
+        { line: 2, say: 'First the inner object: copy the address, and replace the city.', vars: { user: '{ name: "Ada", address: { city: "London", zip: "N1" } }', newAddress: '{ city: "Paris", zip: "N1" }' } },
+        { line: 3, say: 'Then the outer object: copy the user, and replace the address.', vars: { user: '{ name: "Ada", address: { city: "London", zip: "N1" } }', newAddress: '{ city: "Paris", zip: "N1" }', moved: '{ name: "Ada", address: { city: "Paris", zip: "N1" } }' } },
+        { line: 4, say: 'The original still says London.', vars: { user: '{ name: "Ada", address: { city: "London", zip: "N1" } }', moved: '{ name: "Ada", address: { city: "Paris", zip: "N1" } }' }, out: 'London' },
+        { line: 5, say: 'The new user lives in Paris.', vars: { user: '{ name: "Ada", address: { city: "London", zip: "N1" } }', moved: '{ name: "Ada", address: { city: "Paris", zip: "N1" } }' }, out: 'Paris' },
+        { line: 6, say: 'Everything else came along.', vars: { user: '{ name: "Ada", address: { city: "London", zip: "N1" } }', moved: '{ name: "Ada", address: { city: "Paris", zip: "N1" } }' }, out: 'Ada' },
+      ],
+    },
+    {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'The same in one line',
+      body: 'Programmers often write both steps together:\n\n`{ ...user, address: { ...user.address, city: "Paris" } }`\n\nRead it from the inside out: a new address, inside a new user. Two lines are just as good.',
     },
     {
       kind: 'text',
@@ -808,6 +977,28 @@ const copying: Lesson = {
     'Many surprise bugs come from two parts of an app sharing one nested object without knowing it.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'first-copies',
+      title: 'Three Dots',
+      brief: 'A warm-up. Make three copies with spread, and repair one that is not a copy at all.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `const copy = { ...user };`. Job 2: `const older = { ...user, age: 37 };`.',
+        'Job 3: `const more = [...scores, 5];`.',
+        'Job 4: change the right side of the equals sign to `[...scores]`.',
+      ],
+      starterCode: 'const user = { name: "Ada", age: 36 };\nconst scores = [7, 3];\n\n// 1. Make a const called copy: a copy of user.\n\n// 2. Make a const called older: a copy of user in which the age is 37.\n\n// 3. Make a const called more: all the scores, and then a 5.\n\n// 4. This only gives scores a second name, so the 100 lands in scores too.\n//    Change the next line, so that backup is a real copy.\nconst backup = scores;\nbackup.push(100);\n',
+      tests: [
+        check('t1', 'copy is a new object that looks like user', 'if (typeof copy === "undefined") throw new Error("There is no copy yet."); if (copy === user) throw new Error("copy is the same object as user, with a second name."); if (copy.name !== "Ada" || copy.age !== 36) throw new Error("copy is " + JSON.stringify(copy));'),
+        check('t2', 'older is 37, and user is still 36', 'if (typeof older === "undefined") throw new Error("There is no older yet."); if (older.name !== "Ada" || older.age !== 37) throw new Error("older is " + JSON.stringify(older)); if (user.age !== 36) throw new Error("user changed. Its age is " + user.age + ".");'),
+        check('t3', 'more holds 7, 3 and 5', 'if (typeof more === "undefined") throw new Error("There is no more yet."); const got = JSON.stringify(more); if (got !== "[7,3,5]") throw new Error("more is " + got);'),
+        check('t4', 'The 100 is in backup, and not in scores', 'if (!backup.includes(100)) throw new Error("There is no 100 in backup. Keep the line with push."); const got = JSON.stringify(scores); if (got !== "[7,3]") throw new Error("scores is " + got);'),
+      ],
+      solution: 'const user = { name: "Ada", age: 36 };\nconst scores = [7, 3];\n\nconst copy = { ...user };\nconst older = { ...user, age: 37 };\nconst more = [...scores, 5];\n\nconst backup = [...scores];\nbackup.push(100);',
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'quiz',
       id: 'copying-check',
@@ -878,16 +1069,17 @@ const copying: Lesson = {
       difficulty: 3,
       xp: 140,
       hints: [
-        'Spread the outer object, and spread `address` too: `{ ...user, address: { ...user.address, city: city } }`.',
+        'Do it in two steps, as in the walk-through: first a new address, then a new user that holds it.',
+        'Step 1: `const newAddress = { ...user.address, city: city };`. Step 2: `return { ...user, address: newAddress };`.',
         'For `cloneTeam`, one call does it: `return structuredClone(team);`.',
       ],
       starterCode: '// 1. withCity(user, city): give back a NEW user with the new city.\n//    The original user, and its address, must not change.\nfunction withCity(user, city) {\n  user.address.city = city;   // this changes the original! fix it\n  return user;\n}\n\n// 2. cloneTeam(team): give back a deep copy that shares nothing with team.\nfunction cloneTeam(team) {\n  // your code here\n}\n\nconst ada = { name: "Ada", address: { city: "London" } };\nconst moved = withCity(ada, "Paris");\nconsole.log(ada.address.city, moved.address.city);   // London Paris\n',
       tests: [
-        { id: 't1', description: 'withCity gives back a user with the new city', assert: 'withCity({ name: "Ada", address: { city: "London" } }, "Paris").address.city === "Paris"' },
-        { id: 't2', description: 'The original user\'s city does not change', assert: '(() => { const u = { name: "Ada", address: { city: "London" } }; withCity(u, "Paris"); return u.address.city === "London"; })()' },
-        { id: 't3', description: 'The result is a new object, with a new address object', assert: '(() => { const u = { name: "Ada", address: { city: "London" } }; const r = withCity(u, "Paris"); return r !== u && r.address !== u.address; })()' },
-        { id: 't4', description: 'Other properties are kept', assert: '(() => { const u = { name: "Ada", address: { city: "London", street: "Main St" } }; const r = withCity(u, "Paris"); return r.name === "Ada" && r.address.street === "Main St"; })()' },
-        { id: 't5', description: 'cloneTeam makes a deep copy: changing the copy\'s members leaves the original alone', assert: '(() => { const t = { name: "Owls", members: [{ name: "Ada" }] }; const c = cloneTeam(t); c.members[0].name = "Bob"; c.members.push({ name: "Cy" }); return t.members.length === 1 && t.members[0].name === "Ada" && c.name === "Owls"; })()' },
+        check('t1', 'withCity gives back a user with the new city', `${MOVE} if (r.address.city !== "Paris") throw new Error("The city of the new user is " + r.address.city + ".");`),
+        check('t2', 'The original user\'s city does not change', `${MOVE} if (u.address.city !== "London") throw new Error("The original user lives in " + u.address.city + " now.");`),
+        check('t3', 'The result is a new object, with a new address object', `${MOVE} if (r === u) throw new Error("It gave back the original user, not a new one."); if (r.address === u.address) throw new Error("The user is new, but both share one address.");`),
+        check('t4', 'Other properties are kept', `${MOVE} if (r.name !== "Ada") throw new Error("The name of the new user is " + r.name + "."); if (r.address.street !== "Main St") throw new Error("The street of the new user is " + r.address.street + ".");`),
+        check('t5', 'cloneTeam makes a deep copy: changing the copy\'s members leaves the original alone', 'const t = { name: "Owls", members: [{ name: "Ada" }] }; const c = cloneTeam(t); if (c === undefined) throw new Error("cloneTeam gave back undefined. Is there a return?"); if (c === t) throw new Error("It gave back the original team, not a copy."); if (c.name !== "Owls" || !Array.isArray(c.members)) throw new Error("The copy is " + JSON.stringify(c)); if (c.members === t.members || c.members[0] === t.members[0]) throw new Error("The copy and the original still share their members.");'),
       ],
       solution: 'function withCity(user, city) {\n  return { ...user, address: { ...user.address, city: city } };\n}\n\nfunction cloneTeam(team) {\n  return structuredClone(team);\n}\n\nconst ada = { name: "Ada", address: { city: "London" } };\nconst moved = withCity(ada, "Paris");\nconsole.log(ada.address.city, moved.address.city);',
       solutionAfterAttempts: 3,
@@ -900,8 +1092,11 @@ const copying: Lesson = {
 /* js.immutability                                                      */
 /* ================================================================== */
 
+/** Starts a check of the to-do functions: a and b are locked to-dos in a locked list. `go` explains what a locked list means. */
+const TODOS = 'const a = Object.freeze({ text: "a", done: false }); const b = Object.freeze({ text: "b", done: false }); const list = Object.freeze([a, b]); const go = (f) => { let r; try { r = f(); } catch (e) { throw new Error(/extensible|read only|delete|redefine/i.test(e.message) ? "Your function tries to change the old list, or a to-do in it." : e.message); } if (!Array.isArray(r)) throw new Error("It gave back " + r + ". Is there a return?"); return r; };';
+
 const immutability: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Update objects and arrays by making new versions instead of changing them.' },
     { id: 'o2', text: 'Tell array methods that change the array from ones that give back a new one.' },
@@ -941,31 +1136,66 @@ const immutability: Lesson = {
     {
       kind: 'trace',
       heading: 'A new version of a cart',
-      intro: 'Line 2 builds a new cart with one more item. Then line 6 tries to change a frozen object.',
-      code: 'const cart = { owner: "Ada", items: ["pen"] };\nconst next = { ...cart, items: [...cart.items, "cup"] };\nconsole.log(cart.items);\nconsole.log(next.items);\nconsole.log(cart === next, cart.owner === next.owner);\nconst locked = Object.freeze({ owner: "Ada" });\nlocked.owner = "Bob";',
+      intro: 'Line 2 builds a new cart with one more item. Watch the old cart stay the same.',
+      code: 'const cart = { owner: "Ada", items: ["pen"] };\nconst next = { ...cart, items: [...cart.items, "cup"] };\nconsole.log(cart.items);\nconsole.log(next.items);\nconsole.log(cart === next, cart.owner === next.owner);',
       steps: [
         { line: 1, say: 'The original cart.', vars: { cart: '{ owner: "Ada", items: [ "pen" ] }' } },
         { line: 2, say: 'A new cart, with a new items array: the old items plus "cup".', vars: { cart: '{ owner: "Ada", items: [ "pen" ] }', next: '{ owner: "Ada", items: [ "pen", "cup" ] }' } },
         { line: 3, say: 'The old cart is unchanged.', vars: { cart: '{ owner: "Ada", items: [ "pen" ] }', next: '{ owner: "Ada", items: [ "pen", "cup" ] }' }, out: '[ "pen" ]' },
         { line: 4, say: 'The new cart has both items.', vars: { cart: '{ owner: "Ada", items: [ "pen" ] }', next: '{ owner: "Ada", items: [ "pen", "cup" ] }' }, out: '[ "pen", "cup" ]' },
         { line: 5, say: 'They are different objects, so `cart === next` is false. That tells you something changed.', vars: { cart: '{ owner: "Ada", items: [ "pen" ] }', next: '{ owner: "Ada", items: [ "pen", "cup" ] }' }, out: 'false true' },
-        { line: 6, say: '`Object.freeze` locks this object.', vars: { cart: '{ owner: "Ada", items: [ "pen" ] }', next: '{ owner: "Ada", items: [ "pen", "cup" ] }', locked: '{ owner: "Ada" }' } },
-        { line: 7, say: 'Changing a frozen object stops the program with a TypeError.', vars: { cart: '{ owner: "Ada", items: [ "pen" ] }', next: '{ owner: "Ada", items: [ "pen", "cup" ] }', locked: '{ owner: "Ada" }' }, out: 'TypeError: Cannot assign to read only property \'owner\' of object \'#<Object>\' (line 7)' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'Changing one item: the long way',
+      language: 'js',
+      code: 'const list = ["milk", "bread", "tea"];\n\nconst next = [];\nfor (let i = 0; i < list.length; i++) {\n  if (i === 1) {\n    next.push("butter");   // the one that changes\n  } else {\n    next.push(list[i]);    // all the others\n  }\n}\n\nconsole.log(next);         // [ "milk", "butter", "tea" ]',
+      caption: 'Go through the old list and build a new one. Only the item at index 1 is replaced.',
+    },
+    {
+      kind: 'code',
+      heading: 'The short way: map also tells you the index',
+      language: 'js',
+      code: 'const list = ["milk", "bread", "tea"];\n\nconst next = list.map((item, i) => (i === 1 ? "butter" : item));\nconsole.log(next);    // [ "milk", "butter", "tea" ]\n\nconst fewer = list.filter((item, i) => i !== 1);\nconsole.log(fewer);   // [ "milk", "tea" ]',
+      caption: '`map` and `filter` hand your function two things: the item and its index. Until now you used only the first. Read line 3 as: "at index 1 give back butter, otherwise the item itself".',
+    },
+    {
+      kind: 'code',
+      heading: 'Changing one object in a list',
+      language: 'js',
+      code: 'const pets = [\n  { name: "Rex", fed: false },\n  { name: "Mia", fed: false },\n];\n\nconst next = pets.map((pet, i) => {\n  if (i === 0) {\n    return { ...pet, fed: true };   // a changed copy of Rex\n  }\n  return pet;                       // Mia: the same object as before\n});\n\nconsole.log(pets[0].fed, next[0].fed);   // false true\nconsole.log(pets[1] === next[1]);        // true',
+      caption: 'Two levels change, so two things are new: the list, and the object for Rex. With curly brackets after the arrow, you need the word `return`.',
     },
     {
       kind: 'steps',
       heading: 'Array methods: which ones change the array?',
       steps: [
-        { title: 'These change the array itself', detail: '`push`, `pop`, `shift`, `unshift`, `splice`, `sort` and `reverse`.' },
-        { title: 'These give back a new array', detail: '`map`, `filter`, `slice`, `concat` and spread `[...list]`.' },
-        { title: 'New versions of old favourites', detail: '`toSorted()` and `toReversed()` work like `sort()` and `reverse()`, but give back a new array.' },
+        { title: 'These change the array itself', detail: '`push`, `pop`, `shift`, `unshift` and `sort`. Two more are `reverse()`, which turns the order around, and `splice(2, 1)`, which cuts out one item at index 2.' },
+        { title: 'These give back a new array', detail: '`map`, `filter`, `slice` and spread `[...list]`.' },
+        { title: 'New versions of old favourites', detail: '`toSorted()` and `toReversed()` work like `sort()` and `reverse()`, but give back a new array. The original keeps its order.' },
       ],
     },
     {
       kind: 'text',
       heading: 'Spotting a change quickly',
       body: 'Imagine an app that redraws the screen when its data changes. How does it know?\n\nComparing every value inside a big object is slow. But if updates always make new objects, one check is enough: `old !== next`. A different object means something changed.\n\nIf code changes the old object in place, `old === next` stays true. The app thinks nothing happened, and the screen shows stale data.',
+    },
+    {
+      kind: 'text',
+      heading: 'A lock for objects',
+      body: 'So far, "never change it" is only a rule that you follow yourself. [[Object.freeze]] makes JavaScript enforce it. You hand it an object, and it gives back the same object, locked.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Trying to change a frozen object',
+      intro: 'Reading still works. Writing does not.',
+      code: 'const locked = Object.freeze({ owner: "Ada" });\nconsole.log(locked.owner);\nlocked.owner = "Bob";',
+      steps: [
+        { line: 1, say: 'Make an object and lock it.', vars: { locked: '{ owner: "Ada" }' } },
+        { line: 2, say: 'Anyone may read it.', vars: { locked: '{ owner: "Ada" }' }, out: 'Ada' },
+        { line: 3, say: 'Changing it stops the program with a TypeError. "Read only" means: you may look, but not write.', vars: { locked: '{ owner: "Ada" }' }, out: 'TypeError: Cannot assign to read only property \'owner\' of object \'#<Object>\' (line 3)' },
+      ],
     },
     {
       kind: 'callout',
@@ -997,6 +1227,29 @@ const immutability: Lesson = {
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'new-versions',
+      title: 'Four New Versions',
+      brief: 'A warm-up. Make new versions of a list and an object. The originals must stay as they are.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: spread the cart into a new array, and add "bag" after it.',
+        'Job 2: `cart.filter((item) => item !== "cup")`. Job 3: `cart.toSorted()`.',
+        'Job 4: `const winner = { ...user, points: 15 };`.',
+      ],
+      starterCode: 'const cart = ["pen", "cup", "book"];\nconst user = { name: "Ada", points: 10 };\n\n// 1. Make a const called added: the cart with "bag" at the end.\n\n// 2. Make a const called fewer: the cart without "cup".\n\n// 3. Make a const called sorted: the cart in order from a to z.\n//    Careful: sort() would change the cart itself.\n\n// 4. Make a const called winner: a new version of user with 15 points.\n',
+      tests: [
+        check('t1', 'added holds pen, cup, book and bag', 'if (typeof added === "undefined") throw new Error("There is no added yet."); const got = JSON.stringify(added); if (got !== JSON.stringify(["pen", "cup", "book", "bag"])) throw new Error("added is " + got);'),
+        check('t2', 'fewer holds pen and book', 'if (typeof fewer === "undefined") throw new Error("There is no fewer yet."); const got = JSON.stringify(fewer); if (got !== JSON.stringify(["pen", "book"])) throw new Error("fewer is " + got);'),
+        check('t3', 'sorted holds book, cup and pen', 'if (typeof sorted === "undefined") throw new Error("There is no sorted yet."); const got = JSON.stringify(sorted); if (got !== JSON.stringify(["book", "cup", "pen"])) throw new Error("sorted is " + got);'),
+        check('t4', 'winner is Ada with 15 points', 'if (typeof winner === "undefined") throw new Error("There is no winner yet."); if (winner.name !== "Ada" || winner.points !== 15) throw new Error("winner is " + JSON.stringify(winner));'),
+        check('t5', 'cart and user are still the same', 'if (JSON.stringify(cart) !== JSON.stringify(["pen", "cup", "book"])) throw new Error("The cart changed. It is " + JSON.stringify(cart)); if (user.points !== 10) throw new Error("user changed. It has " + user.points + " points.");'),
+      ],
+      solution: 'const cart = ["pen", "cup", "book"];\nconst user = { name: "Ada", points: 10 };\n\nconst added = [...cart, "bag"];\nconst fewer = cart.filter((item) => item !== "cup");\nconst sorted = cart.toSorted();\nconst winner = { ...user, points: 15 };',
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'quiz',
       id: 'immutability-check',
       title: 'New Version or Same Object?',
@@ -1010,14 +1263,14 @@ const immutability: Lesson = {
           id: 'q1', type: 'fill', style: 'predict-output',
           prompt: 'What does this print?',
           code: 'const scores = [3, 1, 2];\nconst sorted = scores.sort();\nconsole.log(scores);',
-          accept: ['[ 1, 2, 3 ]', '[1, 2, 3]', '[1,2,3]'],
+          accept: ['[ 1, 2, 3 ]', '[1, 2, 3]', '[1,2,3]', '1, 2, 3', '1 2 3'],
           explanation: '`sort` changes `scores` itself. `sorted` and `scores` are the same array.',
         },
         {
           id: 'q2', type: 'fill', style: 'predict-output',
           prompt: 'What does this print?',
           code: 'const scores = [3, 1, 2];\nconst sorted = scores.toSorted();\nconsole.log(scores, sorted);',
-          accept: ['[ 3, 1, 2 ] [ 1, 2, 3 ]', '[3, 1, 2] [1, 2, 3]', '[3,1,2] [1,2,3]'],
+          accept: ['[ 3, 1, 2 ] [ 1, 2, 3 ]', '[3, 1, 2] [1, 2, 3]', '[3,1,2] [1,2,3]', '[ 3, 1, 2 ], [ 1, 2, 3 ]', '[3, 1, 2], [1, 2, 3]', '[3,1,2], [1,2,3]', '[3,1,2],[1,2,3]', '[3,1,2][1,2,3]'],
           explanation: '`toSorted` gives back a new, sorted array. The original keeps its order.',
         },
         {
@@ -1067,15 +1320,15 @@ const immutability: Lesson = {
       xp: 160,
       hints: [
         'Add: `return [...list, { text: text, done: false }];`',
-        'Toggle: use `list.map((todo, i) => ...)`. For the matching index, give back `{ ...todo, done: !todo.done }`. Otherwise give back `todo` itself.',
+        'Toggle: use `list.map((todo, i) => ...)`, as with the pets in the lesson. For the matching index, give back `{ ...todo, done: !todo.done }`. Otherwise give back `todo` itself.',
         'Remove: `return list.filter((todo, i) => i !== index);`',
       ],
       starterCode: '// Each to-do looks like { text: "Buy milk", done: false }.\n// Never change list, or any to-do inside it. Give back a new list.\n\n// 1. addTodo: a new list with { text, done: false } added at the end.\nfunction addTodo(list, text) {\n  list.push({ text: text, done: false });\n  return list;\n}\n\n// 2. toggleTodo: a new list where the to-do at index has done flipped.\nfunction toggleTodo(list, index) {\n  list[index].done = !list[index].done;\n  return list;\n}\n\n// 3. removeTodo: a new list without the to-do at index.\nfunction removeTodo(list, index) {\n  list.splice(index, 1);\n  return list;\n}\n\nconst start = [{ text: "Buy milk", done: false }];\nconst next = addTodo(start, "Walk dog");\nconsole.log(start.length, next.length);   // 1 2\n',
       tests: [
-        { id: 't1', description: 'addTodo gives back a new list with the new to-do at the end', assert: '(() => { const list = Object.freeze([Object.freeze({ text: "a", done: false })]); const r = addTodo(list, "b"); return r.length === 2 && r[1].text === "b" && r[1].done === false && list.length === 1; })()' },
-        { id: 't2', description: 'toggleTodo flips done on a new copy of that to-do', assert: '(() => { const t = Object.freeze({ text: "a", done: false }); const list = Object.freeze([t]); const r = toggleTodo(list, 0); return r !== list && r[0].done === true && t.done === false; })()' },
-        { id: 't3', description: 'toggleTodo keeps the other to-dos as the very same objects', assert: '(() => { const a = Object.freeze({ text: "a", done: false }); const b = Object.freeze({ text: "b", done: false }); const r = toggleTodo(Object.freeze([a, b]), 0); return r[1] === b && r[0] !== a; })()' },
-        { id: 't4', description: 'removeTodo gives back a new list without that to-do', assert: '(() => { const list = Object.freeze([Object.freeze({ text: "a", done: false }), Object.freeze({ text: "b", done: false })]); const r = removeTodo(list, 0); return r.length === 1 && r[0].text === "b" && list.length === 2; })()' },
+        check('t1', 'addTodo gives back a new list with the new to-do at the end', `${TODOS} const r = go(() => addTodo(list, "c")); if (r.length !== 3) throw new Error("There were 2 to-dos. The new list has " + r.length + "."); if (!r[2] || r[2].text !== "c" || r[2].done !== false) throw new Error("The last to-do is " + JSON.stringify(r[2]));`),
+        check('t2', 'toggleTodo flips done on a new copy of that to-do', `${TODOS} const r = go(() => toggleTodo(list, 0)); if (r === list) throw new Error("It gave back the old list, not a new one."); if (!r[0] || r[0].done !== true || r[0].text !== "a") throw new Error("The to-do at index 0 is " + JSON.stringify(r[0])); const back = go(() => toggleTodo(Object.freeze([Object.freeze({ text: "a", done: true })]), 0)); if (back[0].done !== false) throw new Error("A to-do that was done should be false again.");`),
+        check('t3', 'toggleTodo keeps the other to-dos as the very same objects', `${TODOS} const r = go(() => toggleTodo(list, 0)); if (r.length !== 2) throw new Error("There were 2 to-dos. The new list has " + r.length + "."); if (r[1] !== b) throw new Error("The to-do at index 1 did not have to change, but it is a different object.");`),
+        check('t4', 'removeTodo gives back a new list without that to-do', `${TODOS} const r = go(() => removeTodo(list, 0)); if (r.length !== 1) throw new Error("One to-do should be left. The new list has " + r.length + "."); if (r[0] !== b) throw new Error("The wrong to-do was removed.");`),
       ],
       solution: 'function addTodo(list, text) {\n  return [...list, { text: text, done: false }];\n}\n\nfunction toggleTodo(list, index) {\n  return list.map((todo, i) => (i === index ? { ...todo, done: !todo.done } : todo));\n}\n\nfunction removeTodo(list, index) {\n  return list.filter((todo, i) => i !== index);\n}\n\nconst start = [{ text: "Buy milk", done: false }];\nconst next = addTodo(start, "Walk dog");\nconsole.log(start.length, next.length);',
       solutionAfterAttempts: 3,

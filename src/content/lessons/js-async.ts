@@ -1,4 +1,5 @@
-import type { Lesson, TopicId } from '../types';
+import type { CodeTest, Lesson, TopicId } from '../types';
+import { givesBack, holds, printsLine } from './fund-kit';
 
 /**
  * JavaScript & TypeScript Deep Dive, part 2: code that finishes later.
@@ -10,12 +11,26 @@ import type { Lesson, TopicId } from '../types';
  * (timers run on a virtual clock, so their order is real but no time passes).
  */
 
+/** A line that must be among the printed ones, wherever it stands. */
+const prints = (id: string, want: string, description = `The program prints: ${want}`): CodeTest => ({
+  id,
+  description,
+  assert: `(() => { if ($printed.includes(${JSON.stringify(want)})) return true; throw new Error($printed.length === 0 ? "The program printed nothing." : "The program printed: " + $printed.join(" | ")); })()`,
+});
+
+/** A value that must have arrived in the `results` list of the promise lab. */
+const arrived = (id: string, description: string, want: string | number): CodeTest => ({
+  id,
+  description,
+  assert: `(() => { if (results.includes(${JSON.stringify(want)})) return true; throw new Error(results.length === 0 ? "No value has arrived." : "These values arrived: " + results.join(", ")); })()`,
+});
+
 /* ================================================================== */
 /* js.callbacks                                                         */
 /* ================================================================== */
 
 const callbacks: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Pass a function to another function, without calling it.' },
     { id: 'o2', text: 'Write a function that takes a callback and calls it with a value.' },
@@ -50,13 +65,40 @@ const callbacks: Lesson = {
       kind: 'code',
       heading: 'Handing a function over',
       language: 'js',
-      code: 'function shout(text) {\n  return text.toUpperCase() + "!";\n}\n\nfunction twice(action, text) {\n  return action(text) + " " + action(text);\n}\n\nconsole.log(twice(shout, "hi"));   // HI! HI!',
-      caption: '`twice` receives `shout` in its parameter `action`. It calls `action(text)` two times. `twice` does not know or care what the function does.',
+      code: `function knock() {
+  console.log("Knock!");
+}
+
+function twice(action) {
+  action();          // the brackets are here: this is the call
+  action();
+}
+
+twice(knock);        // no brackets after knock: hand it over
+// Knock!
+// Knock!`,
+      caption: '`twice` receives `knock` in its parameter `action`. So inside `twice`, `action()` means `knock()`. `twice` does not know or care what the function does.',
+    },
+    {
+      kind: 'code',
+      heading: 'A callback that gets a value',
+      language: 'js',
+      code: `function applyTo(price, change) {
+  return change(price);      // call the callback, and hand back its result
+}
+
+function addTip(n) {
+  return n + 5;
+}
+
+console.log(applyTo(20, addTip));         // 25
+console.log(applyTo(20, (n) => n * 2));   // 40`,
+      caption: 'The function that **calls** the callback chooses the value for it. Here that is `price`. You can write a short arrow function right in the brackets, without giving it a name.',
     },
     {
       kind: 'text',
       heading: 'You have used callbacks already',
-      body: 'In `prices.map((p) => p * 2)`, the arrow function is a callback. `map` calls it once for every item.\n\nA function like `map`, which takes another function as an input, is called a [[higher-order function]]. They let one function do the boring part (going through a list) while your callback does the interesting part.',
+      body: 'In `prices.map((p) => p * 2)`, the arrow function is a callback. `map` calls it once for every item.\n\nA function like `map`, which takes another function as an input, is called a [[higher-order function]]. It does the boring part, such as going through a list. Your callback does the interesting part.',
     },
     {
       kind: 'trace',
@@ -75,6 +117,21 @@ const callbacks: Lesson = {
         { line: 7, say: '`greet` prints again.', vars: { name: '"Lin"' }, out: 'Hello, Lin' },
         { line: 10, say: 'The list is finished, so `each` ends. The last line runs.', vars: {}, out: 'Done' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'forEach: the ready-made version',
+      language: 'js',
+      code: `const names = ["Ada", "Lin"];
+
+names.forEach((name) => console.log("Hello, " + name));
+// Hello, Ada
+// Hello, Lin
+
+names.forEach((name, i) => console.log(i, name));
+// 0 Ada
+// 1 Lin`,
+      caption: 'Arrays have a method that works like `each`. It is called `forEach`. It hands over a second value too: the index of the item. A callback that does not need the index just leaves it out.',
     },
     {
       kind: 'text',
@@ -96,7 +153,7 @@ const callbacks: Lesson = {
     {
       kind: 'text',
       heading: 'Even a delay of 0 waits',
-      body: '`setTimeout(fn, 0)` does not mean "now". It means "as soon as possible, **after** the code that is running now has finished".\n\nSo a timer callback never runs in the middle of your other lines. All the lines of the script finish first. The next lesson shows exactly why.',
+      body: '`setTimeout(fn, 0)` does not mean "now". It means "as soon as possible, **after** the code that is running now has finished".\n\nSo a timer callback never runs in the middle of your other lines. All the lines of the script finish first. A later lesson shows exactly why.',
     },
     {
       kind: 'callout',
@@ -107,13 +164,41 @@ const callbacks: Lesson = {
     {
       kind: 'text',
       heading: 'Values that arrive later',
-      body: 'A function cannot `return` a value that does not exist yet. By the time a timer fires, the function that started it has long finished.\n\nInstead, the function takes a callback, and **passes the value to it** when it is ready:',
+      body: 'A function cannot `return` a value that does not exist yet. By the time a timer fires, the function that started it has long finished.\n\nFirst look at what goes wrong. Then see how a callback solves it.',
     },
     {
       kind: 'code',
+      heading: 'This does not work',
       language: 'js',
-      code: 'function cook(dish, onDone) {\n  setTimeout(() => {\n    onDone(dish + " is ready");   // hand the result over\n  }, 1000);\n}\n\ncook("Soup", (message) => {\n  console.log(message);           // Soup is ready (one second later)\n});',
-      caption: 'The caller says what to do with the result by passing `onDone`. `cook` calls it with the message when the soup is ready.',
+      code: `function cook(dish) {
+  setTimeout(() => {
+    return dish + " is ready";    // goes nowhere
+  }, 1000);
+}
+
+console.log(cook("Soup"));        // undefined`,
+      caption: 'The `return` belongs to the small arrow function inside, not to `cook`. `cook` itself has no `return`, and it is finished long before the soup is.',
+    },
+    {
+      kind: 'trace',
+      heading: 'This works: pass the value to a callback',
+      intro: 'The caller hands in a second function, `onDone`. It says what to do with the result.',
+      code: `function cook(dish, onDone) {
+  setTimeout(() => {
+    onDone(dish + " is ready");
+  }, 1000);
+}
+cook("Soup", (message) => {
+  console.log(message);
+});
+console.log("Setting the table");`,
+      steps: [
+        { line: 6, say: 'Call `cook`. "Soup" goes into `dish`. The arrow function goes into `onDone`, and nobody runs it yet.', vars: { dish: '"Soup"', onDone: 'the function from line 6' } },
+        { line: 2, say: '`setTimeout` notes the timer and finishes. Then `cook` is finished too.', vars: {} },
+        { line: 9, say: 'The script goes on at once.', vars: {}, out: 'Setting the table' },
+        { line: 3, say: 'One second later the timer fires. Now the value exists, so it is passed to `onDone`.', vars: { dish: '"Soup"', onDone: 'the function from line 6' } },
+        { line: 7, say: 'The callback runs, with the text in `message`.', vars: { message: '"Soup is ready"' }, out: 'Soup is ready' },
+      ],
     },
     {
       kind: 'callout',
@@ -145,6 +230,58 @@ const callbacks: Lesson = {
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'hand-it-over',
+      title: 'Hand It Over',
+      brief: 'A warm-up. Three short jobs with functions that get a function.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: write `action();` two times.',
+        'Job 2: `return change(n);`. You call the function that is in `change`.',
+        'Job 3: `setTimeout(() => console.log("Ding!"), 500);`. The function comes first, then the delay.',
+      ],
+      starterCode: `// 1. callTwice(action) calls the function it gets two times.
+function callTwice(action) {
+
+}
+
+// 2. applyTo(n, change) calls change with n, and gives back the result.
+function applyTo(n, change) {
+
+}
+
+callTwice(() => console.log("Knock!"));
+console.log(applyTo(5, (x) => x * 3));   // should print 15
+
+// 3. Below this note, use setTimeout to print "Ding!" after 500 milliseconds.
+
+console.log("Waiting...");
+`,
+      tests: [
+        { id: 't1', description: 'callTwice calls the function two times', assert: '(() => { let times = 0; callTwice(() => { times++; }); if (times !== 2) throw new Error("It called the function " + times + " times."); return true; })()' },
+        givesBack('t2', 'applyTo(5, (x) => x * 3)', 15),
+        givesBack('t3', 'applyTo("Ada", (x) => "Hi " + x)', 'Hi Ada'),
+        { id: 't4', description: '"Ding!" is printed once, and after "Waiting..."', assert: '(() => { const times = $printed.filter((x) => x === "Ding!").length; if (times !== 1) throw new Error("Ding! was printed " + times + " times."); if ($printed.indexOf("Ding!") < $printed.indexOf("Waiting...")) throw new Error("Ding! came before Waiting... Is it inside the setTimeout?"); return true; })()' },
+      ],
+      solution: `function callTwice(action) {
+  action();
+  action();
+}
+
+function applyTo(n, change) {
+  return change(n);
+}
+
+callTwice(() => console.log("Knock!"));
+console.log(applyTo(5, (x) => x * 3));
+
+setTimeout(() => console.log("Ding!"), 500);
+
+console.log("Waiting...");`,
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'quiz',
       id: 'callbacks-check',
       title: 'Call Me Later',
@@ -158,7 +295,7 @@ const callbacks: Lesson = {
           id: 'q1', type: 'fill', style: 'predict-output',
           prompt: 'What does this print? Type each printed line, with a space between them.',
           code: 'console.log("A");\nsetTimeout(() => console.log("B"), 0);\nconsole.log("C");',
-          accept: ['A C B', 'A, C, B', 'ACB'],
+          accept: ['A C B', 'A, C, B', 'A,C,B', 'ACB'],
           explanation: 'Even with a delay of 0, the timer callback waits until the current code has finished. So "C" prints before "B".',
         },
         {
@@ -172,7 +309,7 @@ const callbacks: Lesson = {
           id: 'q3', type: 'fill', style: 'predict-output',
           prompt: 'What does this print? Type each printed line, with a space between them.',
           code: 'setTimeout(() => console.log("slow"), 200);\nsetTimeout(() => console.log("fast"), 50);\nconsole.log("now");',
-          accept: ['now fast slow', 'now, fast, slow'],
+          accept: ['now fast slow', 'now, fast, slow', 'now,fast,slow'],
           explanation: '"now" prints first: it is not in a timer. Then the 50 ms timer fires before the 200 ms one.',
         },
         {
@@ -227,11 +364,11 @@ const callbacks: Lesson = {
       ],
       starterCode: '// 1. forEachItem(list, action): call action(item, index) for every item, in order.\nfunction forEachItem(list, action) {\n  // your code here\n}\n\n// 2. delayed(message, ms, onDone): after ms milliseconds, call onDone(message).\nfunction delayed(message, ms, onDone) {\n  // your code here\n}\n\n// These lines check your work. Leave them as they are.\nlet later = "";\ndelayed("Ding!", 100, (text) => {\n  later = text;\n});\nconst rightAway = later;   // should still be "" here\n\nforEachItem(["a", "b"], (item, i) => console.log(i, item));\n',
       tests: [
-        { id: 't1', description: 'forEachItem calls the callback once for each item, in order', assert: '(() => { const seen = []; forEachItem(["x", "y", "z"], (item) => seen.push(item)); return seen.join() === "x,y,z"; })()' },
-        { id: 't2', description: 'forEachItem passes the index as the second input', assert: '(() => { const seen = []; forEachItem(["x", "y"], (item, i) => seen.push(i)); return seen.join() === "0,1"; })()' },
-        { id: 't3', description: 'forEachItem never calls the callback for an empty list', assert: '(() => { let calls = 0; forEachItem([], () => calls++); return calls === 0; })()' },
-        { id: 't4', description: 'delayed calls the callback with the message', assert: 'later === "Ding!"' },
-        { id: 't5', description: 'delayed waits: the callback is not called straight away', assert: 'rightAway === ""' },
+        { id: 't1', description: 'forEachItem calls the callback once for each item, in order', assert: '(() => { const seen = []; forEachItem(["x", "y", "z"], (item) => seen.push(item)); if (seen.length === 0) throw new Error("The callback was never called."); if (seen.join() !== "x,y,z") throw new Error("With x, y and z, the callback got: " + seen.join(", ")); return true; })()' },
+        { id: 't2', description: 'forEachItem passes the index as the second input', assert: '(() => { const seen = []; forEachItem(["x", "y"], (item, i) => seen.push(i)); if (seen.length === 0) throw new Error("The callback was never called."); if (seen.join() !== "0,1") throw new Error("For two items, the second inputs were: " + seen.map((i) => String(i)).join(", ")); return true; })()' },
+        { id: 't3', description: 'forEachItem never calls the callback for an empty list', assert: '(() => { let calls = 0; forEachItem([], () => calls++); if (calls !== 0) throw new Error("The callback was called " + calls + " times."); return true; })()' },
+        { id: 't4', description: 'delayed calls the callback with the message', assert: '(() => { if (later === "") throw new Error("The callback was never called with a message."); if (later !== "Ding!") throw new Error("The callback got: " + later); return true; })()' },
+        { id: 't5', description: 'delayed waits: the callback is not called straight away', assert: '(() => { if (rightAway !== "") throw new Error("The callback ran at once. Call onDone inside the setTimeout."); return true; })()' },
       ],
       solution: 'function forEachItem(list, action) {\n  for (let i = 0; i < list.length; i++) {\n    action(list[i], i);\n  }\n}\n\nfunction delayed(message, ms, onDone) {\n  setTimeout(() => {\n    onDone(message);\n  }, ms);\n}\n\nlet later = "";\ndelayed("Ding!", 100, (text) => {\n  later = text;\n});\nconst rightAway = later;\n\nforEachItem(["a", "b"], (item, i) => console.log(i, item));',
       solutionAfterAttempts: 3,
@@ -245,7 +382,7 @@ const callbacks: Lesson = {
 /* ================================================================== */
 
 const eventLoop: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Explain why JavaScript runs only one piece of code at a time.' },
     { id: 'o2', text: 'Describe how a timer callback travels from the timer, to the task queue, to the call stack.' },
@@ -275,7 +412,7 @@ const eventLoop: Lesson = {
     {
       kind: 'text',
       heading: 'One thing at a time',
-      body: 'JavaScript has one [[call stack]]. Only the function on top of it is running. Nothing else can happen until it finishes.\n\nSo who counts down a timer while your code runs? Not JavaScript. The **browser** keeps the timer, outside your code. JavaScript just hands it the callback and moves on.',
+      body: 'JavaScript has one [[call stack]]. Only the function on top of it is running. Nothing else can happen until it finishes. Programmers say that JavaScript has a single [[thread]].\n\nSo who counts down a timer while your code runs? Not JavaScript. The **browser** keeps the timer, outside your code. JavaScript just hands it the callback and moves on.',
     },
     {
       kind: 'steps',
@@ -324,11 +461,26 @@ const eventLoop: Lesson = {
       body: 'Do not "wait" with a loop that just counts until time passes. It keeps the stack busy, so nothing else can run, including the timer you are waiting for.\n\nTo wait, use `setTimeout`. To do a huge job, split it into small pieces, with a `setTimeout` between them. Clicks can then slip in between the pieces.',
     },
     {
-      kind: 'code',
+      kind: 'trace',
       heading: 'Splitting a big job into pieces',
-      language: 'js',
-      code: 'function processPiece(items, start) {\n  const end = Math.min(start + 100, items.length);\n  for (let i = start; i < end; i++) {\n    handle(items[i]);                     // do 100 items\n  }\n  if (end < items.length) {\n    setTimeout(() => processPiece(items, end), 0);   // the rest, later\n  }\n}',
-      caption: 'Each piece handles 100 items, then steps aside. Waiting clicks run before the next piece starts.',
+      intro: 'This job has three pieces. Each piece asks for the next one with a timer. Imagine that line 8 is a visitor who clicks a button.',
+      code: `function work(piece) {
+  console.log("Piece " + piece);
+  if (piece < 3) {
+    setTimeout(() => work(piece + 1), 0);
+  }
+}
+work(1);
+setTimeout(() => console.log("Click answered"), 0);`,
+      steps: [
+        { line: 2, say: '`work(1)` does the first piece. In a real program, this could be 100 rows of a long list.', vars: { 'call stack': 'main script → work(1)', 'task queue': '(empty)' }, out: 'Piece 1' },
+        { line: 4, say: 'It does not go on with piece 2. It puts piece 2 into the queue and steps aside.', vars: { 'call stack': 'main script → work(1)', 'task queue': 'piece 2' } },
+        { line: 8, say: 'Somebody clicks. The click joins the queue behind piece 2. Now the script is finished.', vars: { 'call stack': 'main script', 'task queue': 'piece 2, click' } },
+        { line: 2, say: 'The stack is empty, so the oldest job runs.', vars: { 'call stack': 'work(2)', 'task queue': 'click' }, out: 'Piece 2' },
+        { line: 4, say: 'Piece 3 joins the queue, **behind** the click.', vars: { 'call stack': 'work(2)', 'task queue': 'click, piece 3' } },
+        { line: 8, say: 'The click gets its turn in the middle of the big job. The page feels alive.', vars: { 'call stack': 'click', 'task queue': 'piece 3' }, out: 'Click answered' },
+        { line: 2, say: 'The last piece. Nothing is left to do after it.', vars: { 'call stack': 'work(3)', 'task queue': '(empty)' }, out: 'Piece 3' },
+      ],
     },
     {
       kind: 'summary',
@@ -354,6 +506,46 @@ const eventLoop: Lesson = {
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'timer-lineup',
+      title: 'Who Speaks First?',
+      brief: 'A warm-up. Add three timers to a program. Before each run, guess the order of the lines.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `setTimeout(() => console.log("Timer"), 0);`.',
+        'Jobs 2 and 3 look the same, with 200 and 50 as the delay.',
+        'The finished program prints Start, End, Timer, Fast, Slow. The place in the code does not decide the order. The delay does.',
+      ],
+      starterCode: `console.log("Start");
+
+// 1. Here, set a timer that prints "Timer" after 0 milliseconds.
+
+// 2. Here, set a timer that prints "Slow" after 200 milliseconds.
+
+// 3. Here, set a timer that prints "Fast" after 50 milliseconds.
+
+console.log("End");
+`,
+      tests: [
+        printsLine('t1', 1, 'Start'),
+        printsLine('t2', 2, 'End', 'End comes second, before every timer'),
+        printsLine('t3', 3, 'Timer', 'Then comes Timer'),
+        printsLine('t4', 4, 'Fast', 'Then comes Fast'),
+        printsLine('t5', 5, 'Slow', 'Slow comes last'),
+      ],
+      solution: `console.log("Start");
+
+setTimeout(() => console.log("Timer"), 0);
+
+setTimeout(() => console.log("Slow"), 200);
+
+setTimeout(() => console.log("Fast"), 50);
+
+console.log("End");`,
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'quiz',
       id: 'event-loop-check',
       title: 'Whose Turn Is It?',
@@ -367,14 +559,14 @@ const eventLoop: Lesson = {
           id: 'q1', type: 'fill', style: 'predict-output',
           prompt: 'What does this print? Type each printed line, with a space between them.',
           code: 'console.log(1);\nsetTimeout(() => console.log(2), 0);\nsetTimeout(() => console.log(3), 0);\nconsole.log(4);',
-          accept: ['1 4 2 3', '1, 4, 2, 3', '1423'],
+          accept: ['1 4 2 3', '1, 4, 2, 3', '1,4,2,3', '1423'],
           explanation: 'The script prints 1 and 4. Then the two callbacks run in the order they joined the queue: 2, then 3.',
         },
         {
           id: 'q2', type: 'fill', style: 'predict-output',
           prompt: 'What does this print? Type each printed line, with a space between them.',
           code: 'setTimeout(() => console.log("A"), 100);\nsetTimeout(() => {\n  console.log("B");\n  setTimeout(() => console.log("C"), 0);\n}, 10);\nconsole.log("D");',
-          accept: ['D B C A', 'D, B, C, A', 'DBCA'],
+          accept: ['D B C A', 'D, B, C, A', 'D,B,C,A', 'DBCA'],
           explanation: '"D" prints first. At 10 ms "B" runs and starts a new 0 ms timer, so "C" is ready long before the 100 ms timer prints "A".',
         },
         {
@@ -441,7 +633,7 @@ const eventLoop: Lesson = {
       difficulty: 3,
       xp: 140,
       hints: [
-        'When does line 10 run: before or after the timer callback?',
+        'The last line calls `show`. Does it run before or after the timer callback?',
         'Code that needs `userName` must run after the timer callback has set it.',
         'Move the `show(...)` call inside the timer callback, after the name is set.',
       ],
@@ -457,10 +649,10 @@ const eventLoop: Lesson = {
       ],
       buggyCode: 'const shown = [];\nfunction show(message) {\n  shown.push(message);\n}\n\nlet userName = "guest";\nsetTimeout(() => {\n  userName = "Ada";        // the name arrives a moment later\n}, 100);\nshow("Hello, " + userName);\n',
       tests: [
-        { id: 't1', description: 'The banner greets Ada by name', assert: 'shown[shown.length - 1] === "Hello, Ada"' },
-        { id: 't2', description: 'The banner is shown exactly once, never with "guest"', assert: 'shown.length === 1 && shown[0] === "Hello, Ada"' },
+        { id: 't1', description: 'The banner greets Ada by name', assert: '(() => { if (shown.length === 0) throw new Error("The banner was never shown."); const got = shown[shown.length - 1]; if (got !== "Hello, Ada") throw new Error("The banner says: " + got); return true; })()' },
+        { id: 't2', description: 'The banner is shown exactly once, never with "guest"', assert: '(() => { if (shown.length !== 1 || shown[0] !== "Hello, Ada") throw new Error("Times shown: " + shown.length + ". It said: " + shown.join(" | ")); return true; })()' },
       ],
-      rootCause: '`setTimeout` does not pause the script. Line 10 runs straight away, while `userName` is still "guest". The timer callback changes the name later, but nobody shows the banner again. Code that needs a value from a callback must run inside that callback.',
+      rootCause: '`setTimeout` does not pause the script. The last line runs straight away, while `userName` is still "guest". The timer callback changes the name later, but nobody shows the banner again. Code that needs a value from a callback must run inside that callback.',
       solution: 'const shown = [];\nfunction show(message) {\n  shown.push(message);\n}\n\nlet userName = "guest";\nsetTimeout(() => {\n  userName = "Ada";\n  show("Hello, " + userName);\n}, 100);',
       solutionAfterAttempts: 3,
     },
@@ -473,7 +665,7 @@ const eventLoop: Lesson = {
 /* ================================================================== */
 
 const promises: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Explain what a promise is, and name its three states.' },
     { id: 'o2', text: 'Make a promise with `new Promise`, and settle it with `resolve` or `reject`.' },
@@ -509,11 +701,57 @@ const promises: Lesson = {
       body: 'Callbacks work, but each step that waits for the one before goes **inside** its callback. Soon the code is nested five levels deep. Each level also needs its own error checks.\n\nA [[promise]] is a tidier tool for [[asynchronous]] code. It is an object that you get **now**, standing for a value that will arrive **later**. You attach what to do next to it.',
     },
     {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'Using comes before making',
+      body: 'Most of the time, somebody else makes the promise and you only use it. So start with `.then`. Making your own promise comes after that, and it feels strange to nearly everybody at first.',
+    },
+    {
       kind: 'code',
-      heading: 'Making a promise',
+      heading: 'Step 1: use a promise',
       language: 'js',
-      code: 'function wait(ms) {\n  return new Promise((resolve) => {\n    setTimeout(() => resolve("waited " + ms + " ms"), ms);\n  });\n}\n\nwait(500).then((message) => {\n  console.log(message);   // waited 500 ms\n});',
-      caption: '`new Promise` runs your function at once and hands it `resolve`. Calling `resolve(value)` fulfils the promise. `.then` says what to do with the value.',
+      code: `const order = Promise.resolve("Pizza");   // a promise that is ready at once
+
+order.then((food) => {
+  console.log("Got " + food);             // Got Pizza
+});`,
+      caption: '`Promise.resolve(value)` is the quickest way to get a promise to practise with. `.then` takes a callback and says: when the value is here, call this with it. `Promise.reject(error)` makes one that has already failed.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Step 2: make a promise',
+      intro: '`new Promise` takes a function. JavaScript runs that function at once, and hands it another function called `resolve`. Call `resolve(value)` when the value is ready.',
+      code: `console.log("Hungry");
+const order = new Promise((resolve) => {
+  console.log("Order taken");
+  setTimeout(() => resolve("Pizza"), 1000);
+});
+order.then((food) => console.log("Got " + food));
+console.log("Reading a book");`,
+      steps: [
+        { line: 1, say: 'Print the first line.', vars: {}, out: 'Hungry' },
+        { line: 3, say: 'Make a promise. The function inside it runs **at once**, not later.', vars: {}, out: 'Order taken' },
+        { line: 4, say: 'It starts a timer. `resolve` has not been called yet, so the promise is not ready.', vars: { order: 'a promise, not ready' } },
+        { line: 6, say: '`.then` notes what to do with the food. It does not wait.', vars: { order: 'a promise, not ready' } },
+        { line: 7, say: 'The script goes on.', vars: { order: 'a promise, not ready' }, out: 'Reading a book' },
+        { line: 4, say: 'One second later, the timer calls `resolve("Pizza")`. Now the promise has its value.', vars: { order: 'a promise with "Pizza"' } },
+        { line: 6, say: 'So the callback runs, with "Pizza" in `food`.', vars: { order: 'a promise with "Pizza"', food: '"Pizza"' }, out: 'Got Pizza' },
+      ],
+    },
+    {
+      kind: 'code',
+      heading: 'Step 3: a function that gives back a promise',
+      language: 'js',
+      code: `function wait(ms) {
+  return new Promise((resolve) => {
+    setTimeout(() => resolve("waited " + ms + " ms"), ms);
+  });
+}
+
+wait(500).then((message) => {
+  console.log(message);   // waited 500 ms
+});`,
+      caption: 'This is the usual shape. The function returns the promise straight away. The value comes later, through `resolve`, and not through `return`.',
     },
     {
       kind: 'text',
@@ -523,7 +761,7 @@ const promises: Lesson = {
     {
       kind: 'text',
       heading: 'then: the next step',
-      body: '`.then(fn)` says "when this promise is fulfilled, call `fn` with its value".\n\nThe clever part: `.then` gives back a **new** promise. Whatever `fn` returns becomes the value of that new promise. So you can line steps up, one after another, without nesting. This is a **chain**.\n\nIf `fn` returns another promise, the chain waits for it before moving on.',
+      body: '`.then(fn)` says "when this promise is fulfilled, call `fn` with its value".\n\nThe clever part: `.then` gives back a **new** promise. Whatever `fn` returns becomes the value of that new promise. So you can line steps up, one after another, without nesting. This is a **chain**.',
     },
     {
       kind: 'trace',
@@ -544,9 +782,23 @@ const promises: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'A step that takes time itself',
+      language: 'js',
+      code: `cook("Rice")
+  .then((food) => {
+    console.log(food);          // Rice cooked
+    return cook("Beans");       // give back another promise
+  })
+  .then((food) => {
+    console.log(food);          // Beans cooked (after another 100 ms)
+  });`,
+      caption: 'This uses `cook` from above. When a step returns a promise, the chain waits for it. The next step gets the value, not the promise.',
+    },
+    {
       kind: 'text',
       heading: 'When it goes wrong: catch',
-      body: 'Call `reject(new Error("..."))` when the work fails. Also, if a `.then` step throws an error, its promise is rejected.\n\nA rejected promise skips every `.then` step until it reaches a `.catch(fn)`. Then `fn` gets the error. It works just like `try` and `catch`, but for code that finishes later.\n\n`.finally(fn)` runs at the end either way, like the `finally` block.',
+      body: 'The function inside `new Promise` can take a second input: `reject`. Call `reject(new Error("..."))` when the work fails.\n\nA rejected promise skips every `.then` step until it reaches a `.catch(fn)`. Then `fn` gets the error. It works just like `try` and `catch`, but for code that finishes later.\n\n`.finally(fn)` runs at the end either way, like the `finally` block.',
     },
     {
       kind: 'trace',
@@ -562,6 +814,21 @@ const promises: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'An error inside a step',
+      language: 'js',
+      code: `Promise.resolve(3)
+  .then((eggs) => {
+    if (eggs < 5) {
+      throw new Error("Only " + eggs + " eggs");
+    }
+    return "cake";
+  })
+  .then((cake) => console.log(cake))             // skipped
+  .catch((error) => console.log(error.message)); // Only 3 eggs`,
+      caption: 'Throwing an error inside a step does the same as `reject`. The rest of the chain is skipped until the `.catch`.',
+    },
+    {
       kind: 'text',
       heading: 'Waiting for several at once: Promise.all',
       body: '`Promise.all([a, b, c])` takes an array of promises. It gives back one promise that is fulfilled when **all** of them are. Its value is an array of their values, in the same order.\n\nIf **any** of them is rejected, the whole thing is rejected straight away, with that error.',
@@ -570,7 +837,7 @@ const promises: Lesson = {
       kind: 'code',
       language: 'js',
       code: 'Promise.all([cook("Rice"), cook("Beans")])\n  .then((dishes) => console.log(dishes))   // [ "Rice cooked", "Beans cooked" ]\n  .catch((error) => console.log("A dish failed: " + error.message));',
-      caption: 'Both dishes cook at the same time. The `.then` runs once, when both are ready.',
+      caption: 'This uses `cook` from above. Both dishes cook at the same time. The `.then` runs once, when both are ready.',
     },
     {
       kind: 'callout',
@@ -608,6 +875,63 @@ const promises: Lesson = {
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'first-promises',
+      title: 'Your First Promises',
+      brief: 'A warm-up. Two functions that give back a promise are ready. You only use them.',
+      difficulty: 1,
+      xp: 60,
+      hints: [
+        'Job 1: `makeTea().then((drink) => console.log(drink));`.',
+        'Job 2: `makeToast().catch((error) => console.log("Problem: " + error.message));`.',
+        'Job 3: write two steps in a row. `.then((n) => n * 2)` and after it `.then((n) => console.log(n))`.',
+      ],
+      starterCode: `// These two are ready. You do not have to change them.
+function makeTea() {       // works: gives a promise of "Tea is ready"
+  return new Promise((resolve) => {
+    setTimeout(() => resolve("Tea is ready"), 100);
+  });
+}
+function makeToast() {     // fails: the promise is rejected with the error "No bread"
+  return new Promise((resolve, reject) => {
+    setTimeout(() => reject(new Error("No bread")), 200);
+  });
+}
+
+// 1. Call makeTea(). Add a .then that prints the value.
+
+// 2. Call makeToast(). Add a .catch that prints "Problem: " and the error's message.
+
+// 3. Add two steps to this promise. The first gives back the number times 2.
+//    The second prints it.
+Promise.resolve(4);
+`,
+      tests: [
+        prints('t1', 'Tea is ready'),
+        prints('t2', 'Problem: No bread'),
+        prints('t3', '8', 'The chain prints 8'),
+      ],
+      solution: `function makeTea() {
+  return new Promise((resolve) => {
+    setTimeout(() => resolve("Tea is ready"), 100);
+  });
+}
+function makeToast() {
+  return new Promise((resolve, reject) => {
+    setTimeout(() => reject(new Error("No bread")), 200);
+  });
+}
+
+makeTea().then((drink) => console.log(drink));
+
+makeToast().catch((error) => console.log("Problem: " + error.message));
+
+Promise.resolve(4)
+  .then((n) => n * 2)
+  .then((n) => console.log(n));`,
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'quiz',
       id: 'promises-check',
       title: 'Keep Your Promises',
@@ -621,7 +945,7 @@ const promises: Lesson = {
           id: 'q1', type: 'fill', style: 'predict-output',
           prompt: 'What does this print? Type each printed line, with a space between them.',
           code: 'Promise.resolve(1)\n  .then((n) => n + 1)\n  .then((n) => console.log(n));\nconsole.log("first");',
-          accept: ['first 2', 'first, 2'],
+          accept: ['first 2', 'first, 2', 'first,2'],
           explanation: 'The chain runs after the script finishes, so "first" prints first. Then 1 becomes 2, and 2 is printed.',
         },
         {
@@ -647,14 +971,14 @@ const promises: Lesson = {
           id: 'q4', type: 'fill', style: 'predict-output',
           prompt: 'What does this print? Type each printed line, with a space between them.',
           code: 'new Promise((resolve) => {\n  console.log("A");\n  resolve("B");\n}).then((value) => console.log(value));\nconsole.log("C");',
-          accept: ['A C B', 'A, C, B', 'ACB'],
+          accept: ['A C B', 'A, C, B', 'A,C,B', 'ACB'],
           explanation: 'The function given to `new Promise` runs at once, so "A" prints first. Then "C". The `.then` runs last.',
         },
         {
           id: 'q5', type: 'fill', style: 'predict-output',
           prompt: 'What does this print? Type each printed line, with a space between them.',
           code: 'Promise.resolve(1)\n  .then((n) => {\n    throw new Error("Broken at " + n);\n  })\n  .then(() => console.log("next step"))\n  .catch((error) => console.log(error.message))\n  .finally(() => console.log("done"));',
-          accept: ['Broken at 1 done', 'Broken at 1, done'],
+          accept: ['Broken at 1 done', 'Broken at 1, done', 'Broken at 1,done'],
           explanation: 'Throwing inside `.then` rejects the chain. "next step" is skipped. `.catch` prints the message, then `.finally` runs.',
         },
         {
@@ -682,13 +1006,13 @@ const promises: Lesson = {
         '`safeDivide` returns `new Promise((resolve, reject) => { ... })`. Use an `if` on `b`.',
         'Reject with an error object: `reject(new Error("Cannot divide by zero"))`.',
       ],
-      starterCode: '// 1. delay(ms, value): give back a promise that is fulfilled\n//    with value after ms milliseconds.\nfunction delay(ms, value) {\n  // your code here\n}\n\n// 2. safeDivide(a, b): give back a promise.\n//    Fulfil it with a / b.\n//    If b is 0, reject it with new Error("Cannot divide by zero").\nfunction safeDivide(a, b) {\n  // your code here\n}\n\n// These lines check your work. Leave them as they are.\nconst results = [];\ndelay(50, "late").then((v) => results.push(v));\ndelay(10, 2).then((n) => n * 10).then((n) => results.push(n));\nsafeDivide(10, 2).then((v) => results.push(v));\nsafeDivide(1, 0)\n  .then(() => results.push("should not happen"))\n  .catch((error) => results.push(error.message));\n',
+      starterCode: '// 1. delay(ms, value): give back a promise that is fulfilled\n//    with value after ms milliseconds.\nfunction delay(ms, value) {\n  // your code here\n}\n\n// 2. safeDivide(a, b): give back a promise.\n//    Fulfil it with a / b.\n//    If b is 0, reject it with new Error("Cannot divide by zero").\nfunction safeDivide(a, b) {\n  // your code here\n}\n\n// These lines check your work. Leave them as they are.\n// Until delay gives back a promise, the program stops here and says:\n// "Cannot read properties of undefined (reading \'then\')".\nconst results = [];\ndelay(50, "late").then((v) => results.push(v));\ndelay(10, 2).then((n) => n * 10).then((n) => results.push(n));\nsafeDivide(10, 2).then((v) => results.push(v));\nsafeDivide(1, 0)\n  .then(() => results.push("should not happen"))\n  .catch((error) => results.push(error.message));\n',
       tests: [
-        { id: 't1', description: 'delay gives back a promise of the value', assert: 'results.includes("late")' },
-        { id: 't2', description: 'A delay promise can be chained with then', assert: 'results.includes(20)' },
-        { id: 't3', description: 'safeDivide(10, 2) is fulfilled with 5', assert: 'results.includes(5)' },
-        { id: 't4', description: 'safeDivide(1, 0) is rejected with "Cannot divide by zero"', assert: 'results.includes("Cannot divide by zero") && !results.includes("should not happen")' },
-        { id: 't5', description: 'The quick results arrive before the 50 ms delay', assert: 'results[results.length - 1] === "late"' },
+        arrived('t1', 'delay gives back a promise of the value', 'late'),
+        arrived('t2', 'A delay promise can be chained with then', 20),
+        arrived('t3', 'safeDivide(10, 2) is fulfilled with 5', 5),
+        { id: 't4', description: 'safeDivide(1, 0) is rejected with "Cannot divide by zero"', assert: '(() => { if (results.includes("should not happen")) throw new Error("safeDivide(1, 0) was fulfilled. It should be rejected."); if (!results.includes("Cannot divide by zero")) throw new Error("These values arrived: " + results.join(", ")); return true; })()' },
+        { id: 't5', description: 'The quick results arrive before the 50 ms delay', assert: '(() => { if (results[results.length - 1] !== "late") throw new Error("They arrived in this order: " + results.join(", ") + ". The text late should be last."); return true; })()' },
       ],
       solution: 'function delay(ms, value) {\n  return new Promise((resolve) => {\n    setTimeout(() => resolve(value), ms);\n  });\n}\n\nfunction safeDivide(a, b) {\n  return new Promise((resolve, reject) => {\n    if (b === 0) {\n      reject(new Error("Cannot divide by zero"));\n    } else {\n      resolve(a / b);\n    }\n  });\n}\n\nconst results = [];\ndelay(50, "late").then((v) => results.push(v));\ndelay(10, 2).then((n) => n * 10).then((n) => results.push(n));\nsafeDivide(10, 2).then((v) => results.push(v));\nsafeDivide(1, 0)\n  .then(() => results.push("should not happen"))\n  .catch((error) => results.push(error.message));',
       solutionAfterAttempts: 3,
@@ -702,7 +1026,7 @@ const promises: Lesson = {
 /* ================================================================== */
 
 const microMacro: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 35,
   objectives: [
     { id: 'o1', text: 'Name the two queues: microtasks (promise jobs) and macrotasks (timers and clicks).' },
     { id: 'o2', text: 'Explain why promise callbacks run before timer callbacks.' },
@@ -731,7 +1055,7 @@ const microMacro: Lesson = {
     {
       kind: 'text',
       heading: 'Two queues, not one',
-      body: 'In the event loop lesson there was one queue. The full picture has two:\n\n- The **task queue** holds [[macrotask|macrotasks]]: timer callbacks, clicks, and the main script itself.\n- The [[microtask queue]] holds [[microtask|microtasks]]: promise callbacks from `.then`, `.catch` and `.finally`.\n\nMicrotasks are urgent. They are follow-up work for the job that just ran.',
+      body: 'In The Event Loop there was one queue. The full picture has two:\n\n- The **task queue** holds [[macrotask|macrotasks]]: timer callbacks, clicks, and the main script itself.\n- The [[microtask queue]] holds [[microtask|microtasks]]: promise callbacks from `.then`, `.catch` and `.finally`.\n\nMicrotasks are urgent. They are follow-up work for the job that just ran.',
     },
     {
       kind: 'steps',
@@ -762,13 +1086,24 @@ const microMacro: Lesson = {
     {
       kind: 'text',
       heading: 'After every macrotask, not just the script',
-      body: 'The microtask queue is emptied after **each** macrotask. So if a timer callback starts a promise, that promise\'s `.then` runs before the next timer.\n\nYou can also add a microtask yourself with [[queueMicrotask]]: `queueMicrotask(() => console.log("soon"))`. It runs as soon as the current job ends.',
+      body: 'The microtask queue is emptied after **each** macrotask. So if a timer callback starts a promise, that promise\'s `.then` runs before the next timer.\n\nThe timers themselves take turns as before. Two timers with the same delay run in the order they were set up.',
     },
     {
       kind: 'code',
       language: 'js',
       code: 'setTimeout(() => {\n  console.log("timer 1");\n  Promise.resolve().then(() => console.log("promise from timer 1"));\n}, 0);\nsetTimeout(() => console.log("timer 2"), 0);\n\n// timer 1\n// promise from timer 1\n// timer 2',
       caption: 'Timer 1 is a macrotask. Its promise callback runs right after it, before timer 2.',
+    },
+    {
+      kind: 'code',
+      heading: 'Adding a microtask yourself',
+      language: 'js',
+      code: `queueMicrotask(() => console.log("soon"));
+console.log("now");
+
+// now
+// soon`,
+      caption: '[[queueMicrotask]] puts a function straight into the microtask queue. It runs as soon as the current job ends, just like a `.then` callback. You will rarely need it, but you may see it in other people\'s code.',
     },
     {
       kind: 'callout',
@@ -799,6 +1134,41 @@ const microMacro: Lesson = {
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'jump-the-queue',
+      title: 'Jump the Queue',
+      brief: 'A warm-up. Add three callbacks to a script, and see which of them goes first.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `setTimeout(() => console.log("timer"), 0);`.',
+        'Job 2: `Promise.resolve().then(() => console.log("promise"));`.',
+        'Job 3: `queueMicrotask(() => console.log("microtask"));`. Write the jobs in this order, and compare it with the order of the output.',
+      ],
+      starterCode: `// 1. Here, set a timer of 0 milliseconds that prints "timer".
+
+// 2. Here, take Promise.resolve() and add a .then that prints "promise".
+
+// 3. Here, use queueMicrotask to print "microtask".
+
+console.log("script");
+`,
+      tests: [
+        printsLine('t1', 1, 'script', 'The script itself prints first'),
+        printsLine('t2', 2, 'promise', 'Then comes the promise callback'),
+        printsLine('t3', 3, 'microtask', 'Then comes the other microtask'),
+        printsLine('t4', 4, 'timer', 'The timer comes last, although it was written first'),
+      ],
+      solution: `setTimeout(() => console.log("timer"), 0);
+
+Promise.resolve().then(() => console.log("promise"));
+
+queueMicrotask(() => console.log("microtask"));
+
+console.log("script");`,
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'quiz',
       id: 'micro-macro-check',
       title: 'Who Jumps the Queue?',
@@ -812,21 +1182,21 @@ const microMacro: Lesson = {
           id: 'q1', type: 'fill', style: 'predict-output',
           prompt: 'What does this print? Type each printed line, with a space between them.',
           code: 'setTimeout(() => console.log("timer"), 0);\nPromise.resolve().then(() => console.log("promise"));\nconsole.log("script");',
-          accept: ['script promise timer', 'script, promise, timer'],
+          accept: ['script promise timer', 'script, promise, timer', 'script,promise,timer'],
           explanation: 'The script runs first. Then the microtask (the promise). The timer is a macrotask, so it runs last.',
         },
         {
           id: 'q2', type: 'fill', style: 'predict-output',
           prompt: 'What does this print? Type each printed line, with a space between them.',
           code: 'setTimeout(() => {\n  console.log("timer 1");\n  Promise.resolve().then(() => console.log("promise in timer 1"));\n}, 0);\nsetTimeout(() => console.log("timer 2"), 0);',
-          accept: ['timer 1 promise in timer 1 timer 2', 'timer 1, promise in timer 1, timer 2'],
+          accept: ['timer 1 promise in timer 1 timer 2', 'timer 1, promise in timer 1, timer 2', 'timer 1,promise in timer 1,timer 2'],
           explanation: 'After the first timer (a macrotask), its microtask runs before the second timer.',
         },
         {
           id: 'q3', type: 'fill', style: 'predict-output',
           prompt: 'What does this print? Type each printed line, with a space between them.',
           code: 'queueMicrotask(() => console.log(2));\nsetTimeout(() => console.log(4), 0);\nPromise.resolve().then(() => console.log(3));\nconsole.log(1);',
-          accept: ['1 2 3 4', '1, 2, 3, 4', '1234'],
+          accept: ['1 2 3 4', '1, 2, 3, 4', '1,2,3,4', '1234'],
           explanation: '1 is in the script. Then the two microtasks, in the order they were queued: 2, then 3. The timer prints 4 last.',
         },
         {
@@ -898,8 +1268,8 @@ const microMacro: Lesson = {
       ],
       buggyCode: 'const receipt = [];\nlet total = 0;\n\n// The delivery fee is added by a timer.\nsetTimeout(() => {\n  total += 5;\n}, 0);\n\n// The item price is already known.\nPromise.resolve(20).then((price) => {\n  total += price;\n  receipt.push("Total: " + total);\n});\n',
       tests: [
-        { id: 't1', description: 'The receipt shows the price plus the fee: Total: 25', assert: 'receipt[receipt.length - 1] === "Total: 25"' },
-        { id: 't2', description: 'The receipt is written exactly once', assert: 'receipt.length === 1' },
+        { id: 't1', description: 'The receipt shows the price plus the fee: Total: 25', assert: '(() => { if (receipt.length === 0) throw new Error("No receipt was written."); const got = receipt[receipt.length - 1]; if (got !== "Total: 25") throw new Error("The receipt says: " + got); return true; })()' },
+        { id: 't2', description: 'The receipt is written exactly once', assert: '(() => { if (receipt.length !== 1) throw new Error("It was written " + receipt.length + " times."); return true; })()' },
       ],
       rootCause: 'The `.then` callback is a microtask, so it runs before any timer. It wrote the receipt while `total` was still 20. The timer added the fee afterwards. Writing the receipt in a timer set up after the fee timer makes it run after the fee is added.',
       solution: 'const receipt = [];\nlet total = 0;\n\nsetTimeout(() => {\n  total += 5;\n}, 0);\n\nPromise.resolve(20).then((price) => {\n  total += price;\n});\n\n// Timers run in the order they were set up, after all microtasks.\nsetTimeout(() => {\n  receipt.push("Total: " + total);\n}, 0);',
@@ -914,7 +1284,7 @@ const microMacro: Lesson = {
 /* ================================================================== */
 
 const asyncAwait: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Write an `async` function and explain that it always gives back a promise.' },
     { id: 'o2', text: 'Use `await` to pause an async function until a promise settles.' },
@@ -947,8 +1317,33 @@ const asyncAwait: Lesson = {
       kind: 'code',
       heading: 'The same steps, two ways',
       language: 'js',
-      code: '// With then:\nfunction makeDinner() {\n  return cook("Rice").then((food) => serve(food));\n}\n\n// With async and await:\nasync function makeDinner() {\n  const food = await cook("Rice");   // pause until cooked\n  return serve(food);\n}',
-      caption: 'Both give back a promise, and both do the same thing. The second reads from top to bottom.',
+      code: `// cook("Rice") gives back a promise, as in the lesson about promises.
+
+// The way you know:
+function showDinner() {
+  return cook("Rice").then((food) => {
+    console.log(food);
+  });
+}
+
+// The same with async and await:
+async function showDinnerToo() {
+  const food = await cook("Rice");   // pause until cooked
+  console.log(food);
+}`,
+      caption: 'Both do the same thing. In the second one, `food` is a normal variable, and the code reads from top to bottom. No callback is needed.',
+    },
+    {
+      kind: 'code',
+      heading: 'What an async function gives back',
+      language: 'js',
+      code: `async function getNumber() {
+  return 7;
+}
+
+console.log(getNumber());                     // Promise {}
+getNumber().then((n) => console.log(n));      // 7`,
+      caption: 'It says `return 7`, but the caller gets a **promise** of 7. To reach the 7, use `.then` or `await`. The Console of this app shows a promise as `Promise {}`.',
     },
     {
       kind: 'text',
@@ -958,7 +1353,7 @@ const asyncAwait: Lesson = {
     {
       kind: 'trace',
       heading: 'Pausing and coming back',
-      intro: 'Notice "Meanwhile" prints in the middle: the function paused at line 8, and the rest of the script ran.',
+      intro: '`wait` gives back a promise of any value you hand it. Notice where "Meanwhile" prints: the function paused at line 8, and the rest of the script ran.',
       code: 'function wait(ms, value) {\n  return new Promise((resolve) => {\n    setTimeout(() => resolve(value), ms);\n  });\n}\nasync function makeTea() {\n  console.log("Boil water");\n  const water = await wait(100, "hot water");\n  console.log("Got " + water);\n  return "tea";\n}\nmakeTea().then((drink) => console.log("Enjoy your " + drink));\nconsole.log("Meanwhile, set the table");',
       steps: [
         { line: 12, say: 'Call `makeTea`. An async function starts running at once, like any function.', vars: {} },
@@ -977,10 +1372,57 @@ const asyncAwait: Lesson = {
       body: 'If the promise is rejected, `await` throws its error, right on that line. So you handle it with the `try`, `catch` and `finally` you already know.\n\nIf nothing catches it, the async function\'s own promise is rejected. Then the caller must handle it.',
     },
     {
+      kind: 'trace',
+      heading: 'A rejected promise jumps to catch',
+      intro: 'There is no order 99. Watch which line is skipped.',
+      code: `function loadOrder(id) {
+  return new Promise((resolve, reject) => {
+    if (id === 7) {
+      resolve("2 pizzas");
+    } else {
+      reject(new Error("No order " + id));
+    }
+  });
+}
+async function showOrder(id) {
+  try {
+    const order = await loadOrder(id);
+    console.log("Order: " + order);
+  } catch (error) {
+    console.log("Could not load: " + error.message);
+  } finally {
+    console.log("Hide the spinner");
+  }
+}
+showOrder(99);`,
+      steps: [
+        { line: 20, say: 'Call `showOrder` with 99.', vars: { id: '99' } },
+        { line: 12, say: 'Inside `try`, call `loadOrder(99)` and wait for its promise.', vars: { id: '99' } },
+        { line: 6, say: '99 is not 7, so the promise is rejected with an error.', vars: { id: '99' } },
+        { line: 12, say: '`await` throws that error, right here. `order` never gets a value, and line 13 is skipped.', vars: { id: '99' } },
+        { line: 15, say: 'The error lands in `catch`, just like any thrown error.', vars: { id: '99', 'error.message': '"No order 99"' }, out: 'Could not load: No order 99' },
+        { line: 17, say: '`finally` runs either way.', vars: { id: '99' }, out: 'Hide the spinner' },
+      ],
+    },
+    {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'Inside try, write return await',
+      body: '`try { return await loadOrder(id); }` waits **inside** the `try`. If the promise is rejected, `catch` gets the error.\n\nWithout `await`, the function hands the promise out at once and leaves the `try`. Then `catch` never sees the error.',
+    },
+    {
       kind: 'code',
+      heading: 'Waiting inside a loop',
       language: 'js',
-      code: 'async function showOrder(id) {\n  try {\n    const order = await loadOrder(id);   // may be rejected\n    console.log("Order: " + order);\n  } catch (error) {\n    console.log("Could not load: " + error.message);\n  } finally {\n    console.log("Hide the spinner");\n  }\n}',
-      caption: 'A rejected `loadOrder` promise jumps straight to `catch`, just like a thrown error. `finally` runs either way.',
+      code: `async function cookAll(dishes) {
+  let menu = "";
+  for (const dish of dishes) {
+    const food = await cook(dish);   // wait for this one...
+    menu = menu + food + ". ";       // ...then use it
+  }
+  return menu;
+}`,
+      caption: '`await` works in a `for ... of` loop. Each round waits for its own promise before the next round starts.',
     },
     {
       kind: 'text',
@@ -1030,6 +1472,77 @@ const asyncAwait: Lesson = {
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'first-await',
+      title: 'Your First Await',
+      brief: 'A warm-up. Three short async functions. `getName`, `getAge` and `pay` are ready, and each gives back a promise.',
+      difficulty: 1,
+      xp: 60,
+      hints: [
+        'Job 1: `const name = await getName();`, and then `return "Hello, " + name + "!";`.',
+        'Job 2: `const age = await getAge();`, and then `return age + 1;`.',
+        'Job 3: put `return await pay();` inside `try { }`. In `catch (error) { }`, write `return error.message;`.',
+      ],
+      starterCode: `// These three are ready. You do not have to change them.
+function getName() { return Promise.resolve("Ada"); }
+function getAge() { return Promise.resolve(36); }
+function pay() { return Promise.reject(new Error("Card expired")); }
+
+// 1. Wait for getName(). Then give back the text "Hello, Ada!", built from the name.
+async function greet() {
+
+}
+
+// 2. Wait for getAge(). Then give back the age plus 1.
+async function nextBirthday() {
+
+}
+
+// 3. Wait for pay() inside try. It fails, so catch the error and give back its message.
+async function tryToPay() {
+
+}
+
+// These lines check your work. Leave them as they are.
+const results = {};
+greet().then((v) => { results.greeting = v; });
+nextBirthday().then((v) => { results.birthday = v; });
+tryToPay().then((v) => { results.payment = v; });
+`,
+      tests: [
+        holds('t1', 'results.greeting', 'Hello, Ada!', 'greet() gives a promise of "Hello, Ada!"'),
+        holds('t2', 'results.birthday', 37, 'nextBirthday() gives a promise of 37'),
+        holds('t3', 'results.payment', 'Card expired', 'tryToPay() gives a promise of the message "Card expired"'),
+      ],
+      solution: `function getName() { return Promise.resolve("Ada"); }
+function getAge() { return Promise.resolve(36); }
+function pay() { return Promise.reject(new Error("Card expired")); }
+
+async function greet() {
+  const name = await getName();
+  return "Hello, " + name + "!";
+}
+
+async function nextBirthday() {
+  const age = await getAge();
+  return age + 1;
+}
+
+async function tryToPay() {
+  try {
+    return await pay();
+  } catch (error) {
+    return error.message;
+  }
+}
+
+const results = {};
+greet().then((v) => { results.greeting = v; });
+nextBirthday().then((v) => { results.birthday = v; });
+tryToPay().then((v) => { results.payment = v; });`,
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'quiz',
       id: 'async-await-check',
       title: 'Await Your Turn',
@@ -1043,14 +1556,14 @@ const asyncAwait: Lesson = {
           id: 'q1', type: 'fill', style: 'predict-output',
           prompt: 'What does this print? Type each printed line, with a space between them.',
           code: 'async function run() {\n  console.log("B");\n  await Promise.resolve();\n  console.log("D");\n}\nconsole.log("A");\nrun();\nconsole.log("C");',
-          accept: ['A B C D', 'A, B, C, D', 'ABCD'],
+          accept: ['A B C D', 'A, B, C, D', 'A,B,C,D', 'ABCD'],
           explanation: '"A" prints, then `run` starts and prints "B". At `await` it pauses, so "C" prints. Then `run` carries on and prints "D".',
         },
         {
           id: 'q2', type: 'fill', style: 'predict-output',
           prompt: 'What does this print?',
           code: 'async function getName() {\n  return "Ada";\n}\nconst name = getName();\nconsole.log(name);',
-          accept: ['Promise {}', 'Promise{}', 'Promise'],
+          accept: ['Promise {}', 'Promise{}', 'Promise { }', 'Promise', 'a promise', '[object Promise]', 'Promise { "Ada" }', "Promise { 'Ada' }"],
           explanation: 'An async function always gives back a promise. Without `await`, `name` holds the promise, not "Ada".',
         },
         {
@@ -1064,7 +1577,7 @@ const asyncAwait: Lesson = {
           id: 'q4', type: 'fill', style: 'predict-output',
           prompt: 'What does this print? Type each printed line, with a space between them.',
           code: 'async function load() {\n  try {\n    await Promise.reject(new Error("Offline"));\n    console.log("loaded");\n  } catch (error) {\n    console.log(error.message);\n  } finally {\n    console.log("done");\n  }\n}\nload();',
-          accept: ['Offline done', 'Offline, done'],
+          accept: ['Offline done', 'Offline, done', 'Offline,done'],
           explanation: 'The rejected promise makes `await` throw. "loaded" is skipped. `catch` prints the message, then `finally` runs.',
         },
         {
@@ -1100,18 +1613,18 @@ const asyncAwait: Lesson = {
       difficulty: 3,
       xp: 150,
       hints: [
-        'In `totalPrice`, start with `let total = 0;`. Then loop: `for (const id of ids) { total += await getPrice(id); }`.',
+        'In `totalPrice`, start with `let total = 0;`. Loop with `for (const id of ids)`. Inside, `const price = await getPrice(id);`, and then add it to the total.',
         'Return `total` at the end. The async function turns it into a promise for you.',
         'In `safeTotal`, wrap `return await totalPrice(ids);` in `try`, and `return -1;` in `catch`.',
       ],
       starterCode: 'const prices = { 1: 10, 2: 20, 3: 5 };\n\n// Gives back a promise of the price. Rejected if the id is unknown.\nfunction getPrice(id) {\n  return new Promise((resolve, reject) => {\n    setTimeout(() => {\n      if (id in prices) {\n        resolve(prices[id]);\n      } else {\n        reject(new Error("Unknown item " + id));\n      }\n    }, 10);\n  });\n}\n\n// 1. totalPrice(ids): add up the price of every id. Use await.\nasync function totalPrice(ids) {\n  // your code here\n}\n\n// 2. safeTotal(ids): like totalPrice, but gives -1 if any id is unknown.\nasync function safeTotal(ids) {\n  // your code here\n}\n\n// These lines check your work. Leave them as they are.\nconst results = {};\ntotalPrice([1, 2]).then((t) => { results.total = t; });\ntotalPrice([]).then((t) => { results.empty = t; });\nsafeTotal([1, 3]).then((t) => { results.safeGood = t; });\nsafeTotal([1, 99]).then((t) => { results.safeBad = t; });\n',
       tests: [
-        { id: 't1', description: 'totalPrice([1, 2]) is 30', assert: 'results.total === 30' },
-        { id: 't2', description: 'totalPrice([]) is 0', assert: 'results.empty === 0' },
-        { id: 't3', description: 'safeTotal([1, 3]) is 15', assert: 'results.safeGood === 15' },
-        { id: 't4', description: 'safeTotal gives -1 when an id is unknown', assert: 'results.safeBad === -1' },
+        holds('t1', 'results.total', 30, 'totalPrice([1, 2]) is 30'),
+        holds('t2', 'results.empty', 0, 'totalPrice([]) is 0'),
+        holds('t3', 'results.safeGood', 15, 'safeTotal([1, 3]) is 15'),
+        holds('t4', 'results.safeBad', -1, 'safeTotal gives -1 when an id is unknown'),
       ],
-      solution: 'const prices = { 1: 10, 2: 20, 3: 5 };\n\nfunction getPrice(id) {\n  return new Promise((resolve, reject) => {\n    setTimeout(() => {\n      if (id in prices) {\n        resolve(prices[id]);\n      } else {\n        reject(new Error("Unknown item " + id));\n      }\n    }, 10);\n  });\n}\n\nasync function totalPrice(ids) {\n  let total = 0;\n  for (const id of ids) {\n    total += await getPrice(id);\n  }\n  return total;\n}\n\nasync function safeTotal(ids) {\n  try {\n    return await totalPrice(ids);\n  } catch (error) {\n    return -1;\n  }\n}\n\nconst results = {};\ntotalPrice([1, 2]).then((t) => { results.total = t; });\ntotalPrice([]).then((t) => { results.empty = t; });\nsafeTotal([1, 3]).then((t) => { results.safeGood = t; });\nsafeTotal([1, 99]).then((t) => { results.safeBad = t; });',
+      solution: 'const prices = { 1: 10, 2: 20, 3: 5 };\n\nfunction getPrice(id) {\n  return new Promise((resolve, reject) => {\n    setTimeout(() => {\n      if (id in prices) {\n        resolve(prices[id]);\n      } else {\n        reject(new Error("Unknown item " + id));\n      }\n    }, 10);\n  });\n}\n\nasync function totalPrice(ids) {\n  let total = 0;\n  for (const id of ids) {\n    const price = await getPrice(id);\n    total = total + price;\n  }\n  return total;\n}\n\nasync function safeTotal(ids) {\n  try {\n    return await totalPrice(ids);\n  } catch (error) {\n    return -1;\n  }\n}\n\nconst results = {};\ntotalPrice([1, 2]).then((t) => { results.total = t; });\ntotalPrice([]).then((t) => { results.empty = t; });\nsafeTotal([1, 3]).then((t) => { results.safeGood = t; });\nsafeTotal([1, 99]).then((t) => { results.safeBad = t; });',
       solutionAfterAttempts: 3,
     },
   ],

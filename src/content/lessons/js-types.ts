@@ -1,4 +1,5 @@
-import type { Lesson, TopicId } from '../types';
+import type { CodeTest, Lesson, TopicId } from '../types';
+import { givesBack, holds } from './fund-kit';
 
 /**
  * JavaScript & TypeScript Deep Dive, part 4: the type system.
@@ -14,12 +15,18 @@ import type { Lesson, TopicId } from '../types';
  * error messages quoted here are the exact ones `tsc --strict` prints.
  */
 
+/** A check made of statements. It fails with the plain message of the Error it throws. */
+const check = (id: string, description: string, body: string): CodeTest => ({ id, description, assert: `(() => { ${body} return true; })()` });
+
+/** `call` must stop with a TypeError. */
+const turnsAway = (id: string, call: string, description: string): CodeTest => check(id, description, `let got; let error; try { got = ${call}; } catch (e) { error = e; } if (!error) throw new Error("It was let through. The function gave back " + JSON.stringify(got)); if (!(error instanceof TypeError)) throw new Error("It stopped with another kind of error: " + error.name); if (/^Cannot |is not a function|not iterable/.test(error.message)) throw new Error("The code crashed before your check: " + error.message);`);
+
 /* ================================================================== */
 /* js.ts-types                                                          */
 /* ================================================================== */
 
 const tsTypes: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Explain what TypeScript adds to JavaScript, and when it finds mistakes.' },
     { id: 'o2', text: 'Add type annotations to variables, function parameters and results.' },
@@ -55,11 +62,27 @@ const tsTypes: Lesson = {
       body: 'JavaScript finds many mistakes only when the line runs. A typo in a property name gives `undefined`. Calling a method on the wrong kind of value gives a TypeError.\n\nThat line might run rarely, so the mistake can hide for weeks.\n\n[[TypeScript]] reads your whole program **before** it runs. Each value has a type, and it checks that every use fits.',
     },
     {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'Here you read TypeScript',
+      body: 'The exercises in this app run plain JavaScript. So in these lessons you read TypeScript, and you practise the ideas behind it in JavaScript.\n\nThat is useful on its own. A lot of the code you will meet at work is written in TypeScript.',
+    },
+    {
       kind: 'code',
       heading: 'Type annotations on variables',
       language: 'ts',
       code: 'let score: number = 10;\nlet player: string = "Ada";\nlet finished: boolean = false;\n\nscore = 25;       // fine: still a number\nscore = "high";   // ✗ error',
       caption: 'The error on the last line reads: Type \'string\' is not assignable to type \'number\'. "Assignable" means "allowed to be stored in".',
+    },
+    {
+      kind: 'steps',
+      heading: 'How to read "app.ts(6,1): error TS2322: Type \'string\' is not assignable to type \'number\'."',
+      steps: [
+        { title: 'app.ts', detail: 'The file with the mistake. TypeScript files end with `.ts`.' },
+        { title: '(6,1)', detail: 'The place: line 6, first character. Go there first.' },
+        { title: 'error TS2322', detail: 'The number of this kind of error. You can search for it on the web.' },
+        { title: 'Type \'string\' is not assignable to type \'number\'.', detail: 'The reason. The first type is what you gave. The second type is what was wanted there.' },
+      ],
     },
     {
       kind: 'text',
@@ -81,9 +104,25 @@ const tsTypes: Lesson = {
       caption: 'Bob has no age. TypeScript says: Property \'age\' is missing in type \'{ name: string; }\' but required in type \'User\'. Leaving out `email` is fine, because the `?` makes it an [[optional property]].',
     },
     {
-      kind: 'text',
-      heading: 'Arrays, unions and aliases',
-      body: '- `number[]` is an array of numbers. `string[]` is an array of text.\n- A [[union type]] allows several types: `string | number` means "text or a number".\n- A [[type alias]] gives a type a name: `type Id = string | number;`. Now you can write `let id: Id`.\n\nA union can also list exact values: `type Theme = "light" | "dark";`. Then `"blue"` is an error.',
+      kind: 'code',
+      heading: 'Types for arrays',
+      language: 'ts',
+      code: 'const prices: number[] = [5, 12, 8];\nconst names: string[] = ["Ada", "Bo"];\n\nprices.push(3);       // fine\nprices.push("3");     // ✗ error',
+      caption: 'Read `number[]` as "a list of numbers". Every item has to be a number.',
+    },
+    {
+      kind: 'code',
+      heading: 'One of several types: a union',
+      language: 'ts',
+      code: 'let id: string | number = 7;\nid = "A-7";    // fine too\nid = true;     // ✗ error',
+      caption: 'A [[union type]] allows several types. Read the line `|` as "or": text or a number. The value `true` is neither.',
+    },
+    {
+      kind: 'code',
+      heading: 'A name for a type',
+      language: 'ts',
+      code: 'type Theme = "light" | "dark";\n\nlet theme: Theme = "dark";\ntheme = "blue";   // ✗ error',
+      caption: 'A [[type alias]] gives a type a name, so that you can use it again. This one is a union of exact values. Only these two texts fit. The error is: Type \'"blue"\' is not assignable to type \'Theme\'.',
     },
     {
       kind: 'trace',
@@ -253,9 +292,9 @@ const tsTypes: Lesson = {
       ],
       buggyCode: '// Every item looks like: { name: "Pen", price: 2, qty: 3 }\nfunction cartTotal(items) {\n  let total = 0;\n  for (const item of items) {\n    total = total + item.price * item.quantity;\n  }\n  return total;\n}\n\nconsole.log(cartTotal([{ name: "Pen", price: 2, qty: 3 }]));   // should be 6\n',
       tests: [
-        { id: 't1', description: 'One item: 3 pens at 2 each cost 6', assert: 'cartTotal([{ name: "Pen", price: 2, qty: 3 }]) === 6' },
-        { id: 't2', description: 'Two items are added together', assert: 'cartTotal([{ name: "Pen", price: 2, qty: 3 }, { name: "Pad", price: 5, qty: 1 }]) === 11' },
-        { id: 't3', description: 'An empty cart costs 0', assert: 'cartTotal([]) === 0' },
+        givesBack('t1', 'cartTotal([{ name: "Pen", price: 2, qty: 3 }])', 6, 'One item: 3 pens at 2 each cost 6'),
+        givesBack('t2', 'cartTotal([{ name: "Pen", price: 2, qty: 3 }, { name: "Pad", price: 5, qty: 1 }])', 11, 'Two items are added together: 6 and 5 make 11'),
+        givesBack('t3', 'cartTotal([])', 0, 'An empty cart costs 0'),
       ],
       rootCause: 'The code read `item.quantity`, but items have `qty`. A missing property gives `undefined`, and `2 * undefined` is NaN. With `items: Item[]`, TypeScript reports the wrong name before the code ever runs.',
       solution: '// Every item looks like: { name: "Pen", price: 2, qty: 3 }\nfunction cartTotal(items) {\n  let total = 0;\n  for (const item of items) {\n    total = total + item.price * item.qty;\n  }\n  return total;\n}\n\nconsole.log(cartTotal([{ name: "Pen", price: 2, qty: 3 }]));   // 6\n',
@@ -270,7 +309,7 @@ const tsTypes: Lesson = {
 /* ================================================================== */
 
 const generics: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 35,
   objectives: [
     { id: 'o1', text: 'Explain why a function like `first(list)` needs a type parameter.' },
     { id: 'o2', text: 'Read and write a generic function such as `first<T>(list: T[]): T | undefined`.' },
@@ -303,10 +342,27 @@ const generics: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'The long way: one function for each type',
+      language: 'ts',
+      code: 'function firstNumber(list: number[]): number | undefined {\n  return list[0];\n}\nfunction firstWord(list: string[]): string | undefined {\n  return list[0];\n}',
+      caption: 'The same code twice. Only the type is different: `number` in one, `string` in the other. That is the part we turn into a blank.',
+    },
+    {
+      kind: 'code',
       heading: 'A generic function',
       language: 'ts',
       code: 'function first<T>(list: T[]): T | undefined {\n  return list[0];\n}\n\nconst n = first([10, 20, 30]);      // n: number | undefined\nconst s = first(["red", "green"]);  // s: string | undefined',
       caption: '`<T>` adds a blank called T. `list: T[]` means "an array of T". The result is a T, or `undefined` when the array is empty.',
+    },
+    {
+      kind: 'steps',
+      heading: 'Piece by piece: function first<T>(list: T[]): T | undefined',
+      steps: [
+        { title: '`first<T>`', detail: 'The function has one blank, and its name is T.' },
+        { title: '`list: T[]`', detail: 'The input is a list. Its items have the type from the blank.' },
+        { title: '`: T | undefined`', detail: 'The result has the same type as one item, or it is `undefined`.' },
+        { title: 'Now put `number` in the blank', detail: 'Replace every T: `list: number[]` goes in, and `number | undefined` comes out. That is `firstNumber` from above.' },
+      ],
     },
     {
       kind: 'text',
@@ -330,10 +386,11 @@ const generics: Lesson = {
     {
       kind: 'text',
       heading: 'Generic types',
-      body: 'Types can have blanks too. You already know one: `Array<number>` is another way to write `number[]`.\n\nYou can write your own:',
+      body: 'Types can have blanks too. You have used one without knowing it: `number[]` is a short way to write `Array<number>`.\n\nYou can also write your own. The next example is a box with a label. The blank decides what may go inside.',
     },
     {
       kind: 'code',
+      heading: 'Box<T>: your own generic type',
       language: 'ts',
       code: 'interface Box<T> {\n  label: string;\n  value: T;\n}\n\nconst age: Box<number> = { label: "age", value: 36 };\nconst nick: Box<string> = { label: "nickname", value: "Ada" };\nconst bad: Box<number> = { label: "age", value: "old" };   // ✗ error',
       caption: 'In the last line, TypeScript says: Type \'string\' is not assignable to type \'number\'.',
@@ -345,6 +402,7 @@ const generics: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'Only things with a length',
       language: 'ts',
       code: 'function longest<T extends { length: number }>(a: T, b: T): T {\n  return a.length >= b.length ? a : b;\n}\n\nlongest("apple", "fig");    // fine: text has a length\nlongest([1, 2], [3]);       // fine: arrays have a length\nlongest(10, 20);            // ✗ error',
       caption: 'Numbers have no length. The error is: Argument of type \'number\' is not assignable to parameter of type \'{ length: number; }\'.',
@@ -368,7 +426,7 @@ const generics: Lesson = {
   ],
   commonMistakes: [
     { mistake: 'Using `any` instead of a type parameter.', why: '`any` loses the type. After `first(numbers)`, TypeScript no longer knows the result is a number.', fix: 'Use `<T>` so the type going in is carried through to the result.' },
-    { mistake: 'Adding `<T>` when T is used only once.', why: 'It links nothing, so it only makes the code harder to read.', fix: 'Use a plain type, or `unknown` if any value is allowed.' },
+    { mistake: 'Adding `<T>` when T is used only once.', why: 'It links nothing, so it only makes the code harder to read.', fix: 'Use a plain type, such as `string`.' },
     { mistake: 'Using a property of T that not every type has, such as `value.length`.', why: 'T could be a number, which has no length. TypeScript reports an error.', fix: 'Add a constraint: `<T extends { length: number }>`.' },
     { mistake: 'Forgetting that an empty array has no first item.', why: '`list[0]` gives `undefined` for `[]`, and later code may crash on it.', fix: 'Include `| undefined` in the result type, and check for it.' },
   ],
@@ -465,12 +523,12 @@ const generics: Lesson = {
       ],
       starterCode: '// In TypeScript these would be:\n//   function lastItem<T>(list: T[]): T | undefined\n//   function repeat<T>(value: T, times: number): T[]\n// The types are gone in JavaScript, but the idea is the same:\n// they must work for ANY kind of value.\n\n// 1. lastItem(list): give back the last item, or undefined for an empty list.\nfunction lastItem(list) {\n  // your code here\n}\n\n// 2. repeat(value, times): give back a new array that holds value, times times.\nfunction repeat(value, times) {\n  // your code here\n}\n\nconsole.log(lastItem([1, 2, 3]));   // 3\nconsole.log(repeat("hi", 2));       // [ "hi", "hi" ]\n',
       tests: [
-        { id: 't1', description: 'lastItem works for numbers: [1, 2, 3] gives 3', assert: 'lastItem([1, 2, 3]) === 3' },
-        { id: 't2', description: 'lastItem works for text: ["a", "b"] gives "b"', assert: 'lastItem(["a", "b"]) === "b"' },
-        { id: 't3', description: 'lastItem of an empty list gives undefined', assert: 'lastItem([]) === undefined && lastItem([7]) === 7' },
-        { id: 't4', description: 'repeat("hi", 2) gives [ "hi", "hi" ]', assert: 'JSON.stringify(repeat("hi", 2)) === \'["hi","hi"]\'' },
-        { id: 't5', description: 'repeat works for numbers and booleans', assert: 'JSON.stringify(repeat(0, 3)) === "[0,0,0]" && JSON.stringify(repeat(true, 1)) === "[true]"' },
-        { id: 't6', description: 'repeat(value, 0) gives an empty array', assert: 'Array.isArray(repeat("x", 0)) && repeat("x", 0).length === 0' },
+        givesBack('t1', 'lastItem([1, 2, 3])', 3, 'lastItem works for numbers: [1, 2, 3] gives 3'),
+        givesBack('t2', 'lastItem(["a", "b"])', 'b', 'lastItem works for text: ["a", "b"] gives "b"'),
+        check('t3', 'lastItem works for a list of one item, and gives undefined for an empty list', 'const one = lastItem([7]); if (one !== 7) throw new Error("lastItem([7]) gave back " + one + "."); const none = lastItem([]); if (none !== undefined) throw new Error("lastItem([]) gave back " + none + ".");'),
+        givesBack('t4', 'repeat("hi", 2)', ['hi', 'hi'], 'repeat("hi", 2) gives [ "hi", "hi" ]'),
+        givesBack('t5', '[repeat(0, 3), repeat(true, 1)]', [[0, 0, 0], [true]], 'repeat works for numbers and for true: [ 0, 0, 0 ] and [ true ]'),
+        givesBack('t6', 'repeat("x", 0)', [], 'repeat("x", 0) gives an empty array'),
       ],
       solution: 'function lastItem(list) {\n  return list[list.length - 1];\n}\n\nfunction repeat(value, times) {\n  const result = [];\n  for (let i = 0; i < times; i++) {\n    result.push(value);\n  }\n  return result;\n}\n\nconsole.log(lastItem([1, 2, 3]));   // 3\nconsole.log(repeat("hi", 2));       // [ "hi", "hi" ]\n',
       solutionAfterAttempts: 3,
@@ -484,7 +542,7 @@ const generics: Lesson = {
 /* ================================================================== */
 
 const narrowing: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 35,
   objectives: [
     { id: 'o1', text: 'Explain why TypeScript rejects `value.toUpperCase()` when `value` is `string | number`.' },
     { id: 'o2', text: 'Narrow a union with `typeof`, `===`, truthiness, `in` and `Array.isArray`.' },
@@ -512,10 +570,11 @@ const narrowing: Lesson = {
     {
       kind: 'text',
       heading: 'A union limits what you can do',
-      body: 'A value of type `string | number` might be either. So TypeScript only allows things that work for **both**.\n\n`value.toUpperCase()` works for text, but not for numbers. TypeScript cannot be sure, so it says no.',
+      body: 'A value of type `string | number` might be either. So TypeScript only allows things that work for **both**.\n\nHere are three built-in tools, as an example:\n\n- `toUpperCase()` belongs to text. `"hi".toUpperCase()` gives `"HI"`.\n- `toFixed(1)` belongs to numbers. `(2.345).toFixed(1)` gives the text `"2.3"`, with one digit after the point.\n- `toString()` turns a value into text. Both have it.\n\nSo with `string | number`, TypeScript allows only the last one.',
     },
     {
       kind: 'code',
+      heading: 'Not allowed: it could be a number',
       language: 'ts',
       code: 'function shout(value: string | number) {\n  return value.toUpperCase();   // ✗ error\n}',
       caption: 'The error is: Property \'toUpperCase\' does not exist on type \'string | number\'. Then: Property \'toUpperCase\' does not exist on type \'number\'.',
@@ -527,6 +586,7 @@ const narrowing: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'Allowed: checked first',
       language: 'ts',
       code: 'function shout(value: string | number) {\n  if (typeof value === "string") {\n    return value.toUpperCase();   // value: string\n  }\n  return value.toFixed(1);        // value: number\n}',
       caption: 'After the `return` inside the `if`, any code below can only be reached with a number.',
@@ -551,7 +611,14 @@ const narrowing: Lesson = {
     {
       kind: 'text',
       heading: 'More type guards',
-      body: '- **`typeof`** tells strings, numbers and booleans apart.\n- **Truthiness**: `if (name)` rules out `undefined`, `null` and `""`.\n- **`===`**: after `if (size === "small")`, TypeScript knows `size` is exactly `"small"`.\n- **`in`**: `"email" in contact` is true when the object has an `email` property.\n- **`Array.isArray(x)`** tells an array apart from a single value.\n\nA fifth guard, `instanceof`, works with a kind of object you have not met yet.',
+      body: '`typeof` tells strings, numbers and booleans apart. For other jobs there are other checks:\n\n- **Truthiness**: `if (name)` rules out `undefined`, `null` and `""`. Careful with numbers: it rules out 0 as well.\n- **`===`**: after `if (size === "small")`, TypeScript knows `size` is exactly `"small"`.\n- **`in`**: `"email" in contact` is true when the object has an `email` property.\n- **`Array.isArray(x)`** tells an array apart from a single value.\n\nYou may also see `instanceof`. It works with a kind of object that a later lesson shows.',
+    },
+    {
+      kind: 'code',
+      heading: 'What the checks answer',
+      language: 'js',
+      code: 'console.log(typeof "hi");                  // string\nconsole.log(typeof 42);                    // number\nconsole.log(typeof [1, 2]);                // object: not "array"!\nconsole.log(typeof null);                  // object: a surprise\n\nconsole.log(Array.isArray([1, 2]));        // true\nconsole.log("email" in { phone: "555" });  // false',
+      caption: '`typeof` has no answer for lists. That is why `Array.isArray` exists.',
     },
     {
       kind: 'code',
@@ -671,12 +738,12 @@ const narrowing: Lesson = {
       ],
       starterCode: '// 1. formatId(id): id is a string OR a number.\n//    Number: give back "#" and the number, such as "#42".\n//    String: give back the text in capital letters, such as "AB-7".\nfunction formatId(id) {\n  // your code here\n}\n\n// 2. contactLine(contact): contact is { email: "..." } OR { phone: "..." }.\n//    Give back "Email: ..." or "Phone: ...".\nfunction contactLine(contact) {\n  // your code here\n}\n\n// 3. toList(value): value is one item OR an array of items.\n//    Always give back an array.\nfunction toList(value) {\n  // your code here\n}\n\nconsole.log(formatId(42));                     // #42\nconsole.log(contactLine({ phone: "555-0100" })); // Phone: 555-0100\nconsole.log(toList("a"));                      // [ "a" ]\n',
       tests: [
-        { id: 't1', description: 'formatId(42) gives "#42"', assert: 'formatId(42) === "#42"' },
-        { id: 't2', description: 'formatId("ab-7") gives "AB-7"', assert: 'formatId("ab-7") === "AB-7"' },
-        { id: 't3', description: 'contactLine works for an email', assert: 'contactLine({ email: "ada@example.com" }) === "Email: ada@example.com"' },
-        { id: 't4', description: 'contactLine works for a phone number', assert: 'contactLine({ phone: "555-0100" }) === "Phone: 555-0100"' },
-        { id: 't5', description: 'toList wraps a single value in an array', assert: 'JSON.stringify(toList("a")) === \'["a"]\' && JSON.stringify(toList(5)) === "[5]"' },
-        { id: 't6', description: 'toList gives back an array unchanged', assert: '(() => { const list = [1, 2]; return toList(list) === list; })()' },
+        givesBack('t1', 'formatId(42)', '#42'),
+        givesBack('t2', 'formatId("ab-7")', 'AB-7'),
+        givesBack('t3', 'contactLine({ email: "ada@example.com" })', 'Email: ada@example.com', 'contactLine works for an email'),
+        givesBack('t4', 'contactLine({ phone: "555-0100" })', 'Phone: 555-0100', 'contactLine works for a phone number'),
+        givesBack('t5', 'toList("a")', ['a'], 'toList wraps a single value in an array: "a" becomes [ "a" ]'),
+        givesBack('t6', 'toList([1, 2])', [1, 2], 'toList gives back an array as it is'),
       ],
       solution: 'function formatId(id) {\n  if (typeof id === "number") {\n    return "#" + id;\n  }\n  return id.toUpperCase();\n}\n\nfunction contactLine(contact) {\n  if ("email" in contact) {\n    return "Email: " + contact.email;\n  }\n  return "Phone: " + contact.phone;\n}\n\nfunction toList(value) {\n  if (Array.isArray(value)) {\n    return value;\n  }\n  return [value];\n}\n\nconsole.log(formatId(42));                     // #42\nconsole.log(contactLine({ phone: "555-0100" })); // Phone: 555-0100\nconsole.log(toList("a"));                      // [ "a" ]\n',
       solutionAfterAttempts: 3,
@@ -690,7 +757,7 @@ const narrowing: Lesson = {
 /* ================================================================== */
 
 const discriminatedUnions: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Spot an object type that allows impossible combinations of properties.' },
     { id: 'o2', text: 'Model each state as its own object type with a shared `kind` field.' },
@@ -732,7 +799,19 @@ const discriminatedUnions: Lesson = {
     {
       kind: 'text',
       heading: 'The shared field is the label',
-      body: 'Every option has a `status` field with a different [[literal type]]. That makes it a [[discriminated union]]. The shared field is called the **discriminant**.\n\nNow impossible states cannot be written. `{ status: "loading", message: "x" }` is an error. A done state without photos is an error too.',
+      body: 'Every option has a `status` field with a different [[literal type]]. That makes it a [[discriminated union]]. The shared field is called the **discriminant**.\n\nNow impossible states cannot be written. `{ status: "loading", message: "x" }` is an error. A done state without photos is an error too.\n\nThe label is often text. It can also be `true` or `false`, such as a field `ok` that says whether something worked.',
+    },
+    {
+      kind: 'text',
+      heading: 'A new tool: switch',
+      body: 'To handle the states, you could write a chain of `if` and `else if`. Each one compares the same label with another text.\n\nJavaScript has a tidier form for exactly that. It is called `switch`. You name the value once, and then list the cases.',
+    },
+    {
+      kind: 'code',
+      heading: 'The same choice, written twice',
+      language: 'js',
+      code: 'const light = "green";\n\n// The way you know:\nif (light === "red") {\n  console.log("Stop");\n} else if (light === "green") {\n  console.log("Go");\n} else {\n  console.log("Look out");\n}\n\n// The same with switch:\nswitch (light) {\n  case "red":\n    console.log("Stop");\n    break;\n  case "green":\n    console.log("Go");\n    break;\n  default:\n    console.log("Look out");\n}',
+      caption: 'Each `case` ends with a colon. `default` is the `else`. `break` leaves the switch. Without it, JavaScript would run on into the next case. Inside a function, `return` leaves it too, so you need no `break`.',
     },
     {
       kind: 'code',
@@ -764,6 +843,7 @@ const discriminatedUnions: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'A forgotten state is reported',
       language: 'ts',
       code: 'switch (state.status) {\n  case "loading": return "Loading…";\n  case "done":    return state.photos.length + " photos";\n  // "failed" was forgotten!\n  default: {\n    const unreachable: never = state;   // ✗ error\n    return unreachable;\n  }\n}',
       caption: 'TypeScript says: Type \'{ status: "failed"; message: string; }\' is not assignable to type \'never\'. The message even names the state you forgot.',
@@ -796,6 +876,29 @@ const discriminatedUnions: Lesson = {
     'Drawing apps store shapes such as circles and rectangles with a `kind` field, and use a `switch` to draw each one.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'order-tickets',
+      title: 'The Kitchen Reads Tickets',
+      brief: 'A warm-up. Add two cases to a switch, and make an order of your own.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Copy the two lines of the first case. Change the label and the text.',
+        'Job 1: `case "delivery":` and below it `return "Bring to " + order.address;`.',
+        'Job 3: `const mine = { kind: "pickup", name: "Bo" };`.',
+      ],
+      starterCode: '// An order is one of:\n//   { kind: "dineIn", table: 4 }\n//   { kind: "delivery", address: "Main Street" }\n//   { kind: "pickup", name: "Ada" }\n\nfunction ticket(order) {\n  switch (order.kind) {\n    case "dineIn":\n      return "Table " + order.table;\n\n    // 1. Add the case "delivery". It gives back: Bring to Main Street\n\n    // 2. Add the case "pickup". It gives back: Ready for Ada\n\n  }\n}\n\n// 3. Make a const called mine: a pickup order for Bo.\n\nconsole.log(ticket({ kind: "dineIn", table: 4 }));\n',
+      tests: [
+        givesBack('t1', 'ticket({ kind: "dineIn", table: 4 })', 'Table 4', 'The case "dineIn" still works'),
+        givesBack('t2', 'ticket({ kind: "delivery", address: "Main Street" })', 'Bring to Main Street', 'A delivery order gives "Bring to Main Street"'),
+        givesBack('t3', 'ticket({ kind: "pickup", name: "Ada" })', 'Ready for Ada', 'A pickup order gives "Ready for Ada"'),
+        holds('t4', 'mine.kind', 'pickup'),
+        holds('t5', 'mine.name', 'Bo'),
+      ],
+      solution: 'function ticket(order) {\n  switch (order.kind) {\n    case "dineIn":\n      return "Table " + order.table;\n    case "delivery":\n      return "Bring to " + order.address;\n    case "pickup":\n      return "Ready for " + order.name;\n  }\n}\n\nconst mine = { kind: "pickup", name: "Bo" };\n\nconsole.log(ticket({ kind: "dineIn", table: 4 }));',
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'quiz',
       id: 'unions-check',
@@ -894,12 +997,12 @@ const discriminatedUnions: Lesson = {
       ],
       starterCode: '// A shape is one of:\n//   { kind: "circle", radius: 2 }\n//   { kind: "rect", width: 3, height: 4 }\n//   { kind: "square", side: 5 }\n\n// 1. area(shape): give back the area.\n//    circle: Math.PI * radius * radius\n//    rect: width * height\n//    square: side * side\nfunction area(shape) {\n  // your code here\n}\n\n// 2. describe(shape): give back text like these:\n//    "circle, radius 2"   "rect, 3 by 4"   "square, side 5"\nfunction describe(shape) {\n  // your code here\n}\n\nconsole.log(area({ kind: "rect", width: 3, height: 4 }));   // 12\nconsole.log(describe({ kind: "square", side: 5 }));         // square, side 5\n',
       tests: [
-        { id: 't1', description: 'The area of a 3 by 4 rect is 12', assert: 'area({ kind: "rect", width: 3, height: 4 }) === 12' },
-        { id: 't2', description: 'The area of a square with side 5 is 25', assert: 'area({ kind: "square", side: 5 }) === 25' },
-        { id: 't3', description: 'The area of a circle with radius 1 is about 3.14', assert: 'Math.round(area({ kind: "circle", radius: 1 }) * 100) === 314' },
-        { id: 't4', description: 'describe works for a circle', assert: 'describe({ kind: "circle", radius: 2 }) === "circle, radius 2"' },
-        { id: 't5', description: 'describe works for a rect', assert: 'describe({ kind: "rect", width: 3, height: 4 }) === "rect, 3 by 4"' },
-        { id: 't6', description: 'describe works for a square', assert: 'describe({ kind: "square", side: 5 }) === "square, side 5"' },
+        givesBack('t1', 'area({ kind: "rect", width: 3, height: 4 })', 12, 'The area of a 3 by 4 rect is 12'),
+        givesBack('t2', 'area({ kind: "square", side: 5 })', 25, 'The area of a square with side 5 is 25'),
+        check('t3', 'The area of a circle with radius 2 is about 12.57', 'const got = area({ kind: "circle", radius: 2 }); if (got === undefined) throw new Error("It gave back undefined. Is there a return?"); if (Math.round(got * 100) !== 1257) throw new Error("It gave back " + got + ".");'),
+        givesBack('t4', 'describe({ kind: "circle", radius: 2 })', 'circle, radius 2', 'describe works for a circle'),
+        givesBack('t5', 'describe({ kind: "rect", width: 3, height: 4 })', 'rect, 3 by 4', 'describe works for a rect'),
+        givesBack('t6', 'describe({ kind: "square", side: 5 })', 'square, side 5', 'describe works for a square'),
       ],
       solution: 'function area(shape) {\n  switch (shape.kind) {\n    case "circle":\n      return Math.PI * shape.radius * shape.radius;\n    case "rect":\n      return shape.width * shape.height;\n    case "square":\n      return shape.side * shape.side;\n  }\n}\n\nfunction describe(shape) {\n  switch (shape.kind) {\n    case "circle":\n      return "circle, radius " + shape.radius;\n    case "rect":\n      return "rect, " + shape.width + " by " + shape.height;\n    case "square":\n      return "square, side " + shape.side;\n  }\n}\n\nconsole.log(area({ kind: "rect", width: 3, height: 4 }));   // 12\nconsole.log(describe({ kind: "square", side: 5 }));         // square, side 5\n',
       solutionAfterAttempts: 3,
@@ -913,7 +1016,7 @@ const discriminatedUnions: Lesson = {
 /* ================================================================== */
 
 const runtimeValidation: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain why TypeScript types cannot check data that arrives while the program runs.' },
     { id: 'o2', text: 'Treat outside data as `unknown`, and check it before use.' },
@@ -944,6 +1047,13 @@ const runtimeValidation: Lesson = {
       kind: 'text',
       heading: 'Types vanish at runtime',
       body: 'You learned that TypeScript removes every type before the code runs. So at [[runtime]], nothing checks types.\n\nThat is fine for values your own code creates. TypeScript checked those. But some data comes from **outside**: a form a user fills in, a saved settings file, or text from another website. TypeScript never saw it.',
+    },
+    {
+      kind: 'code',
+      heading: 'How outside data arrives: as JSON text',
+      language: 'js',
+      code: '// This is one long text. It only looks like an object.\nconst text = \'{"name":"Ada","age":36}\';\nconsole.log(typeof text);      // string\n\nconst user = JSON.parse(text); // now it is a real object\nconsole.log(typeof user);      // object\nconsole.log(user.name);        // Ada',
+      caption: '[[JSON]] is a way to write data as text, so that it can be saved or sent. The text is full of double quotes. That is why single quotes go around it here. Both kinds of quotes make a text.',
     },
     {
       kind: 'code',
@@ -984,13 +1094,21 @@ const runtimeValidation: Lesson = {
     {
       kind: 'text',
       heading: 'Errors or results?',
-      body: 'Throwing is good when bad data should stop the job. Sometimes you would rather give back a clear answer. A discriminated union fits well:',
+      body: 'Throwing is good when bad data should stop the job. Sometimes you would rather give back a clear answer: "it worked, here is the value", or "it failed, here is the reason".\n\nThose are two states, so a discriminated union fits well. The label is `ok`.',
     },
     {
       kind: 'code',
+      heading: 'A function that never crashes',
       language: 'ts',
       code: 'type Result =\n  | { ok: true; value: User }\n  | { ok: false; error: string };\n\nfunction safeParseUser(text: string): Result {\n  try {\n    return { ok: true, value: parseUser(JSON.parse(text)) };\n  } catch (error) {\n    return { ok: false, error: (error as Error).message };\n  }\n}',
-      caption: 'The caller must check `ok` before reading `value`. TypeScript makes sure of it, as you saw with discriminated unions.',
+      caption: 'If `JSON.parse` or `parseUser` throws, the `catch` turns the error into a result. TypeScript does not know what was caught, so `as Error` is needed there. In JavaScript you write just `error.message`.',
+    },
+    {
+      kind: 'code',
+      heading: 'Using the result',
+      language: 'ts',
+      code: 'const result = safeParseUser(text);\nif (result.ok) {\n  console.log("Hello, " + result.value.name);\n} else {\n  console.log("Sorry: " + result.error);\n}',
+      caption: 'You must check `ok` before you read `value`. TypeScript makes sure of it, as you saw with discriminated unions.',
     },
     {
       kind: 'callout',
@@ -1021,6 +1139,28 @@ const runtimeValidation: Lesson = {
     'Libraries such as Zod let you describe a shape once, and get both the check and the TypeScript type from it.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'pet-at-the-border',
+      title: 'A Pet at the Border',
+      brief: 'A warm-up. Repair one check, add a second one, and let only the checked part through.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `typeof null` is "object". Add `|| data === null` inside the brackets of the `if`.',
+        'Job 2 looks like the check above it: `if (typeof data.name !== "string") { throw new TypeError("name must be text"); }`.',
+        'Job 3: `return { name: data.name };`.',
+      ],
+      starterCode: '// parsePet(data) turns away everything that is not a pet with a name.\nfunction parsePet(data) {\n  // 1. This check lets null through. Repair it.\n  if (typeof data !== "object") {\n    throw new TypeError("A pet must be an object");\n  }\n\n  // 2. If data.name is not text, throw a TypeError: "name must be text".\n\n  // 3. This gives back everything that came in, checked or not.\n  //    Give back a new object with only the name.\n  return data;\n}\n\nconsole.log(parsePet({ name: "Rex", isKing: true }));   // { name: "Rex" }\n',
+      tests: [
+        turnsAway('t1', 'parsePet(null)', 'null is turned away with a TypeError'),
+        turnsAway('t2', 'parsePet("Rex")', 'Plain text is still turned away'),
+        turnsAway('t3', 'parsePet({ name: 7 })', 'A name that is a number is turned away'),
+        givesBack('t4', 'parsePet({ name: "Rex", isKing: true })', { name: 'Rex' }, 'A good pet comes back with its name only'),
+      ],
+      solution: 'function parsePet(data) {\n  if (typeof data !== "object" || data === null) {\n    throw new TypeError("A pet must be an object");\n  }\n  if (typeof data.name !== "string") {\n    throw new TypeError("name must be text");\n  }\n  return { name: data.name };\n}\n\nconsole.log(parsePet({ name: "Rex", isKing: true }));',
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'quiz',
       id: 'validation-check',
@@ -1088,7 +1228,7 @@ const runtimeValidation: Lesson = {
             { id: 'c', text: 'There is no difference.', feedback: '`any` allows everything with no checks. `unknown` allows almost nothing until you check.' },
           ],
           correct: ['a'],
-          explanation: '`any` switches checking off. `unknown` switches it up: you must narrow it first.',
+          explanation: '`any` switches checking off. `unknown` does the opposite: you can do almost nothing until you have checked the value.',
         },
       ],
     },
@@ -1126,15 +1266,15 @@ const runtimeValidation: Lesson = {
         'For the theme: `data.theme !== "light" && data.theme !== "dark"`. For the size: `Number.isInteger(data.fontSize)`, then check the range.',
         'In `loadSettings`, put both `JSON.parse` and `parseSettings` inside one `try`. In `catch`, give back `{ ok: false, error: error.message }`.',
       ],
-      starterCode: '// 1. parseSettings(data): data came from outside, so it could be anything.\n//    Give back a NEW object { theme, fontSize } only if:\n//      - data is an object, and not null\n//      - data.theme is "light" or "dark"\n//      - data.fontSize is a whole number from 10 to 32\n//    Otherwise throw a TypeError with a clear message.\nfunction parseSettings(data) {\n  // your code here\n}\n\n// 2. loadSettings(text): JSON.parse the text, then check it with parseSettings.\n//    Give back { ok: true, value: settings } when it works,\n//    or { ok: false, error: message } when anything goes wrong.\nfunction loadSettings(text) {\n  // your code here\n}\n\nconsole.log(loadSettings(\'{"theme":"dark","fontSize":14}\'));\nconsole.log(loadSettings(\'{"theme":"pink","fontSize":14}\'));\n',
+      starterCode: '// 1. parseSettings(data): data came from outside, so it could be anything.\n//    Give back a NEW object with only theme and fontSize, if:\n//      - data is an object, and not null\n//      - data.theme is "light" or "dark"\n//      - data.fontSize is a whole number from 10 to 32\n//        (Number.isInteger(x) is true for a whole number)\n//    Otherwise throw a TypeError with a clear message.\nfunction parseSettings(data) {\n  // your code here\n}\n\n// 2. loadSettings(text): JSON.parse the text, then check it with parseSettings.\n//    Give back { ok: true, value: settings } when it works,\n//    or { ok: false, error: message } when anything goes wrong.\nfunction loadSettings(text) {\n  // your code here\n}\n\nconsole.log(loadSettings(\'{"theme":"dark","fontSize":14}\'));\nconsole.log(loadSettings(\'{"theme":"pink","fontSize":14}\'));\n',
       tests: [
-        { id: 't1', description: 'Good settings come back with the same theme and size', assert: '(() => { const s = parseSettings({ theme: "dark", fontSize: 14 }); return s.theme === "dark" && s.fontSize === 14; })()' },
-        { id: 't2', description: 'Only theme and fontSize are copied: extra fields are left behind', assert: 'Object.keys(parseSettings({ theme: "light", fontSize: 12, isAdmin: true })).length === 2' },
-        { id: 't3', description: 'null is turned away with a TypeError', assert: '(() => { try { parseSettings(null); return false; } catch (e) { return e instanceof TypeError; } })()' },
-        { id: 't4', description: 'A theme other than "light" or "dark" is turned away with a TypeError', assert: '(() => { try { parseSettings({ theme: "pink", fontSize: 14 }); return false; } catch (e) { return e instanceof TypeError; } })()' },
-        { id: 't5', description: 'fontSize must be a whole number from 10 to 32', assert: '[9, 33, 14.5, "14"].every((size) => { try { parseSettings({ theme: "dark", fontSize: size }); return false; } catch (e) { return e instanceof TypeError; } })' },
-        { id: 't6', description: 'loadSettings gives { ok: true, value } for good text', assert: '(() => { const r = loadSettings(\'{"theme":"light","fontSize":12}\'); return r.ok === true && r.value.theme === "light" && r.value.fontSize === 12; })()' },
-        { id: 't7', description: 'loadSettings gives { ok: false, error } for bad settings and for broken text', assert: '(() => { const a = loadSettings(\'{"theme":"pink","fontSize":12}\'); const b = loadSettings("not json"); return a.ok === false && typeof a.error === "string" && b.ok === false && typeof b.error === "string"; })()' },
+        check('t1', 'Good settings come back with the same theme and size', 'const s = parseSettings({ theme: "dark", fontSize: 14 }); if (s === undefined) throw new Error("It gave back undefined. Is there a return?"); if (s === null || s.theme !== "dark" || s.fontSize !== 14) throw new Error("It gave back " + JSON.stringify(s));'),
+        check('t2', 'Only theme and fontSize are copied: extra fields are left behind', 'const s = parseSettings({ theme: "light", fontSize: 12, isAdmin: true }); if (!s) throw new Error("It gave back " + s + "."); const keys = Object.keys(s).sort().join(", "); if (keys !== "fontSize, theme") throw new Error("The new object has: " + (keys || "nothing"));'),
+        turnsAway('t3', 'parseSettings(null)', 'null is turned away with a TypeError'),
+        turnsAway('t4', 'parseSettings({ theme: "pink", fontSize: 14 })', 'A theme other than "light" or "dark" is turned away with a TypeError'),
+        check('t5', 'fontSize must be a whole number from 10 to 32', 'for (const size of [9, 33, 14.5, "14"]) { let error; try { parseSettings({ theme: "dark", fontSize: size }); } catch (e) { error = e; } if (!error) throw new Error("This fontSize was let through: " + JSON.stringify(size)); if (!(error instanceof TypeError)) throw new Error("It stopped with another kind of error: " + error.name); } for (const size of [10, 32]) { try { parseSettings({ theme: "dark", fontSize: size }); } catch (e) { throw new Error("The fontSize " + size + " is fine, but it was turned away."); } }'),
+        check('t6', 'loadSettings gives { ok: true, value: settings } for good text', 'const r = loadSettings(JSON.stringify({ theme: "light", fontSize: 12 })); if (!r) throw new Error("It gave back " + r + ". Is there a return?"); if (r.ok !== true || !r.value || r.value.theme !== "light" || r.value.fontSize !== 12) throw new Error("It gave back " + JSON.stringify(r));'),
+        check('t7', 'loadSettings gives { ok: false, error: message } for bad settings and for broken text', 'for (const text of [JSON.stringify({ theme: "pink", fontSize: 12 }), "not json"]) { let r; try { r = loadSettings(text); } catch (e) { throw new Error("It crashed for this text: " + text); } if (!r) throw new Error("It gave back " + r + ". Is there a return?"); if (r.ok !== false || typeof r.error !== "string") throw new Error("For the text " + text + " it gave back " + JSON.stringify(r)); }'),
       ],
       solution: 'function parseSettings(data) {\n  if (typeof data !== "object" || data === null) {\n    throw new TypeError("Settings must be an object");\n  }\n  if (data.theme !== "light" && data.theme !== "dark") {\n    throw new TypeError("theme must be \\"light\\" or \\"dark\\"");\n  }\n  if (!Number.isInteger(data.fontSize) || data.fontSize < 10 || data.fontSize > 32) {\n    throw new TypeError("fontSize must be a whole number from 10 to 32");\n  }\n  return { theme: data.theme, fontSize: data.fontSize };\n}\n\nfunction loadSettings(text) {\n  try {\n    return { ok: true, value: parseSettings(JSON.parse(text)) };\n  } catch (error) {\n    return { ok: false, error: error.message };\n  }\n}\n\nconsole.log(loadSettings(\'{"theme":"dark","fontSize":14}\'));\nconsole.log(loadSettings(\'{"theme":"pink","fontSize":14}\'));\n',
       solutionAfterAttempts: 3,

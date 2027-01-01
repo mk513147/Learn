@@ -34,30 +34,30 @@ What code is, how it runs, and the building blocks every program is made from.
 
 ## 2. JavaScript & TypeScript Deep Dive
 
-The engine room: execution contexts, the event loop, memory and the type system.
+How JavaScript really works: calls, waiting, copies and memory. And how TypeScript finds mistakes early.
 
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
-| ✅ | Execution Context | C | *How Source Code Executes*, *Where Names Can Be Used (Scope)* | The record of names and the link to the outer scope that JavaScript creates for each call. |
-| ✅ | The Call Stack | C | Execution Context, *Recursion* | How nested calls are tracked, and what a stack overflow is. |
-| ✅ | Heap Memory & Garbage Collection | A | The Call Stack, *Memory & References* | Where objects live and how unreachable ones are reclaimed. |
-| ✅ | Hoisting & the TDZ | C | Execution Context | Declarations are processed before execution; let/const live in a temporal dead zone. |
-| ✅ | Callback Functions | C | *Functions*, *Arrays* | Passing behaviour as a value. |
-| ✅ | The Event Loop | A | The Call Stack, Callback Functions | One thread, a task queue and why long tasks freeze the UI. |
-| ✅ | Microtasks vs Macrotasks | A | The Event Loop, Promises | Why promise callbacks run before setTimeout callbacks. |
-| ✅ | Promises | A | Callback Functions, The Event Loop, *Error Handling* | Values that arrive later, chaining and error propagation. |
-| ✅ | Async / Await | A | Promises | Sequential-looking asynchronous code and its pitfalls. |
-| ✅ | Closures in Practice | A | *Closures*, Execution Context | Memoisation, private state and stale closures. |
-| ✅ | Prototypes | A | *Objects*, *Functions*, *Conditional Statements* | Property lookup along the prototype chain; what class desugars to. |
-| ✅ | The this Keyword | A | Execution Context, Prototypes | Call-site binding, arrow functions and lost context. |
-| ✅ | Modules | C | *Where Names Can Be Used (Scope)*, *Objects* | import/export, module scope and dependency graphs. |
-| ✅ | Shallow vs Deep Copying | C | *Memory & References* | Spread copies one level; structuredClone copies the graph. |
-| ✅ | Immutability | C | Shallow vs Deep Copying | Updating data without mutating it, and why UIs depend on it. |
-| ✅ | TypeScript Types & Interfaces | C | *Objects*, *Functions*, *Arrays* | Describing the shape of data so the compiler can check it. |
-| ✅ | Generics | A | TypeScript Types & Interfaces | Types parameterised by other types. |
-| ✅ | Type Narrowing | C | TypeScript Types & Interfaces | typeof, in, instanceof and control-flow analysis. |
-| ✅ | Discriminated Unions | A | Type Narrowing | Modelling states that cannot be mixed up. |
-| ✅ | Runtime Validation | A | Discriminated Unions, *Error Handling* | Types vanish at runtime — validate data at the boundaries. |
+| ✅ | Callback Functions | C | *Functions*, *Arrays* | Hand a function to another function, which calls it at the right moment. |
+| ✅ | Shallow vs Deep Copying | C | *Memory & References* | Make a real copy of an object or a list, and know which parts are still shared. |
+| ✅ | Immutability | C | Shallow vs Deep Copying | Update data by making a changed copy, so that nobody gets a surprise. |
+| ✅ | Modules | C | *Where Names Can Be Used (Scope)*, *Objects* | Split a program into files that share only what they choose to share. |
+| ✅ | Execution Context | C | *How Source Code Executes*, *Where Names Can Be Used (Scope)* | The workspace that JavaScript makes for every call: its names, and a link to the scope outside. |
+| ✅ | Hoisting & the TDZ | C | Execution Context | Why some names can be used before their line, and others stop the program. |
+| ✅ | The Call Stack | C | Execution Context, *Recursion* | How JavaScript keeps track of calls inside calls, and what happens when there are too many. |
+| ✅ | The Event Loop | A | The Call Stack, Callback Functions | How JavaScript waits for things without stopping, and why slow code freezes a page. |
+| ✅ | Promises | A | Callback Functions, The Event Loop, *Error Handling* | Work with a value that arrives later, and handle it when it never comes. |
+| ✅ | Async / Await | A | Promises | Write code that waits, in lines that read from top to bottom. |
+| ✅ | Microtasks vs Macrotasks | A | The Event Loop, Promises | The two waiting lines of JavaScript, and why promises go before timers. |
+| ✅ | TypeScript Types & Interfaces | C | *Objects*, *Functions*, *Arrays* | Say what shape your data has, and let a checker find mistakes before you run the code. |
+| ✅ | Type Narrowing | C | TypeScript Types & Interfaces | Check what kind of value you have before you use it. |
+| ✅ | Discriminated Unions | A | Type Narrowing | Give every state a label, so that impossible mixtures cannot happen. |
+| ✅ | Runtime Validation | A | Discriminated Unions, *Error Handling* | Check data from outside while the program runs, because type labels are gone by then. |
+| ✅ | Closures in Practice | A | *Closures*, Execution Context | Use remembered variables to keep secrets and save work, and avoid old values. |
+| ✅ | Prototypes | A | *Objects*, *Functions*, *Conditional Statements* | How objects borrow abilities from other objects, and what a class really is. |
+| ✅ | The this Keyword | A | Execution Context, Prototypes | Which object "this" means, and how it gets lost. |
+| ✅ | Generics | A | TypeScript Types & Interfaces | Write one type that works for many kinds of value. |
+| ✅ | Heap Memory & Garbage Collection | A | The Call Stack, *Memory & References* | Where objects live, when JavaScript clears them away, and why memory can fill up. |
 
 ## 3. How the Web Works
 
@@ -66,27 +66,27 @@ Follow a request from the address bar to a server and back again.
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
 | ✅ | Client–Server Architecture | F | — | Who asks, who answers, and what travels between them. |
-| ✅ | The Life of a Request | C | Client–Server Architecture | Every stage from clicking a button to seeing the result. |
-| ✅ | IP Addresses | F | Client–Server Architecture | How machines are addressed on a network. |
-| ✅ | DNS | C | IP Addresses | Turning names into addresses, and why it is cached everywhere. |
-| ✅ | TCP | C | IP Addresses | Reliable, ordered byte streams and the handshake. |
-| ✅ | TLS & HTTPS | C | TCP | Encryption, certificates and trust. |
-| ✅ | HTTP | C | TCP, The Life of a Request | The text protocol of the web: requests and responses. |
-| ✅ | HTTP Methods | C | HTTP | GET, POST, PUT, PATCH, DELETE — safety and idempotency. |
-| ✅ | HTTP Status Codes | C | HTTP | 2xx, 3xx, 4xx, 5xx — what each family promises. |
-| ✅ | Headers | C | HTTP | Metadata that controls caching, content and security. |
-| ✅ | Cookies | C | Headers | Server-set state the browser sends back automatically. |
-| ✅ | Sessions | C | Cookies | Remembering a user between stateless requests. |
-| ✅ | Local & Session Storage | C | Sessions, *Objects* | Browser key–value storage and its security limits. |
-| ✅ | CORS | A | Headers, HTTP Methods, *Functions*, *Conditional Statements*, *Objects* | The same-origin policy and how servers relax it. |
-| ✅ | How Browsers Work | C | Client–Server Architecture | Processes, the networking stack and the rendering engine. |
-| ✅ | The DOM | C | How Browsers Work | The live object tree built from HTML. |
-| ✅ | The CSSOM | C | How Browsers Work | Parsed styles and how they combine with the DOM. |
-| ✅ | The Rendering Pipeline | A | The DOM, The CSSOM | Style, layout, paint, composite — and what triggers each. |
-| ✅ | Browser Networking | A | HTTP, TLS & HTTPS | Connection reuse, HTTP/2 multiplexing and priorities. |
-| ✅ | HTTP Caching | A | Headers, *Functions*, *Conditional Statements*, *Objects* | Cache-Control, ETags and stale data. |
-| ✅ | CDNs | A | HTTP Caching, DNS | Serving content from the edge. |
-| ✅ | WebSockets | A | HTTP | Long-lived bidirectional connections. |
+| ✅ | The Life of a Request | C | Client–Server Architecture, *Arrays* | Every stage from clicking a button to seeing the result. |
+| ✅ | How Browsers Work | C | Client–Server Architecture, *Arrays* | What a browser does between an address and a finished page. |
+| ✅ | The DOM | C | How Browsers Work | The family tree of objects that the browser builds from a page. |
+| ✅ | The CSSOM | C | How Browsers Work | How the browser collects the style rules and decides which one wins. |
+| ✅ | IP Addresses | F | Client–Server Architecture, *Arrays* | The numbers that machines use to find each other. |
+| ✅ | DNS | C | IP Addresses | How a name such as example.com becomes an address, and why changes take time. |
+| ✅ | TCP | C | IP Addresses | How data arrives complete and in the right order, even when pieces get lost. |
+| ✅ | HTTP | C | TCP, The Life of a Request | The text messages that browsers and servers send each other. |
+| ✅ | HTTP Methods | C | HTTP | Say whether you want to read, add, change or delete, and know what is safe to repeat. |
+| ✅ | HTTP Status Codes | C | HTTP | The three-digit number that says how a request went, and whose fault a failure is. |
+| ✅ | Headers | C | HTTP | The labels on a message: what is inside, who sent it and how to treat it. |
+| ✅ | TLS & HTTPS | C | TCP | How messages stay secret on the way, and how you know who you are talking to. |
+| ✅ | Cookies | C | Headers | Small notes from a server that the browser sends back every time. |
+| ✅ | Sessions | C | Cookies | How a server remembers that you are signed in. |
+| ✅ | Local & Session Storage | C | Sessions, *Objects* | Keep small pieces of data in the browser, and know what never to put there. |
+| ✅ | HTTP Caching | A | Headers, *Functions*, *Conditional Statements*, *Objects* | Keep a copy of an answer to save time, and avoid showing an old one. |
+| ✅ | CDNs | A | HTTP Caching, DNS | Copies of a site all over the world, so that every visitor has one nearby. |
+| ✅ | WebSockets | A | HTTP | A connection that stays open, so that both sides can speak at any time. |
+| ✅ | The Rendering Pipeline | A | The DOM, The CSSOM | How a page becomes pixels, and which changes cost the most. |
+| ✅ | Browser Networking | A | HTTP, TLS & HTTPS | How a browser fetches many files at once without wasting time. |
+| ✅ | CORS | A | Headers, HTTP Methods, *Functions*, *Conditional Statements*, *Objects* | Why a page may not read answers from other sites, and how a server can allow it. |
 
 ## 4. HTML, CSS & Frontend Fundamentals
 

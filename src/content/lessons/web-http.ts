@@ -1,11 +1,13 @@
-import type { Lesson, TopicId } from '../types';
+import type { CodeTest, Lesson, TopicId } from '../types';
+import { givesBack } from './fund-kit';
 
 /**
  * How the Web Works: HTTP, methods, status codes, headers.
  *
  * Written for complete beginners (docs/product/content-style-guide.md). The
- * learner of these topics may not have done Programming Fundamentals, so the
- * lessons use no programming words: only messages, servers and clients.
+ * learner knows Programming Fundamentals up to arrays. The explanations talk
+ * about messages, servers and clients. Each lesson then has a small model of
+ * its idea in JavaScript, and shows every tool that the exercise needs.
  * `npm test` checks that each lesson uses only ideas it has taught or defined.
  */
 
@@ -14,7 +16,7 @@ import type { Lesson, TopicId } from '../types';
 /* ================================================================== */
 
 const http: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Name the parts of an HTTP request and an HTTP response.' },
     { id: 'o2', text: 'Read a raw HTTP message and say what it asks for or what it answers.' },
@@ -55,11 +57,20 @@ const http: Lesson = {
       body: 'An HTTP message is just text, sent over a [[TCP]] connection. Both sides follow the same order, so each one knows where every part starts.\n\nA **request** has four parts:\n\n1. The request line: the [[method]], the [[path]] and the HTTP version.\n2. Header lines, one detail per line.\n3. A blank line.\n4. The body, which is often empty.',
     },
     {
+      kind: 'steps',
+      heading: 'The first line of a request, piece by piece: GET /notes/42 HTTP/1.1',
+      steps: [
+        { title: 'GET', detail: 'The [[method]]: what the client wants to do. [[GET]] means "let me read this".' },
+        { title: '/notes/42', detail: 'The [[path]]: which thing. Here it is note number 42. The name of the site is not in this line. It comes in a header called Host.' },
+        { title: 'HTTP/1.1', detail: 'The version: which edition of the rules this message follows.' },
+      ],
+    },
+    {
       kind: 'code',
       heading: 'A request to read note 42',
       language: 'http',
       code: 'GET /notes/42 HTTP/1.1\nHost: notes.example.com\nAccept: application/json\n',
-      caption: 'Line 1 is the request line. Lines 2 and 3 are headers. The blank line at the end says "no more headers". A [[GET]] request has no body.',
+      caption: 'Line 1 is the request line. Lines 2 and 3 are headers: the name of the site, and the format the browser would like. The blank line at the end says "no more headers". A GET request normally has no body.',
     },
     {
       kind: 'code',
@@ -101,13 +112,44 @@ const http: Lesson = {
     {
       kind: 'text',
       heading: 'JSON: data written as text',
-      body: '[[JSON]] is the usual format for data in a body. It is plain text that both sides can read.\n\n- Text goes in double quotes: "Milk".\n- Numbers, and the words true and false, are written as they are.\n- Curly brackets hold named values: {"title": "Milk", "done": false}.\n- Square brackets hold a list: [1, 2, 3].',
+      body: '[[JSON]] is the usual format for data in a body. It is plain text that both sides can read.\n\n- Text goes in double quotes: "Milk".\n- Numbers, and the words true and false, are written as they are.\n- Curly brackets hold named values: {"title": "Milk", "done": false}.\n- Square brackets hold a list: [1, 2, 3].\n\nIt looks like an object in JavaScript, with two stricter rules. Every name needs double quotes too, and single quotes are not allowed.',
+    },
+    {
+      kind: 'code',
+      heading: 'From object to text, and back',
+      language: 'js',
+      code: `const note = { title: "Milk", done: false };
+
+const text = JSON.stringify(note);   // object to text, ready to send
+console.log(text);                   // {"title":"Milk","done":false}
+
+const copy = JSON.parse(text);       // text to object, ready to use
+console.log(copy.title);             // Milk`,
+      caption: 'A message can only carry text. So the sender turns the object into JSON, and the receiver turns the JSON back into an object.',
+    },
+    {
+      kind: 'code',
+      heading: 'For the exercise: cut a line at its spaces',
+      language: 'js',
+      code: `const line = "GET /notes/42 HTTP/1.1";
+const parts = line.split(" ");   // cut the text at every space
+
+console.log(parts);              // [ "GET", "/notes/42", "HTTP/1.1" ]
+console.log(parts[1]);           // /notes/42
+console.log(Number("404"));      // 404, now a number and not a text`,
+      caption: 'The fixed order pays off here. The method is always the first part, and the path is always the second.',
     },
     {
       kind: 'callout',
       tone: 'insight',
       title: 'Every request stands alone',
       body: 'HTTP is [[stateless]]: the server does not remember your last request by itself. So every request carries everything the server needs, such as which note and who is asking.',
+    },
+    {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'You may see other versions',
+      body: 'This lesson shows version 1.1, because people can read it. Newer versions pack the same parts more tightly, so that they travel faster. The method, path, headers, status code and body are still there.',
     },
     {
       kind: 'summary',
@@ -131,6 +173,67 @@ const http: Lesson = {
     'When a request fails, engineers read the raw request and response first. The answer is often in the status line or a header.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'read-http-lines',
+      title: 'Read a Message Like a Server',
+      brief: 'Write three small functions that take HTTP messages apart. Real servers and browsers start with exactly this work.',
+      difficulty: 2,
+      xp: 80,
+      hints: [
+        'Job 1: `const parts = line.split(" ");`. Then `return { method: parts[0], path: parts[1], version: parts[2] };`.',
+        'Job 2: split the line in the same way. The code is the second part. `Number(...)` turns it into a number.',
+        'Job 3: `const data = JSON.parse(body);`. Then give back `data.title`.',
+      ],
+      starterCode: `// 1. Take a request line apart. For "GET /notes/42 HTTP/1.1", give back
+//    { method: "GET", path: "/notes/42", version: "HTTP/1.1" }
+function readRequestLine(line) {
+
+}
+
+// 2. Give back the status code of a status line, as a number.
+//    For "HTTP/1.1 404 Not Found", that is 404.
+function readStatusCode(line) {
+
+}
+
+// 3. The body is JSON text, such as {"title": "Milk"}. Give back its title.
+function readTitle(body) {
+
+}
+
+console.log(readRequestLine("GET /notes/42 HTTP/1.1"));
+console.log(readStatusCode("HTTP/1.1 404 Not Found"));
+console.log(readTitle('{"title": "Milk"}'));
+`,
+      tests: [
+        givesBack('t1', 'readRequestLine("GET /notes/42 HTTP/1.1")', { method: 'GET', path: '/notes/42', version: 'HTTP/1.1' }, 'The request line of a GET request, in three parts'),
+        givesBack('t2', 'readRequestLine("POST /notes HTTP/1.1")', { method: 'POST', path: '/notes', version: 'HTTP/1.1' }, 'The request line of a POST request, in three parts'),
+        givesBack('t3', 'readStatusCode("HTTP/1.1 200 OK")', 200),
+        { id: 't4', description: 'The status code is the number 404, not the text "404"', assert: '(() => { const got = readStatusCode("HTTP/1.1 404 Not Found"); if (got === undefined) throw new Error("It gave back undefined. Is there a return?"); if (got === "404") throw new Error("It gave back the text \\"404\\". Turn it into a number."); if (got !== 404) throw new Error("It gave back " + got + "."); return true; })()' },
+        givesBack('t5', 'readTitle(\'{"title": "Milk"}\')', 'Milk', 'The title in {"title": "Milk"} is Milk'),
+        givesBack('t6', 'readTitle(\'{"id": 7, "title": "Eggs", "done": true}\')', 'Eggs', 'The title is found in a longer body too'),
+      ],
+      solution: `function readRequestLine(line) {
+  const parts = line.split(" ");
+  return { method: parts[0], path: parts[1], version: parts[2] };
+}
+
+function readStatusCode(line) {
+  const parts = line.split(" ");
+  return Number(parts[1]);
+}
+
+function readTitle(body) {
+  const data = JSON.parse(body);
+  return data.title;
+}
+
+console.log(readRequestLine("GET /notes/42 HTTP/1.1"));
+console.log(readStatusCode("HTTP/1.1 404 Not Found"));
+console.log(readTitle('{"title": "Milk"}'));`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'match',
       id: 'http-parts-match',
@@ -238,12 +341,19 @@ const http: Lesson = {
   masteryRequires: ['http-parts-match', 'http-check'],
 };
 
+/** After these requests to handle(notes, request), the list is exactly `after`. Used by the lab of the methods lesson. */
+const leaves = (id: string, before: unknown[], requests: unknown[], after: unknown[], description: string): CodeTest => ({
+  id,
+  description,
+  assert: `(() => { const list = ${JSON.stringify(before)}; for (const r of ${JSON.stringify(requests)}) handle(list, r); const got = JSON.stringify(list); if (got !== ${JSON.stringify(JSON.stringify(after))}) throw new Error("The list is now: " + got); return true; })()`,
+});
+
 /* ================================================================== */
 /* web.http-methods                                                     */
 /* ================================================================== */
 
 const httpMethods: Lesson = {
-  estimatedMinutes: 25,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Choose the right method for reading, creating, replacing, changing or removing something.' },
     { id: 'o2', text: 'Explain what "safe" and "idempotent" mean, and which methods are each.' },
@@ -282,15 +392,54 @@ const httpMethods: Lesson = {
       steps: [
         { title: 'GET', detail: 'Read. "Show me note 42." It has no body.' },
         { title: 'POST', detail: 'Create something new, or start an action. "Add this note." The body holds the data.' },
-        { title: 'PUT', detail: 'Replace the whole thing at this path. "Note 42 is now exactly this."' },
+        { title: 'PUT', detail: 'Replace the whole thing at this path. "Note 42 is now exactly this." What you leave out is gone.' },
         { title: 'PATCH', detail: 'Change part of it. "Mark note 42 as done." Only the changed part is sent.' },
         { title: 'DELETE', detail: 'Remove it. "Delete note 42."' },
       ],
     },
     {
       kind: 'text',
-      heading: 'Safe and idempotent',
-      body: 'Two words describe how risky a method is.\n\n- A [[safe method]] only reads. GET is safe.\n- An [[idempotent]] method has the same end result whether it runs once or many times. GET, PUT and DELETE are idempotent. POST and PATCH are not guaranteed to be.\n\nThis matters because networks fail. If no answer comes back, the client cannot tell whether its request arrived. It may [[retry]].',
+      heading: 'Safe: it only reads',
+      body: 'A [[safe method]] changes nothing on the server. GET is safe. You can send it as often as you like, like reading a menu.\n\nThe other four methods are there to change something, so they are not safe.',
+    },
+    {
+      kind: 'text',
+      heading: 'Idempotent: twice is the same as once',
+      body: 'Think of the buttons for a lift. Press "floor 3" five times, and you still go to floor 3. That is [[idempotent]]. A coin slot is not. Put in five coins, and you have paid five times.\n\n- **GET, PUT and DELETE** are idempotent. The end result is the same, whether they run once or many times.\n- **POST** is not. Each one may create something new.\n- **PATCH** can be either. "Mark as done" is harmless twice. "Add 1 to the amount" is not.',
+    },
+    {
+      kind: 'trace',
+      heading: 'The same message twice: POST, then PUT',
+      intro: 'A model of a server that keeps its notes in a list. `post` adds a note. `put` sets the note at one place. Each message arrives twice.',
+      code: `const notes = [];
+
+function post(title) {
+  notes.push(title);
+}
+function put(place, title) {
+  notes[place] = title;
+}
+
+post("Milk");
+post("Milk");
+console.log(notes);
+put(0, "Eggs");
+put(0, "Eggs");
+console.log(notes);`,
+      steps: [
+        { line: 1, say: 'The server has no notes yet.', vars: { notes: '[ ]' } },
+        { line: 10, say: 'The first POST adds a note.', vars: { notes: '[ "Milk" ]' } },
+        { line: 11, say: 'The same POST again. It adds a second note.', vars: { notes: '[ "Milk", "Milk" ]' } },
+        { line: 12, say: 'Twice was not the same as once: there are two notes now.', vars: { notes: '[ "Milk", "Milk" ]' }, out: '[ "Milk", "Milk" ]' },
+        { line: 13, say: 'The first PUT says: the note at place 0 is now exactly "Eggs".', vars: { notes: '[ "Eggs", "Milk" ]' } },
+        { line: 14, say: 'The same PUT again. Place 0 already holds "Eggs", so nothing changes.', vars: { notes: '[ "Eggs", "Milk" ]' } },
+        { line: 15, say: 'For PUT, twice was the same as once.', vars: { notes: '[ "Eggs", "Milk" ]' }, out: '[ "Eggs", "Milk" ]' },
+      ],
+    },
+    {
+      kind: 'text',
+      heading: 'Why this matters: answers get lost',
+      body: 'Networks fail. If no answer comes back, the client cannot tell what went wrong. Perhaps the request never arrived. Perhaps it worked, and only the answer got lost.\n\nSo the client may [[retry]]. With an idempotent method, that does no harm.',
     },
     {
       kind: 'sequence',
@@ -339,6 +488,76 @@ const httpMethods: Lesson = {
     'Some early web apps lost data when a search site\'s robot followed every "delete" link on their pages.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'method-server',
+      title: 'A Server That Knows Five Methods',
+      brief: 'Write a model of a server that looks after a list of notes. The method of each request decides what happens to the list.',
+      difficulty: 2,
+      xp: 90,
+      hints: [
+        'POST: `if (request.method === "POST") { notes.push(request.body); }`.',
+        'PUT sets a whole place in the list: `notes[request.place] = request.body;`.',
+        'PATCH changes one property and keeps the rest: `notes[request.place].done = request.body.done;`.',
+        'DELETE: `notes[request.place] = null;`. The other notes keep their places.',
+      ],
+      starterCode: `// notes            a list of notes, such as { title: "Milk", done: false }
+// request.method   "GET", "POST", "PUT", "PATCH" or "DELETE"
+// request.place    which note is meant: its index in the list
+// request.body     the data that was sent
+function handle(notes, request) {
+  // This one is finished. GET gives the note back and changes nothing.
+  if (request.method === "GET") {
+    return notes[request.place];
+  }
+
+  // 1. POST: add request.body to the end of the list.
+
+  // 2. PUT: the note at this place is now exactly request.body.
+
+  // 3. PATCH: change only the done of the note at this place.
+  //    The new value is request.body.done. The title stays.
+
+  // 4. DELETE: put null at this place.
+
+}
+
+const notes = [{ title: "Milk", done: false }];
+handle(notes, { method: "POST", body: { title: "Eggs", done: false } });
+handle(notes, { method: "PATCH", place: 0, body: { done: true } });
+console.log(notes);
+`,
+      tests: [
+        leaves('t1', [{ title: 'Milk', done: false }], [{ method: 'POST', body: { title: 'Eggs', done: false } }], [{ title: 'Milk', done: false }, { title: 'Eggs', done: false }], 'POST adds a note to the end'),
+        leaves('t2', [{ title: 'Milk', done: true }], [{ method: 'PUT', place: 0, body: { title: 'Tea', done: false } }], [{ title: 'Tea', done: false }], 'PUT replaces the whole note'),
+        leaves('t3', [{ title: 'Milk', done: false }], [{ method: 'PATCH', place: 0, body: { done: true } }], [{ title: 'Milk', done: true }], 'PATCH changes done and keeps the title'),
+        leaves('t4', [{ title: 'Milk', done: false }, { title: 'Eggs', done: false }], [{ method: 'DELETE', place: 0 }], [null, { title: 'Eggs', done: false }], 'DELETE puts null at the place of the note'),
+        leaves('t5', [{ title: 'Milk', done: false }], [{ method: 'PUT', place: 0, body: { title: 'Tea', done: false } }, { method: 'PUT', place: 0, body: { title: 'Tea', done: false } }], [{ title: 'Tea', done: false }], 'PUT twice has the same result as PUT once'),
+      ],
+      solution: `function handle(notes, request) {
+  if (request.method === "GET") {
+    return notes[request.place];
+  }
+  if (request.method === "POST") {
+    notes.push(request.body);
+  }
+  if (request.method === "PUT") {
+    notes[request.place] = request.body;
+  }
+  if (request.method === "PATCH") {
+    notes[request.place].done = request.body.done;
+  }
+  if (request.method === "DELETE") {
+    notes[request.place] = null;
+  }
+}
+
+const notes = [{ title: "Milk", done: false }];
+handle(notes, { method: "POST", body: { title: "Eggs", done: false } });
+handle(notes, { method: "PATCH", place: 0, body: { done: true } });
+console.log(notes);`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'match',
       id: 'methods-match',
@@ -444,7 +663,7 @@ const httpMethods: Lesson = {
 /* ================================================================== */
 
 const statusCodes: Lesson = {
-  estimatedMinutes: 25,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Name the five status code families and say who should act on each.' },
     { id: 'o2', text: 'Choose the right status code for a situation, beyond 200 and 404.' },
@@ -488,9 +707,34 @@ const statusCodes: Lesson = {
         { title: '301 Moved Permanently and 302 Found', detail: 'Go to another address. 301 means for good. 302 means for now.' },
         { title: '304 Not Modified', detail: 'The copy you already have is still up to date. Use it.' },
         { title: '400 Bad Request and 422 Unprocessable Content', detail: '400: the request is broken, such as half-written JSON. 422: it is well formed, but the data breaks a rule.' },
-        { title: '401, 403 and 404', detail: 'Unknown caller. Known caller who is not allowed. No such thing.' },
-        { title: '409 Conflict and 429 Too Many Requests', detail: 'It clashes with what already exists. Slow down: you hit a [[rate limit]].' },
-        { title: '500, 502, 503 and 504', detail: 'Something went wrong inside the server: any error it did not expect. A [[gateway]] got a bad answer from the server behind it. The server is overloaded or down for now. The gateway gave up waiting.' },
+        { title: '401 Unauthorized', detail: 'The server does not know who is asking.' },
+        { title: '403 Forbidden', detail: 'The server knows who is asking, and they are not allowed.' },
+        { title: '404 Not Found', detail: 'There is no such thing.' },
+        { title: '409 Conflict', detail: 'It clashes with what already exists, such as a name that is taken.' },
+        { title: '429 Too Many Requests', detail: 'Slow down: you hit a [[rate limit]].' },
+        { title: '500 Internal Server Error', detail: 'Something went wrong inside the server that nobody expected.' },
+        { title: '502, 503 and 504', detail: 'Three kinds of "not right now". The next picture shows the difference.' },
+      ],
+    },
+    {
+      kind: 'sequence',
+      heading: 'Three ways to fail behind a gateway',
+      intro: 'Big sites often have a [[gateway]] at the front. It passes each request on to a server behind it. Three different things go wrong here.',
+      lanes: [
+        { id: 'browser', label: 'Browser', icon: '🖥️', sub: 'the client' },
+        { id: 'gateway', label: 'Gateway', icon: '🚪', sub: 'the front door' },
+        { id: 'server', label: 'Server', icon: '🗄️', sub: 'does the work' },
+      ],
+      steps: [
+        { from: 'browser', to: 'gateway', label: 'GET /orders', note: 'The browser only ever talks to the gateway.' },
+        { from: 'gateway', to: 'server', label: 'GET /orders', note: 'The gateway passes the request on.' },
+        { from: 'server', to: 'gateway', label: 'x%!?#', note: 'The server sends back something that makes no sense.', tone: 'bad' },
+        { from: 'gateway', to: 'browser', label: '502 Bad Gateway', note: '502: "I got a **bad answer** from the server behind me."', tone: 'bad' },
+        { from: 'gateway', to: 'server', label: 'GET /orders', note: 'Another request, another day. This time the server is very slow.' },
+        { from: 'gateway', label: 'Waits... and waits', note: 'No answer comes. After a while the gateway stops waiting.' },
+        { from: 'gateway', to: 'browser', label: '504 Gateway Timeout', note: '504: "I got **no answer in time**."', tone: 'bad' },
+        { from: 'gateway', label: 'Closed for repairs', note: 'On a third day, the team is updating the server. It is switched off on purpose.' },
+        { from: 'gateway', to: 'browser', label: '503 Service Unavailable', note: '503: "**Not available for now**, but I should be back soon." A server that has too much to do sends this too.', tone: 'bad' },
       ],
     },
     {
@@ -524,6 +768,15 @@ const statusCodes: Lesson = {
       body: 'Some failures pass by themselves. Others fail the same way every time.\n\n- **502, 503 and 504**: often short-lived. Wait a moment, then try again.\n- **429**: try again, but only after waiting. A `Retry-After` header may say how long.\n- **Most 4xx codes**: the same request gets the same answer. Fix the request first.',
     },
     {
+      kind: 'code',
+      heading: 'For the exercise: find the first digit',
+      language: 'js',
+      code: `const status = 404;
+console.log(status / 100);               // 4.04
+console.log(Math.floor(status / 100));   // 4`,
+      caption: '`Math.floor` rounds down. What is left is the first digit: the family.',
+    },
+    {
       kind: 'callout',
       tone: 'warning',
       title: 'Do not hide errors behind 200',
@@ -550,6 +803,84 @@ const statusCodes: Lesson = {
     'A 502 or 504 usually means the server behind a gateway is down or slow. Engineers check that server first.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'what-next',
+      title: 'What Should the App Do Next?',
+      brief: 'An app gets a status code back. Write the functions that decide what it does next. No request is sent: you only work with the numbers.',
+      difficulty: 2,
+      xp: 80,
+      hints: [
+        'Job 1: `return Math.floor(status / 100);`.',
+        'Job 2: put the four codes in a list and ask `includes`: `return [429, 502, 503, 504].includes(status);`. Four comparisons joined with `||` work too.',
+        'Job 3: ask `worthRetrying(status)` first. 429 begins with a 4, so the family check would catch it too early.',
+        'After that, one `if` for each family: `if (family(status) === 2) { return "show it"; }`. What is left at the end is "say sorry".',
+      ],
+      starterCode: `// 1. Give back the family: the first digit. family(404) is 4.
+function family(status) {
+
+}
+
+// 2. true for the codes that may pass if you wait: 429, 502, 503 and 504.
+function worthRetrying(status) {
+
+}
+
+// 3. Give back what the app should do:
+//    "wait and try again"   when it is worth trying again
+//    "show it"              for 2xx
+//    "go elsewhere"         for a redirect, such as 301 or 302
+//    "change the request"   for all other 4xx codes
+//    "say sorry"            for everything else, such as 500
+function nextStep(status) {
+
+}
+
+console.log(nextStep(200));  // show it
+console.log(nextStep(429));  // wait and try again
+console.log(nextStep(404));  // change the request
+`,
+      tests: [
+        givesBack('t1', 'family(404)', 4),
+        givesBack('t2', 'family(201)', 2),
+        givesBack('t3', 'worthRetrying(503)', true),
+        givesBack('t4', 'worthRetrying(400)', false),
+        givesBack('t5', 'nextStep(204)', 'show it'),
+        givesBack('t6', 'nextStep(301)', 'go elsewhere'),
+        givesBack('t7', 'nextStep(422)', 'change the request'),
+        givesBack('t8', 'nextStep(429)', 'wait and try again'),
+        givesBack('t9', 'nextStep(504)', 'wait and try again'),
+        givesBack('t10', 'nextStep(500)', 'say sorry'),
+      ],
+      solution: `function family(status) {
+  return Math.floor(status / 100);
+}
+
+function worthRetrying(status) {
+  return [429, 502, 503, 504].includes(status);
+}
+
+function nextStep(status) {
+  if (worthRetrying(status)) {
+    return "wait and try again";
+  }
+  if (family(status) === 2) {
+    return "show it";
+  }
+  if (family(status) === 3) {
+    return "go elsewhere";
+  }
+  if (family(status) === 4) {
+    return "change the request";
+  }
+  return "say sorry";
+}
+
+console.log(nextStep(200));
+console.log(nextStep(429));
+console.log(nextStep(404));`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'match',
       id: 'status-family-match',
@@ -592,7 +923,7 @@ const statusCodes: Lesson = {
       passThreshold: 0.8,
       hints: [
         'The first digit is the family. Start there.',
-        '3xx responses carry a Location header that says where to go.',
+        'A redirect, such as 301 or 302, carries a Location header that says where to go.',
       ],
       questions: [
         {
@@ -659,7 +990,7 @@ const statusCodes: Lesson = {
 /* ================================================================== */
 
 const headers: Lesson = {
-  estimatedMinutes: 25,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Read the headers of a request and a response, and say what each one does.' },
     { id: 'o2', text: 'Tell which headers the client sends and which the server sends.' },
@@ -694,11 +1025,16 @@ const headers: Lesson = {
       body: 'Each [[header]] is one line: a name, a colon, then a value. Headers sit between the first line and the blank line.\n\nHeader names ignore upper and lower case. `Content-Type`, `content-type` and `CONTENT-TYPE` are the same header. Values may care about case, so copy them exactly.',
     },
     {
+      kind: 'text',
+      heading: 'Who writes which header?',
+      body: 'Ask yourself which side knows the thing.\n\n- The **client** knows which site it wants, which program it is and which formats it can read. So it sends `Host`, `User-Agent` and `Accept`.\n- The **server** knows how long its answer stays good and where a page has moved. So it sends `Cache-Control` and `Location`.\n- **Whoever sends a body** describes it, with `Content-Type` and `Content-Length`.',
+    },
+    {
       kind: 'code',
       heading: 'Headers on a request',
       language: 'http',
       code: 'GET /notes/42 HTTP/1.1\nHost: notes.example.com\nUser-Agent: Mozilla/5.0 Firefox/133.0\nAccept: application/json\nCookie: theme=dark\nAuthorization: Bearer abc123\n',
-      caption: 'Host names the site. User-Agent names the program asking. Accept says which formats it can read. Cookie and Authorization often say who is asking. (Real User-Agent values are much longer.)',
+      caption: 'Host names the site. User-Agent names the program asking. Accept says which formats it can read. Cookie sends back what the site asked the browser to keep. Authorization carries proof of who is asking. (Real User-Agent values are much longer.)',
     },
     {
       kind: 'code',
@@ -714,7 +1050,8 @@ const headers: Lesson = {
         { title: 'Host (request)', detail: 'Which site this is for. One server can hold many sites.' },
         { title: 'User-Agent (request)', detail: 'Which program is asking: the [[user agent]], such as a browser or a phone app.' },
         { title: 'Accept (request)', detail: 'Which [[media type|media types]] the client can read, such as application/json.' },
-        { title: 'Cookie and Authorization (request)', detail: 'Proof of who is asking. The server must still check it.' },
+        { title: 'Cookie (request)', detail: 'The [[cookie|cookies]] this site gave the browser earlier. One of them is often a sign-in pass.' },
+        { title: 'Authorization (request)', detail: 'Proof of who is asking. The server must still check it.' },
         { title: 'Content-Type and Content-Length (both)', detail: 'What kind of data the body is, and how long it is.' },
         { title: 'Location (response)', detail: 'Where to go instead. Sent with redirects, and with 201 Created to point at the new thing.' },
         { title: 'Cache-Control and Set-Cookie (response)', detail: 'How long a saved copy may be reused without asking again, and a cookie for the browser to keep.' },
@@ -736,6 +1073,27 @@ const headers: Lesson = {
         { from: 'server', label: 'Ignore the claim', note: 'A careful server ignores it. Discounts come from the server\'s own records, never from a header.', tone: 'good' },
         { from: 'browser', to: 'server', label: 'User-Agent: Admin-Tool', note: 'Headers that name the client can be faked too. Anyone can claim to be any program.', tone: 'bad' },
         { from: 'server', to: 'browser', label: '403 Forbidden', note: 'The server still checks who is really asking. A header is a claim, not proof.', tone: 'good' },
+      ],
+    },
+    {
+      kind: 'trace',
+      heading: 'Comparing names without their capitals',
+      intro: 'To JavaScript, "Host" and "host" are two different texts. A program that reads headers must ignore the capitals. `toLowerCase()` gives back a text in small letters.',
+      code: `const sent = "HOST";
+const wanted = "Host";
+
+console.log(sent === wanted);
+
+const a = sent.toLowerCase();
+const b = wanted.toLowerCase();
+console.log(a === b);`,
+      steps: [
+        { line: 1, say: 'One client wrote the name in capitals. That is allowed.', vars: { sent: '"HOST"' } },
+        { line: 2, say: 'This is the header that our program is looking for.', vars: { sent: '"HOST"', wanted: '"Host"' } },
+        { line: 4, say: 'Comparing them directly says no. The server would miss the header.', vars: { sent: '"HOST"', wanted: '"Host"' }, out: 'false' },
+        { line: 6, say: 'Make a copy in small letters. `sent` itself does not change.', vars: { sent: '"HOST"', wanted: '"Host"', a: '"host"' } },
+        { line: 7, say: 'The same for the name we want.', vars: { sent: '"HOST"', wanted: '"Host"', a: '"host"', b: '"host"' } },
+        { line: 8, say: 'Now the two names are equal.', vars: { a: '"host"', b: '"host"' }, out: 'true' },
       ],
     },
     {
@@ -770,6 +1128,82 @@ const headers: Lesson = {
     'Phone apps send their version in a header, so a server can ask very old apps to update.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'header-reader',
+      title: 'Read Any Header',
+      brief: 'Write a model of how a server looks up a header. It must work however the client writes the name, and it must not believe everything.',
+      difficulty: 2,
+      xp: 80,
+      hints: [
+        'Job 1: compare `a.toLowerCase()` with `b.toLowerCase()`, and give back the answer.',
+        'Job 2: loop with `for (const header of headers)`. When `sameName(header.name, name)` is true, give back `header.value`. After the loop, give back `null`.',
+        'Job 3: the header `X-Price` is only a claim. Do not read it at all: give back `item.price`.',
+      ],
+      starterCode: `// A request's headers, as a list of objects:
+const example = [
+  { name: "HOST", value: "shop.example.com" },
+  { name: "accept", value: "application/json" },
+  { name: "X-Price", value: "1" },
+];
+
+// 1. true when two header names are the same, whatever their capitals.
+function sameName(a, b) {
+
+}
+
+// 2. Give back the value of the header with this name, or null when it is not there.
+//    Use sameName.
+function readHeader(headers, name) {
+
+}
+
+// 3. What does the customer pay? This version believes a header that anyone can write.
+//    Repair it: the price must come from the shop's own record, item.price.
+function priceToPay(headers, item) {
+  return Number(readHeader(headers, "X-Price"));
+}
+
+console.log(readHeader(example, "Host"));         // shop.example.com
+console.log(readHeader(example, "Cookie"));       // null
+console.log(priceToPay(example, { price: 25 }));  // 25
+`,
+      tests: [
+        givesBack('t1', 'sameName("Content-Type", "content-type")', true),
+        givesBack('t2', 'sameName("Host", "Accept")', false),
+        givesBack('t3', 'readHeader([{ name: "HOST", value: "shop.example.com" }, { name: "accept", value: "text/plain" }], "Host")', 'shop.example.com', 'Finds Host, although the client wrote HOST'),
+        givesBack('t4', 'readHeader([{ name: "HOST", value: "shop.example.com" }, { name: "accept", value: "text/plain" }], "Accept")', 'text/plain', 'Finds Accept, the second header in the list'),
+        givesBack('t5', 'readHeader([{ name: "Host", value: "shop.example.com" }], "Cookie")', null, 'Gives back null for a header that is not there'),
+        givesBack('t6', 'priceToPay([{ name: "X-Price", value: "1" }], { price: 25 })', 25, 'The customer pays 25, although a header claims 1'),
+      ],
+      solution: `const example = [
+  { name: "HOST", value: "shop.example.com" },
+  { name: "accept", value: "application/json" },
+  { name: "X-Price", value: "1" },
+];
+
+function sameName(a, b) {
+  return a.toLowerCase() === b.toLowerCase();
+}
+
+function readHeader(headers, name) {
+  for (const header of headers) {
+    if (sameName(header.name, name)) {
+      return header.value;
+    }
+  }
+  return null;
+}
+
+function priceToPay(headers, item) {
+  return item.price;
+}
+
+console.log(readHeader(example, "Host"));
+console.log(readHeader(example, "Cookie"));
+console.log(priceToPay(example, { price: 25 }));`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'match',
       id: 'headers-match',

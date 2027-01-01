@@ -76,7 +76,8 @@ Then add common mistakes (what goes wrong, why, and what to do instead), real-wo
 - Quizzes test understanding. They are not trivia. Prefer "what does this print?" and "what is wrong here?".
 - Every wrong option that a learner might pick gets `feedback` explaining why it is wrong.
 - Code labs give numbered steps in comments. Test names say what is checked, in plain words.
-- Every Programming Fundamentals lesson has at least one exercise in which the learner writes or repairs code **(checked)**. Reading and quizzes alone are not enough.
+- Every lesson of Programming Fundamentals, JavaScript & TypeScript and How the Web Works has at least one exercise in which the learner writes or repairs code **(checked)**. Reading and quizzes alone are not enough.
+- A topic that no lab can run for real (DNS, TCP, a server) gets a **small working model** in plain JavaScript: a few lines that follow the same rule as the real thing. The brief says that it is a model.
 - Start a hard topic with a **warm-up lab**: a few one-line jobs, `difficulty: 1`, about 50 XP, left out of `masteryRequires`.
 - Every objective is explained in the lesson, and every quiz answer can be found there. If a lab needs a tool such as `trim`, show the tool first.
 - Introduce one new idea per example. Show the long way that the learner knows before the short form, such as a loop before `map`.

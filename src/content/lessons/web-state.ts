@@ -1,4 +1,5 @@
-import type { Lesson, TopicId } from '../types';
+import type { CodeTest, Lesson, TopicId } from '../types';
+import { givesBack } from './fund-kit';
 
 /**
  * How the Web Works: cookies, sessions, local & session storage, CORS.
@@ -10,17 +11,24 @@ import type { Lesson, TopicId } from '../types';
  * Prerequisite chains worth knowing while editing:
  * - cookies and sessions sit on headers → HTTP → TCP. HTTP methods and TLS are
  *   NOT in the chain, so "GET" is avoided and "HTTPS" is a new word.
- * - web storage adds fund.objects (objects, but no functions, if or loops).
- * - CORS adds fund.functions, fund.conditionals and fund.objects for its lab,
- *   but not cookies, so "cookie" is a new word there.
+ * - Every chain holds fund.arrays, and so loops, functions, conditionals and
+ *   objects. Text methods such as split are not taught there: show them first.
+ * - CORS does not include cookies, so "cookie" is a new word there.
  */
+
+/** One check made of several calls. It names the first call that gives back something else. */
+const answers = (id: string, description: string, calls: [call: string, want: boolean][]): CodeTest => ({
+  id,
+  description,
+  assert: `(() => { ${calls.map(([call, want]) => `{ const got = ${call}; if (got !== ${want}) throw new Error(${JSON.stringify(call + ' gave back ')} + got + ". It should be ${want}."); }`).join(' ')} return true; })()`,
+});
 
 /* ================================================================== */
 /* web.cookies                                                          */
 /* ================================================================== */
 
 const cookies: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Follow a cookie from the Set-Cookie header to every later request that carries it.' },
     { id: 'o2', text: 'Choose cookie settings such as Max-Age, Path and Secure for a given job.' },
@@ -81,9 +89,30 @@ const cookies: Lesson = {
       caption: 'One Set-Cookie header per cookie. The browser sends them all back in one Cookie header, split by semicolons. Max-Age is in seconds: 31536000 is one year.',
     },
     {
+      kind: 'trace',
+      heading: 'How a server reads the Cookie header',
+      intro: 'All cookies arrive as one piece of text. `split` cuts a text into a list. You tell it where to cut, such as at every equals sign.',
+      code: `const header = "theme=dark; cart=17";
+const pairs = header.split("; ");
+console.log(pairs.length);
+for (const pair of pairs) {
+  const parts = pair.split("=");
+  console.log(parts[0] + " is " + parts[1]);
+}`,
+      steps: [
+        { line: 1, say: 'This is the value of the Cookie header: one text with two cookies in it.', vars: { header: '"theme=dark; cart=17"' } },
+        { line: 2, say: 'Cut at every semicolon with a space after it. The result is a list with one text for each cookie.', vars: { header: '"theme=dark; cart=17"', pairs: '[ "theme=dark", "cart=17" ]' } },
+        { line: 3, say: 'Two cookies arrived.', vars: { pairs: '[ "theme=dark", "cart=17" ]' }, out: '2' },
+        { line: 5, say: 'Take the first cookie and cut it at the equals sign. Now the name and the value are apart.', vars: { pairs: '[ "theme=dark", "cart=17" ]', pair: '"theme=dark"', parts: '[ "theme", "dark" ]' } },
+        { line: 6, say: '`parts[0]` is the name and `parts[1]` is the value.', vars: { pairs: '[ "theme=dark", "cart=17" ]', pair: '"theme=dark"', parts: '[ "theme", "dark" ]' }, out: 'theme is dark' },
+        { line: 5, say: 'The same with the second cookie.', vars: { pairs: '[ "theme=dark", "cart=17" ]', pair: '"cart=17"', parts: '[ "cart", "17" ]' } },
+        { line: 6, say: 'The server now knows which basket to look for.', vars: { pairs: '[ "theme=dark", "cart=17" ]', pair: '"cart=17"', parts: '[ "cart", "17" ]' }, out: 'cart is 17' },
+      ],
+    },
+    {
       kind: 'text',
       heading: 'Attributes: where, and for how long',
-      body: 'After the value come [[attribute|attributes]]. They are instructions for the browser. The browser does not send them back.\n\n- **Max-Age** or **Expires**: how long to keep the cookie. Without either one, it is usually deleted when the browser closes.\n- **Path**: only send it for addresses under this path, such as /account. Path=/ means every address on the site.\n- **Domain**: also send it to sub-sites. Domain=shop.example covers pay.shop.example too.\n- **Secure**: only send it over [[HTTPS]], never over plain HTTP.',
+      body: 'After the value come [[attribute|attributes]]. They are instructions for the browser. The browser does not send them back.\n\n- **Max-Age** or **Expires**: how long to keep the cookie. Without either one, it is usually deleted when the browser closes.\n- **Path**: only send it for addresses under this path, such as /account. Path=/ means every address on the site.\n- **Domain**: also send it to sub-sites. Domain=shop.example covers pay.shop.example too. Without it, only the exact site that set the cookie gets it back.\n- **Secure**: only send it over [[HTTPS]], never over plain HTTP.',
     },
     {
       kind: 'text',
@@ -126,6 +155,79 @@ const cookies: Lesson = {
     'Browsers let you see and delete every cookie a site has set, in the site settings next to the address bar.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'both-ends-of-a-cookie',
+      title: 'Both Ends of a Cookie',
+      brief: 'A small model of a cookie\'s journey. First be the browser and decide whether to send it. Then be the server and read it.',
+      difficulty: 2,
+      xp: 80,
+      hints: [
+        'shouldSend: if the two sites differ, return false straight away. If the cookie is secure and the request is not, return false too.',
+        'readCookie: start with `const pairs = header.split("; ");` and go through the pairs with a loop.',
+        'Inside the loop: `const parts = pair.split("=");`. If `parts[0]` is the name you want, return `parts[1]`. After the loop, return null.',
+      ],
+      starterCode: `const cart = { name: "cart", value: "17", site: "shop.example", secure: false };
+const sid = { name: "sid", value: "7f3a", site: "shop.example", secure: true };
+
+// 1. The browser: shouldSend(cookie, request)
+//    A request looks like this: { site: "shop.example", https: true }
+//    Give back true only if:
+//      - the cookie belongs to the site of the request, and
+//      - a secure cookie travels over HTTPS (request.https is true).
+function shouldSend(cookie, request) {
+  // your code here
+}
+
+// 2. The server: readCookie(header, name)
+//    header is a text such as "theme=dark; cart=17".
+//    Give back the value of the cookie with this name,
+//    or null if it is not there.
+function readCookie(header, name) {
+  // your code here
+}
+
+console.log(shouldSend(cart, { site: "news.example", https: true }));   // false
+console.log(readCookie("theme=dark; cart=17", "cart"));                 // 17
+`,
+      tests: [
+        givesBack('t1', 'shouldSend({ name: "cart", value: "17", site: "shop.example", secure: false }, { site: "shop.example", https: false })', true, 'The cart cookie goes back to its own site'),
+        givesBack('t2', 'shouldSend({ name: "cart", value: "17", site: "shop.example", secure: false }, { site: "news.example", https: true })', false, 'It never goes to another site'),
+        givesBack('t3', 'shouldSend({ name: "sid", value: "7f3a", site: "shop.example", secure: true }, { site: "shop.example", https: false })', false, 'A secure cookie stays at home when the request is not HTTPS'),
+        givesBack('t4', 'shouldSend({ name: "sid", value: "7f3a", site: "shop.example", secure: true }, { site: "shop.example", https: true })', true, 'A secure cookie is sent over HTTPS'),
+        givesBack('t5', 'readCookie("theme=dark; cart=17", "theme")', 'dark'),
+        givesBack('t6', 'readCookie("theme=dark; cart=17", "cart")', '17'),
+        givesBack('t7', 'readCookie("theme=dark; cart=17", "sid")', null),
+      ],
+      solution: `const cart = { name: "cart", value: "17", site: "shop.example", secure: false };
+const sid = { name: "sid", value: "7f3a", site: "shop.example", secure: true };
+
+function shouldSend(cookie, request) {
+  if (cookie.site !== request.site) {
+    return false;
+  }
+  if (cookie.secure && !request.https) {
+    return false;
+  }
+  return true;
+}
+
+function readCookie(header, name) {
+  const pairs = header.split("; ");
+  for (const pair of pairs) {
+    const parts = pair.split("=");
+    if (parts[0] === name) {
+      return parts[1];
+    }
+  }
+  return null;
+}
+
+console.log(shouldSend(cart, { site: "news.example", https: true }));
+console.log(readCookie("theme=dark; cart=17", "cart"));
+`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'match',
       id: 'cookie-attributes',
@@ -252,7 +354,7 @@ const cookies: Lesson = {
 /* ================================================================== */
 
 const sessions: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Explain why a server needs sessions to remember who has signed in.' },
     { id: 'o2', text: 'Say what the browser keeps and what the server keeps for one session.' },
@@ -294,6 +396,30 @@ const sessions: Lesson = {
       language: 'text',
       code: 'session id      user      ends at\n──────────────  ────────  ───────\n7f3a9c0e2b…     user 7    18:30\nc81d44e9a0…     user 12   19:05\n\nCookie in the browser:  sid=7f3a9c0e2b…',
       caption: 'The cookie only names a row. Everything that matters stays on the server, where the user cannot change it.',
+    },
+    {
+      kind: 'trace',
+      heading: 'The same list, in code',
+      intro: 'A model of the server\'s list. It looks up who sent the id "c81d", then signs that person out. Real ids are much longer.',
+      code: `let sessions = [];
+sessions.push({ id: "7f3a", user: "Ada" });
+sessions.push({ id: "c81d", user: "Bo" });
+for (const s of sessions) {
+  if (s.id === "c81d") {
+    console.log("Hello, " + s.user);
+  }
+}
+sessions = sessions.filter((s) => s.id !== "c81d");
+console.log("Sessions left: " + sessions.length);`,
+      steps: [
+        { line: 1, say: 'Nobody is signed in yet.', vars: { sessions: '[ ]' } },
+        { line: 2, say: 'Ada signs in. The server adds a record with her new id.', vars: { sessions: '7f3a: Ada' } },
+        { line: 3, say: 'Bo signs in too, and gets an id of his own.', vars: { sessions: '7f3a: Ada, c81d: Bo' } },
+        { line: 5, say: 'A request arrives with the id c81d. Is it this record? No, this one is 7f3a.', vars: { sessions: '7f3a: Ada, c81d: Bo', s: '7f3a: Ada' } },
+        { line: 6, say: 'The next record has the right id. Now the server knows who is asking.', vars: { sessions: '7f3a: Ada, c81d: Bo', s: 'c81d: Bo' }, out: 'Hello, Bo' },
+        { line: 9, say: 'Bo signs out. `filter` keeps every record except his. From now on, his id means nothing.', vars: { sessions: '7f3a: Ada' } },
+        { line: 10, say: 'Ada is still signed in.', vars: { sessions: '7f3a: Ada' }, out: 'Sessions left: 1' },
+      ],
     },
     {
       kind: 'sequence',
@@ -347,6 +473,96 @@ const sessions: Lesson = {
     'Changing your password usually signs you out everywhere else, because the server deletes your other sessions.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'session-server',
+      title: 'A Server That Remembers',
+      brief: 'Write the three jobs of a server with sessions: sign in, recognise, sign out. This is a model, so the ids are short and time is a plain number of minutes.',
+      difficulty: 2,
+      xp: 90,
+      hints: [
+        'signIn: `const id = newId();`, then `sessions.push({ id: id, user: user, endsAt: now + 30 });`, then `return id;`.',
+        'whoIs: go through the sessions. If `s.id === id` and `now < s.endsAt`, return `s.user`. After the loop, return null.',
+        'signOut: `sessions = sessions.filter((s) => s.id !== id);`. There is no `let` before it.',
+      ],
+      starterCode: `let sessions = [];
+
+// Ready for you: newId() gives back "s1", then "s2" and so on.
+// A real server makes long random ids, which nobody can guess.
+let count = 0;
+function newId() {
+  count++;
+  return "s" + count;
+}
+
+// 1. signIn(user, now): the password was right.
+//    Add a session to the list, with three properties:
+//      id: a new id, user: the user, endsAt: now + 30
+//    Give back the id. It goes into the cookie.
+function signIn(user, now) {
+  // your code here
+}
+
+// 2. whoIs(id, now): a request arrived with this id.
+//    Give back the user, if the id is in the list and now is before endsAt.
+//    Otherwise give back null: not signed in.
+function whoIs(id, now) {
+  // your code here
+}
+
+// 3. signOut(id): delete this session from the list. Keep the others.
+function signOut(id) {
+  // your code here
+}
+
+const ada = signIn("Ada", 0);
+console.log(ada);              // s1
+console.log(whoIs(ada, 10));   // Ada
+console.log(whoIs(ada, 45));   // null: the session has ended
+`,
+      tests: [
+        { id: 't1', description: 'signIn gives back the id of the new session', assert: '(() => { const id = signIn("Cleo", 100); if (id === undefined) throw new Error("It gave back undefined. Is there a return?"); const s = sessions[sessions.length - 1]; if (s === undefined) throw new Error("The list of sessions is empty."); if (s.id !== id) throw new Error("It gave back " + id + ", but the id in the list is " + s.id + "."); return true; })()' },
+        { id: 't2', description: 'The session holds the user and ends 30 minutes later', assert: '(() => { signIn("Dan", 100); const s = sessions[sessions.length - 1]; if (s === undefined) throw new Error("The list of sessions is empty."); if (s.user !== "Dan") throw new Error("Dan signed in, but the user is: " + s.user); if (s.endsAt !== 130) throw new Error("Dan signed in at 100, but endsAt is " + s.endsAt + "."); return true; })()' },
+        { id: 't3', description: 'whoIs recognises Ada 10 minutes after she signed in', assert: '(() => { const got = whoIs(signIn("Ada", 0), 10); if (got !== "Ada") throw new Error("It gave back " + got + "."); return true; })()' },
+        { id: 't4', description: 'After 30 minutes the session has ended', assert: '(() => { const got = whoIs(signIn("Ada", 0), 30); if (got !== null) throw new Error("It gave back " + got + ". It should be null."); return true; })()' },
+        givesBack('t5', 'whoIs("guessed", 0)', null, 'An id that is not in the list gives back null'),
+        { id: 't6', description: 'After signOut, the old id no longer works', assert: '(() => { const id = signIn("Ada", 0); if (whoIs(id, 1) !== "Ada") throw new Error("Signing in does not work yet."); signOut(id); const got = whoIs(id, 2); if (got !== null) throw new Error("After signOut, whoIs still gave back " + got + "."); return true; })()' },
+        { id: 't7', description: 'Signing Ada out does not sign Bo out', assert: '(() => { const a = signIn("Ada", 0); const b = signIn("Bo", 0); signOut(a); const got = whoIs(b, 1); if (got !== "Bo") throw new Error("Bo should still be signed in, but whoIs gave back " + got + "."); return true; })()' },
+      ],
+      solution: `let sessions = [];
+
+let count = 0;
+function newId() {
+  count++;
+  return "s" + count;
+}
+
+function signIn(user, now) {
+  const id = newId();
+  sessions.push({ id: id, user: user, endsAt: now + 30 });
+  return id;
+}
+
+function whoIs(id, now) {
+  for (const s of sessions) {
+    if (s.id === id && now < s.endsAt) {
+      return s.user;
+    }
+  }
+  return null;
+}
+
+function signOut(id) {
+  sessions = sessions.filter((s) => s.id !== id);
+}
+
+const ada = signIn("Ada", 0);
+console.log(ada);
+console.log(whoIs(ada, 10));
+console.log(whoIs(ada, 45));
+`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'order',
       id: 'session-order',
@@ -457,7 +673,7 @@ const sessions: Lesson = {
 /* ================================================================== */
 
 const webStorage: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Save, read and remove text with localStorage and sessionStorage.' },
     { id: 'o2', text: 'Turn an object into JSON text before saving it, and back again after reading.' },
@@ -520,6 +736,13 @@ const webStorage: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'The first visit: nothing is saved yet',
+      language: 'js',
+      code: 'let settings = { theme: "light", fontSize: 16 };   // for a first visit\n\nconst text = localStorage.getItem("settings");\nif (text !== null) {\n  settings = JSON.parse(text);                     // saved earlier: use that\n}',
+      caption: '`getItem` gives back null when nothing is saved under that name. So start with sensible settings, and replace them only if there is a text.',
+    },
+    {
       kind: 'text',
       heading: 'One storage per origin',
       body: 'Storage belongs to an [[origin]]: the scheme, the name and the port together. https://shop.example and https://blog.shop.example are different origins. Neither can see the other\'s storage.\n\nhttp://shop.example is a different origin too, because its scheme is different.',
@@ -576,6 +799,103 @@ const webStorage: Lesson = {
     'Security reviews treat a sign-in pass kept in localStorage as a serious risk.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'remember-settings',
+      title: 'Remember the Settings',
+      brief: 'Write the code that saves a visitor\'s settings and finds them again. The practice box has no localStorage, so a stand-in called storage has the same three commands.',
+      difficulty: 2,
+      xp: 80,
+      hints: [
+        'save: `storage.setItem("settings", JSON.stringify(settings));`.',
+        'load: first `const text = storage.getItem("settings");`. If it is null, return the settings for a first visit.',
+        'If there is a text, load ends with `return JSON.parse(text);`. forget is one line with `removeItem`.',
+      ],
+      starterCode: `// The stand-in for localStorage. You only need its three commands:
+//    storage.setItem(key, value)   storage.getItem(key)   storage.removeItem(key)
+let saved = [];
+const storage = {
+  setItem: (key, value) => {
+    saved = saved.filter((x) => x.key !== key);
+    saved.push({ key: key, value: String(value) });   // text only, like the real one
+  },
+  getItem: (key) => {
+    for (const x of saved) {
+      if (x.key === key) return x.value;
+    }
+    return null;
+  },
+  removeItem: (key) => {
+    saved = saved.filter((x) => x.key !== key);
+  },
+};
+
+// 1. save(settings): turn the object into JSON text.
+//    Save the text under the key "settings".
+function save(settings) {
+  // your code here
+}
+
+// 2. load(): give back the saved settings as an object.
+//    If nothing is saved, give back { theme: "light", fontSize: 16 }.
+function load() {
+  // your code here
+}
+
+// 3. forget(): remove the saved settings.
+function forget() {
+  // your code here
+}
+
+save({ theme: "dark", fontSize: 20 });
+console.log(storage.getItem("settings"));
+console.log(load());
+`,
+      tests: [
+        { id: 't1', description: 'save keeps the settings as JSON text', assert: '(() => { storage.removeItem("settings"); save({ theme: "dark", fontSize: 20 }); const got = storage.getItem("settings"); if (got === null) throw new Error("Nothing is saved under the key \\"settings\\"."); if (got !== JSON.stringify({ theme: "dark", fontSize: 20 })) throw new Error("The saved text is: " + got); return true; })()' },
+        givesBack('t2', '(storage.setItem("settings", JSON.stringify({ theme: "dark", fontSize: 20 })), load())', { theme: 'dark', fontSize: 20 }, 'load gives back the saved settings as an object'),
+        givesBack('t3', '(storage.removeItem("settings"), load())', { theme: 'light', fontSize: 16 }, 'On a first visit, load gives back the light theme and size 16'),
+        { id: 't4', description: 'forget removes the saved settings', assert: '(() => { storage.setItem("settings", "something"); forget(); const got = storage.getItem("settings"); if (got !== null) throw new Error("This is still saved: " + got); return true; })()' },
+      ],
+      solution: `let saved = [];
+const storage = {
+  setItem: (key, value) => {
+    saved = saved.filter((x) => x.key !== key);
+    saved.push({ key: key, value: String(value) });
+  },
+  getItem: (key) => {
+    for (const x of saved) {
+      if (x.key === key) return x.value;
+    }
+    return null;
+  },
+  removeItem: (key) => {
+    saved = saved.filter((x) => x.key !== key);
+  },
+};
+
+function save(settings) {
+  storage.setItem("settings", JSON.stringify(settings));
+}
+
+function load() {
+  const text = storage.getItem("settings");
+  if (text === null) {
+    return { theme: "light", fontSize: 16 };
+  }
+  return JSON.parse(text);
+}
+
+function forget() {
+  storage.removeItem("settings");
+}
+
+save({ theme: "dark", fontSize: 20 });
+console.log(storage.getItem("settings"));
+console.log(load());
+`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'match',
       id: 'storage-match',
@@ -681,7 +1001,7 @@ const webStorage: Lesson = {
 /* ================================================================== */
 
 const cors: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Decide whether two addresses have the same origin.' },
     { id: 'o2', text: 'Explain what the same-origin policy protects, and who it protects.' },
@@ -726,6 +1046,23 @@ const cors: Lesson = {
       language: 'http',
       code: '── request from a page on https://shop.example ──\nGET /prices/7 HTTP/1.1\nHost: prices.example\nOrigin: https://shop.example\n\n── response from prices.example ──\nHTTP/1.1 200 OK\nAccess-Control-Allow-Origin: https://shop.example\nContent-Type: application/json\n\n{"item": 7, "price": 25}',
       caption: 'The browser adds the Origin header by itself. The answer names shop.example, so the browser lets that page read it.',
+    },
+    {
+      kind: 'sequence',
+      heading: 'The evil page asks your bank',
+      intro: 'A plain request is sent straight away. Watch who stops the evil page, and when.',
+      lanes: [
+        { id: 'page', label: 'Page script', icon: '😈', sub: 'https://evil.example' },
+        { id: 'browser', label: 'Browser', icon: '🛎️', sub: 'checks the rules' },
+        { id: 'bank', label: 'Bank server', icon: '🏦', sub: 'https://bank.example' },
+      ],
+      steps: [
+        { from: 'page', to: 'browser', label: 'GET the balance', note: 'You opened the evil page. Its script asks for something from another origin.' },
+        { from: 'browser', to: 'bank', label: 'GET /balance, Origin: https://evil.example', note: 'The browser sends the request. It says honestly which page is asking.' },
+        { from: 'bank', to: 'browser', label: '200 OK, no Allow-Origin header', note: 'The bank answers as usual. It names no other origin that may read its answers.' },
+        { from: 'browser', label: 'Checks the header', note: 'The page\'s origin is evil.example, and the answer does not allow it.' },
+        { from: 'browser', to: 'page', label: 'Error: blocked by CORS', tone: 'bad', note: 'The script gets an error instead of the balance. The answer did arrive, but the page never sees it.' },
+      ],
     },
     {
       kind: 'text',
@@ -787,6 +1124,60 @@ const cors: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'ask-first',
+      title: 'Ask First or Just Send?',
+      brief: 'A warm-up. Two small functions model what the browser works out before it sends a request to another origin.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'originText joins three pieces: `page.scheme + "://" + page.host`.',
+        'needsPreflight: if sendsJson is true, return true straight away.',
+        'Then check the method: `return method !== "GET" && method !== "HEAD" && method !== "POST";`.',
+      ],
+      starterCode: `// 1. originText(page): the origin as text, such as "https://shop.example".
+//    A page looks like this: { scheme: "https", host: "shop.example", path: "/help" }
+//    The path is not part of the origin.
+function originText(page) {
+  // your code here
+}
+
+// 2. needsPreflight(method, sendsJson): must the browser ask first?
+//    Yes (true) if the request sends JSON.
+//    Yes (true) if the method is not "GET", "HEAD" or "POST".
+//    Otherwise no (false): a plain web form could send it too.
+function needsPreflight(method, sendsJson) {
+  // your code here
+}
+
+console.log(originText({ scheme: "https", host: "shop.example", path: "/help" }));
+console.log(needsPreflight("DELETE", false));
+`,
+      tests: [
+        givesBack('t1', 'originText({ scheme: "https", host: "shop.example", path: "/help" })', 'https://shop.example', 'The origin of the help page is https://shop.example'),
+        givesBack('t2', 'originText({ scheme: "http", host: "blog.example", path: "/" })', 'http://blog.example', 'The origin of a page on http://blog.example uses http'),
+        givesBack('t3', 'needsPreflight("GET", false)', false),
+        givesBack('t4', 'needsPreflight("POST", false)', false),
+        givesBack('t5', 'needsPreflight("POST", true)', true),
+        givesBack('t6', 'needsPreflight("DELETE", false)', true),
+      ],
+      solution: `function originText(page) {
+  return page.scheme + "://" + page.host;
+}
+
+function needsPreflight(method, sendsJson) {
+  if (sendsJson) {
+    return true;
+  }
+  return method !== "GET" && method !== "HEAD" && method !== "POST";
+}
+
+console.log(originText({ scheme: "https", host: "shop.example", path: "/help" }));
+console.log(needsPreflight("DELETE", false));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'cors-lab',
       title: 'Be the Browser',
       brief: 'Write the two checks a browser makes before it lets a page read an answer from another server, with and without cookies.',
@@ -799,13 +1190,27 @@ const cors: Lesson = {
       ],
       starterCode: '// 1. sameOrigin(a, b): a and b are origins, written as objects like\n//      { scheme: "https", host: "shop.example", port: 443 }\n//    Give back true only if the scheme, the host and the port all match.\nfunction sameOrigin(a, b) {\n  // your code here\n}\n\n// 2. canRead(pageOrigin, allowOrigin, withCookies, allowCredentials)\n//    pageOrigin: the page\'s origin as text, such as "https://shop.example".\n//    allowOrigin: the Access-Control-Allow-Origin header, or undefined if missing.\n//    withCookies: true if the request carried cookies.\n//    allowCredentials: true if the answer said Access-Control-Allow-Credentials: true.\n//    Give back true if the page may read the answer:\n//      - without cookies: "*" or an exact match with pageOrigin allows it\n//      - with cookies: it needs an exact match AND allowCredentials must be true\n//        ("*" never works with cookies)\n//      - anything else, or a missing header, blocks it\nfunction canRead(pageOrigin, allowOrigin, withCookies, allowCredentials) {\n  // your code here\n}\n\nconst shop = { scheme: "https", host: "shop.example", port: 443 };\nconst prices = { scheme: "https", host: "prices.example", port: 443 };\nconsole.log(sameOrigin(shop, prices));\nconsole.log(canRead("https://shop.example", "*", false, false));\n',
       tests: [
-        { id: 't1', description: 'Two origins with the same scheme, host and port are the same', assert: 'sameOrigin({ scheme: "https", host: "shop.example", port: 443 }, { scheme: "https", host: "shop.example", port: 443 }) === true' },
-        { id: 't2', description: 'A different scheme makes a different origin', assert: 'sameOrigin({ scheme: "http", host: "shop.example", port: 443 }, { scheme: "https", host: "shop.example", port: 443 }) === false' },
-        { id: 't3', description: 'A different host, or a different port, makes a different origin', assert: 'sameOrigin({ scheme: "https", host: "shop.example", port: 443 }, { scheme: "https", host: "prices.example", port: 443 }) === false && sameOrigin({ scheme: "https", host: "shop.example", port: 443 }, { scheme: "https", host: "shop.example", port: 8443 }) === false' },
-        { id: 't4', description: '"*" lets any page read the answer when no cookies are sent', assert: 'canRead("https://shop.example", "*", false, false) === true && canRead("https://blog.example", "*", false, false) === true' },
-        { id: 't5', description: '"*" never works with cookies, even when credentials are allowed', assert: 'canRead("https://shop.example", "*", true, true) === false' },
-        { id: 't6', description: 'Without cookies, an exact match allows reading, and another origin or a missing header blocks it', assert: 'canRead("https://shop.example", "https://shop.example", false, false) === true && canRead("https://evil.example", "https://shop.example", false, false) === false && canRead("https://shop.example", undefined, false, false) === false' },
-        { id: 't7', description: 'With cookies, reading needs an exact match and allowCredentials set to true', assert: 'canRead("https://shop.example", "https://shop.example", true, true) === true && canRead("https://shop.example", "https://shop.example", true, false) === false && canRead("https://evil.example", "https://shop.example", true, true) === false' },
+        answers('t1', 'Two origins with the same scheme, host and port are the same', [['sameOrigin({ scheme: "https", host: "shop.example", port: 443 }, { scheme: "https", host: "shop.example", port: 443 })', true]]),
+        answers('t2', 'A different scheme makes a different origin', [['sameOrigin({ scheme: "http", host: "shop.example", port: 443 }, { scheme: "https", host: "shop.example", port: 443 })', false]]),
+        answers('t3', 'A different host, or a different port, makes a different origin', [
+          ['sameOrigin({ scheme: "https", host: "shop.example", port: 443 }, { scheme: "https", host: "prices.example", port: 443 })', false],
+          ['sameOrigin({ scheme: "https", host: "shop.example", port: 443 }, { scheme: "https", host: "shop.example", port: 8443 })', false],
+        ]),
+        answers('t4', '"*" lets any page read the answer when no cookies are sent', [
+          ['canRead("https://shop.example", "*", false, false)', true],
+          ['canRead("https://blog.example", "*", false, false)', true],
+        ]),
+        answers('t5', '"*" never works with cookies, even when credentials are allowed', [['canRead("https://shop.example", "*", true, true)', false]]),
+        answers('t6', 'Without cookies, an exact match allows reading, and another origin or a missing header blocks it', [
+          ['canRead("https://shop.example", "https://shop.example", false, false)', true],
+          ['canRead("https://evil.example", "https://shop.example", false, false)', false],
+          ['canRead("https://shop.example", undefined, false, false)', false],
+        ]),
+        answers('t7', 'With cookies, reading needs an exact match and allowCredentials set to true', [
+          ['canRead("https://shop.example", "https://shop.example", true, true)', true],
+          ['canRead("https://shop.example", "https://shop.example", true, false)', false],
+          ['canRead("https://evil.example", "https://shop.example", true, true)', false],
+        ]),
       ],
       solution: 'function sameOrigin(a, b) {\n  return a.scheme === b.scheme && a.host === b.host && a.port === b.port;\n}\n\nfunction canRead(pageOrigin, allowOrigin, withCookies, allowCredentials) {\n  if (withCookies === true) {\n    return allowOrigin === pageOrigin && allowCredentials === true;\n  }\n  return allowOrigin === "*" || allowOrigin === pageOrigin;\n}\n\nconst shop = { scheme: "https", host: "shop.example", port: 443 };\nconst prices = { scheme: "https", host: "prices.example", port: 443 };\nconsole.log(sameOrigin(shop, prices));\nconsole.log(canRead("https://shop.example", "*", false, false));\n',
       solutionAfterAttempts: 3,

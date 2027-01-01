@@ -1,11 +1,13 @@
 import type { Lesson, TopicId } from '../types';
+import { givesBack } from './fund-kit';
 
 /**
  * How the Web Works: IP addresses, DNS, TCP, TLS & HTTPS.
  *
- * Written for complete beginners (docs/product/content-style-guide.md). These
- * topics need no programming, so the lessons use no code ideas at all; each
- * one uses an animated sequence diagram instead of a code walk-through.
+ * Written for complete beginners (docs/product/content-style-guide.md). The
+ * explanations need no programming: each lesson shows its idea in an animated
+ * sequence diagram. Each one ends with a small model of the idea in JavaScript,
+ * which uses only what Programming Fundamentals teaches up to arrays.
  */
 
 /* ================================================================== */
@@ -13,7 +15,7 @@ import type { Lesson, TopicId } from '../types';
 /* ================================================================== */
 
 const ipAddresses: Lesson = {
-  estimatedMinutes: 25,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Explain what an IP address is, and why every message needs one.' },
     { id: 'o2', text: 'Tell public addresses, private addresses and "this computer" apart.' },
@@ -52,7 +54,12 @@ const ipAddresses: Lesson = {
     {
       kind: 'text',
       heading: 'What an address looks like',
-      body: 'The common kind is [[IPv4]]. It is four numbers from 0 to 255, joined by dots: `203.0.113.10`.\n\nFour small numbers give only about 4 billion addresses. That is not enough for every phone and laptop on Earth. So a newer kind, [[IPv6]], uses much longer addresses, such as `2001:db8::1`.',
+      body: 'The common kind is [[IPv4]]. It is four numbers from 0 to 255, joined by dots: `203.0.113.10`.\n\nSo you can spot a wrong one quickly. `300.1.2.3` has a number that is too big. `192.168.1` has only three numbers.',
+    },
+    {
+      kind: 'text',
+      heading: 'Why there is a second kind',
+      body: 'Four small numbers give only about 4 billion addresses. That is not enough for every phone and laptop on Earth.\n\nSo a newer kind, [[IPv6]], uses much longer addresses, such as `2001:db8::1`. Both kinds are in use today. This lesson works with IPv4.',
     },
     {
       kind: 'code',
@@ -69,7 +76,7 @@ const ipAddresses: Lesson = {
     {
       kind: 'sequence',
       heading: 'A packet\'s trip to a server',
-      intro: 'Your laptop asks a server for a page. Step through the trip, one hop at a time.',
+      intro: 'Your laptop asks a server for a page. Step through the trip. Each step from one machine to the next is called a **hop**.',
       lanes: [
         { id: 'laptop', label: 'Laptop', icon: '💻', sub: '192.168.1.20' },
         { id: 'router', label: 'Home router', icon: '📶', sub: 'public: 198.51.100.7' },
@@ -95,6 +102,20 @@ const ipAddresses: Lesson = {
       body: 'Every computer gives itself the address `127.0.0.1`, also called **localhost**. A message sent there never leaves the machine. People building a website use it to try the site on their own laptop.',
     },
     {
+      kind: 'code',
+      heading: 'For the exercise: take an address apart',
+      language: 'js',
+      code: `const address = "192.168.1.20";
+
+const texts = address.split(".");            // cut the text at every dot
+console.log(texts);                          // [ "192", "168", "1", "20" ]
+
+const parts = texts.map((t) => Number(t));   // turn each text into a number
+console.log(parts);                          // [ 192, 168, 1, 20 ]
+console.log(parts[0] === 192);               // true`,
+      caption: '`split` cuts a text into a list of shorter texts. You tell it where to cut: here, at the dots. Once the parts are numbers, you can compare them.',
+    },
+    {
       kind: 'summary',
       points: [
         'An IP address identifies a computer on a network, like a street address.',
@@ -116,6 +137,106 @@ const ipAddresses: Lesson = {
     'IPv6 keeps spreading because the world ran out of new IPv4 addresses years ago.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'address-sorter',
+      title: 'Build an Address Sorter',
+      brief: 'Teach a program to tell the kinds of address apart. It works like the checks inside a real router, only smaller.',
+      difficulty: 2,
+      xp: 80,
+      hints: [
+        'Job 1: first `if (parts.length !== 4) { return false; }`. Then a `for ... of` loop that gives back `false` for a number below 0 or above 255.',
+        'Job 2: one `if` for each rule. The second one is `if (parts[0] === 192 && parts[1] === 168) { return true; }`.',
+        'The third rule needs three checks joined with `&&`: the first number is 172, the second is at least 16, and the second is at most 31.',
+        'Job 3: ask in this order: not valid, this computer, private. What is left is public.',
+      ],
+      starterCode: `// Finished: partsOf("10.0.0.5") gives back [10, 0, 0, 5].
+function partsOf(address) {
+  return address.split(".").map((t) => Number(t));
+}
+
+// 1. true when there are exactly 4 numbers, and each one is from 0 to 255.
+function isValid(parts) {
+
+}
+
+// 2. true when the address starts with 10, or with 192.168,
+//    or with 172.16 up to 172.31.
+function isPrivate(parts) {
+
+}
+
+// 3. Give back "not valid", "this computer", "private" or "public".
+//    "this computer" is 127.0.0.1. Here it is enough that it starts with 127.
+function kindOf(address) {
+  const parts = partsOf(address);
+
+}
+
+console.log(kindOf("192.168.1.20"));  // private
+console.log(kindOf("203.0.113.10"));  // public
+`,
+      tests: [
+        givesBack('t1', 'isValid([203, 0, 113, 10])', true),
+        givesBack('t2', 'isValid([300, 1, 2, 3])', false),
+        givesBack('t3', 'isValid([192, 168, 1])', false),
+        givesBack('t4', 'isPrivate([10, 0, 0, 5])', true),
+        givesBack('t5', 'isPrivate([192, 168, 1, 20])', true),
+        givesBack('t6', 'isPrivate([192, 30, 1, 20])', false),
+        givesBack('t7', 'isPrivate([172, 31, 0, 1])', true),
+        givesBack('t8', 'isPrivate([172, 32, 0, 1])', false),
+        givesBack('t9', 'kindOf("192.168.1.20")', 'private'),
+        givesBack('t10', 'kindOf("203.0.113.10")', 'public'),
+        givesBack('t11', 'kindOf("127.0.0.1")', 'this computer'),
+        givesBack('t12', 'kindOf("10.1.2.256")', 'not valid'),
+      ],
+      solution: `function partsOf(address) {
+  return address.split(".").map((t) => Number(t));
+}
+
+function isValid(parts) {
+  if (parts.length !== 4) {
+    return false;
+  }
+  for (const part of parts) {
+    if (part < 0 || part > 255) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isPrivate(parts) {
+  if (parts[0] === 10) {
+    return true;
+  }
+  if (parts[0] === 192 && parts[1] === 168) {
+    return true;
+  }
+  if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) {
+    return true;
+  }
+  return false;
+}
+
+function kindOf(address) {
+  const parts = partsOf(address);
+  if (!isValid(parts)) {
+    return "not valid";
+  }
+  if (parts[0] === 127) {
+    return "this computer";
+  }
+  if (isPrivate(parts)) {
+    return "private";
+  }
+  return "public";
+}
+
+console.log(kindOf("192.168.1.20"));
+console.log(kindOf("203.0.113.10"));`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'match',
       id: 'ip-match',
@@ -224,7 +345,7 @@ const ipAddresses: Lesson = {
 /* ================================================================== */
 
 const dns: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Explain how DNS turns a name like example.com into an IP address.' },
     { id: 'o2', text: 'Put the steps of a DNS lookup in order, from your computer to the site\'s own name server.' },
@@ -286,14 +407,43 @@ const dns: Lesson = {
     {
       kind: 'text',
       heading: 'Saved copies make it fast',
-      body: 'That trip took four questions. Doing it for every click would be slow. So every step keeps a [[cache]] of recent answers.\n\nThe next lookup for the same name usually stops at the first step, because your computer already knows. The [[TTL]] says how long each saved copy may be used.',
+      body: 'That trip took four questions. Doing it for every click would be slow. So every step keeps a [[cache]] of recent answers.\n\nThe next lookup for the same name usually stops at the first step, because your computer already knows.',
+    },
+    {
+      kind: 'trace',
+      heading: 'How long is a saved answer good?',
+      intro: 'Every answer comes with a [[TTL]]: the number of seconds it may be reused. Here it is 300. The name is looked up at second 0. Then we ask at three later moments.',
+      code: `const saved = { address: "203.0.113.25", savedAt: 0, ttl: 300 };
+
+function canReuse(now) {
+  const age = now - saved.savedAt;
+  return age < saved.ttl;
+}
+
+console.log(canReuse(60));
+console.log(canReuse(299));
+console.log(canReuse(300));`,
+      steps: [
+        { line: 1, say: 'The answer is saved at second 0. It may be used for 300 seconds.', vars: { savedAt: '0', ttl: '300' } },
+        { line: 8, say: 'One minute later, somebody needs the address again.', vars: { savedAt: '0', ttl: '300' } },
+        { line: 5, say: 'The copy is 60 seconds old. 60 is less than 300, so it can be reused. Nobody else is asked.', vars: { ttl: '300', now: '60', age: '60' }, out: 'true' },
+        { line: 9, say: 'The same question at second 299.', vars: { savedAt: '0', ttl: '300' } },
+        { line: 5, say: '299 is still less than 300. This is the last second in which the copy is good.', vars: { ttl: '300', now: '299', age: '299' }, out: 'true' },
+        { line: 10, say: 'And at second 300.', vars: { savedAt: '0', ttl: '300' } },
+        { line: 5, say: '300 is not less than 300. The copy is too old, so the name is looked up again.', vars: { ttl: '300', now: '300', age: '300' }, out: 'false' },
+      ],
+    },
+    {
+      kind: 'text',
+      heading: 'What the entries look like',
+      body: 'Each entry in DNS is a [[record]]. It has a name, a kind and a value. Three kinds matter here:\n\n- **A**: this name has this IPv4 address.\n- **AAAA**: this name has this IPv6 address.\n- **CNAME**: this name is another name for that one. Look that one up instead.',
     },
     {
       kind: 'code',
       heading: 'A few DNS records',
       language: 'text',
       code: 'example.com         A      203.0.113.10    TTL 3600\nexample.com         AAAA   2001:db8::10    TTL 3600\nwww.example.com     CNAME  example.com     TTL 3600\nshop.example.com    A      203.0.113.25    TTL 300',
-      caption: 'An **A** [[record]] gives an IPv4 address. **AAAA** gives an IPv6 address. **CNAME** says "this name is another name for that one, so look that one up instead".',
+      caption: 'Line 3 is the interesting one. Somebody asks for www.example.com. The CNAME sends them to example.com, and its A record gives 203.0.113.10.',
     },
     {
       kind: 'callout',
@@ -323,6 +473,96 @@ const dns: Lesson = {
     'Your home router often acts as a small resolver, with saved answers of its own.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'small-resolver',
+      title: 'Build a Small Resolver',
+      brief: 'Write a model of a resolver. It finds a name in a short list of records, follows a CNAME, and knows how long an answer is still good.',
+      difficulty: 2,
+      xp: 90,
+      hints: [
+        'Job 1: loop with `for (const record of records)`. When `record.name === name`, give back `record`. The `return null;` comes after the loop.',
+        'Job 2: start with `const record = findRecord(name);`. If it is `null`, give back `null`. If its type is "A", give back `record.value`.',
+        'For a CNAME, `record.value` is another name. So call `findRecord(record.value)` and give back the value of what you get.',
+        'Job 3: the age is `now - saved.savedAt`. What is left is `saved.ttl` minus the age. If that is below 0, give back 0.',
+      ],
+      starterCode: `const records = [
+  { name: "example.com", type: "A", value: "203.0.113.10" },
+  { name: "www.example.com", type: "CNAME", value: "example.com" },
+  { name: "shop.example.com", type: "A", value: "203.0.113.25" },
+];
+
+// 1. Give back the record with this name, or null when there is none.
+function findRecord(name) {
+
+}
+
+// 2. Give back the address for this name, or null when there is no record.
+//    An A record holds the address. A CNAME holds another name: look that one up.
+function addressOf(name) {
+
+}
+
+// 3. How many seconds may this answer still be reused? Never give back less than 0.
+//    saved looks like this: { savedAt: 100, ttl: 300 }
+function secondsLeft(saved, now) {
+
+}
+
+console.log(addressOf("shop.example.com"));                   // 203.0.113.25
+console.log(addressOf("www.example.com"));                    // 203.0.113.10
+console.log(secondsLeft({ savedAt: 100, ttl: 300 }, 150));    // 250
+`,
+      tests: [
+        givesBack('t1', 'findRecord("example.com")', { name: 'example.com', type: 'A', value: '203.0.113.10' }, 'findRecord("example.com") gives back the first record'),
+        givesBack('t2', 'findRecord("nobody.example.com")', null),
+        givesBack('t3', 'addressOf("shop.example.com")', '203.0.113.25'),
+        givesBack('t4', 'addressOf("www.example.com")', '203.0.113.10'),
+        givesBack('t5', 'addressOf("nobody.example.com")', null),
+        givesBack('t6', 'secondsLeft({ savedAt: 100, ttl: 300 }, 150)', 250),
+        givesBack('t7', 'secondsLeft({ savedAt: 100, ttl: 300 }, 900)', 0),
+      ],
+      solution: `const records = [
+  { name: "example.com", type: "A", value: "203.0.113.10" },
+  { name: "www.example.com", type: "CNAME", value: "example.com" },
+  { name: "shop.example.com", type: "A", value: "203.0.113.25" },
+];
+
+function findRecord(name) {
+  for (const record of records) {
+    if (record.name === name) {
+      return record;
+    }
+  }
+  return null;
+}
+
+function addressOf(name) {
+  const record = findRecord(name);
+  if (record === null) {
+    return null;
+  }
+  if (record.type === "A") {
+    return record.value;
+  }
+  const other = findRecord(record.value);
+  return other.value;
+}
+
+function secondsLeft(saved, now) {
+  const age = now - saved.savedAt;
+  const left = saved.ttl - age;
+  if (left < 0) {
+    return 0;
+  }
+  return left;
+}
+
+console.log(addressOf("shop.example.com"));
+console.log(addressOf("www.example.com"));
+console.log(secondsLeft({ savedAt: 100, ttl: 300 }, 150));`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'order',
       id: 'dns-order',
@@ -434,7 +674,7 @@ const dns: Lesson = {
 /* ================================================================== */
 
 const tcp: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Explain how TCP makes delivery reliable and in order, even when packets are lost.' },
     { id: 'o2', text: 'Describe the three-step handshake: SYN, SYN-ACK and ACK.' },
@@ -464,12 +704,12 @@ const tcp: Lesson = {
     {
       kind: 'text',
       heading: 'Packets can get lost',
-      body: 'The internet only does its best. Packets can arrive out of order, arrive twice, or never arrive at all. A busy router may simply drop one.\n\nFor a web page or a file, every byte matters. [[TCP]] works on top of [[IP address|IP]] and adds the missing care: numbering, replies and resending.',
+      body: 'The internet only does its best. Packets can arrive out of order, arrive twice, or never arrive at all. A busy router may simply drop one.\n\nFor a web page or a file, every byte matters. [[TCP]] adds the missing care: numbers on the pieces, replies and sending again. Packets and IP addresses still do the carrying underneath.\n\nA **byte** is the unit that sizes of data are counted in. One plain English letter takes one byte.',
     },
     {
       kind: 'text',
       heading: 'Starting a conversation: the handshake',
-      body: 'Before any data is sent, the two sides set up a [[connection]] with a three-step [[handshake]]:\n\n- **SYN**: the browser says "let\'s talk".\n- **SYN-ACK**: the server says "I heard you, let\'s talk".\n- **ACK**: the browser says "I heard you too".\n\nNow both sides know the other can send and receive. It costs one trip there and back before the first real data moves.',
+      body: 'Before any data is sent, the two sides set up a [[connection]] with a three-step [[handshake]]:\n\n- **SYN**: the browser says "let\'s talk".\n- **SYN-ACK**: the server says "I heard you, let\'s talk".\n- **ACK**: the browser says "I heard you too".\n\nNow both sides know the other can send and receive. It costs one trip there and back before the first real data moves.\n\nSYN is short for "synchronise": get in step with each other.',
     },
     {
       kind: 'sequence',
@@ -489,6 +729,34 @@ const tcp: Lesson = {
         { from: 'server', to: 'browser', label: 'ACK: got up to 1', note: 'The server says it has everything up to piece 1. It says nothing about piece 2.' },
         { from: 'browser', to: 'server', label: 'piece 2, again', note: 'The browser sees that piece 2 was never confirmed. So it sends it again.' },
         { from: 'server', to: 'browser', label: 'ACK: got up to 3', tone: 'good', note: 'Now the server has pieces 1, 2 and 3, in order. Only now does the server program read the request.' },
+      ],
+    },
+    {
+      kind: 'trace',
+      heading: 'How the receiver works out its ACK',
+      intro: 'The same lost piece, seen from inside the server. It counts up from piece 1 and stops at the first gap.',
+      code: `const arrived = [1, 3];
+
+function gotUpTo() {
+  let n = 0;
+  while (arrived.includes(n + 1)) {
+    n++;
+  }
+  return n;
+}
+
+console.log("ACK: got up to " + gotUpTo());
+arrived.push(2);
+console.log("ACK: got up to " + gotUpTo());`,
+      steps: [
+        { line: 1, say: 'Pieces 1 and 3 have arrived. Piece 2 got lost.', vars: { arrived: '[ 1, 3 ]' } },
+        { line: 4, say: 'Start counting at 0.', vars: { arrived: '[ 1, 3 ]', n: '0' } },
+        { line: 6, say: 'Is piece 1 in the list? Yes, so `n` becomes 1.', vars: { arrived: '[ 1, 3 ]', n: '1' } },
+        { line: 5, say: 'Is piece 2 in the list? No. The loop ends at the gap, even though piece 3 is there.', vars: { arrived: '[ 1, 3 ]', n: '1' } },
+        { line: 11, say: 'So the server can only confirm piece 1.', vars: { arrived: '[ 1, 3 ]' }, out: 'ACK: got up to 1' },
+        { line: 12, say: 'The browser sends piece 2 again. This time it arrives, after piece 3.', vars: { arrived: '[ 1, 3, 2 ]' } },
+        { line: 6, say: 'Count again. 1, 2 and 3 are all in the list now. The order in the list does not matter.', vars: { arrived: '[ 1, 3, 2 ]', n: '3' } },
+        { line: 13, say: 'The gap is closed, and the server confirms everything up to 3.', vars: { arrived: '[ 1, 3, 2 ]' }, out: 'ACK: got up to 3' },
       ],
     },
     {
@@ -530,6 +798,89 @@ const tcp: Lesson = {
     'Video calls often skip TCP. A late piece of sound is useless, so it is better to skip it than to wait for it.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'numbered-pieces',
+      title: 'Put the Pieces Together',
+      brief: 'Write the receiving side of a small TCP model. Pieces arrive in any order, and one may be missing.',
+      difficulty: 2,
+      xp: 90,
+      hints: [
+        'Job 1: loop over the pieces. When `piece.number === number`, give back `piece`. After the loop, give back `null`.',
+        'Job 2: start with `const missing = [];`. Count with `for (let n = 1; n <= howMany; n++)`, and push `n` when `findPiece(pieces, n)` is `null`.',
+        'Job 3: start with `let text = "";`. Count from 1 in the same way, and add `findPiece(pieces, n).text` each round.',
+      ],
+      starterCode: `// Each piece looks like this: { number: 2, text: "lo " }
+
+// 1. Give back the piece with this number, or null when it has not arrived.
+function findPiece(pieces, number) {
+
+}
+
+// 2. Give back a list with the numbers that have not arrived.
+//    howMany is how many pieces there should be. Their numbers start at 1.
+function missingNumbers(pieces, howMany) {
+
+}
+
+// 3. All pieces are here, in any order. Join their texts in number order.
+function joinPieces(pieces) {
+
+}
+
+const arrived = [
+  { number: 3, text: "world" },
+  { number: 1, text: "Hel" },
+];
+console.log(missingNumbers(arrived, 3));  // [ 2 ]
+
+arrived.push({ number: 2, text: "lo " });  // sent again
+console.log(joinPieces(arrived));          // Hello world
+`,
+      tests: [
+        givesBack('t1', 'findPiece([{ number: 2, text: "b" }, { number: 1, text: "a" }], 1)', { number: 1, text: 'a' }, 'findPiece finds piece 1, although it arrived second'),
+        givesBack('t2', 'findPiece([{ number: 2, text: "b" }], 7)', null, 'findPiece gives back null for a piece that has not arrived'),
+        givesBack('t3', 'missingNumbers([{ number: 4, text: "d" }, { number: 1, text: "a" }], 4)', [2, 3], 'Pieces 4 and 1 of 4 are here, so 2 and 3 are missing'),
+        givesBack('t4', 'missingNumbers([{ number: 2, text: "b" }, { number: 1, text: "a" }], 2)', [], 'Nothing is missing: an empty list'),
+        givesBack('t5', 'joinPieces([{ number: 2, text: "lo " }, { number: 3, text: "world" }, { number: 1, text: "Hel" }])', 'Hello world', 'joinPieces puts "Hello world" together, in number order'),
+      ],
+      solution: `function findPiece(pieces, number) {
+  for (const piece of pieces) {
+    if (piece.number === number) {
+      return piece;
+    }
+  }
+  return null;
+}
+
+function missingNumbers(pieces, howMany) {
+  const missing = [];
+  for (let n = 1; n <= howMany; n++) {
+    if (findPiece(pieces, n) === null) {
+      missing.push(n);
+    }
+  }
+  return missing;
+}
+
+function joinPieces(pieces) {
+  let text = "";
+  for (let n = 1; n <= pieces.length; n++) {
+    text = text + findPiece(pieces, n).text;
+  }
+  return text;
+}
+
+const arrived = [
+  { number: 3, text: "world" },
+  { number: 1, text: "Hel" },
+];
+console.log(missingNumbers(arrived, 3));
+
+arrived.push({ number: 2, text: "lo " });
+console.log(joinPieces(arrived));`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'match',
       id: 'tcp-match',
@@ -641,7 +992,7 @@ const tcp: Lesson = {
 /* ================================================================== */
 
 const tls: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Name the three things TLS gives a connection: privacy, no tampering, and proof of who the server is.' },
     { id: 'o2', text: 'Explain how a certificate lets the browser trust a server it has never met.' },
@@ -676,9 +1027,35 @@ const tls: Lesson = {
       body: '[[TLS]] adds three things to a [[TCP]] connection:\n\n- **Privacy**: people in between see only scrambled data.\n- **No tampering**: if anyone changes a message on the way, the other side notices.\n- **Identity**: the browser checks that it really is talking to shop.example.com, and not an impostor.\n\nWhen all three work, most browsers show a padlock or a similar icon. The address starts with `https://`. That is [[HTTPS]].',
     },
     {
+      kind: 'trace',
+      heading: 'Scrambling with a key',
+      intro: 'Computers store letters as numbers. This model stores "HEY" as 8, 5, 25: the places of the letters in the alphabet. Its [[key]] is 7. Real [[encryption]] is far stronger, but the idea is the same.',
+      code: `const key = 7;
+const message = [8, 5, 25];
+
+const scrambled = message.map((n) => n + key);
+console.log(scrambled);
+
+const readable = scrambled.map((n) => n - key);
+console.log(readable);`,
+      steps: [
+        { line: 1, say: 'Both sides know the key. Nobody else does.', vars: { key: '7' } },
+        { line: 2, say: 'The message "HEY", written as numbers.', vars: { key: '7', message: '[ 8, 5, 25 ]' } },
+        { line: 4, say: 'The sender adds the key to every number.', vars: { key: '7', message: '[ 8, 5, 25 ]', scrambled: '[ 15, 12, 32 ]' } },
+        { line: 5, say: 'This is what travels. People in between see these numbers, and they do not know the key.', vars: { key: '7', scrambled: '[ 15, 12, 32 ]' }, out: '[ 15, 12, 32 ]' },
+        { line: 7, say: 'The receiver takes the same key away again.', vars: { key: '7', scrambled: '[ 15, 12, 32 ]', readable: '[ 8, 5, 25 ]' } },
+        { line: 8, say: 'The message is back: 8, 5, 25, or "HEY".', vars: { key: '7', readable: '[ 8, 5, 25 ]' }, out: '[ 8, 5, 25 ]' },
+      ],
+    },
+    {
+      kind: 'text',
+      heading: 'How both sides get the same key',
+      body: 'The two sides have never met. If one simply sent the key, everybody in between could read it too.\n\nThink of paint. Both sides start with the same yellow, which anyone may see. Each one mixes in a secret colour of its own, and they swap the mixtures.\n\nThen each side adds its own secret colour to the mixture it received. Both end up with the same final colour. A watcher saw only the mixtures, and nobody can unmix paint.\n\nTLS does this with numbers. Here we call them key-making numbers.',
+    },
+    {
       kind: 'text',
       heading: 'How can the browser trust a stranger?',
-      body: 'The browser has never met shop.example.com before. So the server shows a [[certificate]]: a card that says "this server owns shop.example.com".\n\nAnyone could make such a card. So it must be signed by a [[certificate authority]]. Your browser came with a short list of authorities it trusts.\n\nThe browser checks three things. Is the signature from a trusted authority? Does the name match? Is it still within its dates? Only then does it trust the server.',
+      body: 'The browser has never met shop.example.com before. So the server shows a [[certificate]]: a card that says "this server owns shop.example.com".\n\nAnyone could make such a card. So it must be signed by a [[certificate authority]]. Your browser came with a list of authorities it trusts.\n\nThe browser asks three questions, and only trusts the server when every answer is yes:\n\n1. Is the signature from an authority on my list?\n2. Does the name match the one in the address bar?\n3. Is today within the dates on the card?',
     },
     {
       kind: 'sequence',
@@ -706,6 +1083,17 @@ const tls: Lesson = {
       language: 'text',
       code: 'Issued to:     shop.example.com\nIssued by:     Example Trust Authority\nValid from:    1 March 2026\nValid until:   30 May 2026\nSignature:     made with the authority\'s secret key',
       caption: 'If the name is wrong, the dates are wrong, or the signature does not check out, the browser shows a full-page warning.',
+    },
+    {
+      kind: 'code',
+      heading: 'For the exercise: comparing dates as numbers',
+      language: 'js',
+      code: `// Year, month, day, written as one number:
+const validUntil = 20260530;   // 30 May 2026
+const today = 20260610;        // 10 June 2026
+
+console.log(today > validUntil);   // true: the certificate has run out`,
+      caption: 'Written this way, a later day is always a bigger number. So `<` and `>` can compare two dates.',
     },
     {
       kind: 'text',
@@ -739,6 +1127,84 @@ const tls: Lesson = {
     'Browsers now mark plain http:// pages as "Not secure", so almost every site uses TLS.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'certificate-check',
+      title: 'Check a Certificate',
+      brief: 'Write a model of the checks that a browser makes before it trusts a server. A real signature check needs a lot of maths. Here, a list of trusted names is enough.',
+      difficulty: 2,
+      xp: 80,
+      hints: [
+        'Check 2: `if (certificate.issuedTo !== siteName) { return "wrong name"; }`.',
+        'Check 3: `trusted.includes(certificate.issuedBy)` is true when the signer is on the list. Put `!` in front to ask for the opposite.',
+        'Check 4 joins two comparisons with `||`: today is before `validFrom`, or today is after `validUntil`.',
+      ],
+      starterCode: `// The authorities that our browser trusts:
+const trusted = ["Example Trust Authority", "World Sign"];
+
+// Gives back "fine", or what is wrong with the certificate.
+// Dates are numbers: 20260530 is 30 May 2026.
+function checkCertificate(certificate, siteName, today) {
+  // 1. This check is finished. The server sent no certificate at all.
+  if (certificate === null) {
+    return "no certificate";
+  }
+
+  // 2. certificate.issuedTo is not the site's name: give back "wrong name".
+
+  // 3. certificate.issuedBy is not in the trusted list: give back "unknown signer".
+
+  // 4. today is before certificate.validFrom, or after certificate.validUntil:
+  //    give back "wrong dates".
+
+  return "fine";
+}
+
+const card = {
+  issuedTo: "shop.example.com",
+  issuedBy: "Example Trust Authority",
+  validFrom: 20260301,
+  validUntil: 20260530,
+};
+console.log(checkCertificate(card, "shop.example.com", 20260415));  // fine
+console.log(checkCertificate(card, "bank.example.com", 20260415));  // wrong name
+`,
+      tests: [
+        givesBack('t1', 'checkCertificate({ issuedTo: "a.example.com", issuedBy: "World Sign", validFrom: 20260301, validUntil: 20260530 }, "a.example.com", 20260415)', 'fine', 'Right name, trusted signer, right dates: "fine"'),
+        givesBack('t2', 'checkCertificate({ issuedTo: "shop-examp1e.com", issuedBy: "World Sign", validFrom: 20260301, validUntil: 20260530 }, "shop-example.com", 20260415)', 'wrong name', 'The name differs by one character: "wrong name"'),
+        givesBack('t3', 'checkCertificate({ issuedTo: "a.example.com", issuedBy: "Bob", validFrom: 20260301, validUntil: 20260530 }, "a.example.com", 20260415)', 'unknown signer', 'The signer, Bob, is not on the list: "unknown signer"'),
+        givesBack('t4', 'checkCertificate({ issuedTo: "a.example.com", issuedBy: "World Sign", validFrom: 20260301, validUntil: 20260530 }, "a.example.com", 20260610)', 'wrong dates', 'It ran out 11 days ago: "wrong dates"'),
+        givesBack('t5', 'checkCertificate({ issuedTo: "a.example.com", issuedBy: "World Sign", validFrom: 20260301, validUntil: 20260530 }, "a.example.com", 20260228)', 'wrong dates', 'It is not valid until tomorrow: "wrong dates"'),
+        givesBack('t6', 'checkCertificate({ issuedTo: "a.example.com", issuedBy: "World Sign", validFrom: 20260301, validUntil: 20260530 }, "a.example.com", 20260530)', 'fine', 'On its very last day it is still "fine"'),
+      ],
+      solution: `const trusted = ["Example Trust Authority", "World Sign"];
+
+function checkCertificate(certificate, siteName, today) {
+  if (certificate === null) {
+    return "no certificate";
+  }
+  if (certificate.issuedTo !== siteName) {
+    return "wrong name";
+  }
+  if (!trusted.includes(certificate.issuedBy)) {
+    return "unknown signer";
+  }
+  if (today < certificate.validFrom || today > certificate.validUntil) {
+    return "wrong dates";
+  }
+  return "fine";
+}
+
+const card = {
+  issuedTo: "shop.example.com",
+  issuedBy: "Example Trust Authority",
+  validFrom: 20260301,
+  validUntil: 20260530,
+};
+console.log(checkCertificate(card, "shop.example.com", 20260415));
+console.log(checkCertificate(card, "bank.example.com", 20260415));`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'order',
       id: 'tls-order',

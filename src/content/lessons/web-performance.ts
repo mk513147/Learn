@@ -1,11 +1,12 @@
 import type { Lesson, TopicId } from '../types';
+import { givesBack, holds } from './fund-kit';
 
 /**
  * How the Web Works: browser networking, HTTP caching, CDNs, WebSockets.
  *
  * Written for complete beginners (docs/product/content-style-guide.md). Each
  * lesson only uses ideas from its own topic and its prerequisites; `npm test`
- * checks this, and runs the caching lab's solution and starter code.
+ * checks this, and runs every trace and code lab.
  */
 
 /* ================================================================== */
@@ -13,7 +14,7 @@ import type { Lesson, TopicId } from '../types';
 /* ================================================================== */
 
 const browserNetworking: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Count the round trips a brand-new secure connection costs before the first request can travel.' },
     { id: 'o2', text: 'Explain why reusing an open connection makes later requests faster.' },
@@ -85,6 +86,31 @@ const browserNetworking: Lesson = {
       body: 'On an HTTP/1.1 connection, requests take turns. The browser sends one request and waits for the whole response. Only then can the next request use that connection.\n\nA page might need 40 files. So browsers open about six connections to each site. The other requests wait in line until a connection is free. One slow file holds up everything behind it.',
     },
     {
+      kind: 'trace',
+      heading: 'One slow file, and everybody waits',
+      intro: 'A model of one HTTP/1.1 connection. Three files take turns. `clock` counts the milliseconds that have passed.',
+      code: `const files = [
+  { name: "style.css", ms: 300 },
+  { name: "app.js", ms: 50 },
+  { name: "logo.png", ms: 50 },
+];
+let clock = 0;
+for (const file of files) {
+  clock = clock + file.ms;
+  console.log(file.name + " is here after " + clock + " ms");
+}`,
+      steps: [
+        { line: 1, say: 'The style file is slow. The other two need only 50 milliseconds each.', vars: {} },
+        { line: 6, say: 'The connection is free, and the clock starts.', vars: { clock: '0' } },
+        { line: 8, say: 'The style file takes 300 milliseconds. Meanwhile, nothing else can use this connection.', vars: { clock: '300', file: 'style.css' } },
+        { line: 9, say: 'It has arrived.', vars: { clock: '300', file: 'style.css' }, out: 'style.css is here after 300 ms' },
+        { line: 8, say: 'Only now can app.js start. It needs 50 more.', vars: { clock: '350', file: 'app.js' } },
+        { line: 9, say: 'A file of 50 milliseconds took 350, because it stood in line.', vars: { clock: '350', file: 'app.js' }, out: 'app.js is here after 350 ms' },
+        { line: 8, say: 'The logo waited for both of them.', vars: { clock: '400', file: 'logo.png' } },
+        { line: 9, say: 'Next, see how HTTP/2 avoids this waiting.', vars: { clock: '400', file: 'logo.png' }, out: 'logo.png is here after 400 ms' },
+      ],
+    },
+    {
       kind: 'sequence',
       heading: 'Three files: HTTP/1.1 versus HTTP/2',
       intro: 'The first three steps use HTTP/1.1. The last three use HTTP/2 for the same three files.',
@@ -102,9 +128,15 @@ const browserNetworking: Lesson = {
       ],
     },
     {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'And HTTP/3?',
+      body: 'With HTTP/2, a slow file no longer holds up the others. But a lost network packet still does, because TCP waits for it. HTTP/3 uses a different kind of connection that fixes this.',
+    },
+    {
       kind: 'text',
       heading: 'Not every file is equal',
-      body: 'With [[HTTP/2]], a slow file no longer holds up the others. (A lost network packet can still hold everything up; HTTP/3 fixes that.)\n\nThe browser decides which files matter most. Style files and script files come first, because the page cannot be drawn properly without them. Pictures further down the page come later.\n\nWith [[HTTP/2]], the browser marks each request with a priority. The server tries to send the important pieces first.',
+      body: 'The browser decides which files matter most. Style files and script files usually come first, because the page cannot be drawn properly without them. Pictures further down the page come later.\n\nWith [[HTTP/2]], the browser marks each request with a priority. The server tries to send the important pieces first.',
     },
     {
       kind: 'callout',
@@ -134,6 +166,96 @@ const browserNetworking: Lesson = {
     'Sites with users around the world run servers on several continents, because a round trip across an ocean is slow.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'load-a-page',
+      title: 'Plan the Loading of a Page',
+      brief: 'Three small functions that model how a browser spends its time: round trips, the order of the files, and a limited number of connections.',
+      difficulty: 2,
+      xp: 90,
+      hints: [
+        'waitingTime: with an open connection it is one round trip. Otherwise it is `4 * roundTrip`.',
+        'loadOrder: go through the files twice. The first loop pushes the names of everything that is not a picture. The second pushes the pictures.',
+        'turnsNeeded: `let left = files;` and `let turns = 0;`. While `left > 0`, take away the connections and add 1 to turns.',
+      ],
+      starterCode: `// 1. waitingTime(roundTrip, isOpen): milliseconds until the page starts to arrive.
+//    A new connection needs 4 round trips: DNS, TCP, TLS and the request.
+//    If a connection is already open, only the request is left: 1 round trip.
+function waitingTime(roundTrip, isOpen) {
+  // your code here
+}
+
+// 2. loadOrder(files): a list with the names, the important files first.
+//    A file looks like this: { name: "logo.png", kind: "picture" }
+//    Pictures come last. Apart from that, keep the order.
+function loadOrder(files) {
+  // your code here
+}
+
+// 3. turnsNeeded(files, connections): HTTP/1.1, where requests take turns.
+//    In each turn, every connection fetches one file.
+//    How many turns until all files are here? (files is a number.)
+function turnsNeeded(files, connections) {
+  // your code here
+}
+
+console.log(waitingTime(100, false));   // 400
+console.log(loadOrder([
+  { name: "logo.png", kind: "picture" },
+  { name: "style.css", kind: "style" },
+]));
+console.log(turnsNeeded(8, 6));         // 2: first 6 files, then the other 2
+`,
+      tests: [
+        givesBack('t1', 'waitingTime(100, false)', 400),
+        givesBack('t2', 'waitingTime(100, true)', 100),
+        givesBack('t3', 'waitingTime(20, false)', 80),
+        givesBack('t4', 'loadOrder([{ name: "logo.png", kind: "picture" }, { name: "style.css", kind: "style" }, { name: "sun.png", kind: "picture" }, { name: "app.js", kind: "script" }])', ['style.css', 'app.js', 'logo.png', 'sun.png'], 'logo.png, style.css, sun.png, app.js become style.css, app.js, logo.png, sun.png'),
+        givesBack('t5', 'turnsNeeded(8, 6)', 2),
+        givesBack('t6', 'turnsNeeded(40, 6)', 7),
+        givesBack('t7', 'turnsNeeded(6, 6)', 1),
+      ],
+      solution: `function waitingTime(roundTrip, isOpen) {
+  if (isOpen) {
+    return roundTrip;
+  }
+  return 4 * roundTrip;
+}
+
+function loadOrder(files) {
+  const names = [];
+  for (const file of files) {
+    if (file.kind !== "picture") {
+      names.push(file.name);
+    }
+  }
+  for (const file of files) {
+    if (file.kind === "picture") {
+      names.push(file.name);
+    }
+  }
+  return names;
+}
+
+function turnsNeeded(files, connections) {
+  let left = files;
+  let turns = 0;
+  while (left > 0) {
+    left = left - connections;
+    turns++;
+  }
+  return turns;
+}
+
+console.log(waitingTime(100, false));
+console.log(loadOrder([
+  { name: "logo.png", kind: "picture" },
+  { name: "style.css", kind: "style" },
+]));
+console.log(turnsNeeded(8, 6));
+`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'order',
       id: 'connection-order',
@@ -244,7 +366,7 @@ const browserNetworking: Lesson = {
 /* ================================================================== */
 
 const caching: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Read a Cache-Control header and say how long a copy may be used.' },
     { id: 'o2', text: 'Tell no-cache, no-store, private and public apart.' },
@@ -288,13 +410,38 @@ const caching: Lesson = {
       caption: 'max-age=3600 means this copy stays fresh for 3600 seconds: one hour. The [[ETag]] names this version of the file.',
     },
     {
+      kind: 'trace',
+      heading: 'Is the copy still fresh?',
+      intro: 'The copy arrived at second 100, with max-age=60. The same question comes up at three different times.',
+      code: `const storedAt = 100;
+const maxAge = 60;
+for (const now of [120, 159, 160]) {
+  const age = now - storedAt;
+  if (age < maxAge) {
+    console.log("age " + age + ": fresh");
+  } else {
+    console.log("age " + age + ": stale");
+  }
+}`,
+      steps: [
+        { line: 1, say: 'The browser notes when the copy arrived.', vars: { storedAt: '100' } },
+        { line: 2, say: 'The server allowed 60 seconds.', vars: { storedAt: '100', maxAge: '60' } },
+        { line: 4, say: 'It is second 120. The copy is 120 - 100 = 20 seconds old.', vars: { storedAt: '100', maxAge: '60', now: '120', age: '20' } },
+        { line: 6, say: '20 is less than 60. The browser uses the copy without asking.', vars: { storedAt: '100', maxAge: '60', now: '120', age: '20' }, out: 'age 20: fresh' },
+        { line: 4, say: 'It is second 159. The copy is 59 seconds old.', vars: { storedAt: '100', maxAge: '60', now: '159', age: '59' } },
+        { line: 6, say: 'Just in time: still fresh.', vars: { storedAt: '100', maxAge: '60', now: '159', age: '59' }, out: 'age 59: fresh' },
+        { line: 4, say: 'One second later, the copy is exactly 60 seconds old.', vars: { storedAt: '100', maxAge: '60', now: '160', age: '60' } },
+        { line: 8, say: '60 is not less than 60. The copy is [[stale]]: too old to use without checking.', vars: { storedAt: '100', maxAge: '60', now: '160', age: '60' }, out: 'age 60: stale' },
+      ],
+    },
+    {
       kind: 'text',
       heading: 'The rules in Cache-Control',
-      body: '- **max-age=N**: the copy is fresh for N seconds. While it is fresh, the browser uses it without asking.\n- **no-cache**: you may keep a copy, but ask the server first, every time. The name is confusing!\n- **no-store**: never keep a copy at all. Use it for private things, like a bank statement.\n- **private**: only the user\'s own browser may keep it.\n- **public**: shared stores along the way may keep it too, even where they normally would not.',
+      body: '- **max-age=N**: the copy is fresh for N seconds. While it is fresh, the browser uses it without asking.\n- **no-cache**: you may keep a copy, but ask the server first, every time. The name is confusing!\n- **no-store**: never keep a copy at all. Use it for private things, like a bank statement.\n- **private**: only the user\'s own browser may keep it.\n- **public**: shared stores between the browser and the server may keep it too, even where they normally would not.',
     },
     {
       kind: 'sequence',
-      heading: 'Three visits to the same file',
+      heading: 'Four times the same file',
       intro: 'Watch the browser fetch a file, reuse it, then check it.',
       lanes: [
         { id: 'browser', label: 'Browser', icon: '🖥️', sub: 'the page' },
@@ -309,6 +456,9 @@ const caching: Lesson = {
         { from: 'cache', to: 'browser', label: 'fresh copy', tone: 'good', note: 'The browser uses the copy. No request at all: the fastest kind of request is the one never sent.' },
         { from: 'browser', to: 'server', label: 'GET /style.css, If-None-Match "v7"', note: '90 seconds after the first visit, the copy is [[stale]]. The browser asks: is "v7" still the latest version?' },
         { from: 'server', to: 'browser', label: '304 Not Modified', tone: 'good', note: 'Yes. The server sends no file, only this short reply. The copy is fresh again for another 60 seconds.' },
+        { from: 'server', label: 'style.css is changed', note: 'Somebody edits the file on the server. This version gets a new label: "v8".' },
+        { from: 'browser', to: 'server', label: 'GET /style.css, If-None-Match "v7"', note: 'Later the copy is stale again, so the browser asks once more about "v7".' },
+        { from: 'server', to: 'browser', label: '200 OK, max-age 60, ETag "v8"', note: 'No, "v7" is out of date. This time the whole new file comes back, and it replaces the old copy.' },
       ],
     },
     {
@@ -346,6 +496,43 @@ const caching: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'how-old-is-it',
+      title: 'How Old Is This Copy?',
+      brief: 'A warm-up. Do the sums that a browser does with one stored copy. All times are in seconds.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `const age = now - storedAt;`.',
+        'Job 2 is a comparison: `const fresh = age < maxAge;`. It is true or false by itself, without an if.',
+        'Job 3: what is left of maxAge when you take the age away?',
+      ],
+      starterCode: `const storedAt = 1000;   // when the copy arrived
+const maxAge = 3600;     // the server said: max-age=3600
+const now = 2200;
+
+// 1. Make a const called age: how many seconds old is the copy?
+
+// 2. Make a const called fresh: true if the age is less than maxAge.
+
+// 3. Make a const called secondsLeft: how long will the copy stay fresh?
+`,
+      tests: [
+        holds('t1', 'age', 1200),
+        holds('t2', 'fresh', true),
+        holds('t3', 'secondsLeft', 2400),
+      ],
+      solution: `const storedAt = 1000;
+const maxAge = 3600;
+const now = 2200;
+
+const age = now - storedAt;
+const fresh = age < maxAge;
+const secondsLeft = maxAge - age;
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'cache-decision-lab',
       title: 'Use It, Check It or Fetch It',
       brief: 'Write the rules a browser follows to decide what to do with a stored copy.',
@@ -359,14 +546,15 @@ const caching: Lesson = {
       ],
       starterCode: '// A stored copy looks like this. Times are in seconds.\n// { storedAt: 100, maxAge: 60, noStore: false, noCache: false, etag: "v7" }\n// etag is null when the server sent no ETag.\n\n// 1. isFresh(entry, now): the copy\'s age is now minus storedAt.\n//    Give back true if the age is less than maxAge, otherwise false.\nfunction isFresh(entry, now) {\n  // your code here\n}\n\n// 2. decide(entry, now): what should the browser do?\n//    - no copy at all (entry is null), or noStore is true: "fetch new"\n//    - noCache is true: "ask server" if it has an etag, otherwise "fetch new"\n//      (even when the copy is fresh)\n//    - the copy is fresh: "use copy"\n//    - stale, but it has an etag: "ask server"\n//    - stale, with no etag: "fetch new"\nfunction decide(entry, now) {\n  // your code here\n}\n\nconst copy = { storedAt: 100, maxAge: 60, noStore: false, noCache: false, etag: "v7" };\nconsole.log(decide(copy, 130)); // use copy\nconsole.log(decide(copy, 200)); // ask server\n',
       tests: [
-        { id: 't1', description: 'A copy 30 seconds old, with maxAge 60, is fresh', assert: 'isFresh({ storedAt: 100, maxAge: 60, noStore: false, noCache: false, etag: "v7" }, 130) === true' },
-        { id: 't2', description: 'A copy exactly 60 seconds old, with maxAge 60, is no longer fresh', assert: 'isFresh({ storedAt: 100, maxAge: 60, noStore: false, noCache: false, etag: "v7" }, 160) === false' },
-        { id: 't3', description: 'With no copy at all, the answer is "fetch new"', assert: 'decide(null, 500) === "fetch new"' },
-        { id: 't4', description: 'noStore always means "fetch new"', assert: 'decide({ storedAt: 100, maxAge: 60, noStore: true, noCache: false, etag: "v7" }, 110) === "fetch new"' },
-        { id: 't5', description: 'noCache with an etag means "ask server", even when the copy is fresh', assert: 'decide({ storedAt: 100, maxAge: 60, noStore: false, noCache: true, etag: "v7" }, 110) === "ask server"' },
-        { id: 't8', description: 'noCache with no etag means "fetch new", because there is nothing to check with', assert: 'decide({ storedAt: 100, maxAge: 60, noStore: false, noCache: true, etag: null }, 110) === "fetch new"' },
-        { id: 't6', description: 'A fresh copy is used without asking', assert: 'decide({ storedAt: 100, maxAge: 60, noStore: false, noCache: false, etag: "v7" }, 130) === "use copy"' },
-        { id: 't7', description: 'A stale copy is checked if it has an etag, and fetched again if not', assert: 'decide({ storedAt: 100, maxAge: 60, noStore: false, noCache: false, etag: "v7" }, 300) === "ask server" && decide({ storedAt: 100, maxAge: 60, noStore: false, noCache: false, etag: null }, 300) === "fetch new"' },
+        givesBack('t1', 'isFresh({ storedAt: 100, maxAge: 60, noStore: false, noCache: false, etag: "v7" }, 130)', true, 'A copy 30 seconds old, with maxAge 60, is fresh'),
+        givesBack('t2', 'isFresh({ storedAt: 100, maxAge: 60, noStore: false, noCache: false, etag: "v7" }, 160)', false, 'A copy exactly 60 seconds old, with maxAge 60, is no longer fresh'),
+        givesBack('t3', 'decide(null, 500)', 'fetch new', 'With no copy at all, the answer is "fetch new"'),
+        givesBack('t4', 'decide({ storedAt: 100, maxAge: 60, noStore: true, noCache: false, etag: "v7" }, 110)', 'fetch new', 'noStore always means "fetch new"'),
+        givesBack('t5', 'decide({ storedAt: 100, maxAge: 60, noStore: false, noCache: true, etag: "v7" }, 110)', 'ask server', 'noCache with an etag means "ask server", even when the copy is fresh'),
+        givesBack('t8', 'decide({ storedAt: 100, maxAge: 60, noStore: false, noCache: true, etag: null }, 110)', 'fetch new', 'noCache with no etag means "fetch new", because there is nothing to check with'),
+        givesBack('t6', 'decide({ storedAt: 100, maxAge: 60, noStore: false, noCache: false, etag: "v7" }, 130)', 'use copy', 'A fresh copy is used without asking'),
+        givesBack('t7', 'decide({ storedAt: 100, maxAge: 60, noStore: false, noCache: false, etag: "v7" }, 300)', 'ask server', 'A stale copy with an etag is checked with the server'),
+        givesBack('t9', 'decide({ storedAt: 100, maxAge: 60, noStore: false, noCache: false, etag: null }, 300)', 'fetch new', 'A stale copy without an etag is fetched again'),
       ],
       solution: 'function isFresh(entry, now) {\n  const age = now - entry.storedAt;\n  return age < entry.maxAge;\n}\n\nfunction decide(entry, now) {\n  if (entry === null || entry.noStore) {\n    return "fetch new";\n  }\n  if (!entry.noCache && isFresh(entry, now)) {\n    return "use copy";\n  }\n  // Stale, or noCache: check with the server if there is an etag.\n  if (entry.etag !== null) {\n    return "ask server";\n  }\n  return "fetch new";\n}\n\nconst copy = { storedAt: 100, maxAge: 60, noStore: false, noCache: false, etag: "v7" };\nconsole.log(decide(copy, 130)); // use copy\nconsole.log(decide(copy, 200)); // ask server\n',
       solutionAfterAttempts: 3,
@@ -450,7 +638,7 @@ const caching: Lesson = {
 /* ================================================================== */
 
 const cdn: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Explain how a CDN makes a site faster for users far from its server.' },
     { id: 'o2', text: 'Tell a cache hit from a cache miss, and say which one reaches the origin server.' },
@@ -511,6 +699,29 @@ const cdn: Lesson = {
       ],
     },
     {
+      kind: 'trace',
+      heading: 'The edge server\'s decision, in code',
+      intro: 'A model of one edge server. It remembers which files it has a copy of. Three requests arrive, one after the other.',
+      code: `const copies = [];
+for (const file of ["logo.png", "logo.png", "app.js"]) {
+  if (copies.includes(file)) {
+    console.log(file + ": hit");
+  } else {
+    console.log(file + ": miss");
+    copies.push(file);
+  }
+}`,
+      steps: [
+        { line: 1, say: 'A new edge server. It has no copies yet.', vars: { copies: '[ ]' } },
+        { line: 3, say: 'Ana asks for the logo. Is there a copy? No.', vars: { copies: '[ ]', file: '"logo.png"' } },
+        { line: 6, say: 'A miss. This is where the long trip to the origin server happens.', vars: { copies: '[ ]', file: '"logo.png"' }, out: 'logo.png: miss' },
+        { line: 7, say: 'The edge server keeps a copy.', vars: { copies: '[ "logo.png" ]', file: '"logo.png"' } },
+        { line: 4, say: 'Ben asks for the same logo. The copy is there, so he gets it at once.', vars: { copies: '[ "logo.png" ]', file: '"logo.png"' }, out: 'logo.png: hit' },
+        { line: 6, say: 'Somebody asks for app.js. Nobody has done that here before, so it is a miss.', vars: { copies: '[ "logo.png" ]', file: '"app.js"' }, out: 'app.js: miss' },
+        { line: 7, say: 'From now on, app.js is a hit too.', vars: { copies: '[ "logo.png", "app.js" ]', file: '"app.js"' } },
+      ],
+    },
+    {
       kind: 'text',
       heading: 'What belongs on a CDN',
       body: 'Files that are the same for everyone are perfect: pictures, style files, scripts and videos.\n\nPages that differ per person are not. A page showing your own basket must never be handed to someone else. The origin marks such pages `Cache-Control: private`, and the CDN passes them through without keeping a copy.',
@@ -555,6 +766,85 @@ const cdn: Lesson = {
     'Many teams purge changed files from their CDN as one step of releasing a new version of their site.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'edge-model',
+      title: 'Run Your Own Edge Server',
+      brief: 'Build a small model of a CDN. It sends a visitor to the nearest city, answers from its copies, and clears a copy when you ask.',
+      difficulty: 2,
+      xp: 90,
+      hints: [
+        'nearest: start with `let best = edges[0];`. In a loop, replace it when `edge.ms < best.ms`. Return `best.city`.',
+        'answer: deal with the private file first and return "pass". Then ask `copies.includes(file.name)`.',
+        'On a miss, push the name into copies **before** you return "miss". purge is one line with `filter`.',
+      ],
+      starterCode: `let copies = [];   // the names of the files this edge server has
+
+// 1. nearest(edges): the city with the shortest round trip.
+//    An edge looks like this: { city: "Paris", ms: 12 }
+function nearest(edges) {
+  // your code here
+}
+
+// 2. answer(file): what does the edge server do?
+//    A file looks like this: { name: "logo.png", isPrivate: false }
+//      - a private file: "pass". Never keep a copy of it.
+//      - a file with a copy: "hit"
+//      - any other file: keep a copy (put its name into copies), then "miss"
+function answer(file) {
+  // your code here
+}
+
+// 3. purge(name): remove this name from copies. Keep the others.
+function purge(name) {
+  // your code here
+}
+
+console.log(nearest([{ city: "Tokyo", ms: 240 }, { city: "Paris", ms: 12 }]));
+console.log(answer({ name: "logo.png", isPrivate: false }));   // miss
+console.log(answer({ name: "logo.png", isPrivate: false }));   // hit
+`,
+      tests: [
+        givesBack('t1', 'nearest([{ city: "Tokyo", ms: 240 }, { city: "Paris", ms: 12 }, { city: "New York", ms: 85 }])', 'Paris', 'Of Tokyo (240 ms), Paris (12 ms) and New York (85 ms), Paris is nearest'),
+        givesBack('t2', 'nearest([{ city: "Sydney", ms: 9 }, { city: "London", ms: 250 }])', 'Sydney', 'It also works when the nearest city comes first'),
+        { id: 't3', description: 'The first request for a file is a miss, the second is a hit', assert: '(() => { copies = []; const file = { name: "sun.png", isPrivate: false }; const one = answer(file); const two = answer(file); if (one !== "miss") throw new Error("The first answer was: " + one); if (two !== "hit") throw new Error("The second answer was: " + two); return true; })()' },
+        { id: 't4', description: 'A private file always passes through, and no copy is kept', assert: '(() => { copies = []; const file = { name: "my-orders", isPrivate: true }; const one = answer(file); const two = answer(file); if (one !== "pass" || two !== "pass") throw new Error("The two answers were: " + one + " and " + two); if (copies.length > 0) throw new Error("These copies were kept: " + copies.join(", ")); return true; })()' },
+        { id: 't5', description: 'After a purge, the file is a miss again', assert: '(() => { copies = ["style.css", "logo.png"]; purge("style.css"); if (copies.includes("style.css")) throw new Error("style.css is still in copies."); const got = answer({ name: "style.css", isPrivate: false }); if (got !== "miss") throw new Error("The answer was: " + got); return true; })()' },
+        { id: 't6', description: 'A purge leaves the other copies alone', assert: '(() => { copies = ["style.css", "logo.png"]; purge("style.css"); const got = copies.join(", "); if (got !== "logo.png") throw new Error("After the purge, copies holds: " + got); return true; })()' },
+      ],
+      solution: `let copies = [];
+
+function nearest(edges) {
+  let best = edges[0];
+  for (const edge of edges) {
+    if (edge.ms < best.ms) {
+      best = edge;
+    }
+  }
+  return best.city;
+}
+
+function answer(file) {
+  if (file.isPrivate) {
+    return "pass";
+  }
+  if (copies.includes(file.name)) {
+    return "hit";
+  }
+  copies.push(file.name);
+  return "miss";
+}
+
+function purge(name) {
+  copies = copies.filter((c) => c !== name);
+}
+
+console.log(nearest([{ city: "Tokyo", ms: 240 }, { city: "Paris", ms: 12 }]));
+console.log(answer({ name: "logo.png", isPrivate: false }));
+console.log(answer({ name: "logo.png", isPrivate: false }));
+`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'match',
       id: 'cdn-match',
@@ -655,7 +945,7 @@ const cdn: Lesson = {
 /* ================================================================== */
 
 const websockets: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Explain why plain HTTP cannot tell a browser about news on the server.' },
     { id: 'o2', text: 'Compare polling with a WebSocket, and say what each one costs.' },
@@ -692,7 +982,7 @@ const websockets: Lesson = {
     {
       kind: 'text',
       heading: 'Polling: ask again and again',
-      body: 'One answer is [[polling]]. Every few seconds, the browser asks: "anything new?" Most of the time, the answer is no.\n\nPolling works, but it is wasteful. It sends many empty requests. And news can wait for a whole gap before the next ask collects it.',
+      body: 'One answer is [[polling]]. Every few seconds, the browser asks: "anything new?" Most of the time, the answer is no.\n\nPolling works, but it is wasteful. Asking every five seconds means 720 requests an hour, for every open page. And news can wait for a whole gap before the next ask collects it.',
     },
     {
       kind: 'sequence',
@@ -727,6 +1017,28 @@ const websockets: Lesson = {
         { from: 'server', to: 'browser', label: 'Sam is typing…', note: 'Small updates flow both ways, whenever either side has something to say.' },
         { from: 'browser', label: 'connection lost', tone: 'bad', note: 'Your train enters a tunnel and the connection drops. The page notices, often only when a regular ping gets no answer.' },
         { from: 'browser', to: 'server', label: 'GET /chat, Upgrade: websocket', note: 'The page opens a new WebSocket, then asks for any messages it missed.' },
+      ],
+    },
+    {
+      kind: 'trace',
+      heading: 'One message, sent to everybody',
+      intro: 'A model of a chat server. It keeps a list of the people whose connection is open. Here, `screen` is a list of what each person sees.',
+      code: `const people = [
+  { name: "Ana", screen: [] },
+  { name: "Ben", screen: [] },
+];
+const text = "See you at 6";
+for (const person of people) {
+  person.screen.push(text);
+  console.log(person.name + " sees: " + person.screen[0]);
+}`,
+      steps: [
+        { line: 1, say: 'Two browsers have an open connection to the chat.', vars: { people: 'Ana, Ben' } },
+        { line: 5, say: 'A message reaches the server.', vars: { people: 'Ana, Ben', text: '"See you at 6"' } },
+        { line: 7, say: 'The server sends it to Ana at once. She did not have to ask.', vars: { people: 'Ana, Ben', text: '"See you at 6"', person: 'Ana' } },
+        { line: 8, say: 'It is on her screen.', vars: { people: 'Ana, Ben', text: '"See you at 6"', person: 'Ana' }, out: 'Ana sees: See you at 6' },
+        { line: 7, say: 'The same for Ben, over his own connection.', vars: { people: 'Ana, Ben', text: '"See you at 6"', person: 'Ben' } },
+        { line: 8, say: 'Somebody whose connection dropped is not in the list, and gets nothing. That is why a page must ask for what it missed.', vars: { people: 'Ana, Ben', text: '"See you at 6"', person: 'Ben' }, out: 'Ben sees: See you at 6' },
       ],
     },
     {
@@ -769,6 +1081,75 @@ const websockets: Lesson = {
     'Live sports pages send each goal to millions of open connections within a second.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'chat-room',
+      title: 'Build a Chat Room',
+      brief: 'Write a model of a chat server with open connections. People join, everybody gets each message at once, and people leave.',
+      difficulty: 2,
+      xp: 90,
+      hints: [
+        'join: `people.push({ name: name, screen: [] });`.',
+        'send: go through the people. If `person.name !== from`, push `from + ": " + text` onto `person.screen`.',
+        'leave: `people = people.filter((person) => person.name !== name);`. There is no `let` before it.',
+      ],
+      starterCode: `let people = [];   // everybody whose connection is open
+
+// 1. join(name): a browser opened a WebSocket.
+//    Add an object with two properties to people:
+//    name: the name, screen: an empty list.
+function join(name) {
+  // your code here
+}
+
+// 2. send(from, text): somebody wrote a message.
+//    Put it on the screen of everybody except the sender.
+//    If Ana writes Hi, the others see "Ana: Hi".
+function send(from, text) {
+  // your code here
+}
+
+// 3. leave(name): the connection closed. Remove this person from people.
+function leave(name) {
+  // your code here
+}
+
+join("Ana");
+join("Ben");
+send("Ana", "Hi");
+console.log(people);
+`,
+      tests: [
+        { id: 't1', description: 'After two people join, both are in the room with an empty screen', assert: '(() => { people = []; join("Cleo"); join("Dan"); if (people.length !== 2) throw new Error("There are " + people.length + " people in the room."); if (people[0].name !== "Cleo") throw new Error("Cleo joined first, but the first name is: " + people[0].name); if (!Array.isArray(people[0].screen)) throw new Error("screen should be a list: []"); if (people[0].screen.length > 0) throw new Error("The screen is not empty at the start."); return true; })()' },
+        { id: 't2', description: 'A message reaches everybody else', assert: '(() => { people = [{ name: "Ana", screen: [] }, { name: "Ben", screen: [] }, { name: "Cleo", screen: [] }]; send("Ana", "Hi"); for (const p of people.slice(1)) { if (p.screen.length !== 1) throw new Error(p.name + " sees " + p.screen.length + " messages."); if (p.screen[0] !== "Ana: Hi") throw new Error(p.name + " sees: " + p.screen[0]); } return true; })()' },
+        { id: 't3', description: 'The sender does not get their own message back', assert: '(() => { people = [{ name: "Ana", screen: [] }, { name: "Ben", screen: [] }]; send("Ana", "Hi"); if (people[1].screen.length === 0) throw new Error("Ben got no message yet."); if (people[0].screen.length > 0) throw new Error("Ana sees her own message: " + people[0].screen[0]); return true; })()' },
+        { id: 't4', description: 'After leave, that person is gone and the others stay', assert: '(() => { people = [{ name: "Ana", screen: [] }, { name: "Ben", screen: [] }]; leave("Ben"); const names = people.map((p) => p.name).join(", "); if (names !== "Ana") throw new Error("Ben left, but these people are in the room: " + names); return true; })()' },
+      ],
+      solution: `let people = [];
+
+function join(name) {
+  people.push({ name: name, screen: [] });
+}
+
+function send(from, text) {
+  for (const person of people) {
+    if (person.name !== from) {
+      person.screen.push(from + ": " + text);
+    }
+  }
+}
+
+function leave(name) {
+  people = people.filter((person) => person.name !== name);
+}
+
+join("Ana");
+join("Ben");
+send("Ana", "Hi");
+console.log(people);
+`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'match',
       id: 'realtime-match',

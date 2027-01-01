@@ -1,4 +1,5 @@
 import type { Lesson, TopicId } from '../types';
+import { givesBack, holds, printsLine } from './fund-kit';
 
 /**
  * JavaScript & TypeScript Deep Dive, part 1: the engine room.
@@ -16,7 +17,7 @@ import type { Lesson, TopicId } from '../types';
 /* ================================================================== */
 
 const executionContext: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 35,
   objectives: [
     { id: 'o1', text: 'Explain what an execution context is, and when JavaScript makes one.' },
     { id: 'o2', text: 'Predict that each call starts with a fresh set of local names.' },
@@ -87,27 +88,43 @@ console.log(first, second);`,
       ],
     },
     {
-      kind: 'text',
-      heading: 'The outer link points to where the function was written',
-      body: 'When a name is not in the current context, JavaScript follows the **outer link**. That link points to the scope where the function was **written**, not to the code that called it.\n\nThis is the scope chain you met in Lexical Scope, seen from the inside.',
-    },
-    {
       kind: 'code',
-      heading: 'Called from inside, but written outside',
+      heading: 'After the call, its names are gone',
       language: 'js',
-      code: `let level = "global";
-
-function show() {
-  console.log(level);      // not in show's context: follow the outer link
+      code: `function addTip(bill) {
+  let total = bill + 5;
+  return total;
 }
 
+console.log(addTip(20));     // 25
+console.log(typeof total);   // undefined: there is no total out here`,
+      caption: 'The 25 came out through `return`. The name `total` did not. `typeof` is the one safe way to ask about a name that may not exist. Writing `console.log(total)` would stop the program with a ReferenceError.',
+    },
+    {
+      kind: 'text',
+      heading: 'The outer link points to where the function was written',
+      body: 'When a name is not in the current context, JavaScript follows the **outer link**. That link points to the scope where the function was **written**, not to the code that called it.\n\nYou met this search in the lesson Where Names Can Be Used. Here you see it from the inside.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Called from inside, but written outside',
+      intro: 'There are two variables called `level`. Which one does `show` print? Make a guess before you press **Play**.',
+      code: `let level = "global";
+function show() {
+  console.log(level);
+}
 function run() {
   let level = "inside run";
   show();
 }
-
-run();                     // prints "global"`,
-      caption: '`show` was written in the global scope, so its outer link goes there. The `level` inside `run` is never seen.',
+run();`,
+      steps: [
+        { line: 1, say: 'The first `level` is made in the global context.', vars: { 'running in': 'global', level: '"global"' } },
+        { line: 9, say: 'Call `run`. It gets a new context, still empty.', vars: { 'running in': 'run' } },
+        { line: 6, say: '`run` makes a `level` of its own. It lives in the context of this call only.', vars: { 'running in': 'run', level: '"inside run"' } },
+        { line: 7, say: '`run` calls `show`. Another new context, for `show`. It has no names of its own.', vars: { 'running in': 'show' } },
+        { line: 3, say: '`level` is not here, so follow the outer link. `show` was **written** in the global scope, so that is where the link goes. The `level` of `run` is never seen.', vars: { 'running in': 'show', 'level (outer)': '"global"' }, out: 'global' },
+      ],
     },
     {
       kind: 'callout',
@@ -118,7 +135,13 @@ run();                     // prints "global"`,
     {
       kind: 'text',
       heading: 'Several contexts at once',
-      body: 'When one function calls another, both contexts exist at the same time. The caller is paused, waiting for the answer. Only the newest one is running.\n\nThe next lesson shows how JavaScript keeps track of all the paused contexts.',
+      body: 'When one function calls another, both contexts exist at the same time. The caller is paused, waiting for the answer. Only the newest one is running.\n\nA later lesson shows how JavaScript keeps track of all the paused contexts.',
+    },
+    {
+      kind: 'callout',
+      tone: 'insight',
+      title: 'One special case',
+      body: 'Sometimes a call makes another function inside it and hands that function out. Then JavaScript keeps the names which that inner function still uses. Everything else is cleared away as usual.',
     },
     {
       kind: 'summary',
@@ -142,6 +165,51 @@ run();                     // prints "global"`,
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'fresh-desks',
+      title: 'A Fresh Desk for Each Order',
+      brief: 'A warm-up. Write one small function, call it twice, and see what is left of its names.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Inside the function: `const total = price + deliveryFee;`, and then `return total;`.',
+        'Job 2: `const book = withDelivery(10);`. The lamp works the same way.',
+        'Job 3: `const leftOver = typeof total;`. It is one line, outside the function.',
+      ],
+      starterCode: `const deliveryFee = 4;
+
+// 1. Inside the function, make a const called total:
+//    the price plus the delivery fee. Then return it.
+function withDelivery(price) {
+
+}
+
+// 2. Make two consts with two calls:
+//    book is the price 10 with delivery, lamp is the price 30 with delivery.
+
+// 3. Does total exist out here? Make a const called leftOver.
+//    Store typeof total in it.
+`,
+      tests: [
+        givesBack('t1', 'withDelivery(10)', 14),
+        holds('t2', 'book', 14),
+        holds('t3', 'lamp', 34),
+        holds('t4', 'leftOver', 'undefined', 'leftOver shows that total does not exist outside the function'),
+      ],
+      solution: `const deliveryFee = 4;
+
+function withDelivery(price) {
+  const total = price + deliveryFee;
+  return total;
+}
+
+const book = withDelivery(10);
+const lamp = withDelivery(30);
+
+const leftOver = typeof total;`,
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'quiz',
       id: 'context-check',
       title: 'Whose Desk Is It?',
@@ -163,7 +231,7 @@ function add() {
 console.log(add());
 console.log(add());
 console.log(count);`,
-          accept: ['6 6 0', '6, 6, 0'],
+          accept: ['6 6 0', '6, 6, 0', '6,6,0', '660'],
           explanation: 'Each call makes its own `count`, starting at 5, so both calls give 6. The global `count` is a different variable and stays 0.',
         },
         {
@@ -206,7 +274,7 @@ run();`,
 }
 console.log(double(4));
 console.log(typeof result);`,
-          accept: ['8 undefined', '8, undefined'],
+          accept: ['8 undefined', '8, undefined', '8,undefined'],
           explanation: '`result` lived in the call\'s context, which was cleared away. The global context has no `result`, so `typeof` gives "undefined".',
         },
         {
@@ -256,9 +324,9 @@ function sumTo(n) {
 console.log(sumTo(3));   // expected 6
 console.log(sumTo(3));   // expected 6 again`,
       tests: [
-        { id: 't1', description: 'sumTo(3) gives 6, even when called twice in a row', assert: 'sumTo(3) === 6 && sumTo(3) === 6' },
-        { id: 't2', description: 'sumTo(4) gives 10', assert: 'sumTo(4) === 10' },
-        { id: 't3', description: 'sumTo(1) gives 1', assert: 'sumTo(1) === 1' },
+        { id: 't1', description: 'sumTo(3) gives 6, even when called twice in a row', assert: '(() => { const one = sumTo(3); const two = sumTo(3); if (one !== 6 || two !== 6) throw new Error("One call gave back " + one + ", and the next one " + two + "."); return true; })()' },
+        givesBack('t2', 'sumTo(4)', 10, 'sumTo(4) gives 10'),
+        givesBack('t3', 'sumTo(1)', 1, 'sumTo(1) gives 1'),
       ],
       rootCause: '`total` lived in the global context, so every call added to the same variable. Declaring it inside `sumTo` gives each call its own fresh `total`, starting at 0.',
       solution: `function sumTo(n) {
@@ -280,6 +348,9 @@ console.log(sumTo(3));   // 6`,
 /* ================================================================== */
 /* js.call-stack                                                        */
 /* ================================================================== */
+
+/** Calls one function of the trail lab and says which trail it left. */
+const trailIs = (name: string, want: string) => `(() => { trail = ""; ${name}(); if (trail === "") throw new Error("${name}() left no trail."); if (trail.trim() !== "${want}") throw new Error("${name}() left this trail: " + trail); return true; })()`;
 
 const callStack: Lesson = {
   estimatedMinutes: 30,
@@ -310,7 +381,7 @@ const callStack: Lesson = {
     {
       kind: 'text',
       heading: 'Paused calls need to be remembered',
-      body: 'In the last lesson, every call got its own execution context. When one function calls another, the first one **pauses**. It waits for the answer.\n\nJavaScript must remember every paused call, and the line where each one stopped. It keeps them on the **call stack**.\n\n- Calling a function puts a new frame on **top**.\n- Only the top frame runs.\n- When it returns, its frame comes off. The frame below carries on from where it paused.',
+      body: 'Every call gets its own execution context. When one function calls another, the first one **pauses**. It waits for the answer.\n\nJavaScript must remember every paused call, and the line where each one stopped. It keeps them on the **call stack**.\n\n- Calling a function puts a new frame on **top**.\n- Only the top frame runs.\n- When it returns, its frame comes off. The frame below carries on from where it paused.',
     },
     {
       kind: 'code',
@@ -412,6 +483,15 @@ forever(1);
       body: 'When an error stops a program, the message often lists the functions that were running. The newest call comes first.\n\nThat list is a snapshot of the call stack at that moment. It tells you the path the program took to reach the problem.',
     },
     {
+      kind: 'code',
+      language: 'text',
+      code: `TypeError: price is not a function
+    at addTax        (the newest call: the error happened here)
+    at showBasket    (it called addTax, and was waiting)
+    at openPage      (it called showBasket, and was waiting)`,
+      caption: 'Read it from the top. The notes in brackets are ours. A real message shows the file and the line there.',
+    },
+    {
       kind: 'summary',
       points: [
         'The call stack holds every call that has started but not finished.',
@@ -454,12 +534,21 @@ function b() {
   console.log("b");
 }
 a();`,
-          accept: ['a start, b, a end', 'a start b a end'],
+          accept: ['a start, b, a end', 'a start b a end', 'a start,b,a end'],
           explanation: '`a` prints "a start", then pauses while `b` runs and prints "b". Then `a` carries on and prints "a end".',
         },
         {
           id: 'q2', type: 'choice', style: 'concept',
-          prompt: 'In the code above, what is on the call stack while `b` is running? List it from bottom to top.',
+          prompt: 'What is on the call stack while `b` is running? List it from bottom to top.',
+          code: `function a() {
+  console.log("a start");
+  b();
+  console.log("a end");
+}
+function b() {
+  console.log("b");
+}
+a();`,
           options: [
             { id: 'a', text: 'global → a → b' },
             { id: 'b', text: 'global → b', feedback: '`a` has not finished. It is paused under `b`, waiting.' },
@@ -517,7 +606,7 @@ console.log(down(3));`,
         },
         {
           id: 'q6', type: 'choice', style: 'code-reading',
-          prompt: 'In the code from the last question, how many frames for `down` are on the stack when `n` is 0?',
+          prompt: 'How many frames for `down` are on the stack when `n` is 0?',
           code: `function down(n) {
   if (n === 0) {
     return "done";
@@ -597,9 +686,9 @@ outer();
 console.log(trail);
 `,
       tests: [
-        { id: 't1', description: 'outer() leaves the trail: outer in, middle in, inner, middle out, outer out', assert: '(() => { trail = ""; outer(); return trail === "outer in middle in inner middle out outer out "; })()' },
-        { id: 't2', description: 'inner() on its own only notes "inner"', assert: '(() => { trail = ""; inner(); return trail === "inner "; })()' },
-        { id: 't3', description: 'middle() notes "middle in", then "inner", then "middle out"', assert: '(() => { trail = ""; middle(); return trail === "middle in inner middle out "; })()' },
+        { id: 't1', description: 'outer() leaves the trail: outer in, middle in, inner, middle out, outer out', assert: trailIs('outer', 'outer in middle in inner middle out outer out') },
+        { id: 't2', description: 'inner() on its own only notes "inner"', assert: trailIs('inner', 'inner') },
+        { id: 't3', description: 'middle() notes "middle in", then "inner", then "middle out"', assert: trailIs('middle', 'middle in inner middle out') },
       ],
       solution: `let trail = "";
 
@@ -636,7 +725,7 @@ console.log(trail);`,
 /* ================================================================== */
 
 const heap: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Explain which objects JavaScript keeps, using the idea of reachability.' },
     { id: 'o2', text: 'Predict when an object can be freed by garbage collection.' },
@@ -671,7 +760,7 @@ const heap: Lesson = {
     {
       kind: 'text',
       heading: 'Where the search starts',
-      body: 'JavaScript starts from the **roots**. These are the global variables, plus the variables of every call on the call stack.\n\nFrom each root it follows every arrow, and every arrow inside the objects it finds. Anything it can reach this way is still in use.',
+      body: 'Each call on the call stack has a frame, and the frame holds the variables of that call. A small value such as 7 sits right inside its variable. For an object or an array, the variable holds only an arrow into the heap.\n\nJavaScript starts from the **roots**. These are the global variables, plus the variables of every call on the call stack.\n\nFrom each root it follows every arrow, and every arrow inside the objects it finds. Anything it can reach this way is still in use.',
     },
     {
       kind: 'code',
@@ -707,13 +796,14 @@ console.log(kept);`,
       ],
     },
     {
-      kind: 'steps',
+      kind: 'pipeline',
       heading: 'How mark and sweep works',
-      steps: [
-        { title: '1. Start at the roots', detail: 'Global variables, and the variables of every call on the call stack.' },
-        { title: '2. Mark', detail: 'Follow every arrow from the roots. Put a mark on each object you reach, and follow its arrows too.' },
-        { title: '3. Sweep', detail: 'Go through the whole heap. Every object without a mark is freed.' },
-        { title: '4. Repeat later', detail: 'JavaScript runs this again from time to time, usually when the heap is getting full.' },
+      intro: 'Three objects are in the heap: Ada, Bo and Cy. The variable `user` points to Ada, and Ada has an arrow to Bo.',
+      stages: [
+        { name: 'Start at the roots', detail: 'Take the global variables, and the variables of every call on the call stack. Here there is only one: `user`.', view: 'root:  user\nheap:  [ Ada ]  [ Bo ]  [ Cy ]' },
+        { name: 'Mark', detail: 'Follow every arrow from the roots. Put a mark on each object you reach, and follow its arrows too.', view: 'user → Ada → Bo\nheap:  [ Ada ✓ ]  [ Bo ✓ ]  [ Cy ]' },
+        { name: 'Sweep', detail: 'Go through the whole heap. Every object without a mark is freed. Nothing led to Cy.', view: 'heap:  [ Ada ]  [ Bo ]\nfreed: Cy' },
+        { name: 'Repeat later', detail: 'JavaScript does this again from time to time, usually when the heap is getting full.', view: 'heap:  [ Ada ]  [ Bo ]  [ ... ]' },
       ],
     },
     {
@@ -733,6 +823,16 @@ b = null;        // no root reaches either one: both can be freed`,
       tone: 'warning',
       title: 'Memory leaks: kept by accident',
       body: 'Garbage collection only frees what is unreachable. If your code keeps an arrow to something it no longer needs, that thing stays forever.\n\nThe classic [[memory leak]] is a global list that only grows: every saved item stays reachable through it.',
+    },
+    {
+      kind: 'code',
+      heading: 'Letting go of an old item',
+      language: 'js',
+      code: `const line = ["old", "newer", "newest"];
+
+line.shift();          // remove the first item
+console.log(line);     // [ "newer", "newest" ]`,
+      caption: '`push` adds at the end, and `shift` takes away from the front. Once an item is out of the list, the arrow to it is gone. If it was the last arrow, the item can be freed.',
     },
     {
       kind: 'text',
@@ -761,6 +861,48 @@ b = null;        // no root reaches either one: both can be freed`,
     'A drawing app keeps only the last 50 undo steps, so its memory use stays steady.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'cut-the-arrows',
+      title: 'Cut the Arrows',
+      brief: 'A warm-up. Three arrows keep one photo in memory. Remove them one by one.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Jobs 1 and 2: `photo = null;` and `copy = null;`. There is no `let` in front: the variables exist already.',
+        'Job 3: `album.pop();` takes away the last item, and there is only one.',
+        'Job 4: no root reaches the photo any more. So what is the answer?',
+      ],
+      starterCode: `let photo = { title: "Beach" };
+let copy = photo;
+const album = [photo];
+
+// 1. Set photo to null. One arrow is gone.
+
+// 2. Set copy to null. Another one is gone.
+
+// 3. Take the photo out of the album, with pop.
+
+// 4. Can JavaScript free the photo object now?
+//    Make a const called canBeFreed: true or false.
+`,
+      tests: [
+        { id: 't1', description: 'photo no longer points to the object', assert: '(() => { if (photo !== null) throw new Error("photo still points to the photo."); return true; })()' },
+        { id: 't2', description: 'copy no longer points to the object', assert: '(() => { if (copy !== null) throw new Error("copy still points to the photo."); return true; })()' },
+        { id: 't3', description: 'The album is empty', assert: '(() => { if (album.length !== 0) throw new Error("The album still holds " + album.length + " item."); return true; })()' },
+        { id: 't4', description: 'canBeFreed has the right answer', assert: '(() => { if (typeof canBeFreed === "undefined") throw new Error("There is no canBeFreed yet."); if (canBeFreed !== true) throw new Error("Look again: does any variable or list still point to the photo?"); return true; })()' },
+      ],
+      solution: `let photo = { title: "Beach" };
+let copy = photo;
+const album = [photo];
+
+photo = null;
+copy = null;
+album.pop();
+
+const canBeFreed = true;`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'quiz',
       id: 'heap-check',
@@ -905,9 +1047,9 @@ for (let i = 1; i <= 10; i++) {
 }
 console.log(history.length);   // should be 3`,
       tests: [
-        { id: 't1', description: 'after 10 saves, only 3 versions are kept', assert: 'history.length === 3' },
-        { id: 't2', description: 'the newest version, draft 10, is last', assert: 'history[history.length - 1].text === "draft 10"' },
-        { id: 't3', description: 'the oldest kept version is draft 8', assert: 'history[0].text === "draft 8"' },
+        { id: 't1', description: 'after 10 saves, only 3 versions are kept', assert: '(() => { if (history.length !== 3) throw new Error("history holds " + history.length + " versions."); return true; })()' },
+        { id: 't2', description: 'the newest version, draft 10, is last', assert: '(() => { if (history.length === 0) throw new Error("history is empty."); const got = history[history.length - 1].text; if (got !== "draft 10") throw new Error("The last version is " + got + "."); return true; })()' },
+        { id: 't3', description: 'the oldest kept version is draft 8', assert: '(() => { if (history.length === 0) throw new Error("history is empty."); const got = history[0].text; if (got !== "draft 8") throw new Error("The first version is " + got + "."); return true; })()' },
       ],
       rootCause: 'Every version stayed reachable through the global `history` array, so garbage collection could never free it. Removing the oldest version drops the last arrow to it, so it can be freed.',
       solution: `const history = [];
@@ -935,7 +1077,7 @@ console.log(history.length);   // 3`,
 /* ================================================================== */
 
 const hoisting: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 35,
   objectives: [
     { id: 'o1', text: 'Explain that JavaScript notes every declaration in a scope before running it.' },
     { id: 'o2', text: 'Predict what happens when `var`, `let`, `const` or a function is used before its line.' },
@@ -979,24 +1121,48 @@ function double(n) {
     },
     {
       kind: 'trace',
-      heading: 'var and let before their lines',
-      intro: 'Watch the two names before their lines run. One gives `undefined`. The other stops the program.',
+      heading: 'A var before its line',
+      intro: 'Line 1 uses `score`, but `score` only gets its value in line 2. Watch what line 1 prints.',
       code: `console.log(score);
 var score = 10;
-console.log(score);
-console.log(level);
-let level = 1;`,
+console.log(score);`,
       steps: [
-        { line: 1, say: 'Before line 1, JavaScript noted both declarations. `score` is a `var`, so it starts as `undefined`. `level` is a `let`, so it is in its temporal dead zone.', vars: { score: 'undefined', level: '(dead zone)' }, out: 'undefined' },
-        { line: 2, say: 'Now line 2 runs and puts 10 into `score`.', vars: { score: '10', level: '(dead zone)' } },
-        { line: 3, say: 'Print `score` again.', vars: { score: '10', level: '(dead zone)' }, out: '10' },
-        { line: 4, say: 'Line 5 has not run yet, so `level` is still in its dead zone. Using it stops the program.', vars: { score: '10', level: '(dead zone)' }, out: "ReferenceError: Cannot access 'level' before initialization" },
+        { line: 2, say: 'First pass: JavaScript finds this declaration and notes the name `score`. It does not store the 10 yet. A `var` holds `undefined` until its line runs.', vars: { score: 'undefined' } },
+        { line: 1, say: 'Second pass: run the lines from the top. The name exists, but there is nothing in it yet.', vars: { score: 'undefined' }, out: 'undefined' },
+        { line: 2, say: 'Now this line runs, and 10 goes into `score`.', vars: { score: '10' } },
+        { line: 3, say: 'Print `score` again.', vars: { score: '10' }, out: '10' },
       ],
     },
     {
       kind: 'text',
       heading: 'let and const: the temporal dead zone',
-      body: '`let` and `const` names are noted early too. But they cannot be used until their line has run. The lines before that are their **temporal dead zone**.\n\nThis is a good thing. With `var`, a mistake gives a silent `undefined`. With `let` and `const`, you get a clear error that points at the line.',
+      body: '`let` and `const` names are noted early too. But they cannot be used until their line has run. The lines before that are their **temporal dead zone**, or TDZ. "Temporal" only means that it is about time: too early.',
+    },
+    {
+      kind: 'trace',
+      heading: 'A let before its line',
+      intro: 'The same mistake, this time with `let`.',
+      code: `console.log("Start");
+console.log(level);
+let level = 1;`,
+      steps: [
+        { line: 3, say: 'First pass: note the name `level`. It is a `let`, so nobody may use it yet.', vars: { level: '(dead zone)' } },
+        { line: 1, say: 'Second pass: run the lines from the top. This one does not use `level`, so all is well.', vars: { level: '(dead zone)' }, out: 'Start' },
+        { line: 2, say: 'Line 3 has not run yet, so `level` is still in its dead zone. Using it stops the program.', vars: { level: '(dead zone)' }, out: "ReferenceError: Cannot access 'level' before initialization" },
+      ],
+    },
+    {
+      kind: 'steps',
+      heading: 'Two messages that look alike',
+      steps: [
+        { title: "Cannot access 'level' before initialization", detail: 'The name exists, but you are too early. "Initialization" is the moment a variable gets its first value. Move the declaration up, or the line that uses it down.' },
+        { title: 'level is not defined', detail: 'There is no such name at all. Look for a typing mistake, or for a declaration inside another function.' },
+      ],
+    },
+    {
+      kind: 'text',
+      heading: 'Why an error is better than undefined',
+      body: 'The dead zone is a good thing. With `var`, a mistake gives a silent `undefined`. With `let` and `const`, you get a clear error that points at the line.',
     },
     {
       kind: 'code',
@@ -1007,7 +1173,18 @@ let level = 1;`,
 const sayHi = () => {
   console.log("Hi!");
 };`,
-      caption: 'A function expression follows the rules of its variable. Here it is a `const`, so it is in its dead zone on line 1. With `var`, the error would be "TypeError: sayHi is not a function", because the name holds `undefined`.',
+      caption: 'This is a function expression: a function stored in a variable. It follows the rules of its variable. Here that is a `const`, so it is in its dead zone on line 1.',
+    },
+    {
+      kind: 'code',
+      heading: 'The same with var',
+      language: 'js',
+      code: `wave();     // TypeError: wave is not a function
+
+var wave = () => {
+  console.log("Bye!");
+};`,
+      caption: 'Only the **name** `wave` is noted early, not the function. On line 1 it holds `undefined`. The brackets try to call `undefined`, and that is not a function.',
     },
     {
       kind: 'text',
@@ -1054,6 +1231,50 @@ paint();`,
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'right-order',
+      title: 'Put the Lines Right',
+      brief: 'A warm-up. Run the program first and look at what it prints. Then repair it, one job at a time.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: put `var score = 10;` above the line that prints it.',
+        'Job 2: the same for `let level = 3;`. Run it again after each job.',
+        'Job 3: write `cheer();` where the note is. The function stands below it, and that is fine.',
+      ],
+      starterCode: `// 1. This prints "Score: undefined". Swap two lines, so that it prints "Score: 10".
+console.log("Score: " + score);
+var score = 10;
+
+// 2. This stops the program. Swap two lines, so that it prints "Level: 3".
+console.log("Level: " + level);
+let level = 3;
+
+// 3. Call the function cheer here, ABOVE the function. Does it work?
+
+function cheer() {
+  console.log("Well done!");
+}
+`,
+      tests: [
+        printsLine('t1', 1, 'Score: 10'),
+        printsLine('t2', 2, 'Level: 3'),
+        printsLine('t3', 3, 'Well done!'),
+      ],
+      solution: `var score = 10;
+console.log("Score: " + score);
+
+let level = 3;
+console.log("Level: " + level);
+
+cheer();
+
+function cheer() {
+  console.log("Well done!");
+}`,
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'quiz',
       id: 'hoisting-check',
       title: 'Too Early?',
@@ -1069,7 +1290,7 @@ paint();`,
           code: `console.log(total);
 var total = 5;
 console.log(total);`,
-          accept: ['undefined 5', 'undefined, 5'],
+          accept: ['undefined 5', 'undefined, 5', 'undefined,5'],
           explanation: 'A `var` exists from the start but holds `undefined` until line 2 runs.',
         },
         {
@@ -1165,8 +1386,10 @@ const withShipping = (amount) => {
 const label = "Total";
 console.log(label + ": " + withShipping(50));`,
       tests: [
-        { id: 't1', description: 'withShipping(20) gives 25', assert: 'withShipping(20) === 25' },
-        { id: 't2', description: 'withShipping(50) gives 55', assert: 'withShipping(50) === 55' },
+        givesBack('t1', 'withShipping(20)', 25, 'withShipping(20) gives 25'),
+        givesBack('t2', 'withShipping(50)', 55, 'withShipping(50) gives 55'),
+        printsLine('t3', 1, '25'),
+        printsLine('t4', 2, 'Total: 55'),
       ],
       rootCause: '`withShipping` was a `const`, so it was in its temporal dead zone on line 2. A function declaration is ready from the first line, so it can be called before its line.',
       solution: `const price = 20;
@@ -1189,7 +1412,7 @@ console.log(label + ": " + withShipping(50));`,
 /* ================================================================== */
 
 const closuresPractice: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Use a closure to keep private state behind a few functions.' },
     { id: 'o2', text: 'Write a function that remembers its last answer, so slow work is not repeated.' },
@@ -1239,12 +1462,38 @@ console.log(account.balance);        // undefined: it is private`,
     {
       kind: 'text',
       heading: 'Remembering the last answer',
-      body: 'Some functions are slow. If you ask the same question twice in a row, why work it out twice?\n\nA closure can remember the last input and the last answer. If the next input is the same, it gives back the remembered answer at once. This is a simple kind of **memoisation**.',
+      body: 'Some functions are slow. If you ask the same question twice in a row, why work it out twice?\n\nA closure can remember the last input and the last answer. If the next input is the same, it gives back the remembered answer at once. This is a simple kind of **memoisation**.\n\nWe build it in two steps.',
+    },
+    {
+      kind: 'code',
+      heading: 'Step 1: a square that remembers',
+      language: 'js',
+      code: `function makeSquare() {
+  let lastInput;               // empty for now: undefined
+  let lastResult;
+  return (n) => {
+    if (n === lastInput) {
+      return lastResult;       // asked just before: no work
+    }
+    lastInput = n;             // remember the question...
+    lastResult = n * n;        // ...and the answer
+    return lastResult;
+  };
+}
+const square = makeSquare();
+console.log(square(9));   // 81: worked out
+console.log(square(9));   // 81: remembered`,
+      caption: 'The two variables above `return` are the notebook. The inner function checks it first. It only does the sum when the question is new.',
+    },
+    {
+      kind: 'text',
+      heading: 'Step 2: the same for any function',
+      body: '`makeSquare` can only square numbers. To help **any** slow function, hand that function in as `fn`. Only one line changes: `n * n` becomes `fn(n)`.',
     },
     {
       kind: 'trace',
       heading: 'Skipping the slow work',
-      intro: 'The `work` counter shows how often the slow function really runs. Watch it stay the same on the second call with 9.',
+      intro: '`rememberLast` gets the slow function in `fn`. The `work` counter shows how often that one really runs. Watch it stay the same on the second call with 9.',
       code: `let work = 0;
 function slowSquare(n) {
   work++;
@@ -1360,6 +1609,75 @@ showTheme();   // Theme: dark  (stale!)`,
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'private-points',
+      title: 'Private Points and a Fresh Price',
+      brief: 'A warm-up. Finish two short functions that share a private variable. Then repair a stale closure.',
+      difficulty: 1,
+      xp: 60,
+      hints: [
+        'Job 1: `points = points + n;`. There is no `let`: the variable stands above.',
+        'Job 2: `return points;`. Use the name only. `points` is not part of the object.',
+        'Job 3: `const label = () => "Price: " + price;`. Now it reads `price` each time it runs.',
+      ],
+      starterCode: `function makeScore() {
+  let points = 0;            // private
+  return {
+    // 1. add(n) adds n to points.
+    add: (n) => {
+
+    },
+    // 2. get() gives back points.
+    get: () => {
+
+    },
+  };
+}
+
+const game = makeScore();
+game.add(5);
+game.add(2);
+console.log(game.get());     // should print 7
+
+// 3. This label is stale: it still shows 10. Change the line "const label = ...".
+//    Store an arrow function in label that reads price itself.
+let price = 10;
+function makeLabel(p) {
+  return () => "Price: " + p;
+}
+const label = makeLabel(price);
+price = 20;
+console.log(label());        // should print Price: 20
+`,
+      tests: [
+        { id: 't1', description: 'After add(5) and add(2), get() gives back 7', assert: '(() => { const s = makeScore(); s.add(5); s.add(2); const got = s.get(); if (got === undefined) throw new Error("get() gave back undefined. Is there a return?"); if (got !== 7) throw new Error("get() gave back " + got + "."); return true; })()' },
+        { id: 't2', description: 'Two scores do not mix', assert: '(() => { const a = makeScore(); const b = makeScore(); a.add(1); b.add(10); if (a.get() !== 1 || b.get() !== 10) throw new Error("One score got 1 point and the other 10. They give back " + a.get() + " and " + b.get() + "."); return true; })()' },
+        { id: 't3', description: 'The label always shows the current price', assert: '(() => { const before = price; price = 35; const got = label(); price = before; if (got !== "Price: 35") throw new Error("The price changed to 35, but the label says: " + got); return true; })()' },
+      ],
+      solution: `function makeScore() {
+  let points = 0;
+  return {
+    add: (n) => {
+      points = points + n;
+    },
+    get: () => {
+      return points;
+    },
+  };
+}
+
+const game = makeScore();
+game.add(5);
+game.add(2);
+console.log(game.get());
+
+let price = 10;
+const label = () => "Price: " + price;
+price = 20;
+console.log(label());`,
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'quiz',
       id: 'practice-check',
       title: 'Closures on the Job',
@@ -1383,7 +1701,7 @@ const t = makeTally();
 t.add();
 t.add();
 console.log(t.get(), t.count);`,
-          accept: ['4 undefined'],
+          accept: ['4 undefined', '4, undefined', '4,undefined'],
           explanation: 'Both functions share the private `count`, now 4. The object itself has no `count` property, so `t.count` is undefined.',
         },
         {
@@ -1425,7 +1743,7 @@ console.log(label());`,
         },
         {
           id: 'q4', type: 'choice', style: 'predict-output',
-          prompt: 'And this one?',
+          prompt: 'This label reads `price` directly. What does it print?',
           code: `let price = 10;
 const label = () => "Price: " + price;
 price = 20;
@@ -1500,14 +1818,16 @@ function once(fn) {
 }
 
 const fastDouble = rememberLast(slowDouble);
+// Until rememberLast gives back a function, the program stops here
+// and says "fastDouble is not a function".
 console.log(fastDouble(5), fastDouble(5), calls);   // 10 10 1
 `,
       tests: [
-        { id: 't1', description: 'the same input twice runs the slow function only once', assert: '(() => { calls = 0; const f = rememberLast(slowDouble); return f(7) === 14 && f(7) === 14 && calls === 1; })()' },
-        { id: 't2', description: 'a new input runs the slow function again', assert: '(() => { calls = 0; const f = rememberLast(slowDouble); f(1); f(2); return f(2) === 4 && calls === 2; })()' },
-        { id: 't3', description: 'two remembering functions keep separate memories', assert: '(() => { calls = 0; const f = rememberLast(slowDouble); const g = rememberLast(slowDouble); f(3); g(3); return calls === 2; })()' },
-        { id: 't4', description: 'once runs its function the first time only', assert: '(() => { let runs = 0; const go = once(() => { runs++; return "ok"; }); go(); go(); go(); return runs === 1; })()' },
-        { id: 't5', description: 'once gives back the first result every time', assert: '(() => { const go = once(() => 42); return go() === 42 && go() === 42; })()' },
+        { id: 't1', description: 'the same input twice runs the slow function only once', assert: '(() => { calls = 0; const f = rememberLast(slowDouble); const one = f(7); const two = f(7); if (one !== 14 || two !== 14) throw new Error("With 7 twice, it gave back " + one + " and " + two + ". Both should be 14."); if (calls !== 1) throw new Error("The slow function ran " + calls + " times."); return true; })()' },
+        { id: 't2', description: 'a new input runs the slow function again', assert: '(() => { calls = 0; const f = rememberLast(slowDouble); f(1); const got = f(2); if (got !== 4) throw new Error("With 1 and then 2, it gave back " + got + " for the 2. It should be 4."); f(2); if (calls !== 2) throw new Error("With 1, 2 and 2, the slow function ran " + calls + " times. It should be 2."); return true; })()' },
+        { id: 't3', description: 'two remembering functions keep separate memories', assert: '(() => { calls = 0; const f = rememberLast(slowDouble); const g = rememberLast(slowDouble); f(3); g(3); if (calls !== 2) throw new Error("Two functions got a 3 each. The slow function ran " + calls + " times. It should be 2."); return true; })()' },
+        { id: 't4', description: 'once runs its function the first time only', assert: '(() => { let runs = 0; const go = once(() => { runs++; return "ok"; }); go(); go(); go(); if (runs !== 1) throw new Error("After three calls, fn had run " + runs + " times."); return true; })()' },
+        { id: 't5', description: 'once gives back the first result every time', assert: '(() => { const go = once(() => 42); const one = go(); const two = go(); if (one !== 42 || two !== 42) throw new Error("The function gives 42. The first call gave back " + one + ", the second one " + two + "."); return true; })()' },
       ],
       solution: `let calls = 0;
 function slowDouble(n) {

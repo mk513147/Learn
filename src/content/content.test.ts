@@ -73,8 +73,8 @@ describe('beginner-friendliness lint', () => {
     }
   });
 
-  it('every Programming Fundamentals lesson has an exercise in which the learner writes or repairs code', () => {
-    for (const t of topics.filter((x) => x.moduleId === 'fund' && x.lesson)) {
+  it('every lesson of the first three modules has an exercise in which the learner writes or repairs code', () => {
+    for (const t of topics.filter((x) => ['fund', 'js', 'web'].includes(x.moduleId) && x.lesson)) {
       expect(t.lesson!.activities.some((a) => a.kind === 'code' || a.kind === 'debug'), t.id).toBe(true);
     }
   });

@@ -32,7 +32,7 @@ const OUT = TAURI ? 'test-results/tauri' : 'test-results';
 const results = [];
 const metrics = {};
 
-async function step(name, fn, limitMs = 30_000) {
+async function step(name, fn, limitMs = 30_000, on = page) {
   const t0 = Date.now();
   try {
     await Promise.race([fn(), new Promise((_, rej) => setTimeout(() => rej(new Error(`step timed out after ${limitMs / 1000}s`)), limitMs))]);
@@ -42,7 +42,7 @@ async function step(name, fn, limitMs = 30_000) {
     results.push({ name, ok: false, ms: Date.now() - t0, error: e.message });
     try {
       mkdirSync(OUT, { recursive: true });
-      await page.screenshot({ path: `${OUT}/fail-${results.length}.png` });
+      await on.screenshot({ path: `${OUT}/fail-${results.length}.png` });
     } catch { /* page may be gone */ }
     console.log(`  ✗ ${name}\n      ${e.message.split('\n')[0]}`);
   }
@@ -72,19 +72,24 @@ const ipcRequests = [];
 const consoleErrors = [];
 const isIpc = (url) => url.startsWith('http://ipc.localhost/') || url.startsWith('ipc:');
 
-async function attach() {
-  page.setDefaultTimeout(10_000);
-  await context.route('**/*', (route) => {
+/** Block the outside world for a page, and note what it asks for and which errors it logs. */
+async function monitor(ctx, p) {
+  p.setDefaultTimeout(10_000);
+  await ctx.route('**/*', (route) => {
     const url = route.request().url();
     if (isIpc(url)) ipcRequests.push(url);
     if (url.startsWith(BASE) || url.startsWith('blob:') || url.startsWith('data:') || (TAURI && isIpc(url))) return route.continue();
     externalRequests.push(url);
     return route.abort(); // simulate "no internet": anything external fails
   });
-  page.on('console', (m) => {
+  p.on('console', (m) => {
     if (m.type() === 'error') consoleErrors.push(m.text());
   });
-  page.on('pageerror', (e) => consoleErrors.push(`pageerror: ${e.message}`));
+  p.on('pageerror', (e) => consoleErrors.push(`pageerror: ${e.message}`));
+}
+
+async function attach() {
+  await monitor(context, page);
   cdp = await context.newCDPSession(page);
   await cdp.send('Performance.enable');
 }
@@ -208,6 +213,18 @@ async function solveLab(topicId, id) {
   await setEditor(solutionOf(topicId, id));
   await runCode();
   assert((await page.locator('.test-list li.fail').count()) === 0 && (await page.locator('.test-list li.pass').count()) > 0, `${id}: the solution does not pass`);
+}
+/** Pass a topic's required activities (code labs and quizzes) with the answers from the lesson itself. */
+async function masterTopic(topicId) {
+  const { lesson } = topics.find((t) => t.id === topicId);
+  for (const id of lesson.masteryRequires) {
+    const a = lesson.activities.find((x) => x.id === id);
+    if (a.kind !== 'quiz') { await solveLab(topicId, id); continue; }
+    await go(`#/topic/${topicId}/activity/${id}`);
+    const letters = (q) => q.correct.map((c) => String.fromCharCode(97 + q.options.findIndex((o) => o.id === c))).join('');
+    assert(await answerQuiz(Object.fromEntries(a.questions.map((q) => [q.id, q.type === 'fill' ? q.accept[0] : letters(q)]))), `${topicId}: the quiz failed`);
+  }
+  await page.locator('.outcome-banner', { hasText: 'mastered' }).waitFor();
 }
 
 console.log(`\nCode Odyssey - end-to-end verification (${TAURI ? `packaged Tauri app: ${APP}` : 'Microsoft Edge, production build'})\n`);
@@ -697,6 +714,11 @@ await step('terminal: long sessions keep a bounded scrollback', async () => {
   assert(await answerQuiz({ q1: '/home/learner', q2: 'b', q3: 'c' }), 'paths quiz failed');
 });
 
+await step('mastery: Loops and Arrays, which the web lessons build on', async () => {
+  await masterTopic('fund.loops');
+  await masterTopic('fund.arrays');
+});
+
 await step('client-server: message diagram animates; assessment passes (unlocks request lifecycle)', async () => {
   await go('#/topic/web.client-server');
   await page.locator('.exchange-bubble').waitFor();
@@ -1092,38 +1114,73 @@ const REAL_WORLD = [
 ];
 const PROJECTS = ['proj.quiz-game', 'proj.portfolio', 'proj.expenses', 'proj.weather'];
 const AUTHORED_LATER = [...PROJECTS, ...UI_DESIGN, ...TOOLKIT, ...REACT, ...BACKEND, ...JAVA, ...SPRING, ...DATABASES, ...SECURITY, ...TESTING, ...DEVOPS, ...ARCHITECTURE, ...REAL_WORLD];
+let unlocked;
+/** Replace the progress in this page by the backup in which every lesson is open. */
+async function loadUnlocked(p) {
+  await p.evaluate(() => { location.hash = '#/settings'; });
+  await p.locator('input[type="file"]').setInputFiles(unlocked);
+  await p.getByRole('button', { name: 'Replace progress' }).click();
+  await p.getByRole('button', { name: 'Replace progress' }).waitFor({ state: 'detached' });
+}
 await step('fundamentals: a backup with the whole module mastered unlocks every lesson', async () => {
   const data = JSON.parse(readFileSync(backupPath, 'utf8'));
   const now = new Date().toISOString();
   for (const id of [...FUNDAMENTALS, ...JS_DEEP_DIVE, ...WEB, ...FRONTEND, ...AUTHORED_LATER]) data.progress.topics[id] = { ...data.progress.topics[id], startedAt: now, masteredAt: now };
-  const unlocked = join(mkdtempSync(join(tmpdir(), 'odyssey-')), 'fundamentals-unlocked.json');
+  unlocked = join(mkdtempSync(join(tmpdir(), 'odyssey-')), 'fundamentals-unlocked.json');
   writeFileSync(unlocked, JSON.stringify(data));
-  await go('#/settings');
-  await page.locator('input[type="file"]').setInputFiles(unlocked);
-  await page.getByRole('button', { name: 'Replace progress' }).click();
-  await page.getByRole('button', { name: 'Replace progress' }).waitFor({ state: 'detached' });
+  await loadUnlocked(page);
   await go('#/map');
   for (const id of [...FUNDAMENTALS, ...WEB, ...FRONTEND]) assert((await nodeClass(id)).includes('state-mastered'), `${id} not unlocked`);
 });
 
+const LAB_TOPICS = topics.filter((t) => ['js', 'web'].includes(t.moduleId) && t.lesson);
+await step('JavaScript & TypeScript and How the Web Works: the solution of every exercise with code passes in the app', async () => {
+  let solved = 0;
+  for (const t of LAB_TOPICS) {
+    for (const a of t.lesson.activities.filter((x) => x.kind === 'code' || x.kind === 'debug')) { await solveLab(t.id, a.id); solved++; }
+  }
+  metrics.labsSolved = solved;
+  assert(solved >= LAB_TOPICS.length, `only ${solved} exercises`);
+}, 240_000);
+
 metrics.fundamentalsActivitiesOpened = 0;
 // E2E_SKIP_LESSONS=1: a quick run while you work on something else. Always run everything before a release.
-for (const id of process.env.E2E_SKIP_LESSONS ? PROJECTS : [...FUNDAMENTALS, ...JS_DEEP_DIVE, ...WEB, ...FRONTEND, ...AUTHORED_LATER]) {
-  await step(`lessons: ${id} lesson and all its activities render`, async () => {
-    await go(`#/topic/${id}`);
-    await page.locator('#lesson-title').waitFor();
-    const titles = await page.locator('.activity-card h3').allTextContents();
-    assert(titles.length >= 1, "no activities listed");
-    for (let i = 0; i < titles.length; i++) {
-      await page.locator('.activity-card').nth(i).getByRole('button').click();
-      await page.locator('.activity-title-row h1', { hasText: titles[i] }).waitFor();
-      assert(!(await page.locator('h1', { hasText: 'Something went wrong' }).count()), `${titles[i]} crashed`);
-      metrics.fundamentalsActivitiesOpened++;
-      await go(`#/topic/${id}`);
-      await page.locator('#lesson-title').waitFor();
-    }
-  });
+const waiting = process.env.E2E_SKIP_LESSONS ? [...PROJECTS] : [...FUNDAMENTALS, ...JS_DEEP_DIVE, ...WEB, ...FRONTEND, ...AUTHORED_LATER];
+/** Open a lesson and then each of its activities, in this page. */
+async function openLesson(p, id) {
+  const open = async () => {
+    await p.evaluate((h) => { location.hash = h; }, `#/topic/${id}`);
+    await p.locator('#lesson-title').waitFor();
+  };
+  await open();
+  const titles = await p.locator('.activity-card h3').allTextContents();
+  assert(titles.length >= 1, 'no activities listed');
+  for (let i = 0; i < titles.length; i++) {
+    await p.locator('.activity-card').nth(i).getByRole('button').click();
+    await p.locator('.activity-title-row h1', { hasText: titles[i] }).waitFor();
+    assert(!(await p.locator('h1', { hasText: 'Something went wrong' }).count()), `${titles[i]} crashed`);
+    metrics.fundamentalsActivitiesOpened++;
+    await open();
+  }
 }
+/** One more visitor with storage of its own and everything unlocked, to open lessons side by side. */
+async function extraPage() {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const p = await ctx.newPage();
+  await monitor(ctx, p);
+  await p.goto(BASE);
+  await loadUnlocked(p);
+  return p;
+}
+// Three pages share the list, which takes a third of the time. The desktop app has only one window.
+const extra = TAURI || process.env.E2E_SKIP_LESSONS ? [] : [await extraPage(), await extraPage()];
+await Promise.all([page, ...extra].map(async (p) => {
+  for (let id = waiting.shift(); id; id = waiting.shift()) {
+    const topic = id;
+    await step(`lessons: ${topic} lesson and all its activities render`, () => openLesson(p, topic), 30_000, p);
+  }
+}));
+for (const p of extra) await p.context().close();
 
 /* ---------------- Java ---------------- */
 
@@ -1702,6 +1759,8 @@ await step('diagrams: a message sequence grows one row per step, a pipeline move
 });
 
 await step('lesson flow: practise, Next through the activities, then Next lesson, and Back again', async () => {
+  // Start with the exercises unsolved: "Practise" opens the first one that is not passed yet.
+  await loadUnlocked(page);
   await go('#/topic/web.http');
   await page.locator('#lesson-title').waitFor();
   // Clear notices left by earlier recovery checks; they sit over the bottom-right corner.

@@ -1,12 +1,14 @@
 import type { Lesson, TopicId } from '../types';
+import { givesBack } from './fund-kit';
 
 /**
  * How the Web Works: how browsers work, the DOM, the CSSOM, the rendering pipeline.
  *
  * Written for complete beginners (docs/product/content-style-guide.md). These
- * topics build only on Client–Server Architecture, so they use no JavaScript
- * and define HTML and CSS as new words. `npm test` checks every string for
- * forward references and long sentences.
+ * topics build on Client–Server Architecture and on arrays, loops, functions and
+ * objects, which their small models in JavaScript use. They define HTML and CSS
+ * as new words. `npm test` checks every string for forward references and long
+ * sentences, and runs the code.
  */
 
 /* ================================================================== */
@@ -14,7 +16,7 @@ import type { Lesson, TopicId } from '../types';
 /* ================================================================== */
 
 const howBrowsersWork: Lesson = {
-  estimatedMinutes: 25,
+  estimatedMinutes: 35,
   objectives: [
     { id: 'o1', text: 'Name the main parts of a browser and the job each one does.' },
     { id: 'o2', text: 'Put the steps from typing an address to seeing the page in order.' },
@@ -65,6 +67,33 @@ const howBrowsersWork: Lesson = {
       ],
     },
     {
+      kind: 'trace',
+      heading: 'Layout in a few lines of code',
+      intro: 'A browser is a program, so each of its steps is code. This small model does one step: layout. Every box starts where the box above it ends.',
+      code: `const boxes = [
+  { name: "heading", height: 40 },
+  { name: "picture", height: 200 },
+  { name: "text", height: 60 },
+];
+let nextTop = 0;
+for (const box of boxes) {
+  console.log(box.name + " starts at " + nextTop);
+  nextTop = nextTop + box.height;
+}
+console.log("The page is " + nextTop + " high");`,
+      steps: [
+        { line: 1, say: 'Three boxes, in the order they stand on the page. Each one knows its height in pixels.', vars: {} },
+        { line: 6, say: 'The first box starts at the very top of the page: 0.', vars: { nextTop: '0' } },
+        { line: 8, say: 'The heading starts at 0.', vars: { nextTop: '0', box: 'heading, 40 high' }, out: 'heading starts at 0' },
+        { line: 9, say: '0 + 40 = 40. The next box starts below the heading.', vars: { nextTop: '40', box: 'heading, 40 high' } },
+        { line: 8, say: 'The picture starts at 40.', vars: { nextTop: '40', box: 'picture, 200 high' }, out: 'picture starts at 40' },
+        { line: 9, say: '40 + 200 = 240.', vars: { nextTop: '240', box: 'picture, 200 high' } },
+        { line: 8, say: 'The text starts at 240. A taller picture would push it further down.', vars: { nextTop: '240', box: 'text, 60 high' }, out: 'text starts at 240' },
+        { line: 9, say: '240 + 60 = 300.', vars: { nextTop: '300', box: 'text, 60 high' } },
+        { line: 11, say: 'No boxes are left. Every box has its place, so paint can begin.', vars: { nextTop: '300' }, out: 'The page is 300 high' },
+      ],
+    },
+    {
       kind: 'text',
       heading: 'Each tab in its own process',
       body: 'Modern browsers usually run each tab in its own [[process]]. If one page crashes, only its tab shows an error. The other tabs keep working.\n\nThis also protects you. A harmful page in one tab cannot simply read what another tab is showing.',
@@ -78,7 +107,18 @@ const howBrowsersWork: Lesson = {
       kind: 'callout',
       tone: 'tip',
       title: 'Look inside with DevTools',
-      body: 'Press **F12**, or right-click the page and choose **Inspect**, to open [[DevTools]].\n\n- The **Elements** tab shows the tree of the page\'s parts.\n- The **Network** tab lists every file the page fetched, and how long each one took.',
+      body: 'Press **F12**, or right-click the page and choose **Inspect**, to open [[DevTools]].\n\n- The **Elements** tab shows the tree of the page\'s parts.\n- The **Network** tab lists the files the page fetched, and how long each one took.\n\nYou cannot break a website with these tools. They only show and change your own copy of the page.',
+    },
+    {
+      kind: 'steps',
+      heading: 'Try it: see the files of a page',
+      steps: [
+        { title: 'Open DevTools', detail: 'Go to any website in your browser and press F12.' },
+        { title: 'Choose Network', detail: 'The list may be empty. It only shows files that are fetched while DevTools is open.' },
+        { title: 'Load the page again', detail: 'Press F5. Now the list fills up, one row for every file.' },
+        { title: 'Read a row', detail: 'It shows the name of the file, its kind, its size and the time it took. A file that failed is shown in red.' },
+        { title: 'Look at the first row', detail: 'That is the page itself, the HTML. Every other file was fetched because of it.' },
+      ],
     },
     {
       kind: 'summary',
@@ -101,6 +141,86 @@ const howBrowsersWork: Lesson = {
     'A tab that uses too much memory shows up in the browser\'s task manager, so you can close just that one.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'mini-browser',
+      title: 'A Very Small Browser',
+      brief: 'Here is a page after the browser has read its HTML: a list of parts. In this model you write two steps, fetching the files and measuring the page.',
+      difficulty: 2,
+      xp: 80,
+      hints: [
+        'Go through the parts with `for (const part of page.parts) { ... }`.',
+        'A part without a file has `undefined` there, and that counts as false. So `if (part.file) { files.push(part.file); }` skips it.',
+        'In pageHeight, start with `let total = 0;`. Add `part.height` only if the part has one, and return the total at the end.',
+      ],
+      starterCode: `const news = {
+  file: "news.html",
+  parts: [
+    { name: "style", file: "news.css" },
+    { name: "heading", height: 40 },
+    { name: "picture", file: "rain.png", height: 200 },
+    { name: "text", height: 60 },
+  ],
+};
+
+// 1. filesToFetch(page): a list of every file the browser has to ask for.
+//    The page's own file comes first. Then comes the file of each part that has one.
+function filesToFetch(page) {
+  const files = [page.file];
+  // your loop here
+  return files;
+}
+
+// 2. pageHeight(page): the heights of all parts added up.
+//    A part without a height takes up no space.
+function pageHeight(page) {
+  // your code here
+}
+
+console.log(filesToFetch(news));
+console.log(pageHeight(news));
+`,
+      tests: [
+        givesBack('t1', 'filesToFetch(news)', ['news.html', 'news.css', 'rain.png'], 'The news page needs three files: news.html, news.css and rain.png'),
+        givesBack('t2', 'filesToFetch({ file: "plain.html", parts: [{ name: "text", height: 20 }] })', ['plain.html'], 'A page with only text needs one file: the page itself'),
+        givesBack('t3', 'pageHeight(news)', 300, 'The news page is 300 high'),
+        givesBack('t4', 'pageHeight({ file: "empty.html", parts: [] })', 0, 'A page without parts is 0 high'),
+      ],
+      solution: `const news = {
+  file: "news.html",
+  parts: [
+    { name: "style", file: "news.css" },
+    { name: "heading", height: 40 },
+    { name: "picture", file: "rain.png", height: 200 },
+    { name: "text", height: 60 },
+  ],
+};
+
+function filesToFetch(page) {
+  const files = [page.file];
+  for (const part of page.parts) {
+    if (part.file) {
+      files.push(part.file);
+    }
+  }
+  return files;
+}
+
+function pageHeight(page) {
+  let total = 0;
+  for (const part of page.parts) {
+    if (part.height) {
+      total = total + part.height;
+    }
+  }
+  return total;
+}
+
+console.log(filesToFetch(news));
+console.log(pageHeight(news));
+`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'order',
       id: 'browser-steps-order',
@@ -207,7 +327,7 @@ const howBrowsersWork: Lesson = {
 /* ================================================================== */
 
 const dom: Lesson = {
-  estimatedMinutes: 25,
+  estimatedMinutes: 35,
   objectives: [
     { id: 'o1', text: 'Draw the tree the browser builds from a short piece of HTML.' },
     { id: 'o2', text: 'Name the parent, children and siblings of an element.' },
@@ -256,7 +376,7 @@ const dom: Lesson = {
     {
       kind: 'pipeline',
       heading: 'Building the tree, tag by tag',
-      intro: 'Watch the browser read the tiny page above and grow its tree.',
+      intro: 'Watch the browser read the tiny page above and grow its tree. (The spaces between the tags become text nodes too. The pictures leave them out.)',
       stages: [
         { name: 'Start', detail: 'The browser starts with an almost empty tree. Its top stands for the whole document.', view: 'document' },
         { name: 'Read <body>', detail: 'The browser adds html and head nodes itself, even if the file leaves them out. Then it meets `<body>` and adds a body node.', view: 'document\n└─ html\n   ├─ head\n   └─ body' },
@@ -277,6 +397,31 @@ const dom: Lesson = {
       language: 'html',
       code: '<!-- View source: the file the server sent -->\n<ul id="list"></ul>\n\n<!-- DevTools: after a script added two items -->\n<ul id="list">\n  <li>Buy milk</li>\n  <li>Call Sam</li>\n</ul>',
       caption: 'The file never changed. The tree did.',
+    },
+    {
+      kind: 'trace',
+      heading: 'A script changes the tree',
+      intro: 'For a script, every node is an object. This model keeps only the tag, the text and the children. Real scripts use ready-made commands, which a later lesson teaches.',
+      code: `const list = {
+  tag: "ul",
+  children: [
+    { tag: "li", text: "Buy milk" },
+    { tag: "li", text: "Call Sam" },
+  ],
+};
+list.children.push({ tag: "li", text: "Feed cat" });
+list.children[0].text = "Buy bread";
+for (const item of list.children) {
+  console.log(item.text);
+}`,
+      steps: [
+        { line: 1, say: 'The list is one node. Its `children` property holds the nodes inside it.', vars: { 'list.children': 'Buy milk, Call Sam' } },
+        { line: 8, say: 'The script adds a new li. On a real page, a third item would appear on the screen.', vars: { 'list.children': 'Buy milk, Call Sam, Feed cat' } },
+        { line: 9, say: 'It goes to the first child and changes its text. The file on the server knows nothing about this.', vars: { 'list.children': 'Buy bread, Call Sam, Feed cat' } },
+        { line: 11, say: 'Now visit the children one by one. First the changed item.', vars: { 'list.children': 'Buy bread, Call Sam, Feed cat', item: 'Buy bread' }, out: 'Buy bread' },
+        { line: 11, say: 'Its sibling was not touched.', vars: { 'list.children': 'Buy bread, Call Sam, Feed cat', item: 'Call Sam' }, out: 'Call Sam' },
+        { line: 11, say: 'And the new item, which exists only in the tree.', vars: { 'list.children': 'Buy bread, Call Sam, Feed cat', item: 'Feed cat' }, out: 'Feed cat' },
+      ],
     },
     {
       kind: 'callout',
@@ -305,6 +450,83 @@ const dom: Lesson = {
     'Developers right-click any part of a page and choose Inspect. DevTools jumps straight to its node.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'tree-of-objects',
+      title: 'Climb Around in the Tree',
+      brief: 'The Notes page as a model: every node is an object with its children inside. Be the script that reads the tree and changes it.',
+      difficulty: 2,
+      xp: 80,
+      hints: [
+        'Walk down step by step: `page.children[0]` is the h1, and `page.children[1]` is the ul.',
+        'Job 2: `page.children[1].children.push({ tag: "li", text: "Feed cat", children: [] });`.',
+        'Job 3: start with an empty list. For each `child` of `node.children`, push `child.tag`. Or use `map`.',
+      ],
+      starterCode: `const page = {
+  tag: "body",
+  children: [
+    { tag: "h1", text: "Notes", children: [] },
+    {
+      tag: "ul",
+      children: [
+        { tag: "li", text: "Buy milk", children: [] },
+        { tag: "li", text: "Call Sam", children: [] },
+      ],
+    },
+  ],
+};
+
+// 1. Change the text of the h1 to "My notes".
+//    Start at page and walk down to it.
+
+// 2. Add a third li to the end of the ul. Its text is "Feed cat",
+//    and it has no children: an empty list.
+
+// 3. childTags(node): a list with the tag of each child of this node.
+//    childTags(page) gives back ["h1", "ul"].
+function childTags(node) {
+  // your code here
+}
+
+console.log(childTags(page));
+`,
+      tests: [
+        { id: 't1', description: 'The text of the h1 is "My notes"', assert: '(() => { const got = page.children[0].text; if (got !== "My notes") throw new Error("The text of the h1 is: " + got); return true; })()' },
+        { id: 't2', description: 'The ul has a third li with the text "Feed cat"', assert: '(() => { const items = page.children[1].children; if (items.length !== 3) throw new Error("The ul has " + items.length + " children. It should have 3."); if (items[2].tag !== "li") throw new Error("The tag of the new node is: " + items[2].tag); if (items[2].text !== "Feed cat") throw new Error("The text of the new node is: " + items[2].text); return true; })()' },
+        givesBack('t3', 'childTags(page)', ['h1', 'ul']),
+        givesBack('t4', 'childTags(page.children[1])', ['li', 'li', 'li'], 'childTags of the ul gives back three times "li"'),
+        givesBack('t5', 'childTags(page.children[0])', [], 'childTags of the h1 gives back an empty list'),
+      ],
+      solution: `const page = {
+  tag: "body",
+  children: [
+    { tag: "h1", text: "Notes", children: [] },
+    {
+      tag: "ul",
+      children: [
+        { tag: "li", text: "Buy milk", children: [] },
+        { tag: "li", text: "Call Sam", children: [] },
+      ],
+    },
+  ],
+};
+
+page.children[0].text = "My notes";
+
+page.children[1].children.push({ tag: "li", text: "Feed cat", children: [] });
+
+function childTags(node) {
+  const tags = [];
+  for (const child of node.children) {
+    tags.push(child.tag);
+  }
+  return tags;
+}
+
+console.log(childTags(page));
+`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'match',
       id: 'dom-family-match',
@@ -411,7 +633,7 @@ const dom: Lesson = {
 /* ================================================================== */
 
 const cssom: Lesson = {
-  estimatedMinutes: 25,
+  estimatedMinutes: 35,
   objectives: [
     { id: 'o1', text: 'Explain what the CSSOM is and how it combines with the DOM.' },
     { id: 'o2', text: 'Decide which of several matching rules sets a value.' },
@@ -462,6 +684,31 @@ const cssom: Lesson = {
       body: 'Often several [[rule|rules]] match the same element. The browser uses two tie-breakers:\n\n- **The more exact selector wins.** A class, such as `.warning`, counts as more exact than a plain tag name, such as `p`. That holds however many elements each one matches.\n- **Between equally exact selectors, the later rule wins.** The second `p` rule comes last.\n\nSo a paragraph with the class "warning" is red. Every other paragraph is black.',
     },
     {
+      kind: 'trace',
+      heading: 'Why the later rule wins',
+      intro: 'A model of the browser at work on a plain paragraph. It goes through the rules from top to bottom and keeps the last colour that fits.',
+      code: `const rules = [
+  { selector: "p", colour: "grey" },
+  { selector: "h1", colour: "navy" },
+  { selector: "p", colour: "black" },
+];
+let colour = "not set";
+for (const rule of rules) {
+  if (rule.selector === "p") {
+    colour = rule.colour;
+  }
+}
+console.log(colour);`,
+      steps: [
+        { line: 1, say: 'Three rules, in the order of the CSS file.', vars: {} },
+        { line: 6, say: 'No rule has been looked at yet.', vars: { colour: '"not set"' } },
+        { line: 9, say: 'The first rule is for p. It fits, so the colour is grey for now.', vars: { colour: '"grey"', 'rule.selector': '"p"' } },
+        { line: 8, say: 'The second rule is for h1. It does not fit a paragraph, so nothing changes.', vars: { colour: '"grey"', 'rule.selector': '"h1"' } },
+        { line: 9, say: 'The third rule is for p again. It is just as exact, so it replaces the grey.', vars: { colour: '"black"', 'rule.selector': '"p"' } },
+        { line: 12, say: 'The last rule that fitted has won.', vars: { colour: '"black"' }, out: 'black' },
+      ],
+    },
+    {
       kind: 'pipeline',
       heading: 'Working out one paragraph\'s styles',
       intro: 'Follow the browser as it works out the styles of a paragraph with the class "warning".',
@@ -506,6 +753,85 @@ const cssom: Lesson = {
     'Big sites measure how long their CSS takes to arrive, because it delays the first picture of every page.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'find-the-winner',
+      title: 'Find the Winning Rule',
+      brief: 'Write a model of how the browser picks the colour of an element: matching rules, exact selectors, later rules and inherited colours.',
+      difficulty: 2,
+      xp: 90,
+      hints: [
+        'In matches, compare twice and join with `||`: `rule.selector === element.tag || rule.selector === "." + element.className`.',
+        'In the loop, a rule takes over when it matches **and** `rule.exact >= best`. With `>=`, a later rule wins a tie.',
+        'When a rule takes over, store two things: `colour = rule.colour;` and `best = rule.exact;`.',
+      ],
+      starterCode: `// exact is 1 for a tag name and 2 for a class. The higher number wins.
+const rules = [
+  { selector: "p", exact: 1, colour: "grey" },
+  { selector: ".warning", exact: 2, colour: "red" },
+  { selector: "p", exact: 1, colour: "black" },
+];
+
+// 1. matches(rule, element): true if the rule is for this element.
+//    An element looks like this: { tag: "p", className: "warning" }
+//    It matches if the selector is the tag ("p"),
+//    or a dot and the class name (".warning").
+function matches(rule, element) {
+  // your code here
+}
+
+// 2. colourOf(element, parentColour): the colour the element really gets.
+//    If no rule matches, the element inherits the colour of its parent.
+function colourOf(element, parentColour) {
+  let colour = parentColour;
+  let best = 0;   // how exact the winning rule is so far
+  for (const rule of rules) {
+    // Does this rule match, and is it at least as exact as best?
+    // Then store its colour and its exact number.
+  }
+  return colour;
+}
+
+console.log(colourOf({ tag: "p", className: "warning" }, "navy"));   // red
+console.log(colourOf({ tag: "p", className: "" }, "navy"));          // black
+console.log(colourOf({ tag: "h1", className: "" }, "navy"));         // navy
+`,
+      tests: [
+        givesBack('t1', 'matches({ selector: "p", exact: 1, colour: "grey" }, { tag: "p", className: "" })', true, 'The selector p matches a paragraph'),
+        givesBack('t2', 'matches({ selector: ".warning", exact: 2, colour: "red" }, { tag: "p", className: "warning" })', true, 'The selector .warning matches a paragraph with that class'),
+        givesBack('t3', 'matches({ selector: ".warning", exact: 2, colour: "red" }, { tag: "p", className: "" })', false, 'The selector .warning does not match a plain paragraph'),
+        givesBack('t4', 'colourOf({ tag: "p", className: "warning" }, "navy")', 'red', 'A warning paragraph is red, because a class is more exact'),
+        givesBack('t5', 'colourOf({ tag: "p", className: "" }, "navy")', 'black', 'A plain paragraph is black, because the later rule wins'),
+        givesBack('t6', 'colourOf({ tag: "h1", className: "" }, "navy")', 'navy', 'No rule matches an h1, so it inherits navy from its parent'),
+      ],
+      solution: `const rules = [
+  { selector: "p", exact: 1, colour: "grey" },
+  { selector: ".warning", exact: 2, colour: "red" },
+  { selector: "p", exact: 1, colour: "black" },
+];
+
+function matches(rule, element) {
+  return rule.selector === element.tag || rule.selector === "." + element.className;
+}
+
+function colourOf(element, parentColour) {
+  let colour = parentColour;
+  let best = 0;
+  for (const rule of rules) {
+    if (matches(rule, element) && rule.exact >= best) {
+      colour = rule.colour;
+      best = rule.exact;
+    }
+  }
+  return colour;
+}
+
+console.log(colourOf({ tag: "p", className: "warning" }, "navy"));
+console.log(colourOf({ tag: "p", className: "" }, "navy"));
+console.log(colourOf({ tag: "h1", className: "" }, "navy"));
+`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'match',
       id: 'cssom-match',
@@ -611,7 +937,7 @@ const cssom: Lesson = {
 /* ================================================================== */
 
 const rendering: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Put the four drawing steps in order: style, layout, paint, composite.' },
     { id: 'o2', text: 'Predict which steps a change makes the browser run again.' },
@@ -673,7 +999,7 @@ const rendering: Lesson = {
       heading: 'Two ways to slide a panel',
       language: 'css',
       code: '/* Slow: animating left reruns layout and paint in every frame */\n.slow-panel {\n  position: relative;\n  left: 0;\n  transition: left 0.5s;\n}\n.slow-panel.open {\n  left: 300px;\n}\n\n/* Smooth: animating transform usually only reruns composite */\n.smooth-panel {\n  transition: transform 0.5s;\n}\n.smooth-panel.open {\n  transform: translateX(300px);\n}',
-      caption: 'When the class "open" is added, both panels glide 300 pixels to the right over half a second. Only the transform one usually skips layout and paint in each frame.',
+      caption: '`transition` tells the browser to glide to the new value instead of jumping there. `translateX(300px)` means "300 pixels to the right". When the class "open" is added, both panels glide for half a second. Only the transform one usually skips layout and paint in each frame.',
     },
     {
       kind: 'text',
@@ -685,6 +1011,32 @@ const rendering: Lesson = {
       tone: 'warning',
       title: 'Asking for a size right after changing one',
       body: 'A script changes a box\'s width, then asks how tall the box is now. To answer, the browser must run layout at once, instead of once per frame.\n\nDo that for many boxes, one after another, and layout runs many times. This is called [[forced layout]]. Read all the sizes first, then make all the changes.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Counting the forced layouts',
+      intro: 'A model of a script that changes a size, reads a size, and does both again. Layout only has to run when a read comes after a change.',
+      code: `const actions = ["change", "read", "change", "read"];
+let upToDate = true;
+let layouts = 0;
+for (const action of actions) {
+  if (action === "change") {
+    upToDate = false;
+  } else if (!upToDate) {
+    layouts++;
+    upToDate = true;
+  }
+}
+console.log("Forced layouts: " + layouts);`,
+      steps: [
+        { line: 1, say: 'Four actions, mixed: change, read, change, read.', vars: {} },
+        { line: 3, say: 'At the start, the layout is up to date. Nothing has been forced yet.', vars: { upToDate: 'true', layouts: '0' } },
+        { line: 6, say: 'A change. The old sizes may be wrong now. Nobody has asked for them, so the browser can wait.', vars: { action: '"change"', upToDate: 'false', layouts: '0' } },
+        { line: 8, say: 'A read. The script wants a size that is out of date. Layout must run at once.', vars: { action: '"read"', upToDate: 'true', layouts: '1' } },
+        { line: 6, say: 'Another change. The sizes are out of date again.', vars: { action: '"change"', upToDate: 'false', layouts: '1' } },
+        { line: 8, say: 'Another read, so layout runs a second time.', vars: { action: '"read"', upToDate: 'true', layouts: '2' } },
+        { line: 12, say: 'Two forced layouts. With both reads first, there would be none. Layout would then run once, for the next frame.', vars: { layouts: '2' }, out: 'Forced layouts: 2' },
+      ],
     },
     {
       kind: 'summary',
@@ -707,6 +1059,81 @@ const rendering: Lesson = {
     'A page that stutters while scrolling is often redoing layout or paint in every frame.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'steps-again',
+      title: 'How Much Work Is This Change?',
+      brief: 'Three small functions that model what you know about the browser\'s drawing steps.',
+      difficulty: 2,
+      xp: 80,
+      hints: [
+        'stepsFor: `if (change === "size") { return ["layout", "paint", "composite"]; }`. The other kinds need fewer steps.',
+        'isSmooth is one comparison: `return workMs <= 16;`.',
+        'readsFirst: use `filter` or a loop to collect the reads first. Then go through the list again and add the changes.',
+      ],
+      starterCode: `// 1. stepsFor(change): a list of the steps that run again, in order.
+//    change is "size", "colour", "transform" or "opacity".
+//    Style always runs, so leave it out. The other steps are
+//    "layout", "paint" and "composite".
+function stepsFor(change) {
+  // your code here
+}
+
+// 2. isSmooth(workMs): true if the work fits into one frame.
+//    A frame has 16 milliseconds.
+function isSmooth(workMs) {
+  // your code here
+}
+
+// 3. readsFirst(actions): a new list with the same actions in a better order:
+//    first every "read", then every "change".
+function readsFirst(actions) {
+  // your code here
+}
+
+console.log(stepsFor("colour"));
+console.log(isSmooth(40));
+console.log(readsFirst(["change", "read", "change", "read"]));
+`,
+      tests: [
+        givesBack('t1', 'stepsFor("size")', ['layout', 'paint', 'composite']),
+        givesBack('t2', 'stepsFor("colour")', ['paint', 'composite']),
+        givesBack('t3', 'stepsFor("transform")', ['composite']),
+        givesBack('t4', 'stepsFor("opacity")', ['composite']),
+        givesBack('t5', 'isSmooth(10)', true),
+        givesBack('t6', 'isSmooth(40)', false),
+        givesBack('t7', 'readsFirst(["change", "read", "change", "read"])', ['read', 'read', 'change', 'change'], 'readsFirst puts both reads before both changes'),
+      ],
+      solution: `function stepsFor(change) {
+  if (change === "size") {
+    return ["layout", "paint", "composite"];
+  }
+  if (change === "colour") {
+    return ["paint", "composite"];
+  }
+  return ["composite"];
+}
+
+function isSmooth(workMs) {
+  return workMs <= 16;
+}
+
+function readsFirst(actions) {
+  const ordered = actions.filter((a) => a === "read");
+  for (const a of actions) {
+    if (a === "change") {
+      ordered.push(a);
+    }
+  }
+  return ordered;
+}
+
+console.log(stepsFor("colour"));
+console.log(isSmooth(40));
+console.log(readsFirst(["change", "read", "change", "read"]));
+`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'match',
       id: 'rendering-match',

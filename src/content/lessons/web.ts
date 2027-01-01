@@ -1,11 +1,12 @@
 import type { Lesson } from '../types';
+import { givesBack, printsLine } from './fund-kit';
 
 /* ================================================================== */
 /* web.client-server                                                    */
 /* ================================================================== */
 
 export const clientServer: Lesson = {
-  estimatedMinutes: 20,
+  estimatedMinutes: 25,
   objectives: [
     { id: 'o1', text: 'Name the client and the server in a given conversation.' },
     { id: 'o2', text: 'Explain why a server must never trust what a client sends.' },
@@ -18,6 +19,7 @@ export const clientServer: Lesson = {
     { term: 'response', plain: 'The message a server sends back as its answer.' },
     { term: 'database', plain: 'A program that stores an app\'s data safely, so it can be found again later.', concept: 'database' },
     { term: 'HTTP', plain: 'The agreed format that browsers and servers use for their messages.', concept: 'http' },
+    { term: 'console.log', plain: 'An instruction in a program. It shows one line of text in a box called Console.', concept: 'console-log' },
   ],
   sections: [
     {
@@ -36,7 +38,7 @@ export const clientServer: Lesson = {
     {
       kind: 'text',
       heading: 'Who asks, who answers',
-      body: 'The **client** starts the conversation by sending a **request**. The **server** waits for requests and sends back **responses**.\n\nThey are separate programs, usually on separate computers. Neither can see inside the other. Everything the server knows about you arrives inside the request.',
+      body: 'The **client** starts the conversation by sending a **request**. The **server** waits for requests and sends back **responses**.\n\nThey are separate programs, usually on separate computers. Neither can see inside the other. What the server learns about you arrives inside the request.',
     },
     { kind: 'diagram', diagramId: 'message-exchange', caption: 'Use Next to watch the messages travel. The last two steps show why the server must check everything.' },
     {
@@ -55,7 +57,7 @@ export const clientServer: Lesson = {
       kind: 'callout',
       tone: 'warning',
       title: 'Never trust the client',
-      body: 'Anyone can change what their browser sends. A price, a user number or an "I am an admin" flag from the client is a **claim**, not a fact. The server must look up the real values itself.',
+      body: 'Anyone can change what their browser sends. A price, a user number or a note saying "I am the manager" is only a **claim**, not a fact. The server must look up the real values itself.',
     },
     {
       kind: 'steps',
@@ -65,6 +67,13 @@ export const clientServer: Lesson = {
         { title: 'Server', detail: 'Checking who may do what, working out prices, keeping secrets, saving data in the [[database]].' },
         { title: 'Both', detail: 'Checking form input. The client does it for quick hints. The server does it again, because the client can be changed.' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'For the first exercise: print a line of text',
+      language: 'js',
+      code: 'console.log("Client: Please show me order 42.");\nconsole.log("Server: Order 42 is on its way.");',
+      caption: 'Each [[console.log]] shows the text between its quotes. In the exercise you write a short conversation this way. You need no other code.',
     },
     {
       kind: 'summary',
@@ -86,6 +95,47 @@ export const clientServer: Lesson = {
     'A phone app and a website can both be clients of the same server. The server\'s rules must not depend on which one is asking.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'who-says-what',
+      title: 'Write the Conversation',
+      brief: 'A warm-up. Write down what a client and a server say to each other. Nothing is really sent: this is only a model of the conversation.',
+      difficulty: 1,
+      xp: 40,
+      hints: [
+        'Job 1: copy the first line. Then change only the part between the quotes.',
+        'Job 2: the side that asks is the client. The side that answers is the server.',
+        'Job 3: here, the shop\'s server asks for something. Whoever asks is the client.',
+      ],
+      starterCode: `// Lines that start with // are notes for people. The computer skips them.
+
+// This line is finished. Press "Run tests" and look at the Console box.
+console.log("Client: Please show me order 42.");
+
+// 1. Below this note, print the answer. The text is:
+//    Server: Order 42 is on its way.
+
+// 2. Who says these two lines? Change each WHO to Client or Server.
+console.log("WHO: Please cancel order 42.");
+console.log("WHO: Done. Order 42 is cancelled.");
+
+// 3. The shop's server asks a payment company to send the money back.
+//    What is the shop's server in that conversation? Change WHO.
+console.log("The shop's server is the WHO.");
+`,
+      tests: [
+        printsLine('t1', 2, 'Server: Order 42 is on its way.'),
+        printsLine('t2', 3, 'Client: Please cancel order 42.', 'Line 3 names the side that asks'),
+        printsLine('t3', 4, 'Server: Done. Order 42 is cancelled.', 'Line 4 names the side that answers'),
+        { id: 't4', description: 'Line 5 says what the shop\'s server is when it asks', assert: '(() => { const got = $printed[4]; if (got === undefined) throw new Error("The program did not print a line 5."); if (!/client\\.?$/i.test(got)) throw new Error("Line 5 is: " + got + " Who is asking here?"); return true; })()' },
+      ],
+      solution: `console.log("Client: Please show me order 42.");
+console.log("Server: Order 42 is on its way.");
+console.log("Client: Please cancel order 42.");
+console.log("Server: Done. Order 42 is cancelled.");
+console.log("The shop's server is the client.");`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'quiz',
       id: 'client-server-check',
@@ -153,7 +203,7 @@ export const clientServer: Lesson = {
 /* ================================================================== */
 
 export const requestLifecycle: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Put the stages of a web request in order, from the click to the updated page.' },
     { id: 'o2', text: 'Explain why each stage must happen before the next one.' },
@@ -196,10 +246,44 @@ export const requestLifecycle: Lesson = {
       steps: [
         { title: 'Read the request', detail: 'What is being asked for? Save note 42, with this new text.' },
         { title: 'Who is asking?', detail: 'The [[cookie]] works like a sign-in pass. It says this is user 7.' },
-        { title: 'Are they allowed?', detail: 'Does user 7 own note 42? If not, stop here.' },
+        { title: 'Are they allowed?', detail: 'Is there a note 42, and does user 7 own it? If not, stop here.' },
         { title: 'Does the request make sense?', detail: 'Is the text there, and not too long?' },
         { title: 'Do the work', detail: 'Store the new text in the [[database]].' },
         { title: 'Reply', detail: 'Send a response with a status code, such as 200 OK.' },
+      ],
+    },
+    {
+      kind: 'trace',
+      heading: 'A tiny server, line by line',
+      intro: 'A server is a program, so it can be a function. This model takes a request and gives back a status code. Three requests arrive, one after the other.',
+      code: `const note = { owner: 7, text: "Milk" };
+
+function answer(request) {
+  if (request.user === null) {
+    return 401;
+  }
+  if (request.user !== note.owner) {
+    return 403;
+  }
+  note.text = request.text;
+  return 200;
+}
+
+console.log(answer({ user: null, text: "Hi" }));
+console.log(answer({ user: 9, text: "Hi" }));
+console.log(answer({ user: 7, text: "Eggs" }));
+console.log(note.text);`,
+      steps: [
+        { line: 1, say: 'The server has one note. It belongs to user 7.', vars: { 'note.text': '"Milk"' } },
+        { line: 14, say: 'The first request arrives. Nobody is signed in, so `user` is `null`.', vars: { 'note.text': '"Milk"' } },
+        { line: 5, say: 'Who is asking? Nobody knows. The server stops here and answers 401.', vars: { 'request.user': 'null', 'note.text': '"Milk"' }, out: '401' },
+        { line: 15, say: 'The second request comes from user 9.', vars: { 'note.text': '"Milk"' } },
+        { line: 4, say: 'This time, the server knows who is asking. It goes on to the next check.', vars: { 'request.user': '9', 'note.text': '"Milk"' } },
+        { line: 8, say: 'Is user 9 the owner? No, that is user 7. The server answers 403. The note has not changed.', vars: { 'request.user': '9', 'note.text': '"Milk"' }, out: '403' },
+        { line: 16, say: 'The third request comes from user 7, the owner.', vars: { 'note.text': '"Milk"' } },
+        { line: 10, say: 'Both checks passed. Only now does the server do the work: it stores the new text.', vars: { 'request.user': '7', 'note.text': '"Eggs"' } },
+        { line: 11, say: 'The work is done, so the answer is 200.', vars: { 'request.user': '7', 'note.text': '"Eggs"' }, out: '200' },
+        { line: 17, say: 'Only the third request changed the note.', vars: { 'note.text': '"Eggs"' }, out: 'Eggs' },
       ],
     },
     {
@@ -207,6 +291,20 @@ export const requestLifecycle: Lesson = {
       tone: 'insight',
       title: 'Status codes tell the client what to do next',
       body: 'The first digit is the family:\n\n- **2xx**: it worked.\n- **3xx**: look somewhere else.\n- **4xx**: the client\'s request was wrong. Fixing it is the client\'s job.\n- **5xx**: the server failed. Trying again later might help.',
+    },
+    {
+      kind: 'steps',
+      heading: 'Eight codes to start with',
+      steps: [
+        { title: '200 OK', detail: 'It worked.' },
+        { title: '201 Created', detail: 'It worked, and something new was made, such as a new account.' },
+        { title: '400 Bad Request', detail: 'The request itself is wrong. For example, a field that must be there is empty.' },
+        { title: '401 Unauthorized', detail: 'The server does not know who is asking.' },
+        { title: '403 Forbidden', detail: 'The server knows who is asking, and they may not do this.' },
+        { title: '404 Not Found', detail: 'The thing that was asked for does not exist.' },
+        { title: '409 Conflict', detail: 'The request is fine, but it clashes with something that is already there. Example: a name that is taken.' },
+        { title: '500 Internal Server Error', detail: 'The server\'s own code went wrong. The client did nothing wrong.' },
+      ],
     },
     {
       kind: 'callout',
@@ -235,6 +333,75 @@ export const requestLifecycle: Lesson = {
     'When a site is down, engineers check each stage in order: the address, the connection, the server, the database.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'tiny-server',
+      title: 'Write a Tiny Server',
+      brief: 'Write the part of a shop\'s server that cancels an order. It is a model: no real message is sent. Each check gives back its own status code.',
+      difficulty: 2,
+      xp: 80,
+      hints: [
+        'Every check has the same shape: `if (something is wrong) { return a code; }`.',
+        'Check 2: `if (order === null) { return 404; }`. It must come before you read `order.owner`.',
+        'Check 3 compares two numbers: `request.user !== order.owner`. Check 4: `request.reason === ""`.',
+        'At the end, without any `if`: `order.cancelled = true;` and then `return 200;`.',
+      ],
+      starterCode: `// request.user     the user's number, or null when nobody is signed in
+// request.reason   why the order should be cancelled
+// order            the order, or null when there is no such order
+// order.owner      the number of the user who placed the order
+function answer(request, order) {
+  // 1. This check is finished. Nobody is signed in: 401.
+  if (request.user === null) {
+    return 401;
+  }
+
+  // 2. There is no such order: give back 404.
+
+  // 3. The order belongs to another user: give back 403.
+
+  // 4. The reason is empty (""): give back 400.
+
+  // 5. Every check has passed. Set order.cancelled to true and give back 200.
+
+}
+
+const myOrder = { owner: 7, cancelled: false };
+console.log(answer({ user: null, reason: "Too late" }, myOrder)); // 401
+console.log(answer({ user: 7, reason: "Too late" }, myOrder));    // 200
+console.log(myOrder.cancelled);                                   // true
+`,
+      tests: [
+        givesBack('t1', 'answer({ user: null, reason: "Too big" }, { owner: 7, cancelled: false })', 401, 'Nobody is signed in: 401'),
+        givesBack('t2', 'answer({ user: 7, reason: "Too big" }, null)', 404, 'There is no such order: 404'),
+        givesBack('t3', 'answer({ user: 9, reason: "Too big" }, { owner: 7, cancelled: false })', 403, 'User 9 tries to cancel the order of user 7: 403'),
+        givesBack('t4', 'answer({ user: 7, reason: "" }, { owner: 7, cancelled: false })', 400, 'The reason is empty: 400'),
+        givesBack('t5', 'answer({ user: 7, reason: "Too big" }, { owner: 7, cancelled: false })', 200, 'The owner gives a reason: 200'),
+        { id: 't6', description: 'Only the last request really cancels the order', assert: '(() => { const a = { owner: 7, cancelled: false }; answer({ user: 9, reason: "Too big" }, a); answer({ user: 7, reason: "" }, a); if (a.cancelled) throw new Error("A request that should fail has cancelled the order."); answer({ user: 7, reason: "Too big" }, a); if (a.cancelled !== true) throw new Error("After a good request, order.cancelled is " + a.cancelled + "."); return true; })()' },
+      ],
+      solution: `function answer(request, order) {
+  if (request.user === null) {
+    return 401;
+  }
+  if (order === null) {
+    return 404;
+  }
+  if (request.user !== order.owner) {
+    return 403;
+  }
+  if (request.reason === "") {
+    return 400;
+  }
+  order.cancelled = true;
+  return 200;
+}
+
+const myOrder = { owner: 7, cancelled: false };
+console.log(answer({ user: null, reason: "Too late" }, myOrder));
+console.log(answer({ user: 7, reason: "Too late" }, myOrder));
+console.log(myOrder.cancelled);`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'order',
       id: 'lifecycle-order',

@@ -2,7 +2,7 @@
 
 ## 1. First launch
 
-1. The app boots and the map opens, framed on **Programming Fundamentals**. Three entry topics glow as *available*: What Programming Is, Client–Server and The Command Line. HTML Structure is available too but outline-only.
+1. The app boots and the map opens, framed on **Programming Fundamentals**. A few entry topics glow as *available*, among them What Programming Is, Client–Server and The Command Line. The other web lessons open after Arrays, because their exercises use code.
 2. The learner clicks a glowing node, and the **topic panel** slides in. It shows the objectives, the activities, which ones are required, and the estimated time.
 3. They choose **Start lesson**, and the lesson page opens. The map position is remembered for the session.
 
