@@ -1,4 +1,5 @@
 import type { Lesson, TopicId } from '../types';
+import { check, fail } from './proj-kit';
 
 /**
  * HTML, CSS & Frontend Fundamentals: fe.forms, fe.validation.
@@ -14,7 +15,7 @@ import type { Lesson, TopicId } from '../types';
 /* ================================================================== */
 
 const forms: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Build a form from fields, labels and a submit button.' },
     { id: 'o2', text: 'Link every label to its field, so a click on the label picks the field.' },
@@ -42,7 +43,7 @@ const forms: Lesson = {
         { icon: '🏷️', everyday: 'The printed words beside the box: "Your name"', idea: 'A [[label]]: the `<label>` that says what goes in the field' },
         { icon: '🗂️', everyday: 'The drawer the clerk files each answer in', idea: 'The [[name attribute]]: the name each answer is sent under' },
         { icon: '🛎️', everyday: 'Handing the form over the counter', idea: 'To [[submit]] the form, with its button or the Enter key' },
-        { icon: '🧑‍💼', everyday: 'A clerk who reads it at the counter, so you never leave', idea: 'Your [[submit event]] listener, which handles the answers on the page' },
+        { icon: '🧐', everyday: 'A clerk who reads it at the counter, so you never leave', idea: 'Your [[submit event]] listener, which handles the answers on the page' },
       ],
       limits: 'A paper form can say "write clearly", but it cannot stop you. A web form can check answers as you type, which is the next topic.',
     },
@@ -60,8 +61,8 @@ const forms: Lesson = {
     },
     {
       kind: 'preview',
-      heading: 'The form, drawn live',
-      intro: 'This is the same form, drawn by your browser. Try the buttons to change how it is laid out.',
+      heading: 'The same form in your browser',
+      intro: 'The code from above, as your browser draws it. Try the buttons to change how it is laid out.',
       html: '<form>\n  <label for="p-name">Your name</label>\n  <input type="text" id="p-name" name="name" value="Ada">\n  <label for="p-email">Email</label>\n  <input type="email" id="p-email" name="email">\n  <label for="p-plan">Plan</label>\n  <select id="p-plan" name="plan">\n    <option>Free</option>\n    <option>Pro</option>\n  </select>\n  <button>Sign up</button>\n</form>',
       css: 'body { font-family: system-ui, sans-serif; margin: 12px 16px; }\ninput, select, button { font: inherit; }',
       variants: [
@@ -71,9 +72,26 @@ const forms: Lesson = {
       ],
     },
     {
+      kind: 'steps',
+      heading: 'One field, piece by piece: <input type="email" id="email" name="email">',
+      steps: [
+        { title: 'type="email"', detail: 'What kind of answer it takes. Without a type, it is a plain text box.' },
+        { title: 'id="email"', detail: 'For use on this page. The label finds its field by the id, and so can your script.' },
+        { title: 'name="email"', detail: 'For the answer. When the form is sent, this name goes with it: email is ada@example.com.' },
+        { title: 'No end tag', detail: 'An `<input>` has nothing inside, so there is no `</input>`. The label is a separate element.' },
+      ],
+    },
+    {
       kind: 'text',
       heading: 'Kinds of field',
-      body: 'Most fields are `<input>` elements. Their `type` attribute picks the kind:\n\n- `type="text"`: one line of text, such as a name.\n- `type="email"`: an email address. Phones show a keyboard with an @ key.\n- `type="password"`: the letters are hidden as you type.\n- `type="checkbox"`: a tick box for yes or no.\n- `type="radio"`: one choice from a few. Radio buttons with the same name form one group.\n\nTwo more elements are fields too. `<select>` is a drop-down list of `<option>` elements. `<textarea>` holds several lines of text.',
+      body: 'Most fields are `<input>` elements. Their `type` attribute picks the kind:\n\n- `type="text"`: one line of text, such as a name.\n- `type="email"`: an email address. Phones show a keyboard with an @ key.\n- `type="password"`: the letters are hidden as you type.\n- `type="number"`: a number, with small arrows to change it.\n- `type="checkbox"`: a tick box for yes or no.\n- `type="radio"`: one choice from a few. Radio buttons with the same name form one group.\n\nTwo more elements are fields too. `<select>` is a drop-down list of `<option>` elements. `<textarea>` holds several lines of text, and it does need its end tag.',
+    },
+    {
+      kind: 'code',
+      heading: 'One choice from a few, and a tick box',
+      language: 'html',
+      code: '<p>Size</p>\n<label><input type="radio" name="size" value="small"> Small</label>\n<label><input type="radio" name="size" value="large"> Large</label>\n\n<label><input type="checkbox" name="news" value="yes"> Send me news</label>',
+      caption: 'Both radio buttons have the name "size", so choosing one clears the other. Nobody types into these fields, so `value` says what is sent: size is small, for example. A tick box that is not ticked sends nothing at all.',
     },
     {
       kind: 'text',
@@ -102,26 +120,38 @@ const forms: Lesson = {
         { from: 'script', label: 'event.preventDefault()', note: 'Your listener cancels the default action. The browser will not send the form away or load a new page.' },
         { from: 'script', label: 'new FormData(form)', note: 'Your listener reads the answers by their names. `data.get("name")` gives "Ada".' },
         { from: 'script', to: 'browser', label: 'Show "Welcome, Ada!"', note: 'Your listener puts a greeting on the page. The page never reloaded, so nothing else was lost.', tone: 'good' },
-        { from: 'browser', to: 'server', label: 'Without preventDefault: send', note: 'Had the listener not cancelled it, the browser would send every named answer to the server, then load the page it sends back.' },
+        { from: 'browser', to: 'server', label: 'Without preventDefault: send', note: 'Had the listener not cancelled it, the browser would send every named answer to the server, then load the page it sends back.', tone: 'bad' },
       ],
     },
     {
       kind: 'text',
       heading: 'Handling the submit event',
-      body: 'Listen for the [[submit event]] on the form itself. In the listener, call `event.preventDefault()` first. That cancels the [[default action]], so the page stays put.\n\nThen read the answers with [[FormData]]. `new FormData(form)` reads every field that has a name. `data.get("plan")` gives the answer filed under "plan".',
+      body: 'Listen for the [[submit event]] on the form itself. In the listener, call `event.preventDefault()` first. That cancels the [[default action]], so the page stays put.',
     },
     {
       kind: 'code',
-      heading: 'Read the answers and say hello',
+      heading: 'Step 1: stay on the page',
       language: 'js',
-      code: 'const form = document.querySelector("#signup");\nconst greeting = document.querySelector("#greeting");\n\nform.addEventListener("submit", (event) => {\n  event.preventDefault(); // stay on this page\n\n  const data = new FormData(form);\n  const name = data.get("name"); // "Ada"\n  const plan = data.get("plan"); // "Pro"\n\n  greeting.textContent = `Welcome, ${name}! You chose the ${plan} plan.`;\n});',
+      code: 'const form = document.querySelector("#signup");\nconst greeting = document.querySelector("#greeting");\n\nform.addEventListener("submit", (event) => {\n  event.preventDefault();\n  greeting.textContent = "Thank you!";\n});',
+      caption: 'The listener is on the form, not on the button. At this point it greets everybody in the same way.',
+    },
+    {
+      kind: 'text',
+      heading: 'Reading the answers',
+      body: 'You could read each field with its `value`, as you did with a text box. In a form with ten fields, that is a lot of lines.\n\n[[FormData]] collects all the answers at once:\n\n- `const data = new FormData(form);` makes an object with the answers of every field that has a name. The word `new` tells JavaScript to make a fresh one.\n- `data.get("plan")` gives the answer filed under "plan", as text.\n- If there is no such name, `get` gives `null`.',
+    },
+    {
+      kind: 'code',
+      heading: 'Step 2: read the answers and say hello',
+      language: 'js',
+      code: 'const form = document.querySelector("#signup");\nconst greeting = document.querySelector("#greeting");\n\nform.addEventListener("submit", (event) => {\n  event.preventDefault(); // stay on this page\n\n  const data = new FormData(form);\n  const name = data.get("name"); // "Ada"\n  const plan = data.get("plan"); // "Pro"\n\n  greeting.textContent = "Welcome, " + name + "! You chose the " + plan + " plan.";\n});',
       caption: 'A field without a `name` is left out of FormData, even if it has an `id`. The `id` links the label; the `name` files the answer.',
     },
     {
       kind: 'callout',
       tone: 'warning',
       title: 'Listen to the form, not the button',
-      body: 'A click listener on the button misses forms sent in other ways. The submit event on the form fires however the form is sent. It also fires after the browser\'s own checks, which you meet next.',
+      body: 'A click listener on the button misses forms sent in other ways. The submit event on the form fires however the form is sent. It also waits for the browser\'s own checks, which you meet in the next lesson.',
     },
     {
       kind: 'text',
@@ -140,7 +170,7 @@ const forms: Lesson = {
   ],
   commonMistakes: [
     { mistake: 'Leaving out the `name` attribute, so `data.get("email")` gives null.', why: 'FormData and the browser only collect fields that have a name. An `id` is not enough.', fix: 'Give every field a name: `<input id="email" name="email">`.' },
-    { mistake: 'Forgetting `event.preventDefault()` in the submit listener.', why: 'The browser carries on with its default action: it sends the form and loads a new page. Your greeting flashes and is gone.', fix: 'Call `event.preventDefault()` as the first line of the submit listener.' },
+    { mistake: 'Forgetting `event.preventDefault()` in the submit listener.', why: 'The browser carries on with its default action: it sends the form and loads a new page. Your greeting flashes and is gone. Often you can see the answers in the address bar, as in `?name=Ada`.', fix: 'Call `event.preventDefault()` as the first line of the submit listener.' },
     { mistake: 'A label whose `for` does not match the field\'s `id`.', why: 'The label is just words then. Clicking it does nothing, and the field is read aloud without a name.', fix: 'Copy the id exactly into the label\'s for, or put the field inside the label.' },
     { mistake: 'A "Clear" button that sends the form.', why: 'Every `<button>` inside a form sends it, unless its type says otherwise.', fix: 'Write `<button type="button">Clear</button>` for buttons that should not send the form.' },
   ],
@@ -177,6 +207,36 @@ const forms: Lesson = {
     },
     {
       kind: 'page',
+      id: 'first-form',
+      title: 'Finish a Small Form',
+      brief: 'This form for a pet hotel is almost ready, and its script works. Only the HTML has gaps. Fill them, then try the form in the preview.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: the field has `id="pet"`, so its label needs `for="pet"`.',
+        'Job 2: write `name="nights"` inside the tag of the number field, next to its id.',
+        'Job 3: the button becomes `<button type="button" id="clear">Clear</button>`.',
+      ],
+      starter: {
+        html: '<h1>Pet Hotel</h1>\n<form id="booking">\n  <!-- 1. Link this label to the field below it -->\n  <label>Name of your pet</label>\n  <input type="text" id="pet" name="pet">\n\n  <!-- 2. This field has no name, so its answer gets lost.\n          Call it "nights" -->\n  <label for="nights">How many nights?</label>\n  <input type="number" id="nights">\n\n  <!-- 3. This button sends the form, but it should not.\n          Give it the type "button" -->\n  <button id="clear">Clear</button>\n\n  <button type="submit">Book</button>\n</form>\n<p id="answer"></p>\n',
+        css: 'body { font-family: system-ui, sans-serif; margin: 16px; }\nlabel { display: block; margin-top: 10px; }\nbutton { margin-top: 14px; }\n',
+        js: '// This script works. Read it, but leave it as it is.\nconst form = document.querySelector("#booking");\nconst answer = document.querySelector("#answer");\n\nform.addEventListener("submit", (event) => {\n  event.preventDefault();\n  const data = new FormData(form);\n  answer.textContent = data.get("pet") + " stays for " + data.get("nights") + " nights.";\n});\n\ndocument.querySelector("#clear").addEventListener("click", () => {\n  document.querySelector("#pet").value = "";\n});\n',
+      },
+      solution: {
+        html: '<h1>Pet Hotel</h1>\n<form id="booking">\n  <label for="pet">Name of your pet</label>\n  <input type="text" id="pet" name="pet">\n\n  <label for="nights">How many nights?</label>\n  <input type="number" id="nights" name="nights">\n\n  <button type="button" id="clear">Clear</button>\n\n  <button type="submit">Book</button>\n</form>\n<p id="answer"></p>\n',
+        css: 'body { font-family: system-ui, sans-serif; margin: 16px; }\nlabel { display: block; margin-top: 10px; }\nbutton { margin-top: 14px; }\n',
+        js: '// This script works. Read it, but leave it as it is.\nconst form = document.querySelector("#booking");\nconst answer = document.querySelector("#answer");\n\nform.addEventListener("submit", (event) => {\n  event.preventDefault();\n  const data = new FormData(form);\n  answer.textContent = data.get("pet") + " stays for " + data.get("nights") + " nights.";\n});\n\ndocument.querySelector("#clear").addEventListener("click", () => {\n  document.querySelector("#pet").value = "";\n});\n',
+      },
+      tests: [
+        check('label', 'The first label is linked to the field for the pet', fail('$t.q("#pet").labels.length !== 1', '"No label belongs to the field with the id pet."')),
+        check('booked', 'Booking Rex for 3 nights says "Rex stays for 3 nights."', `$t.type("#pet", "Rex"); $t.type("#nights", "3"); $t.click("button[type=submit]"); const got = $t.text("#answer"); ${fail('got !== "Rex stays for 3 nights."', '"The page says: " + (got || "nothing")')}`),
+        check('clear', 'Clear does not send the form', `const answer = $t.q("#answer"); answer.textContent = ""; $t.click("#clear"); ${fail('answer.textContent !== ""', '"A click on Clear sent the form."')}`),
+        check('empties', 'Clear empties the name of the pet', `$t.type("#pet", "Rex"); $t.click("#clear"); const got = $t.q("#pet").value; ${fail('got !== ""', '"The field still holds: " + got')}`),
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'page',
       id: 'signup-form',
       title: 'Build a Sign-up Form',
       brief: 'Link a label to each field and give each field a name. Then write a submit listener that stays on the page and greets the new member.',
@@ -196,15 +256,15 @@ const forms: Lesson = {
       solution: {
         html: '<!DOCTYPE html>\n<html lang="en">\n  <head>\n    <title>Sign up</title>\n  </head>\n  <body>\n    <h1>Join the Plant Club</h1>\n    <form id="signup">\n      <label for="name">Your name</label>\n      <input type="text" id="name" name="name">\n      <label for="email">Email</label>\n      <input type="email" id="email" name="email">\n      <label for="plan">Plan</label>\n      <select id="plan" name="plan">\n        <option>Free</option>\n        <option>Pro</option>\n      </select>\n      <button type="submit">Sign up</button>\n    </form>\n    <p id="greeting"></p>\n  </body>\n</html>\n',
         css: 'body { font-family: system-ui, sans-serif; margin: 16px; }\nlabel { display: block; margin-top: 10px; }\nbutton { display: block; margin-top: 14px; }\n#greeting { font-weight: bold; color: #2b8a3e; }\n',
-        js: '// The form, and the paragraph for the greeting\nconst form = document.querySelector("#signup");\nconst greeting = document.querySelector("#greeting");\n\nform.addEventListener("submit", (event) => {\n  event.preventDefault(); // stay on this page\n\n  const data = new FormData(form);\n  const name = data.get("name");\n  const plan = data.get("plan");\n\n  greeting.textContent = `Welcome, ${name}! You chose the ${plan} plan.`;\n});\n',
+        js: '// The form, and the paragraph for the greeting\nconst form = document.querySelector("#signup");\nconst greeting = document.querySelector("#greeting");\n\nform.addEventListener("submit", (event) => {\n  event.preventDefault(); // stay on this page\n\n  const data = new FormData(form);\n  const name = data.get("name");\n  const plan = data.get("plan");\n\n  greeting.textContent = "Welcome, " + name + "! You chose the " + plan + " plan.";\n});\n',
       },
       tests: [
-        { id: 'labels', description: 'Each of the three fields has one label linked to it, with words in it', assert: '$t.count("form input, form select") === 3 && $t.all("form input, form select").every((f) => f.labels.length === 1 && f.labels[0].textContent.trim() !== "")' },
-        { id: 'names', description: 'The fields are named "name", "email" and "plan"', assert: '$t.count("form input[name=name]") === 1 && $t.count("form input[name=email]") === 1 && $t.count("form select[name=plan]") === 1' },
-        { id: 'label-click', description: 'Clicking the email label puts the cursor in the email field', assert: '(() => { const f = $t.q("#email"); if (!f.labels.length) return false; $t.click(f.labels[0]); return document.activeElement === f; })()' },
-        { id: 'stays', description: 'Sending the form keeps the browser on this page: no new page loads', assert: '(() => { const n = $t.notices.length; $t.type("#name", "Ada"); $t.click("form button"); return $t.notices.slice(n).every((x) => x.kind !== "navigate"); })()' },
-        { id: 'greeting', description: 'After sending, the greeting says "Welcome," with the name typed and the plan chosen', assert: '(() => { $t.type("#name", "Grace"); $t.choose("#plan", "Pro"); $t.click("form button"); const g = $t.text("#greeting"); return g.includes("Welcome, Grace") && g.includes("Pro"); })()' },
-        { id: 'any-way', description: 'The script listens for the form\'s submit event, so the form works however it is sent', assert: '(() => { $t.type("#name", "Linus"); $t.choose("#plan", "Free"); const n = $t.notices.length; $t.q("form").requestSubmit(); return $t.text("#greeting").includes("Welcome, Linus") && $t.notices.slice(n).every((x) => x.kind !== "navigate"); })()' },
+        check('labels', 'Each of the three fields has one label linked to it, with words in it', `const fields = $t.all("form input, form select"); ${fail('fields.length !== 3', '"The form should have three fields. Found: " + fields.length')} for (const f of fields) { ${fail('f.labels.length !== 1', '"Labels linked to the field with the id " + f.id + ": " + f.labels.length')} ${fail('f.labels[0].textContent.trim() === ""', '"The label of the field " + f.id + " has no words in it."')} }`),
+        check('names', 'The fields are named "name", "email" and "plan"', `for (const id of ["name", "email", "plan"]) { const got = $t.attr("#" + id, "name"); ${fail('got !== id', '"The field with the id " + id + (got ? " has the name " + got + "." : " has no name yet.")')} }`),
+        check('label-click', 'Clicking the email label puts the cursor in the email field', `const f = $t.q("#email"); ${fail('!f.labels.length', '"No label is linked to the email field yet."')} $t.click(f.labels[0]); ${fail('document.activeElement !== f', '"The cursor did not go to the email field."')}`),
+        check('stays', 'Sending the form keeps the browser on this page: no new page loads', `const n = $t.notices.length; $t.type("#name", "Ada"); $t.click("form button"); ${fail('$t.notices.slice(n).some((x) => x.kind === "navigate")', '"The browser sent the form and wanted to load a new page."')}`),
+        check('greeting', 'After sending, the greeting says "Welcome," with the name typed and the plan chosen', `$t.type("#name", "Grace"); $t.choose("#plan", "Pro"); $t.click("form button"); const g = $t.text("#greeting"); ${fail('!g.includes("Welcome, Grace") || !g.includes("Pro")', '"With Grace and Pro, the greeting says: " + (g || "nothing")')}`),
+        check('any-way', 'The script listens for the form\'s submit event, so the form works however it is sent', `$t.type("#name", "Linus"); $t.choose("#plan", "Free"); const n = $t.notices.length; $t.q("form").requestSubmit(); ${fail('$t.notices.slice(n).some((x) => x.kind === "navigate")', '"Sent without a click, the form wanted to load a new page."')} const g = $t.text("#greeting"); ${fail('!g.includes("Welcome, Linus")', '"Sent without a click, the greeting says: " + (g || "nothing")')}`),
       ],
       solutionAfterAttempts: 3,
     },
@@ -302,13 +362,22 @@ function joinWith(name: string, email: string, password: string, repeat: string)
   return `(() => { const g = $t.q("#greeting"); g.textContent = ""; $t.type("#name", ${q(name)}); $t.type("#email", ${q(email)}); $t.type("#password", ${q(password)}); $t.type("#repeat", ${q(repeat)}); const n = $t.notices.length; $t.click("form button"); return { welcome: g.textContent, fresh: $t.notices.slice(n) }; })()`;
 }
 
-/** Holds when the press was stopped: no welcome, and the browser showed a message (whose text passes `text`). */
-function stopped(press: string, text = '(t) => true'): string {
-  return `((r) => r.welcome === "" && r.fresh.some((x) => x.kind === "invalid" && (${text})(x.text)))(${press})`;
+/** The body of a check: the press was stopped, and a message of the browser passes `text` (code about t). */
+function stopped(press: string, text = 'true'): string {
+  return `const r = ${press}; const told = r.fresh.filter((x) => x.kind === "invalid").map((x) => x.text); `
+    + fail('r.welcome !== ""', '"The form was sent. The page says: " + r.welcome')
+    + fail('told.length === 0', '"The form was not sent, but the browser showed no message."')
+    + fail(`!told.some((t) => ${text})`, '"The form was stopped by another message: " + told[0]');
+}
+
+/** Code that fills the booking form of the warm-up lab and presses "Book". It makes `answer` and `day`, unless `first` is false. */
+function book(name: string, people: string, day: string, first = true): string {
+  const q = JSON.stringify;
+  return `${first ? 'const answer = $t.q("#answer"); const day = $t.q("#day");' : ''} answer.textContent = ""; $t.type("#name", ${q(name)}); $t.type("#people", ${q(people)}); $t.type(day, ${q(day)}); $t.click("form button");`;
 }
 
 const validation: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Add the browser\'s built-in checks with required, type="email" and minlength.' },
     { id: 'o2', text: 'Say what happens, step by step, when a form with a broken answer is sent.' },
@@ -321,6 +390,7 @@ const validation: Lesson = {
     { term: 'required', plain: 'An attribute that says a field must not be left empty: `<input required>`.' },
     { term: 'minlength', plain: 'An attribute that sets the fewest characters a typed answer may have: `minlength="8"`.' },
     { term: 'setCustomValidity', plain: 'A field method that adds your own rule. Give it a message to block the form; give it "" to clear the message.', concept: 'constraint-validation' },
+    { term: 'validationMessage', plain: 'A property of a field that holds the browser\'s message about it. It is "" when the answer is fine.', concept: 'constraint-validation' },
     { term: ':invalid', plain: 'A CSS pseudo-class that picks fields whose answer breaks a rule, so you can style them.', concept: 'constraint-validation' },
   ],
   sections: [
@@ -341,14 +411,27 @@ const validation: Lesson = {
     {
       kind: 'text',
       heading: 'Let the browser check first',
-      body: '[[validation|Validation]] means checking answers before using them. The browser has [[constraint validation]] built in: you add rules as attributes, and it does the checking.\n\n- [[required]]: the field must not be empty.\n- `type="email"` or `type="url"`: the answer must look like one.\n- [[minlength]] and `maxlength`: the fewest and most characters.\n- `min` and `max`: the smallest and largest number.\n- `pattern`: a pattern the whole answer must match.',
+      body: '[[validation|Validation]] means checking answers before using them. The browser has [[constraint validation]] built in: you add rules as attributes, and it does the checking.\n\n- [[required]]: the field must not be empty.\n- `type="email"` or `type="url"`: the answer must look like one.\n- [[minlength]]: the fewest characters. With `maxlength`, the browser does not let you type more than that.\n- `min` and `max`: the smallest and largest number, in a field with `type="number"`.\n\nThere is also `pattern`, for answers with a fixed shape such as a postcode. It has a small language of its own, so leave it for later.',
     },
     {
       kind: 'code',
       heading: 'Rules written as attributes',
       language: 'html',
       code: '<form id="join">\n  <label for="email">Email</label>\n  <input type="email" id="email" name="email" required>\n\n  <label for="password">Password (8 or more characters)</label>\n  <input type="password" id="password" name="password"\n         required minlength="8">\n\n  <button type="submit">Join</button>\n</form>',
-      caption: 'No script is needed for these rules. Press "Join" with an empty email and the browser stops the form and says "Please fill out this field."',
+      caption: 'No script is needed for these rules. Press "Join" with an empty email and the browser stops the form and says "Please fill out this field." `required` stands alone: it needs no value.',
+    },
+    {
+      kind: 'code',
+      heading: 'Limits for a number',
+      language: 'html',
+      code: '<label for="seats">Seats (1 to 6)</label>\n<input type="number" id="seats" name="seats" required min="1" max="6">',
+      caption: 'With 9 in the box, the form is stopped: the value must be 6 or less. Say the limits in the label too, so nobody has to guess.',
+    },
+    {
+      kind: 'callout',
+      tone: 'insight',
+      title: 'The shape is checked, not the truth',
+      body: '`type="email"` only looks at the shape. "nobody@example.com" passes, even if that address does not exist. To be sure, sites send a message with a link to click.',
     },
     {
       kind: 'preview',
@@ -361,6 +444,12 @@ const validation: Lesson = {
         { label: 'Mark broken fields', css: 'input:invalid { border-color: #d6336c; background: #fff0f3; }', note: 'The `:invalid` pseudo-class picks every field whose answer breaks a rule: the empty name and the email without an @.' },
         { label: 'Mark good fields too', css: 'input:invalid { border-color: #d6336c; background: #fff0f3; }\ninput:valid { border-color: #2b8a3e; }', note: '`:valid` picks the fields that pass. Only the city passes here. Use colour as an extra hint, never the only one.' },
       ],
+    },
+    {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'Not red from the start',
+      body: '`:invalid` also picks a required field that nobody has touched yet. So a new form greets people with red boxes. `:user-invalid` waits until the person has had a go. On real pages, it is often the kinder choice.',
     },
     {
       kind: 'pipeline',
@@ -377,19 +466,48 @@ const validation: Lesson = {
     {
       kind: 'text',
       heading: 'Rules the browser cannot know',
-      body: 'Some rules need a script. "Type your password twice, and they must match" is one. The browser cannot know which two fields should match.\n\nCall [[setCustomValidity]] on the field. Give it a message and the field counts as broken, so the form is blocked. Give it an empty string "" when the answer is fixed.',
+      body: 'Some rules need a script. "Type your password twice, and they must match" is one. The browser cannot know which two fields should match.\n\nCall [[setCustomValidity]] on the field. It works like a note stuck to the field:\n\n- A note with words on it means "broken", and the form is stopped.\n- An empty note, `""`, means "fine".\n\nThe browser never changes this note by itself. Your script puts it on, and your script must take it off.',
+    },
+    {
+      kind: 'code',
+      heading: 'One field, one rule of your own',
+      language: 'js',
+      code: '// The HTML: <input id="code" name="code">\nconst code = document.querySelector("#code");\n\ncode.addEventListener("input", () => {\n  if (code.value === "FERN") {\n    code.setCustomValidity("");   // fine\n  } else {\n    code.setCustomValidity("This is not the club code. It is on your card.");\n  }\n});',
+      caption: 'The rule runs again with every letter, so the note always fits what is in the box right now.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Why you must clear the message',
+      intro: 'A plain object stands in for the field, and its `note` for the message. Watch what happens when nobody clears it.',
+      code: 'const field = { value: "rose", note: "" };\n\nif (field.value !== "fern") {\n  field.note = "Wrong code";\n}\nconsole.log("Can send: " + (field.note === ""));\n\nfield.value = "fern"; // the person fixes it\nconsole.log("Can send: " + (field.note === ""));\n\nfield.note = "";      // the script clears the note\nconsole.log("Can send: " + (field.note === ""));',
+      steps: [
+        { line: 1, say: 'The person typed "rose". There is no note on the field yet.', vars: { field: '{ value: "rose", note: "" }' } },
+        { line: 4, say: 'The code is wrong, so the script writes a note.', vars: { field: '{ value: "rose", note: "Wrong code" }' } },
+        { line: 6, say: 'The note is not empty, so the form is stopped. That is right.', vars: { field: '{ value: "rose", note: "Wrong code" }' }, out: 'Can send: false' },
+        { line: 8, say: 'The person types the right code. The note is still there: nobody has touched it.', vars: { field: '{ value: "fern", note: "Wrong code" }' } },
+        { line: 9, say: 'The answer is right, and the form is stopped all the same. This is the classic bug.', vars: { field: '{ value: "fern", note: "Wrong code" }' }, out: 'Can send: false' },
+        { line: 11, say: 'Now the script clears the note.', vars: { field: '{ value: "fern", note: "" }' } },
+        { line: 12, say: 'The form can be sent at last.', vars: { field: '{ value: "fern", note: "" }' }, out: 'Can send: true' },
+      ],
     },
     {
       kind: 'code',
       heading: 'Two passwords must match',
       language: 'js',
       code: 'const password = document.querySelector("#password");\nconst repeat = document.querySelector("#repeat");\n\nfunction comparePasswords() {\n  if (repeat.value !== password.value) {\n    repeat.setCustomValidity("The passwords do not match.");\n  } else {\n    repeat.setCustomValidity(""); // fixed: clear the message\n  }\n}\n\n// Compare again whenever either field changes\npassword.addEventListener("input", comparePasswords);\nrepeat.addEventListener("input", comparePasswords);',
-      caption: 'Forgetting `setCustomValidity("")` is a classic bug: the message stays, and the form can never be sent again.',
+      caption: 'The rule needs both fields, so it has a function with a name. Both listeners use it. Note that it is `comparePasswords` without brackets: you hand the function over.',
     },
     {
       kind: 'text',
       heading: 'Checking from a script',
-      body: 'Your script can ask about any field too:\n\n- `field.checkValidity()` gives true when the field passes every rule. A form has one as well, for all its fields.\n- `field.validity.valueMissing` is true when a required field is empty. There is one such true or false for each rule.\n- `field.validationMessage` is the message the browser would show.',
+      body: 'Your script can ask about any field too:\n\n- `field.checkValidity()` gives true when the field passes every rule. A form has one as well, for all its fields.\n- `field.validity.valueMissing` is true when a required field is empty. There is one such true or false for each rule.\n- [[validationMessage]] is the message the browser would show, or `""`.',
+    },
+    {
+      kind: 'code',
+      heading: 'Show the message next to the field',
+      language: 'js',
+      code: '// The HTML: <input id="email" type="email" required>  <p id="email-hint"></p>\nconst email = document.querySelector("#email");\nconst hint = document.querySelector("#email-hint");\n\n// "change" fires when the person has finished with the field\nemail.addEventListener("change", () => {\n  hint.textContent = email.validationMessage;\n});',
+      caption: 'With a broken answer, the hint shows the message. With a good answer, the message is `""`, so the hint is empty again. No `if` is needed.',
     },
     {
       kind: 'callout',
@@ -455,6 +573,38 @@ const validation: Lesson = {
     },
     {
       kind: 'page',
+      id: 'book-a-table',
+      title: 'Your First Checks',
+      brief: 'A café takes bookings. Add the rules in the HTML, and finish one rule in the script. Then try to send wrong answers in the preview.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: write the word `required` inside the tag of the name field: `<input type="text" id="name" name="name" required>`.',
+        'Job 2: the number field needs `required min="1" max="6"`.',
+        'Job 3: between the brackets after `else`, write `day.setCustomValidity("");`.',
+      ],
+      starter: {
+        html: '<h1>Book a table</h1>\n<form id="booking">\n  <!-- 1. The name must not be empty -->\n  <label for="name">Your name</label>\n  <input type="text" id="name" name="name">\n\n  <!-- 2. The number must not be empty. From 1 to 6 people -->\n  <label for="people">People (1 to 6)</label>\n  <input type="number" id="people" name="people">\n\n  <label for="day">Day</label>\n  <input type="text" id="day" name="day" required>\n\n  <button type="submit">Book</button>\n</form>\n<p id="answer"></p>\n',
+        css: 'body { font-family: system-ui, sans-serif; margin: 16px; }\nlabel { display: block; margin-top: 10px; }\nbutton { display: block; margin-top: 14px; }\n',
+        js: 'const form = document.querySelector("#booking");\nconst day = document.querySelector("#day");\nconst answer = document.querySelector("#answer");\n\n// This part works: it runs when every check has passed.\nform.addEventListener("submit", (event) => {\n  event.preventDefault();\n  answer.textContent = "Your table is booked!";\n});\n\n// 3. The café is closed on Monday. The message is set,\n//    but nothing clears it when the person picks another day.\nday.addEventListener("input", () => {\n  if (day.value === "Monday") {\n    day.setCustomValidity("We are closed on Monday. Please pick another day.");\n  } else {\n\n  }\n});\n',
+      },
+      solution: {
+        html: '<h1>Book a table</h1>\n<form id="booking">\n  <label for="name">Your name</label>\n  <input type="text" id="name" name="name" required>\n\n  <label for="people">People (1 to 6)</label>\n  <input type="number" id="people" name="people" required min="1" max="6">\n\n  <label for="day">Day</label>\n  <input type="text" id="day" name="day" required>\n\n  <button type="submit">Book</button>\n</form>\n<p id="answer"></p>\n',
+        css: 'body { font-family: system-ui, sans-serif; margin: 16px; }\nlabel { display: block; margin-top: 10px; }\nbutton { display: block; margin-top: 14px; }\n',
+        js: 'const form = document.querySelector("#booking");\nconst day = document.querySelector("#day");\nconst answer = document.querySelector("#answer");\n\n// This part works: it runs when every check has passed.\nform.addEventListener("submit", (event) => {\n  event.preventDefault();\n  answer.textContent = "Your table is booked!";\n});\n\nday.addEventListener("input", () => {\n  if (day.value === "Monday") {\n    day.setCustomValidity("We are closed on Monday. Please pick another day.");\n  } else {\n    day.setCustomValidity("");\n  }\n});\n',
+      },
+      tests: [
+        check('name', 'An empty name stops the form', `${book('', '2', 'Friday')} ${fail('answer.textContent !== ""', '"The table was booked without a name."')}`),
+        check('people', 'An empty number of people stops the form', `${book('Ada', '', 'Friday')} ${fail('answer.textContent !== ""', '"The table was booked without a number of people."')}`),
+        check('none', 'A table for 0 people stops the form', `${book('Ada', '0', 'Friday')} ${fail('answer.textContent !== ""', '"A table for 0 people was booked."')}`),
+        check('many', 'A table for 7 people stops the form', `${book('Ada', '7', 'Friday')} ${fail('answer.textContent !== ""', '"A table for 7 people was booked."')}`),
+        check('monday', 'Monday stops the form', `${book('Ada', '2', 'Monday')} ${fail('answer.textContent !== ""', '"A table on Monday was booked."')}`),
+        check('fixed', 'After Monday is changed to Friday, the table is booked', `${book('Ada', '2', 'Monday')} ${book('Ada', '6', 'Friday', false)} ${fail('answer.textContent === ""', '"The form is still stopped. The browser says: " + (day.validationMessage || $t.q("#people").validationMessage || "nothing")')}`),
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'page',
       id: 'join-form',
       title: 'Guard the Join Form',
       brief: 'The join form sends anything at all. Add the browser\'s checks, and a rule that both passwords must match.',
@@ -469,21 +619,21 @@ const validation: Lesson = {
       starter: {
         html: '<!DOCTYPE html>\n<html lang="en">\n  <head>\n    <title>Join</title>\n  </head>\n  <body>\n    <h1>Join the Plant Club</h1>\n    <!-- 1. Every field is required.\n         2. The email field must hold an email address.\n         3. The password needs 8 or more characters. -->\n    <form id="join">\n      <label for="name">Your name</label>\n      <input type="text" id="name" name="name">\n      <label for="email">Email</label>\n      <input type="text" id="email" name="email">\n      <label for="password">Password (8 or more characters)</label>\n      <input type="password" id="password" name="password">\n      <label for="repeat">Password again</label>\n      <input type="password" id="repeat" name="repeat">\n      <button type="submit">Join</button>\n    </form>\n    <p id="greeting"></p>\n  </body>\n</html>\n',
         css: 'body { font-family: system-ui, sans-serif; margin: 16px; }\nlabel { display: block; margin-top: 10px; }\nbutton { display: block; margin-top: 14px; }\n#greeting { font-weight: bold; color: #2b8a3e; }\n',
-        js: 'const form = document.querySelector("#join");\nconst password = document.querySelector("#password");\nconst repeat = document.querySelector("#repeat");\nconst greeting = document.querySelector("#greeting");\n\n// This part already works: it greets the new member.\nform.addEventListener("submit", (event) => {\n  event.preventDefault();\n  const data = new FormData(form);\n  greeting.textContent = `Welcome to the club, ${data.get("name")}!`;\n});\n\n// 4. When either password field changes, compare the two.\n//    Different: repeat.setCustomValidity("The passwords do not match.");\n//    The same:  repeat.setCustomValidity("");\n',
+        js: 'const form = document.querySelector("#join");\nconst password = document.querySelector("#password");\nconst repeat = document.querySelector("#repeat");\nconst greeting = document.querySelector("#greeting");\n\n// This part already works: it greets the new member.\nform.addEventListener("submit", (event) => {\n  event.preventDefault();\n  const data = new FormData(form);\n  greeting.textContent = "Welcome to the club, " + data.get("name") + "!";\n});\n\n// 4. When either password field changes, compare the two.\n//    Different: repeat.setCustomValidity("The passwords do not match.");\n//    The same:  repeat.setCustomValidity("");\n',
       },
       solution: {
         html: '<!DOCTYPE html>\n<html lang="en">\n  <head>\n    <title>Join</title>\n  </head>\n  <body>\n    <h1>Join the Plant Club</h1>\n    <form id="join">\n      <label for="name">Your name</label>\n      <input type="text" id="name" name="name" required>\n      <label for="email">Email</label>\n      <input type="email" id="email" name="email" required>\n      <label for="password">Password (8 or more characters)</label>\n      <input type="password" id="password" name="password" required minlength="8">\n      <label for="repeat">Password again</label>\n      <input type="password" id="repeat" name="repeat" required>\n      <button type="submit">Join</button>\n    </form>\n    <p id="greeting"></p>\n  </body>\n</html>\n',
         css: 'body { font-family: system-ui, sans-serif; margin: 16px; }\nlabel { display: block; margin-top: 10px; }\nbutton { display: block; margin-top: 14px; }\n#greeting { font-weight: bold; color: #2b8a3e; }\n',
-        js: 'const form = document.querySelector("#join");\nconst password = document.querySelector("#password");\nconst repeat = document.querySelector("#repeat");\nconst greeting = document.querySelector("#greeting");\n\n// This part already works: it greets the new member.\nform.addEventListener("submit", (event) => {\n  event.preventDefault();\n  const data = new FormData(form);\n  greeting.textContent = `Welcome to the club, ${data.get("name")}!`;\n});\n\nfunction comparePasswords() {\n  if (repeat.value !== password.value) {\n    repeat.setCustomValidity("The passwords do not match.");\n  } else {\n    repeat.setCustomValidity("");\n  }\n}\n\npassword.addEventListener("input", comparePasswords);\nrepeat.addEventListener("input", comparePasswords);\n',
+        js: 'const form = document.querySelector("#join");\nconst password = document.querySelector("#password");\nconst repeat = document.querySelector("#repeat");\nconst greeting = document.querySelector("#greeting");\n\n// This part already works: it greets the new member.\nform.addEventListener("submit", (event) => {\n  event.preventDefault();\n  const data = new FormData(form);\n  greeting.textContent = "Welcome to the club, " + data.get("name") + "!";\n});\n\nfunction comparePasswords() {\n  if (repeat.value !== password.value) {\n    repeat.setCustomValidity("The passwords do not match.");\n  } else {\n    repeat.setCustomValidity("");\n  }\n}\n\npassword.addEventListener("input", comparePasswords);\nrepeat.addEventListener("input", comparePasswords);\n',
       },
       tests: [
-        { id: 'name-required', description: 'An empty name stops the form, and the browser asks for it', assert: stopped(joinWith('', 'ada@example.com', 'lettuce-123', 'lettuce-123')) },
-        { id: 'email-required', description: 'An empty email stops the form', assert: stopped(joinWith('Ada', '', 'lettuce-123', 'lettuce-123')) },
-        { id: 'email-type', description: 'An email without an @ stops the form with the browser\'s email message', assert: stopped(joinWith('Ada', 'ada.example.com', 'lettuce-123', 'lettuce-123'), '(t) => t.includes("\'@\'")') },
-        { id: 'password-required', description: 'An empty password stops the form', assert: stopped(joinWith('Ada', 'ada@example.com', '', '')) },
-        { id: 'password-length', description: 'A password shorter than 8 characters stops the form', assert: stopped(joinWith('Ada', 'ada@example.com', 'fern12', 'fern12'), '(t) => t.includes("8 characters")') },
-        { id: 'mismatch', description: 'Two different passwords stop the form, with your own message', assert: `${stopped(joinWith('Ada', 'ada@example.com', 'lettuce-123', 'lettuce-321'), '(t) => t.trim() !== ""')} && ($t.q("#repeat").validity.customError || $t.q("#password").validity.customError)` },
-        { id: 'all-good', description: 'Once the passwords match again, the form is sent and the welcome appears', assert: `(() => { ${joinWith('Ada', 'ada@example.com', 'lettuce-123', 'lettuce-321')}; const r = ${joinWith('Ada', 'ada@example.com', 'lettuce-123', 'lettuce-123')}; return r.welcome.includes("Ada") && r.fresh.every((x) => x.kind !== "invalid"); })()` },
+        check('name-required', 'An empty name stops the form, and the browser asks for it', stopped(joinWith('', 'ada@example.com', 'lettuce-123', 'lettuce-123'))),
+        check('email-required', 'An empty email stops the form', stopped(joinWith('Ada', '', 'lettuce-123', 'lettuce-123'))),
+        check('email-type', 'An email without an @ stops the form with the browser\'s email message', stopped(joinWith('Ada', 'ada.example.com', 'lettuce-123', 'lettuce-123'), 't.includes("\'@\'")')),
+        check('password-required', 'An empty password stops the form', stopped(joinWith('Ada', 'ada@example.com', '', ''))),
+        check('password-length', 'A password shorter than 8 characters stops the form', stopped(joinWith('Ada', 'ada@example.com', 'fern12', 'fern12'), 't.includes("8 characters")')),
+        check('mismatch', 'Two different passwords stop the form, with your own message', `${stopped(joinWith('Ada', 'ada@example.com', 'lettuce-123', 'lettuce-321'), 't.trim() !== ""')} ${fail('!$t.q("#repeat").validity.customError && !$t.q("#password").validity.customError', '"The form was stopped, but not by a message from setCustomValidity."')}`),
+        check('all-good', 'Once the passwords match again, the form is sent and the welcome appears', `${joinWith('Ada', 'ada@example.com', 'lettuce-123', 'lettuce-321')}; const r = ${joinWith('Ada', 'ada@example.com', 'lettuce-123', 'lettuce-123')}; const told = r.fresh.find((x) => x.kind === "invalid"); ${fail('told', '"The form is still stopped. The browser says: " + told.text')} ${fail('!r.welcome.includes("Ada")', '"The form was sent, but the welcome says: " + (r.welcome || "nothing")')}`),
       ],
       solutionAfterAttempts: 3,
     },

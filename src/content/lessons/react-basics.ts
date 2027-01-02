@@ -1,4 +1,6 @@
 import type { Lesson, TopicId } from '../types';
+import { givesBack, holds } from './fund-kit';
+import { reactCheck } from './react-kit';
 
 /**
  * Lessons for: react.components, react.props, react.state, react.rendering, react.reconciliation.
@@ -13,7 +15,10 @@ import type { Lesson, TopicId } from '../types';
  *   of any lesson here. So "event handler" and "spread" are new words where
  *   they are needed, and words such as "throws", "queue" and "hook" are avoided.
  * - The code sandbox runs plain JavaScript, so every lab and trace is a small
- *   model of React written in plain JavaScript, and says so.
+ *   model of React written in plain JavaScript, and says so. The checks of the
+ *   labs (react-kit.ts) say what they found.
+ * - state teaches array destructuring, spread and passing a function; rendering
+ *   and reconciliation teach obj[name], and map with an index, for their labs.
  */
 
 /* ================================================================== */
@@ -21,7 +26,7 @@ import type { Lesson, TopicId } from '../types';
 /* ================================================================== */
 
 const components: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain how describing the screen for some data differs from changing the page by hand.' },
     { id: 'o2', text: 'Write a component: a capitalised function that gives back JSX.' },
@@ -55,7 +60,23 @@ const components: Lesson = {
     {
       kind: 'text',
       heading: 'Why React?',
-      body: 'In the DOM lessons, you changed the page by hand. You found an element with querySelector, then changed its text. That works well for one change.\n\nReal pages show the same data in many places. A shop shows the number of items in your basket on a button, at the top of the page and at the checkout. Each time the number changes, you must update every place. Forget one, and the page shows something wrong.\n\n[[React]] works the other way round. You describe what the screen *should* look like for the current data. React then changes the page to match.',
+      body: 'In the DOM lessons, you changed the page by hand. You found an element with querySelector, then changed its text. That works well for one change.\n\nReal pages show the same data in many places. A shop shows the number of items in your basket on a button, at the top of the page and at the checkout.',
+    },
+    {
+      kind: 'code',
+      heading: 'By hand: every place, every time',
+      language: 'jsx',
+      code: `function showBasket(count) {
+  document.querySelector("#basket-button").textContent = count + " items";
+  document.querySelector("#top-line").textContent = count + " items";
+  document.querySelector("#checkout").textContent = count + " items";
+}`,
+      caption: 'Each time the number changes, every place must change too. Forget one line, and the page shows two different numbers.',
+    },
+    {
+      kind: 'text',
+      heading: 'React turns it around',
+      body: '[[React]] works the other way round. You describe what the screen *should* look like for the current data. React then finds the elements and changes them for you.\n\nSo you no longer write "find this, then change that". You write "with 3 items, the button says 3 items".',
     },
     {
       kind: 'text',
@@ -75,11 +96,22 @@ function Greeting() {
     },
     {
       kind: 'steps',
+      heading: 'One line, piece by piece: return <h1 className="title">Hello, Ada!</h1>;',
+      steps: [
+        { title: 'return', detail: 'The function gives something back, as always. Here it is a description.' },
+        { title: '<h1', detail: 'The kind of element: a big heading, as in HTML.' },
+        { title: 'className="title"', detail: 'An attribute. It does the same as class="title" in HTML.' },
+        { title: 'Hello, Ada!', detail: 'What goes inside the heading.' },
+        { title: '</h1>', detail: 'The end of the heading, as in HTML.' },
+      ],
+    },
+    {
+      kind: 'steps',
       heading: 'The rules of JSX',
       steps: [
-        { title: 'className, not class', detail: 'The word class already means something in JavaScript, so JSX uses [[className]]. In the same way, the for attribute of a label becomes htmlFor.' },
+        { title: 'className, not class', detail: 'The word class already means something in JavaScript, so JSX uses [[className]]. In HTML, a label has an attribute called for. It names the input that the label belongs to. JSX writes it as htmlFor.' },
         { title: 'Curly braces run JavaScript', detail: 'Inside { }, you can put any JavaScript expression: a variable, a sum or a function call. React shows its value.' },
-        { title: 'Close every tag', detail: 'HTML lets you write <img> or <br> on their own. JSX needs them closed: <img /> and <br />.' },
+        { title: 'Close every tag', detail: 'In HTML, <img> (a picture) and <br> (a new line) stand on their own. JSX needs them closed, with a slash before the end: <img /> and <br />.' },
         { title: 'One outer element', detail: 'A component gives back one element. To give back two side by side, wrap them in a div, or in an empty [[fragment]]: <>…</>.' },
         { title: 'Capital letters for components', detail: '<footer> is the HTML element. <Footer /> is your component. React tells them apart by the first letter.' },
       ],
@@ -89,18 +121,35 @@ function Greeting() {
       heading: 'Curly braces in action',
       language: 'jsx',
       code: `const name = "Ada";
+const read = 4;
 const unread = 3;
 
 function Welcome() {
   return (
     <div className="card">
       <h2>Welcome back, {name}</h2>
-      <p>You have {unread * 2} new messages.</p>
+      <p>You have {read + unread} messages, {unread} of them new.</p>
       <img src="avatar.png" alt="Your photo" />
     </div>
   );
 }`,
-      caption: 'The page shows "Welcome back, Ada" and "You have 6 new messages." The round brackets after return let the JSX run over several lines.',
+      caption: 'The page shows "Welcome back, Ada" and "You have 7 messages, 3 of them new." Everything outside the curly braces is plain text. The round brackets after return let the JSX run over several lines.',
+    },
+    {
+      kind: 'code',
+      heading: 'This or that',
+      language: 'jsx',
+      code: `const unread = 0;
+
+function Inbox() {
+  return (
+    <div>
+      {unread > 0 ? <p>{unread} new messages</p> : <p>Nothing new</p>}
+      {unread > 99 ? <p>Time to tidy up!</p> : null}
+    </div>
+  );
+}`,
+      caption: 'An if does not fit inside curly braces, because it is not a value. Use condition ? this : that. Here the page shows "Nothing new". The last line gives null, and React shows nothing for null.',
     },
     {
       kind: 'text',
@@ -119,7 +168,26 @@ const same = {
   type: "h1",
   props: { className: "title", children: "Hi" },
 };`,
-      caption: 'Real React elements carry a few more fields. The idea is the same: a tag becomes an object with a type, its settings and what goes inside it. The second field is called [[props]]. The next lesson is all about it.',
+      caption: 'Real React elements carry a few more fields. The idea is the same: a tag becomes an object with a type, its settings and what goes inside it. The second field is called [[props]]. What goes inside the tag has the name children.',
+    },
+    {
+      kind: 'code',
+      heading: 'Tags inside tags',
+      language: 'jsx',
+      code: `// What you write:
+const card = <div><h1>Hi</h1><p>Bye</p></div>;
+
+// Roughly what it becomes:
+const same = {
+  type: "div",
+  props: {
+    children: [
+      { type: "h1", props: { children: "Hi" } },
+      { type: "p", props: { children: "Bye" } },
+    ],
+  },
+};`,
+      caption: 'Two things inside a tag become an array of two elements. Each one is an object of its own, so the whole screen is a tree of objects.',
     },
     {
       kind: 'trace',
@@ -173,6 +241,11 @@ export function App() {
       caption: 'App uses TopBar like a tag: <TopBar />. When React draws App, it calls TopBar and puts its heading inside main.',
     },
     {
+      kind: 'text',
+      heading: 'Why the capital letter matters',
+      body: 'The tool that reads your JSX looks at the first letter of each tag.\n\n- `<h1 />` has a small letter. Its type becomes the text `"h1"`, so React makes an HTML element.\n- `<TopBar />` has a capital letter. Its type becomes the function `TopBar` itself, so React calls it.',
+    },
+    {
       kind: 'code',
       heading: 'Starting the app',
       language: 'jsx',
@@ -195,6 +268,22 @@ root.render(<App />);`,
         { name: 'React creates DOM elements', detail: 'React reads the object and creates a real h1 element in the DOM, with the text Hi.', view: 'document.createElement("h1")' },
         { name: 'The browser draws it', detail: 'The new element is on the page, so the browser draws it. The user sees the heading.', view: 'Hi' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'For the exercise: a text with quotes in it',
+      language: 'js',
+      code: `const name = "note";
+
+const tag = '<p class="' + name + '">';
+console.log(tag);   // <p class="note">`,
+      caption: 'A text in single quotes may hold double quotes. So the double quotes of the HTML are just part of the text.',
+    },
+    {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'Where does React run?',
+      body: 'JSX needs a tool that turns it into function calls. So real React lives in a project on your own computer. The exercises here use plain JavaScript instead. You build small models that follow the same rules, and see what React does inside.',
     },
     {
       kind: 'callout',
@@ -224,6 +313,73 @@ root.render(<App />);`,
     'Popular website frameworks, such as Next.js, are built on React components, so this way of thinking goes a long way.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'first-elements',
+      title: 'Warm-Up: What JSX Becomes',
+      brief: 'Write three tiny components. In this model, each one gives back the plain object that its JSX would become.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Look at Hello. Title is the same, with another text: `return { type: "h1", props: { children: "My Notes" } };`.',
+        'The setting of a tag is one more field inside props: `props: { className: "big", children: "Save" }`.',
+        'Job 3: the curly braces in the JSX mean "the value of unread". So write `children: unread`, without quotes.',
+      ],
+      starterCode: `// A finished example. The JSX <h1>Hello</h1> becomes this object:
+function Hello() {
+  return { type: "h1", props: { children: "Hello" } };
+}
+
+// 1. Title: give back the object for <h1>My Notes</h1>
+function Title() {
+
+}
+
+// 2. SaveButton: the object for <button className="big">Save</button>
+function SaveButton() {
+
+}
+
+// 3. Inbox: the object for <p>{unread}</p>
+const unread = 3;
+function Inbox() {
+
+}
+
+console.log(Title());
+console.log(SaveButton());
+console.log(Inbox());
+`,
+      tests: [
+        reactCheck('t1', 'Title describes an h1 with the text My Notes', 'const e = Title(); isElement(e, "h1"); must(e.props.children === "My Notes", "children is " + show(e.props.children) + ".");'),
+        reactCheck('t2', 'SaveButton describes a button with the text Save', 'const e = SaveButton(); isElement(e, "button"); must(e.props.children === "Save", "children is " + show(e.props.children) + ".");'),
+        reactCheck('t3', 'The button has the className big', 'const e = SaveButton(); isElement(e, "button"); must(e.props.className === "big", "className is " + show(e.props.className) + ".");'),
+        reactCheck('t4', 'Inbox describes a p that holds the value of unread', 'const e = Inbox(); isElement(e, "p"); must(e.props.children === unread, "children is " + show(e.props.children) + ", but unread is " + unread + ".");'),
+      ],
+      solution: `// A finished example. The JSX <h1>Hello</h1> becomes this object:
+function Hello() {
+  return { type: "h1", props: { children: "Hello" } };
+}
+
+function Title() {
+  return { type: "h1", props: { children: "My Notes" } };
+}
+
+function SaveButton() {
+  return { type: "button", props: { className: "big", children: "Save" } };
+}
+
+const unread = 3;
+function Inbox() {
+  return { type: "p", props: { children: unread } };
+}
+
+console.log(Title());
+console.log(SaveButton());
+console.log(Inbox());
+`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'match',
       id: 'jsx-rules',
@@ -293,12 +449,12 @@ function toHtml(element) {
 console.log(toHtml(Badge()));
 `,
       tests: [
-        { id: 't1', description: 'el gives back an object with the right type', assert: 'typeof el("p", "note", "Hi") === "object" && el("p", "note", "Hi").type === "p"' },
-        { id: 't2', description: 'el puts the class and the children inside props', assert: 'el("p", "note", "Hi").props.className === "note" && el("p", "note", "Hi").props.children === "Hi"' },
-        { id: 't3', description: 'Badge gives back a span element with the class badge and the text New', assert: 'Badge().type === "span" && Badge().props.className === "badge" && Badge().props.children === "New"' },
-        { id: 't4', description: 'toHtml turns a p element into <p class="note">Hi</p>', assert: `toHtml(el("p", "note", "Hi")) === '<p class="note">Hi</p>'` },
-        { id: 't5', description: 'toHtml works for any type of element', assert: `toHtml(el("h2", "big", "Menu")) === '<h2 class="big">Menu</h2>'` },
-        { id: 't6', description: 'toHtml(Badge()) gives <span class="badge">New</span>', assert: `toHtml(Badge()) === '<span class="badge">New</span>'` },
+        reactCheck('t1', 'el gives back an object with the right type', 'isElement(el("p", "note", "Hi"), "p");'),
+        reactCheck('t2', 'el puts the class and the children inside props', 'const e = el("p", "note", "Hi"); isElement(e, "p"); must(e.props.className === "note" && e.props.children === "Hi", "For el(\\"p\\", \\"note\\", \\"Hi\\"), props is " + show(e.props) + ".");'),
+        reactCheck('t3', 'Badge gives back a span element with the class badge and the text New', 'const e = Badge(); isElement(e, "span"); must(e.props.className === "badge" && e.props.children === "New", "props is " + show(e.props) + ".");'),
+        reactCheck('t4', 'toHtml turns a p element into <p class="note">Hi</p>', `const e = { type: "p", props: { className: "note", children: "Hi" } }; const got = toHtml(e); must(got !== undefined, "It gave back undefined. Is there a return?"); must(got === '<p class="note">Hi</p>', "It gave back: " + got);`),
+        reactCheck('t5', 'toHtml works for any type of element', `const e = { type: "h2", props: { className: "big", children: "Menu" } }; const got = toHtml(e); must(got !== undefined, "It gave back undefined. Is there a return?"); must(got === '<h2 class="big">Menu</h2>', "For an h2 with the class big and the text Menu, it gave back: " + got);`),
+        reactCheck('t6', 'toHtml(Badge()) gives <span class="badge">New</span>', `const e = Badge(); isElement(e, "span"); const got = toHtml(e); must(got !== undefined, "toHtml gave back undefined. Is there a return?"); must(got === '<span class="badge">New</span>', "It gave back: " + got);`),
       ],
       solution: `// A tiny model of React. Real React elements carry a few more fields.
 
@@ -409,7 +565,7 @@ console.log(toHtml(Badge()));
 /* ================================================================== */
 
 const props: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Pass props to a component, with quotes for text and curly braces for every other value.' },
     { id: 'o2', text: 'Read props in a component with destructuring, and give a prop a default value.' },
@@ -466,13 +622,62 @@ function Shop() {
     },
     {
       kind: 'text',
-      heading: 'Taking props apart',
-      body: 'Writing props.label again and again gets long. Most React code uses [[destructuring]] instead. You list the props you want inside curly braces, right in the brackets of the function:\n\n`function Badge({ label, color }) { return <span>{label}</span>; }`\n\nNow label and color are ordinary variables inside the function. They hold the values of props.label and props.color.',
+      heading: 'Taking an object apart',
+      body: 'Writing props.label again and again gets long. Most React code uses [[destructuring]] instead: a short way to take properties out of an object. It works with every object, so look at an ordinary one first.',
+    },
+    {
+      kind: 'code',
+      heading: 'The long way, then the short way',
+      language: 'js',
+      code: `const user = { name: "Ada", city: "Paris" };
+
+// The long way: one line for each property
+const longName = user.name;
+const longCity = user.city;
+console.log(longName, longCity);   // Ada Paris
+
+// The short way: both in one line
+const { name, city } = user;
+console.log(name, city);           // Ada Paris`,
+      caption: 'Curly braces on the left of = mean "take these properties out". The new variables get the names of the properties. The object itself does not change.',
+    },
+    {
+      kind: 'code',
+      heading: 'The same with props, in three steps',
+      language: 'jsx',
+      code: `// 1. What you know
+function Badge(props) {
+  return <span className={props.color}>{props.label}</span>;
+}
+
+// 2. Take the props out first
+function Badge2(props) {
+  const { label, color } = props;
+  return <span className={color}>{label}</span>;
+}
+
+// 3. Take them out right in the round brackets
+function Badge3({ label, color }) {
+  return <span className={color}>{label}</span>;
+}`,
+      caption: 'All three do the same. You will see the third way most often. Now label and color are ordinary variables inside the function.',
     },
     {
       kind: 'text',
       heading: 'Quotes for text, braces for everything else',
-      body: '- Text goes in quotes: `label="New"`.\n- Every other value goes in curly braces: `count={3}`, `done={true}`, `tags={["tea", "jam"]}`.\n- An object needs two pairs: `user={{ name: "Ada" }}`. The outer braces mean "JavaScript here". The inner ones make the object.\n\nA prop you do not pass is undefined. A [[default value]] fills the gap: `function Button({ size = "medium" })` uses "medium" when no size is passed.',
+      body: '- Text goes in quotes: `label="New"`.\n- Every other value goes in curly braces: `count={3}`, `done={true}`, `tags={["tea", "jam"]}`.\n- An object needs two pairs: `user={{ name: "Ada" }}`. The outer braces mean "JavaScript here". The inner ones make the object.',
+    },
+    {
+      kind: 'code',
+      heading: 'When a prop is missing',
+      language: 'js',
+      code: `function Button({ label, size = "medium" }) {
+  return label + ", " + size;
+}
+
+console.log(Button({ label: "Save", size: "big" }));   // Save, big
+console.log(Button({ label: "Save" }));                // Save, medium`,
+      caption: 'A prop that nobody passes is undefined. A [[default value]] fills the gap. The = here means "if nothing comes in, use this". (In this model, Button gives back text.)',
     },
     {
       kind: 'trace',
@@ -500,7 +705,17 @@ console.log(Badge({ label: "Sale", size: "large" }));`,
     {
       kind: 'text',
       heading: 'Read-only, and pure',
-      body: 'Props belong to the [[parent]]. A component must treat them as [[read-only]]: look, but never change. While you develop, React even locks the props object. Changing a prop stops your code with an error.\n\nThis keeps components pure, like the pure functions you met earlier: the same props always give the same result. If you need a different value, make a new variable: `const loud = label.toUpperCase();`.',
+      body: 'Props belong to the [[parent]]. A component must treat them as [[read-only]]: look, but never change. While you develop, React even locks the props object. Changing a prop stops your code with an error.\n\nThis keeps components pure, like the pure functions you met earlier: the same props always give the same result. If you need a different value, make a new variable.',
+    },
+    {
+      kind: 'code',
+      heading: 'A new variable, not a changed prop',
+      language: 'jsx',
+      code: `function Title({ text }) {
+  const loud = text.toUpperCase();   // "Notes" becomes "NOTES"
+  return <h1>{loud}</h1>;
+}`,
+      caption: '`toUpperCase()` gives back the same text in capital letters. It leaves the old text as it was, so the prop stays untouched.',
     },
     {
       kind: 'sequence',
@@ -524,11 +739,11 @@ console.log(Badge({ label: "Sale", size: "large" }));`,
     {
       kind: 'text',
       heading: 'Lists from arrays',
-      body: 'To show a list, turn an array of data into an array of JSX with map. React shows the items in order.\n\nEach item needs a [[key]]: a value that is different for every item, usually an id from the data. React uses keys to tell the items apart. A later lesson shows exactly why.',
+      body: 'Curly braces can also hold an array of JSX. React shows its items in order. So to show a list, you turn an array of data into an array of JSX.\n\nEach item needs a [[key]]: a value that is different for every item, usually an id from the data. React uses keys to tell the items apart. A later lesson shows exactly why.',
     },
     {
       kind: 'code',
-      heading: 'A list with map',
+      heading: 'The long way: a loop',
       language: 'jsx',
       code: `const drinks = [
   { id: 1, name: "Tea" },
@@ -536,6 +751,19 @@ console.log(Badge({ label: "Sale", size: "large" }));`,
 ];
 
 function DrinkList() {
+  const rows = [];
+  for (const drink of drinks) {
+    rows.push(<li key={drink.id}>{drink.name}</li>);
+  }
+  return <ul>{rows}</ul>;
+}`,
+      caption: 'The loop builds one li for each drink. Then the curly braces put them all inside the ul.',
+    },
+    {
+      kind: 'code',
+      heading: 'The short way: map',
+      language: 'jsx',
+      code: `function DrinkList() {
   return (
     <ul>
       {drinks.map((drink) => (
@@ -544,7 +772,7 @@ function DrinkList() {
     </ul>
   );
 }`,
-      caption: 'map gives back one li for each drink. React reads the key itself. The component never gets it in its props.',
+      caption: 'This does the same as the loop. map gives back a new array with one li for each drink. The round bracket after => lets the JSX start on a new line. React keeps the key for itself, so a component never finds it in its props.',
     },
     {
       kind: 'callout',
@@ -564,7 +792,7 @@ function DrinkList() {
     },
   ],
   commonMistakes: [
-    { mistake: 'Changing a prop inside the component, such as props.label = "Hi".', why: 'Props belong to the parent. While you develop, React locks them, so this stops with an error. It also breaks "same props, same result".', fix: 'Make a new variable from the prop: const shown = props.label.toUpperCase();' },
+    { mistake: 'Changing a prop inside the component, such as props.label = "Hi".', why: 'Props belong to the parent. While you develop, React locks them, so this stops with an error. It also breaks "same props, same result".', fix: 'Make a new variable from the prop, and show that one: const loud = props.label.toUpperCase();' },
     { mistake: 'Writing count="3" when you mean the number 3.', why: 'Quotes always pass text. Sums then glue text together: "3" + 1 gives "31".', fix: 'Put numbers, true and false, and every other value in curly braces: count={3}.' },
     { mistake: 'Leaving out the key when you build a list with map.', why: 'React cannot tell the items apart, and it shows a warning in the console.', fix: 'Give each item a key from its data, such as key={item.id}.' },
   ],
@@ -617,13 +845,13 @@ console.log(PriceTag({ amount: 5 }));
 console.log(ItemList({ items: ["tea", "milk"] }));
 `,
       tests: [
-        { id: 't1', description: 'Greeting uses the name prop', assert: 'Greeting({ name: "Ada" }) === "Hello, Ada!" && Greeting({ name: "Bo" }) === "Hello, Bo!"' },
-        { id: 't2', description: 'PriceTag shows the amount and the currency it is given', assert: 'PriceTag({ amount: 12, currency: "USD" }) === "12 USD"' },
-        { id: 't3', description: 'PriceTag uses "EUR" when no currency is given', assert: 'PriceTag({ amount: 5 }) === "5 EUR"' },
-        { id: 't4', description: 'PriceTag works with a locked props object, so it never writes into its props', assert: '(() => { const p = Object.freeze({ amount: 7 }); return PriceTag(p) === "7 EUR"; })()' },
-        { id: 't5', description: 'ItemList gives back a new array with "- " before each name', assert: '(() => { const r = ItemList({ items: ["tea", "milk"] }); return Array.isArray(r) && r.length === 2 && r[0] === "- tea" && r[1] === "- milk"; })()' },
-        { id: 't6', description: 'ItemList leaves the parent\'s array exactly as it was', assert: '(() => { const items = ["tea", "jam"]; ItemList({ items: items }); return items.length === 2 && items[0] === "tea" && items[1] === "jam"; })()' },
-        { id: 't7', description: 'Same props, same result: calling ItemList twice gives the same names', assert: '(() => { const p = { items: ["a"] }; const one = ItemList(p); const two = ItemList(p); return one[0] === "- a" && two[0] === "- a"; })()' },
+        reactCheck('t1', 'Greeting uses the name prop', 'gave(Greeting({ name: "Ada" }), "Hello, Ada!", "For Ada, it"); gave(Greeting({ name: "Bo" }), "Hello, Bo!", "For Bo, it");'),
+        givesBack('t2', 'PriceTag({ amount: 12, currency: "USD" })', '12 USD', 'PriceTag shows the amount and the currency it is given'),
+        givesBack('t3', 'PriceTag({ amount: 5 })', '5 EUR', 'PriceTag uses "EUR" when no currency is given'),
+        reactCheck('t4', 'PriceTag works with a locked props object, so it never writes into its props', 'gave(PriceTag(Object.freeze({ amount: 7 })), "7 EUR");'),
+        givesBack('t5', 'ItemList({ items: ["tea", "milk"] })', ['- tea', '- milk'], 'ItemList gives back a new array with "- " before each name'),
+        reactCheck('t6', 'ItemList leaves the parent\'s array exactly as it was', 'const items = ["tea", "jam"]; const got = ItemList({ items: items }); must(show(items) === show(["tea", "jam"]), "The parent\'s array is now " + show(items) + "."); must(got !== items, "It gave back the parent\'s own array. Make a new one.");'),
+        reactCheck('t7', 'Same props, same result: calling ItemList twice gives the same names', 'const p = { items: ["a"] }; gave(ItemList(p), ["- a"], "The first call"); gave(ItemList(p), ["- a"], "The second call");'),
       ],
       solution: `// A small model: these components give back text instead of JSX,
 // so you can run them here. React would call each one with a props object.
@@ -643,6 +871,66 @@ function ItemList({ items }) {
 console.log(Greeting({ name: "Ada" }));
 console.log(PriceTag({ amount: 5 }));
 console.log(ItemList({ items: ["tea", "milk"] }));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
+      id: 'keyed-list',
+      title: 'A List with Keys',
+      brief: 'Turn a list of drinks into a list of elements, each with its own key. In this model, components give back plain objects instead of JSX.',
+      difficulty: 2,
+      xp: 70,
+      hints: [
+        'Row reads two props: `return { type: "li", key: drink.id, props: { children: drink.name } };`.',
+        'DrinkList makes the children first: `const rows = drinks.map((drink) => Row({ drink: drink }));`.',
+        'Then put the array inside a ul: `return { type: "ul", props: { children: rows } };`.',
+      ],
+      starterCode: `const allDrinks = [
+  { id: "t1", name: "Tea" },
+  { id: "c2", name: "Coffee" },
+];
+
+// 1. Row gets one drink as a prop. Give back the object for
+//      <li key={drink.id}>{drink.name}</li>
+//    The key has a place of its own, beside type and props:
+//      { type: "li", key: ..., props: { children: ... } }
+function Row({ drink }) {
+
+}
+
+// 2. DrinkList gets an array of drinks. Give back an object of type "ul".
+//    Its children are an array with one Row for each drink.
+//    Call Row yourself here: Row({ drink: drink }). Real React does it for you.
+function DrinkList({ drinks }) {
+
+}
+
+console.log(Row({ drink: allDrinks[0] }));
+console.log(DrinkList({ drinks: allDrinks }));
+`,
+      tests: [
+        reactCheck('t1', 'Row describes an li with the name of the drink', 'const e = Row({ drink: { id: "m9", name: "Milk" } }); isElement(e, "li"); must(e.props.children === "Milk", "For Milk, children is " + show(e.props.children) + ".");'),
+        reactCheck('t2', 'The key of a row is the id of its drink', 'const e = Row({ drink: { id: "m9", name: "Milk" } }); isElement(e, "li"); must(e.key === "m9", "For the id \\"m9\\", the key is " + show(e.key) + ".");'),
+        reactCheck('t3', 'DrinkList describes a ul with one row for each drink', 'const e = DrinkList({ drinks: allDrinks }); isElement(e, "ul"); const rows = e.props.children; must(Array.isArray(rows), "children is " + show(rows) + ", not an array."); must(rows.length === 2, "For 2 drinks, there are " + rows.length + " rows."); isElement(rows[0], "li"); must(rows[0].props.children === "Tea" && rows[1].props.children === "Coffee", "The rows are " + show(rows) + ".");'),
+        reactCheck('t4', 'Every row in the list has a different key', 'const e = DrinkList({ drinks: [{ id: "a", name: "Tea" }, { id: "b", name: "Tea" }] }); isElement(e, "ul"); const keys = e.props.children.map((row) => row.key); must(show(keys) === show(["a", "b"]), "For the ids a and b, the keys are " + show(keys) + ".");'),
+      ],
+      solution: `const allDrinks = [
+  { id: "t1", name: "Tea" },
+  { id: "c2", name: "Coffee" },
+];
+
+function Row({ drink }) {
+  return { type: "li", key: drink.id, props: { children: drink.name } };
+}
+
+function DrinkList({ drinks }) {
+  const rows = drinks.map((drink) => Row({ drink: drink }));
+  return { type: "ul", props: { children: rows } };
+}
+
+console.log(Row({ drink: allDrinks[0] }));
+console.log(DrinkList({ drinks: allDrinks }));
 `,
       solutionAfterAttempts: 3,
     },
@@ -737,7 +1025,7 @@ console.log(ItemList({ items: ["tea", "milk"] }));
 /* ================================================================== */
 
 const state: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 65,
   objectives: [
     { id: 'o1', text: 'Explain why a normal variable cannot remember a value between renders, and what state does instead.' },
     { id: 'o2', text: 'Predict the value shown after several set function calls, with values and with updater functions.' },
@@ -815,12 +1103,44 @@ function Counter() {
     {
       kind: 'text',
       heading: 'How useState works',
-      body: '[[useState]] gives back an array with two things in it. The square brackets take them out by position, just as destructuring took props out by name:\n\n- count is the current value. On the first render it is 0, the value you passed in.\n- setCount is the [[set function]]. Calling it asks React to render Counter again, with the new value.\n\nOn the next render, `useState(0)` does not start again from 0. React hands back the value it kept.',
+      body: '[[useState]] gives back an array with two things in it:\n\n- count is the current value. On the first [[render]] it is 0, the value you passed in.\n- setCount is the [[set function]]. Calling it asks React to render Counter again, with the new value.\n\nYou choose both names. Most people write the second one as "set" plus the first one: city and setCity.\n\nOn the next render, `useState(0)` does not start again from 0. React hands back the value it kept.',
+    },
+    {
+      kind: 'code',
+      heading: 'The square brackets on the left',
+      language: 'js',
+      code: `const pair = ["tea", 3];
+
+// The long way
+const firstThing = pair[0];
+const secondThing = pair[1];
+console.log(firstThing, secondThing);   // tea 3
+
+// The short way
+const [drink, cups] = pair;
+console.log(drink, cups);               // tea 3`,
+      caption: 'This is destructuring for arrays. Curly braces take properties out by name. Square brackets take items out by position, so you may call them what you like.',
+    },
+    {
+      kind: 'code',
+      heading: 'A function, or the result of a function?',
+      language: 'js',
+      code: `function sayHi() {
+  return "Hi!";
+}
+
+const later = sayHi;     // no brackets: the function itself. Nothing runs.
+const now = sayHi();     // brackets: run it now, and keep the result
+
+console.log(typeof later);   // function
+console.log(now);            // Hi!
+console.log(later());        // Hi!`,
+      caption: 'A function is a value, like a number or a text. You can store it and hand it on. Only the brackets run it.',
     },
     {
       kind: 'text',
       heading: 'Pass the function, do not call it',
-      body: 'Write `onClick={handleClick}`, without brackets. That hands the function to React, to call when a click happens.\n\n`onClick={handleClick()}` calls it straight away, while the component renders. Here, that sets state during every render. React gives up with an error: "Too many re-renders".',
+      body: 'So write `onClick={handleClick}`, without brackets. That hands the function to React, to call when a click happens.\n\n`onClick={handleClick()}` calls it straight away, while the component renders. In this counter, that sets state during every render. So React renders again, and again. It gives up with an error: "Too many re-renders".',
     },
     {
       kind: 'text',
@@ -858,7 +1178,7 @@ function Counter() {
     {
       kind: 'trace',
       heading: 'A tiny model of useState',
-      intro: 'Plain JavaScript, no React. memory plays the value React keeps. Lines 9 and 13 play two renders, and each reads its own snapshot. This model stores each update at once. Real React waits and works through them at the next render, with the same result.',
+      intro: 'Plain JavaScript, no React. memory plays the value React keeps. `typeof next === "function"` asks whether setCount got an updater function or a plain value. Lines 9 and 13 play two renders, and each reads its own snapshot. This model stores each update at once. Real React waits and works through them at the next render, with the same result.',
       code: `let memory = 0;
 function setCount(next) {
   if (typeof next === "function") {
@@ -891,7 +1211,30 @@ console.log(count2, memory);`,
     {
       kind: 'text',
       heading: 'New arrays and objects, not changed ones',
-      body: 'React checks whether state changed by comparing the old and new values with [[Object.is]]. For an array or an object, that only asks: is it the very same object?\n\nSo if you change an array in place with push, then pass the same array back, React sees no change. It skips the render, and the screen stays old.\n\nMake a new array or object instead. [[spread|Spread]] syntax, three dots, copies the old items into a new one.',
+      body: 'React checks whether state changed by comparing the old and new values with [[Object.is]]. For an array or an object, that only asks: is it the very same object?\n\nSo if you change an array in place with push, then pass the same array back, React sees no change. It skips the render, and the screen stays old.\n\nMake a new array or object instead.',
+    },
+    {
+      kind: 'code',
+      heading: 'Three dots copy an array or an object',
+      language: 'js',
+      code: `const items = ["tea", "jam"];
+
+// The long way: a new array, filled by a loop
+const longCopy = [];
+for (const item of items) {
+  longCopy.push(item);
+}
+longCopy.push("milk");
+console.log(longCopy);                 // [ "tea", "jam", "milk" ]
+
+// The short way: ...items means "all the items of items, here"
+console.log([...items, "milk"]);       // [ "tea", "jam", "milk" ]
+console.log(items);                    // [ "tea", "jam" ]: unchanged
+
+// It works for objects too. What comes later wins.
+const user = { name: "Ada", city: "Paris" };
+console.log({ ...user, name: "Bo" });  // { name: "Bo", city: "Paris" }`,
+      caption: 'The three dots are called [[spread]]. The object keeps its city, and gets a new name.',
     },
     {
       kind: 'code',
@@ -907,14 +1250,41 @@ setItems(items);
 // Right: a new array with the old items, then one more
 setItems([...items, "milk"]);
 
+// Right: a new array without the milk
+setItems(items.filter((item) => item !== "milk"));
+
 // Right: a new object with every old property, and a new name
 setUser({ ...user, name: "Bo" });`,
-      caption: 'map and filter also give back new arrays, so they are safe to use with state too.',
+      caption: 'filter and map give back new arrays, so they are safe with state. push, pop and sort change the old array, so they are not.',
     },
     {
       kind: 'text',
       heading: 'Each component has its own state',
-      body: 'State belongs to one place on the screen, not to the function. Put two `<Counter />` tags on a page, and you get two [[instance|instances]]. Each keeps its own count. Clicking one does not change the other.',
+      body: 'State belongs to one place on the screen, not to the function. Put two `<Counter />` tags on a page, and you get two [[instance|instances]]. Each keeps its own count. Clicking one does not change the other.\n\nSometimes two components must show the same value. Then the state lives in their parent. The parent passes the value down as a prop. It can pass a function down too, so that a child can ask for a change.',
+    },
+    {
+      kind: 'code',
+      heading: 'One count for two components',
+      language: 'jsx',
+      code: `function Shop() {
+  const [count, setCount] = useState(0);   // the parent keeps the state
+
+  return (
+    <div>
+      <Total count={count} />
+      <AddButton onAdd={() => setCount(count + 1)} />
+    </div>
+  );
+}
+
+function Total({ count }) {
+  return <p>{count} items</p>;
+}
+
+function AddButton({ onAdd }) {
+  return <button onClick={onAdd}>Add</button>;
+}`,
+      caption: 'AddButton never sees the count. A click calls onAdd, the function it got from Shop. Shop changes its state, and Total gets the new number. Data still flows down only.',
     },
     {
       kind: 'callout',
@@ -944,6 +1314,74 @@ setUser({ ...user, name: "Bo" });`,
     'A to-do app keeps its list in state, and adds each item by making a new array.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'state-warmup',
+      title: 'Warm-Up: Your First State',
+      brief: 'Four one-line jobs with a tiny model of useState. You take the pair apart, ask for a change, and make new arrays and objects.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: square brackets on the left: `const [likes, setLikes] = useState(5);`.',
+        'Job 2: hand an updater function to the set function: `setLikes((n) => n + 1);`.',
+        'Job 3: the old items first, then the new one: `const more = [...items, "jam"];`.',
+        'Job 4: copy the old properties first, then write the new city: `const moved = { ...user, city: "Rome" };`.',
+      ],
+      starterCode: `// A tiny model of useState. You do not have to change it.
+// memory plays the value that React keeps.
+let memory;
+function useState(start) {
+  memory = start;
+  function set(next) {
+    memory = typeof next === "function" ? next(memory) : next;
+  }
+  return [memory, set];
+}
+
+// 1. Call useState(5). Take the two things it gives back apart:
+//    call them likes and setLikes.
+
+// 2. Ask for one more like: call setLikes with an updater function.
+
+// 3. Make a new array called more: all of items, then "jam".
+const items = ["tea", "milk"];
+
+// 4. Make a new object called moved: a copy of user with the city "Rome".
+const user = { name: "Ada", city: "Paris" };
+
+console.log("React keeps:", memory);
+`,
+      tests: [
+        reactCheck('t1', 'likes is 5, and setLikes is a function', 'must(typeof likes !== "undefined", "There is no likes yet."); must(likes === 5, "likes is " + show(likes) + "."); must(typeof setLikes === "function", "setLikes is " + (typeof setLikes === "undefined" ? "not there yet." : show(setLikes) + "."));'),
+        reactCheck('t2', 'After the update, React keeps 6', 'must(memory !== undefined, "useState has not been called yet."); must(memory === 6, "React keeps " + show(memory) + ".");'),
+        reactCheck('t3', 'more is a new array with tea, milk and jam', 'must(typeof more !== "undefined", "There is no more yet."); must(show(more) === show(["tea", "milk", "jam"]), "more is " + show(more) + "."); must(items.length === 2, "items changed too: it is now " + show(items) + ".");'),
+        reactCheck('t4', 'moved is a new object: Ada in Rome', 'must(typeof moved !== "undefined", "There is no moved yet."); must(moved.name === "Ada" && moved.city === "Rome", "moved is " + show(moved) + "."); must(user.city === "Paris", "user changed too: its city is now " + show(user.city) + ".");'),
+      ],
+      solution: `// A tiny model of useState. You do not have to change it.
+// memory plays the value that React keeps.
+let memory;
+function useState(start) {
+  memory = start;
+  function set(next) {
+    memory = typeof next === "function" ? next(memory) : next;
+  }
+  return [memory, set];
+}
+
+const [likes, setLikes] = useState(5);
+
+setLikes((n) => n + 1);
+
+const items = ["tea", "milk"];
+const more = [...items, "jam"];
+
+const user = { name: "Ada", city: "Paris" };
+const moved = { ...user, city: "Rome" };
+
+console.log("React keeps:", memory);
+`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'code',
       id: 'state-lab',
@@ -981,13 +1419,13 @@ console.log(applyUpdates(0, [(c) => c + 1, (c) => c + 1, (c) => c + 1]));
 console.log(addItem(["tea"], "milk"));
 `,
       tests: [
-        { id: 't1', description: 'Three values of 1 give 1, like setCount(count + 1) three times when count is 0', assert: 'applyUpdates(0, [1, 1, 1]) === 1' },
-        { id: 't2', description: 'Three updater functions that add one give 3', assert: 'applyUpdates(0, [(c) => c + 1, (c) => c + 1, (c) => c + 1]) === 3' },
-        { id: 't3', description: 'The value 5, then an updater that adds one, gives 6', assert: 'applyUpdates(0, [5, (c) => c + 1]) === 6' },
-        { id: 't4', description: 'An updater, then the value 42: the value wins, because it comes last', assert: 'applyUpdates(10, [(c) => c * 2, 42]) === 42' },
-        { id: 't5', description: 'No updates leave the state as it was', assert: 'applyUpdates(7, []) === 7' },
-        { id: 't6', description: 'addItem gives back an array with the new item at the end', assert: '(() => { const r = addItem(["tea"], "milk"); return Array.isArray(r) && r.length === 2 && r[0] === "tea" && r[1] === "milk"; })()' },
-        { id: 't7', description: 'addItem leaves the old array unchanged, so Object.is sees a new array', assert: '(() => { const old = ["tea"]; const r = addItem(old, "jam"); return old.length === 1 && Array.isArray(r) && !Object.is(old, r); })()' },
+        reactCheck('t1', 'Three values of 1 give 1, like setCount(count + 1) three times when count is 0', 'gave(applyUpdates(0, [1, 1, 1]), 1);'),
+        reactCheck('t2', 'Three updater functions that add one give 3', 'gave(applyUpdates(0, [(c) => c + 1, (c) => c + 1, (c) => c + 1]), 3);'),
+        reactCheck('t3', 'The value 5, then an updater that adds one, gives 6', 'gave(applyUpdates(0, [5, (c) => c + 1]), 6);'),
+        reactCheck('t4', 'An updater, then the value 42: the value wins, because it comes last', 'gave(applyUpdates(10, [(c) => c * 2, 42]), 42);'),
+        reactCheck('t5', 'No updates leave the state as it was', 'gave(applyUpdates(7, []), 7, "For 7 and no updates, it");'),
+        givesBack('t6', 'addItem(["tea"], "milk")', ['tea', 'milk'], 'addItem gives back an array with the new item at the end'),
+        reactCheck('t7', 'addItem leaves the old array unchanged, so Object.is sees a new array', 'const old = ["tea"]; const got = addItem(old, "jam"); must(old.length === 1, "The old array is now " + show(old) + "."); must(got !== undefined, "It gave back undefined. Is there a return?"); must(Array.isArray(got) && !Object.is(old, got), "It gave back " + (got === old ? "the very same array." : show(got) + "."));'),
       ],
       solution: `// A small model of what React does with set function calls.
 
@@ -1062,9 +1500,9 @@ console.log("items:", items);
 console.log("screen:", screen);
 `,
       tests: [
-        { id: 't1', description: 'After adding milk, the screen shows "tea, milk"', assert: 'screen === "tea, milk"' },
-        { id: 't2', description: 'Adding milk caused exactly one render', assert: 'renders === 1' },
-        { id: 't3', description: 'Adding jam makes a new array, and leaves the old array as it was', assert: '(() => { const old = items; addItem("jam"); return old.length === 2 && items.length === 3 && screen === "tea, milk, jam"; })()' },
+        holds('t1', 'screen', 'tea, milk', 'After adding milk, the screen shows "tea, milk"'),
+        reactCheck('t2', 'Adding milk caused exactly one render', 'must(renders === 1, "There were " + renders + " renders.");'),
+        reactCheck('t3', 'Adding jam makes a new array, and leaves the old array as it was', 'const old = items; const before = show(old); addItem("jam"); must(show(old) === before, "The old array changed from " + before + " to " + show(old) + "."); must(items.length === 3, "After adding jam, items is " + show(items) + "."); must(screen === "tea, milk, jam", "The screen shows: " + screen);'),
       ],
       rootCause: 'addItem changed the state array in place with push. Then it passed the very same array to setItems. Object.is(old, new) was true, so the model, like React, decided nothing had changed. It skipped the render: the data changed, but the screen did not.\n\nThe fix makes a new array: `setItems([...items, name])`. The old array stays as it was. Object.is now sees two different arrays, so the render happens.',
       solution: `// A small model of React. Like React, setItems only renders again
@@ -1189,8 +1627,12 @@ console.log("screen:", screen);
 /* react.rendering                                                      */
 /* ================================================================== */
 
+/** whoRenders(tree, changed) finds exactly these components (sorted by name), in any order. */
+const whoRendersIs = (id: string, changed: string, want: string[], description: string) =>
+  reactCheck(id, description, `const got = whoRenders(tree, "${changed}"); must(got !== undefined, "It gave back undefined. Is there a return?"); must(Array.isArray(got), "It gave back " + show(got) + ", not an array."); must(show([...got].sort()) === show(${JSON.stringify(want)}), "For ${changed}, it gave back " + show(got) + ".");`);
+
 const rendering: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Name the three things that make a component render.' },
     { id: 'o2', text: 'Predict which components render when one component\'s state changes.' },
@@ -1237,6 +1679,19 @@ const rendering: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'Who renders when Main changes?',
+      language: 'text',
+      code: `App
+├─ Nav
+│  └─ Logo
+└─ Main        ← a set function of Main is called
+   ├─ List
+   │  └─ Item
+   └─ Footer`,
+      caption: 'Each line is a component, with the ones inside it below and to the right. Main renders, then everything inside it: List, Item and Footer. App is above Main, and Nav is beside it. They do not render.',
+    },
+    {
       kind: 'pipeline',
       heading: 'From a click to new pixels',
       intro: 'Follow one click on a counter button, from the set function call to the new text on the screen.',
@@ -1275,6 +1730,11 @@ const rendering: Lesson = {
     },
     {
       kind: 'text',
+      heading: 'Same array, same answer',
+      body: 'For arrays and objects, the same rule has a sharp edge. Object.is looks at the array itself, not at what is in it.\n\n- The very same array again: no change, even if you pushed something into it.\n- A new array with equal items: a change, so React renders.',
+    },
+    {
+      kind: 'text',
       heading: 'A render must be pure',
       body: 'React may call your component at any time, and more than once. So the render itself must be pure, like the pure functions you met earlier:\n\n- Only work out the JSX from props and state.\n- Do not change variables outside the component.\n- Do not change the DOM yourself, and do not call set functions while rendering.\n\nWork that changes things belongs in event handlers. They run after a click, not during a render.',
     },
@@ -1291,12 +1751,12 @@ createRoot(document.getElementById("root")).render(
     <App />
   </StrictMode>
 );`,
-      caption: 'StrictMode adds nothing to the page. It only turns on extra checks while you develop.',
+      caption: 'While you develop, you can wrap your app in StrictMode. It adds nothing to the page. It only turns on extra checks.',
     },
     {
       kind: 'text',
       heading: 'Strict Mode catches impure components',
-      body: 'While you develop, you can wrap your app in [[Strict Mode]]. It calls each component function twice, and uses only one of the results. A pure component gives the same JSX both times, so nothing looks different. An impure one shows odd results, which helps you spot it.\n\nStrict Mode only does this while you develop, on your own computer. The version your users get calls each component once.',
+      body: '[[Strict Mode]] calls each component function twice, and uses only one of the results. A pure component gives the same JSX both times, so nothing looks different. An impure one, which changes things outside itself, shows odd results. That helps you spot it.\n\nStrict Mode only does this while you develop, on your own computer. The version your users get calls each component once.',
     },
     {
       kind: 'trace',
@@ -1329,6 +1789,31 @@ console.log(strictRender(PureCup, { guest: 2 }));`,
         { line: 12, say: 'PureCup only uses its props. It changes nothing outside itself.', vars: { guest: '4' } },
         { line: 15, say: 'Called twice, it gives guest #1 both times. Strict Mode changes nothing.', vars: { guest: '4' }, out: 'Tea cup for guest #1' },
         { line: 16, say: 'Each cup gets its number from its props, so the result is always right.', vars: { guest: '4' }, out: 'Tea cup for guest #2' },
+      ],
+    },
+    {
+      kind: 'trace',
+      heading: 'For the exercise: find everything inside',
+      intro: 'A box holds a bag and a tin. The bag holds a pen. We want a list of everything, starting with the box. `inside["bag"]` reads the property called bag, just like `inside.bag`. With square brackets, the name may come from a variable.',
+      code: `const inside = { box: ["bag", "tin"], bag: ["pen"], tin: [], pen: [] };
+const found = ["box"];
+for (let i = 0; i < found.length; i++) {
+  const name = found[i];
+  for (const thing of inside[name]) {
+    found.push(thing);
+  }
+}
+console.log(found);`,
+      steps: [
+        { line: 1, say: 'For each thing, a list of what is directly inside it. The tin and the pen hold nothing.', vars: {} },
+        { line: 2, say: 'The list of things found so far. It starts with the box alone.', vars: { found: '[ "box" ]' } },
+        { line: 4, say: 'The first round looks at place 0: the box.', vars: { found: '[ "box" ]', i: '0', name: '"box"' } },
+        { line: 6, say: 'The box holds a bag and a tin. Both go to the end of the list, one after the other.', vars: { found: '[ "box", "bag", "tin" ]', i: '0', name: '"box"' } },
+        { line: 3, say: 'The list is longer now. So the loop has more places to visit.', vars: { found: '[ "box", "bag", "tin" ]', i: '1' } },
+        { line: 6, say: 'Place 1 is the bag. It holds a pen, so the pen joins the list.', vars: { found: '[ "box", "bag", "tin", "pen" ]', i: '1', name: '"bag"' } },
+        { line: 5, say: 'Place 2 is the tin. Its list is empty, so nothing is added.', vars: { found: '[ "box", "bag", "tin", "pen" ]', i: '2', name: '"tin"' } },
+        { line: 5, say: 'Place 3 is the pen. It holds nothing either, and it is the last place.', vars: { found: '[ "box", "bag", "tin", "pen" ]', i: '3', name: '"pen"' } },
+        { line: 9, say: 'The list visited its own new items, until there were none left.', vars: { found: '[ "box", "bag", "tin", "pen" ]' }, out: '[ "box", "bag", "tin", "pen" ]' },
       ],
     },
     {
@@ -1389,6 +1874,71 @@ console.log(strictRender(PureCup, { guest: 2 }));`,
     },
     {
       kind: 'code',
+      id: 'render-warmup',
+      title: 'Warm-Up: To Render or Not',
+      brief: 'Write two rules that React follows, then repair a component that is not pure. It is a small model in plain JavaScript.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1 is one line: `return Object.is(oldValue, newValue);`.',
+        'Job 2: React does one render for the whole click, or none. `if (changes === 0) { return 0; }`, then `return 1;`.',
+        'Job 3: the number must come in as a prop. Use `props.number`, and delete the line that changes `ticket`.',
+      ],
+      starterCode: `// 1. Give back true when React skips the render, because the new value
+//    is the same as the old one. Compare them with Object.is.
+function skips(oldValue, newValue) {
+
+}
+
+// 2. One click changes this many different pieces of state.
+//    How many renders does React do? Remember: it batches them.
+//    With 0 changes, there is no render.
+function rendersAfterClick(changes) {
+
+}
+
+// 3. Repair Ticket. It changes a variable outside itself during the render.
+//    Use the prop called number instead: Ticket({ number: 7 }) gives "Ticket 7".
+let ticket = 0;
+function Ticket(props) {
+  ticket = ticket + 1;
+  return "Ticket " + ticket;
+}
+
+console.log(skips(3, 3), rendersAfterClick(3));
+console.log(Ticket({ number: 7 }));
+console.log(Ticket({ number: 7 }));
+`,
+      tests: [
+        reactCheck('t1', 'The same number twice: the render is skipped', 'gave(skips(3, 3), true, "skips(3, 3)");'),
+        reactCheck('t2', 'A new number, or a new array that looks the same, is not skipped', 'gave(skips(3, 4), false, "skips(3, 4)"); gave(skips([1], [1]), false, "skips([1], [1])");'),
+        reactCheck('t3', 'Three changes in one click cause one render', 'gave(rendersAfterClick(3), 1, "For 3 changes, it"); gave(rendersAfterClick(1), 1, "For 1 change, it");'),
+        reactCheck('t4', 'No change means no render', 'gave(rendersAfterClick(0), 0, "For 0 changes, it");'),
+        reactCheck('t5', 'Ticket gives the same text twice for the same number', 'const one = Ticket({ number: 7 }); const two = Ticket({ number: 7 }); must(one === "Ticket 7" && two === "Ticket 7", "For the number 7, it gave back " + show(one) + ", then " + show(two) + ".");'),
+      ],
+      solution: `function skips(oldValue, newValue) {
+  return Object.is(oldValue, newValue);
+}
+
+function rendersAfterClick(changes) {
+  if (changes === 0) {
+    return 0;
+  }
+  return 1;
+}
+
+function Ticket(props) {
+  return "Ticket " + props.number;
+}
+
+console.log(skips(3, 3), rendersAfterClick(3));
+console.log(Ticket({ number: 7 }));
+console.log(Ticket({ number: 7 }));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'render-lab',
       title: 'Who Renders?',
       brief: 'Given a model of a component tree, work out which components render when one component\'s state changes. Then write the check React uses to skip a render.',
@@ -1396,8 +1946,8 @@ console.log(strictRender(PureCup, { guest: 2 }));`,
       xp: 160,
       hints: [
         'Start with const result = [changed];',
-        'Loop with for (let i = 0; i < result.length; i++). result.length grows as you push, so the loop also visits the children you add.',
-        'Inside the loop, push every name in tree[result[i]] onto result. Return result at the end.',
+        'Loop as in the walk-through with the box: for (let i = 0; i < result.length; i++). result grows as you push, so the loop also visits the children you add.',
+        'Inside the loop, go through the children: for (const child of tree[result[i]]) { result.push(child); }. Return result at the end.',
         'needsRender is one line: return !Object.is(oldValue, newValue);',
       ],
       starterCode: `// A small model of a component tree. Each name lists the components
@@ -1431,13 +1981,13 @@ console.log(whoRenders(tree, "Main"));
 console.log(needsRender(3, 3));
 `,
       tests: [
-        { id: 't1', description: 'When Main changes, Main, List, Footer and Item render', assert: '(() => { const r = whoRenders(tree, "Main"); return Array.isArray(r) && r.slice().sort().join() === "Footer,Item,List,Main"; })()' },
-        { id: 't2', description: 'When App changes, every component renders', assert: 'whoRenders(tree, "App").slice().sort().join() === "App,Footer,Item,List,Logo,Main,Nav"' },
-        { id: 't3', description: 'When Nav changes, only Nav and Logo render, and Main is left alone', assert: 'whoRenders(tree, "Nav").slice().sort().join() === "Logo,Nav"' },
-        { id: 't4', description: 'A component with no children renders only itself', assert: 'whoRenders(tree, "Item").join() === "Item"' },
-        { id: 't5', description: 'whoRenders does not change the tree', assert: '(() => { whoRenders(tree, "App"); return tree.App.length === 2 && tree.Main.length === 2 && tree.Item.length === 0; })()' },
-        { id: 't6', description: 'needsRender is false for the same number, or for the very same array', assert: '(() => { const a = [1]; return needsRender(3, 3) === false && needsRender(a, a) === false; })()' },
-        { id: 't7', description: 'needsRender is true for a new value, or for a new array that only looks the same', assert: 'needsRender(3, 4) === true && needsRender([1], [1]) === true' },
+        whoRendersIs('t1', 'Main', ['Footer', 'Item', 'List', 'Main'], 'When Main changes, Main, List, Footer and Item render'),
+        whoRendersIs('t2', 'App', ['App', 'Footer', 'Item', 'List', 'Logo', 'Main', 'Nav'], 'When App changes, every component renders'),
+        whoRendersIs('t3', 'Nav', ['Logo', 'Nav'], 'When Nav changes, only Nav and Logo render, and Main is left alone'),
+        whoRendersIs('t4', 'Item', ['Item'], 'A component with no children renders only itself'),
+        reactCheck('t5', 'whoRenders does not change the tree', 'const before = show(tree); whoRenders(tree, "App"); must(show(tree) === before, "The tree is now " + show(tree) + ".");'),
+        reactCheck('t6', 'needsRender is false for the same number, or for the very same array', 'const a = [1]; gave(needsRender(3, 3), false, "needsRender(3, 3)"); gave(needsRender(a, a), false, "For the very same array, it");'),
+        reactCheck('t7', 'needsRender is true for a new value, or for a new array that only looks the same', 'gave(needsRender(3, 4), true, "needsRender(3, 4)"); gave(needsRender([1], [1]), true, "needsRender([1], [1])");'),
       ],
       solution: `// A small model of a component tree. Each name lists the components
 // it uses in its JSX: its children.
@@ -1562,8 +2112,14 @@ console.log(needsRender(3, 3));
 /* react.reconciliation                                                 */
 /* ================================================================== */
 
+type Keys = (string | number)[];
+
+/** diffList(before, after) sorts the keys into these three lists. */
+const diffIs = (id: string, before: Keys, after: Keys, want: { kept: Keys; added: Keys; removed: Keys }, description: string) =>
+  reactCheck(id, description, `const got = diffList(${JSON.stringify(before)}, ${JSON.stringify(after)}); must(got !== undefined, "It gave back undefined. Is there a return?"); const want = ${JSON.stringify(want)}; for (const part of ["kept", "added", "removed"]) must(show(got[part]) === show(want[part]), "Before: " + show(${JSON.stringify(before)}) + ", after: " + show(${JSON.stringify(after)}) + ". Your list " + part + " is " + show(got[part]) + ".");`);
+
 const reconciliation: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Predict whether a component keeps or loses its state when the JSX around it changes.' },
     { id: 'o2', text: 'Explain how keys let React match list items between renders.' },
@@ -1638,6 +2194,38 @@ function Panel2({ isFancy }) {
       body: 'In a list, items move. One is deleted, another is added at the top, the whole list is sorted. React needs to know which new item is which old item.\n\nA [[key]] tells it. With `key={todo.id}`, React matches items by id. An item keeps its DOM element and its state, even when it moves.\n\nWithout keys, React matches items by position: first with first, second with second. While you develop, it also shows a warning in the console.',
     },
     {
+      kind: 'code',
+      heading: 'Delete the first row: what React thinks',
+      language: 'text',
+      code: `The index as key                An id as key
+
+before   0 tea                  before   t1 tea
+         1 milk                          m2 milk
+         2 jam                           j3 jam
+
+after    0 milk                 after    m2 milk
+         1 jam                           j3 jam
+
+React:   "row 2 is gone"        React:   "row t1 is gone"`,
+      caption: 'You deleted tea both times. With the index as key, the numbers move up, so React believes that the last row was deleted. With an id, React sees what really happened.',
+    },
+    {
+      kind: 'code',
+      heading: 'Where the index comes from',
+      language: 'js',
+      code: `const items = ["tea", "milk"];
+
+const rows = items.map((item, index) => index + ": " + item);
+console.log(rows);           // [ "0: tea", "1: milk" ]
+
+const notes = { tea: "green" };
+const name = "milk";
+console.log(notes["tea"]);       // green: the property called tea
+console.log(notes[name]);        // undefined: there is no property called milk
+console.log(notes[name] || "-"); // -`,
+      caption: 'map can give your function a second value: the index. Square brackets read a property whose name is in a text or a variable. And `a || b` gives b when a is undefined or empty. You will meet all three below.',
+    },
+    {
       kind: 'trace',
       heading: 'Notes stored by position, or by key',
       intro: 'A model in plain JavaScript. Each row of a shopping list has a box where you typed a note. byIndex keeps the notes the way key={index} would. byKey keeps them the way a real key would. Watch what happens when tea, the first row, is removed.',
@@ -1700,6 +2288,64 @@ console.log(items[1] + " shows " + byKey[items[1]]);`,
   activities: [
     {
       kind: 'code',
+      id: 'keys-warmup',
+      title: 'Warm-Up: Same or New?',
+      brief: 'Write three one-line rules that React uses when it compares two renders. It is a small model in plain JavaScript.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return oldType === newType ? "keep" : "replace";`. An if with two returns is fine too.',
+        'Job 2: map gives back a new array: `return todos.map((todo) => todo.id);`.',
+        'Job 3: includes tells you whether the key is there. The ! turns the answer around: `return !newKeys.includes(key);`.',
+      ],
+      starterCode: `// 1. The element at one place had the type oldType, and now has newType.
+//    Give back "keep" when the types are the same, and "replace" when not.
+function keepOrReplace(oldType, newType) {
+
+}
+
+// 2. todos is a list such as [{ id: "a", text: "Milk" }].
+//    Give back an array with the key of every item: its id.
+function keysOf(todos) {
+
+}
+
+// 3. Give back true when this key is no longer in newKeys, so that
+//    React removes the item. newKeys.includes(key) tells you if it is there.
+function isRemoved(key, newKeys) {
+
+}
+
+console.log(keepOrReplace("div", "section"));
+console.log(keysOf([{ id: "a", text: "Milk" }, { id: "b", text: "Eggs" }]));
+console.log(isRemoved("a", ["b", "c"]));
+`,
+      tests: [
+        reactCheck('t1', 'An h1 that stays an h1 is kept', 'gave(keepOrReplace("h1", "h1"), "keep");'),
+        reactCheck('t2', 'A div that becomes a section is replaced', 'gave(keepOrReplace("div", "section"), "replace");'),
+        reactCheck('t3', 'keysOf gives back the ids, in order', 'gave(keysOf([{ id: "m2", text: "Milk" }, { id: "e7", text: "Eggs" }]), ["m2", "e7"], "For the ids m2 and e7, it");'),
+        reactCheck('t4', 'isRemoved is true for a key that is gone, and false for one that is still there', 'gave(isRemoved("a", ["b", "c"]), true, "isRemoved(\\"a\\", [\\"b\\", \\"c\\"])"); gave(isRemoved("b", ["b", "c"]), false, "isRemoved(\\"b\\", [\\"b\\", \\"c\\"])");'),
+      ],
+      solution: `function keepOrReplace(oldType, newType) {
+  return oldType === newType ? "keep" : "replace";
+}
+
+function keysOf(todos) {
+  return todos.map((todo) => todo.id);
+}
+
+function isRemoved(key, newKeys) {
+  return !newKeys.includes(key);
+}
+
+console.log(keepOrReplace("div", "section"));
+console.log(keysOf([{ id: "a", text: "Milk" }, { id: "b", text: "Eggs" }]));
+console.log(isRemoved("a", ["b", "c"]));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'keys-lab',
       title: 'Match by Key',
       brief: 'Write the matching step React does for a list: given the keys before and after a render, find which items are kept, added and removed.',
@@ -1733,11 +2379,11 @@ function diffList(oldKeys, newKeys) {
 console.log(diffList(["a", "b", "c"], ["b", "c", "d"]));
 `,
       tests: [
-        { id: 't1', description: 'One item removed at the start and one added at the end', assert: '(() => { const r = diffList(["a", "b", "c"], ["b", "c", "d"]); return r.kept.join() === "b,c" && r.added.join() === "d" && r.removed.join() === "a"; })()' },
-        { id: 't2', description: 'A sorted list keeps every item: nothing is added or removed', assert: '(() => { const r = diffList(["a", "b", "c"], ["c", "a", "b"]); return r.kept.join() === "c,a,b" && r.added.length === 0 && r.removed.length === 0; })()' },
-        { id: 't3', description: 'A new item at the top is added, and the others are kept', assert: '(() => { const r = diffList(["a", "b"], ["x", "a", "b"]); return r.kept.join() === "a,b" && r.added.join() === "x" && r.removed.length === 0; })()' },
-        { id: 't4', description: 'An empty new list removes every item', assert: '(() => { const r = diffList(["a", "b"], []); return r.kept.length === 0 && r.added.length === 0 && r.removed.join() === "a,b"; })()' },
-        { id: 't5', description: 'With index keys, removing the first of three rows looks like removing the last one', assert: '(() => { const r = diffList([0, 1, 2], [0, 1]); return r.kept.join() === "0,1" && r.removed.join() === "2" && r.added.length === 0; })()' },
+        diffIs('t1', ['a', 'b', 'c'], ['b', 'c', 'd'], { kept: ['b', 'c'], added: ['d'], removed: ['a'] }, 'One item removed at the start and one added at the end'),
+        diffIs('t2', ['a', 'b', 'c'], ['c', 'a', 'b'], { kept: ['c', 'a', 'b'], added: [], removed: [] }, 'A sorted list keeps every item: nothing is added or removed'),
+        diffIs('t3', ['a', 'b'], ['x', 'a', 'b'], { kept: ['a', 'b'], added: ['x'], removed: [] }, 'A new item at the top is added, and the others are kept'),
+        diffIs('t4', ['a', 'b'], [], { kept: [], added: [], removed: ['a', 'b'] }, 'An empty new list removes every item'),
+        diffIs('t5', [0, 1, 2], [0, 1], { kept: [0, 1], added: [], removed: [2] }, 'With index keys, removing the first of three rows looks like removing the last one'),
       ],
       solution: `// A small model of how React matches list items by key.
 
@@ -1818,9 +2464,9 @@ removeItem("t1");
 console.log(screen());
 `,
       tests: [
-        { id: 't1', description: 'After tea is deleted, milk still shows its own note, "oat"', assert: 'screen()[0] === "milk: oat"' },
-        { id: 't2', description: 'Jam shows no note, because nobody typed one for it', assert: 'screen()[1] === "jam: -"' },
-        { id: 't3', description: 'Adding bread at the top of the list moves no notes', assert: '(() => { items = [{ id: "b4", name: "bread" }, ...items]; const s = screen(); return s[0] === "bread: -" && s[1] === "milk: oat" && s[2] === "jam: -"; })()' },
+        reactCheck('t1', 'After tea is deleted, milk still shows its own note, "oat"', 'const s = screen(); must(s[0] === "milk: oat", "The first row shows " + show(s[0]) + ".");'),
+        reactCheck('t2', 'Jam shows no note, because nobody typed one for it', 'const s = screen(); must(s[1] === "jam: -", "The second row shows " + show(s[1]) + ".");'),
+        reactCheck('t3', 'Adding bread at the top of the list moves no notes', 'items = [{ id: "b4", name: "bread" }, ...items]; const s = screen(); must(show(s) === show(["bread: -", "milk: oat", "jam: -"]), "With bread at the top, the rows show " + show(s) + ".");'),
       ],
       rootCause: 'Each row used its position as its key. When tea was deleted, milk moved up to position 0. So its key became 0: the key that tea\'s note was stored under. Milk showed tea\'s note, and jam showed milk\'s.\n\nThe fix uses the item\'s own id as its key. The id stays with the item wherever it moves, so its note does too.',
       solution: `// A small model of a shopping list. Each row has a box for a note.

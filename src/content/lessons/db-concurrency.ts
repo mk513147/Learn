@@ -1,4 +1,5 @@
 import type { Lesson, TopicId } from '../types';
+import { beCheck } from './be-kit';
 
 /**
  * Lessons for: db.transactions, db.concurrency, db.isolation, db.race-conditions.
@@ -26,7 +27,7 @@ import type { Lesson, TopicId } from '../types';
 /* ================================================================== */
 
 const transactions: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Predict what a table holds after a transaction commits, rolls back or fails halfway.' },
     { id: 'o2', text: 'Explain the four letters of ACID in plain words.' },
@@ -74,9 +75,34 @@ const transactions: Lesson = {
       body: '[[BEGIN]] starts a transaction. [[COMMIT]] ends it and keeps every change. [[ROLLBACK]] ends it and undoes every change since BEGIN, as if none of them had happened.\n\nWithout BEGIN, the database treats each statement as its own tiny transaction. It commits each one straight away. One statement can never be half done. Two separate statements can.',
     },
     {
+      kind: 'code',
+      heading: 'Try something, then undo it',
+      language: 'sql',
+      code: `BEGIN;
+UPDATE accounts SET balance = 0 WHERE id = 1;
+SELECT balance FROM accounts WHERE id = 1;   -- 0: you see your own change
+ROLLBACK;
+SELECT balance FROM accounts WHERE id = 1;   -- 100: as if nothing had happened`,
+      caption: 'Ada has 100 before this starts. Inside the transaction, you already see your own changes. Everybody else still sees 100 the whole time.',
+    },
+    {
+      kind: 'code',
+      heading: 'Working on a copy',
+      language: 'js',
+      code: `const data = { ada: 100, bo: 50 };
+
+const draft = Object.assign({}, data);   // a new object with the same values
+draft.ada = 70;
+console.log(data.ada);                   // 100: the original did not change
+
+Object.assign(data, draft);              // copy every value of draft into data
+console.log(data.ada);                   // 70`,
+      caption: '`Object.assign(target, source)` copies every value of the second object into the first. With `{}` as the target, you get a fresh copy. The next example uses both lines to play BEGIN and COMMIT.',
+    },
+    {
       kind: 'trace',
       heading: 'A crash halfway, with and without a transaction',
-      intro: 'A small model in plain JavaScript, not a real database. The accounts are an object. The "transaction" works on a copy, and copies the changes back only at the very end. `Object.assign({}, data)` makes a new object holding the same values.',
+      intro: 'A small model in plain JavaScript, not a real database. The accounts are an object. The "transaction" works on a draft, and copies the changes back only at the very end.',
       code: 'function moveMoney(data, failHalfway) {\n  data.ada = data.ada - 30;\n  if (failHalfway) throw new Error("Crash halfway!");\n  data.bo = data.bo + 30;\n}\nfunction inTransaction(data, failHalfway) {\n  const draft = Object.assign({}, data);\n  moveMoney(draft, failHalfway);\n  Object.assign(data, draft);\n}\nconst plain = { ada: 100, bo: 50 };\ntry { moveMoney(plain, true); } catch (error) { console.log(error.message); }\nconsole.log(plain.ada + plain.bo);\nconst safe = { ada: 100, bo: 50 };\ntry { inTransaction(safe, true); } catch (error) { console.log(error.message); }\nconsole.log(safe.ada + safe.bo);',
       steps: [
         { line: 11, say: 'Make the two accounts. Together they hold 150.', vars: { plain: '{ ada: 100, bo: 50 }' } },
@@ -133,6 +159,32 @@ const transactions: Lesson = {
       caption: 'A simplified sketch: `db.run` stands in for your database library. Real libraries look a little different, but the shape is the same.',
     },
     {
+      kind: 'code',
+      heading: 'Handing work to a function',
+      language: 'js',
+      code: `function tryWork(work) {
+  try {
+    work();                // run the function that was handed over
+    return "it worked";
+  } catch (error) {
+    return "it failed: " + error.message;
+  }
+}
+
+function buyCake() {
+  throw new Error("no cakes left");
+}
+
+console.log(tryWork(buyCake));                  // it failed: no cakes left
+console.log(tryWork(() => console.log("tea"))); // tea, then: it worked`,
+      caption: 'A function can be handed over like any other value. Write its name without brackets: `tryWork(buyCake)`. Inside, `work()` runs it. So the try and catch are written once, and work for every job.',
+    },
+    {
+      kind: 'text',
+      heading: 'One helper for all transactions',
+      body: 'Many database libraries have a helper of this kind. You hand it a function with your changes. It sends BEGIN, runs your function, and sends COMMIT. If your function throws an error, it sends ROLLBACK instead.\n\nSo nobody can forget the ROLLBACK. You will build a small model of such a helper below.',
+    },
+    {
       kind: 'callout',
       tone: 'warning',
       title: 'Never wait inside a transaction',
@@ -151,7 +203,7 @@ const transactions: Lesson = {
   ],
   commonMistakes: [
     { mistake: 'Running changes that belong together one by one, without BEGIN.', why: 'Each statement commits on its own. A crash between them leaves half the work saved.', fix: 'Put the changes between BEGIN and COMMIT.' },
-    { mistake: 'Catching an error but never sending ROLLBACK.', why: 'The transaction stays open and spoiled. Every later statement on that connection is refused.', fix: 'Always send ROLLBACK in catch, then pass the error on.' },
+    { mistake: 'Catching an error but never sending ROLLBACK.', why: 'The transaction stays open and spoiled. Everything your app sends through it next is refused.', fix: 'Always send ROLLBACK in catch, then pass the error on.' },
     { mistake: 'Waiting for the user, or a slow service, while the transaction is open.', why: 'Other transactions that need the same rows have to wait as well. The whole app slows down.', fix: 'Do the slow work before BEGIN or after COMMIT.' },
   ],
   realWorld: [
@@ -160,6 +212,70 @@ const transactions: Lesson = {
     'Many database libraries offer a helper that sends BEGIN, COMMIT and ROLLBACK for you, around your own function.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'first-draft',
+      title: 'Warm-Up: Draft, Keep, Undo',
+      brief: 'Write the three small parts of a transaction. This is a model in plain JavaScript, with objects instead of a database.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return Object.assign({}, data);`.',
+        'Job 2: the target comes first: `Object.assign(data, draft);`.',
+        'Job 3: inside try, write `work();` and then `return "COMMIT";`. Inside catch, write `return "ROLLBACK";`.',
+      ],
+      starterCode: `// 1. Like BEGIN: give back a copy of data, to work on.
+function makeDraft(data) {
+
+}
+
+// 2. Like COMMIT: copy every value of draft into data.
+function keep(data, draft) {
+
+}
+
+// 3. Run the function that was handed over: work();
+//    If it finishes, give back "COMMIT".
+//    If it throws an error, give back "ROLLBACK".
+function outcome(work) {
+
+}
+
+// Try it:
+const accounts = { ada: 100, bo: 50 };
+console.log(makeDraft(accounts));
+console.log(outcome(() => { throw new Error("Crash!"); }));
+`,
+      tests: [
+        beCheck('t1', 'The draft holds the same values', 'gave("makeDraft", makeDraft({ ada: 100, bo: 50 }), { ada: 100, bo: 50 });'),
+        beCheck('t2', 'Changing the draft leaves the original alone', 'const data = { ada: 100 }; const draft = makeDraft(data); must(draft !== undefined, "makeDraft gave back undefined. Is there a return?"); draft.ada = 1; must(data.ada === 100, "The original changed too. makeDraft gave back the same object, not a copy.");'),
+        beCheck('t3', 'keep copies the draft into the original', 'const data = { ada: 100, bo: 50 }; keep(data, { ada: 70, bo: 80 }); same("The original object", data, { ada: 70, bo: 80 });'),
+        beCheck('t4', 'Work that finishes gives "COMMIT"', 'let calls = 0; const got = outcome(() => { calls = calls + 1; }); must(calls > 0, "The function that was handed over never ran."); gave("outcome", got, "COMMIT");'),
+        beCheck('t5', 'Work that throws an error gives "ROLLBACK"', 'let got; try { got = outcome(() => { throw new Error("Crash!"); }); } catch (e) { must(false, "The error escaped from outcome. Catch it."); } gave("outcome", got, "ROLLBACK");'),
+      ],
+      solution: `function makeDraft(data) {
+  return Object.assign({}, data);
+}
+
+function keep(data, draft) {
+  Object.assign(data, draft);
+}
+
+function outcome(work) {
+  try {
+    work();
+    return "COMMIT";
+  } catch (error) {
+    return "ROLLBACK";
+  }
+}
+
+const accounts = { ada: 100, bo: 50 };
+console.log(makeDraft(accounts));
+console.log(outcome(() => { throw new Error("Crash!"); }));
+`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'debug',
       id: 'vanishing-money',
@@ -184,10 +300,10 @@ const transactions: Lesson = {
       ],
       buggyCode: '// accounts looks like { ada: 100, bo: 50, boIsOpen: true }\n// payBo moves money from Ada to Bo.\nfunction payBo(accounts, amount) {\n  accounts.ada = accounts.ada - amount;       // take it from Ada\n  if (accounts.boIsOpen === false) {\n    throw new Error("Bo\'s account is closed");\n  }\n  accounts.bo = accounts.bo + amount;         // give it to Bo\n}\n',
       tests: [
-        { id: 't1', description: 'A normal payment of 30 leaves Ada with 70 and Bo with 80', assert: '(() => { const a = { ada: 100, bo: 50, boIsOpen: true }; payBo(a, 30); return a.ada === 70 && a.bo === 80; })()' },
-        { id: 't2', description: 'Paying a closed account still reports an error', assert: '(() => { const a = { ada: 100, bo: 50, boIsOpen: false }; try { payBo(a, 30); } catch (error) { return true; } return false; })()' },
-        { id: 't3', description: 'After a failed payment, Ada still has 100 and Bo still has 50', assert: '(() => { const a = { ada: 100, bo: 50, boIsOpen: false }; try { payBo(a, 30); } catch (error) {} return a.ada === 100 && a.bo === 50; })()' },
-        { id: 't4', description: 'Two good payments in a row add up correctly', assert: '(() => { const a = { ada: 100, bo: 50, boIsOpen: true }; payBo(a, 10); payBo(a, 20); return a.ada === 70 && a.bo === 80; })()' },
+        beCheck('t1', 'A normal payment of 30 leaves Ada with 70 and Bo with 80', 'const a = { ada: 100, bo: 50, boIsOpen: true }; payBo(a, 30); same("Ada\'s balance", a.ada, 70); same("Bo\'s balance", a.bo, 80);'),
+        beCheck('t2', 'Paying a closed account still reports an error', 'const a = { ada: 100, bo: 50, boIsOpen: false }; let failed = false; try { payBo(a, 30); } catch (error) { failed = true; } must(failed, "Bo\'s account is closed, but no error was thrown.");'),
+        beCheck('t3', 'After a failed payment, Ada still has 100 and Bo still has 50', 'const a = { ada: 100, bo: 50, boIsOpen: false }; try { payBo(a, 30); } catch (error) {} same("After the failed payment, Ada\'s balance", a.ada, 100); same("After the failed payment, Bo\'s balance", a.bo, 50);'),
+        beCheck('t4', 'Two good payments in a row add up correctly', 'const a = { ada: 100, bo: 50, boIsOpen: true }; payBo(a, 10); payBo(a, 20); same("After paying 10 and 20, Ada\'s balance", a.ada, 70); same("After paying 10 and 20, Bo\'s balance", a.bo, 80);'),
       ],
       rootCause: 'The money left Ada\'s account **before** the check that could fail. When the error was thrown, the first change had already happened, and nothing undid it.\n\nThe fix works like a transaction. All changes go to a draft copy. Only the last line copies the draft back, like COMMIT. If anything fails before that, the real accounts were never touched, like ROLLBACK.\n\nMoving the check to the top also passes here. But you cannot check in advance for every failure, such as a crash. A transaction covers them all.',
       solution: '// accounts looks like { ada: 100, bo: 50, boIsOpen: true }\n// payBo moves money from Ada to Bo.\nfunction payBo(accounts, amount) {\n  const draft = Object.assign({}, accounts);  // like BEGIN: work on a copy\n  draft.ada = draft.ada - amount;\n  if (draft.boIsOpen === false) {\n    throw new Error("Bo\'s account is closed"); // the real accounts were never touched\n  }\n  draft.bo = draft.bo + amount;\n  Object.assign(accounts, draft);             // like COMMIT: copy every change back\n}\n',
@@ -207,12 +323,12 @@ const transactions: Lesson = {
       ],
       starterCode: '// A small model of a database transaction, in plain JavaScript.\n// db is an object of values, such as { ada: 100, bo: 50 }.\n// work is a function that changes the object it is given.\n// It may throw an error halfway through.\n//\n// transaction(db, work) must:\n// 1. Make a copy: const draft = Object.assign({}, db);   (like BEGIN)\n// 2. Call work(draft) inside try.\n// 3. If work finishes, copy the changes back with Object.assign(db, draft),\n//    then give back "COMMIT".\n// 4. If work throws an error, leave db exactly as it was,\n//    and give back "ROLLBACK".\nfunction transaction(db, work) {\n  // your code here\n}\n\nconst accounts = { ada: 100, bo: 50 };\nconst result = transaction(accounts, (data) => {\n  data.ada = data.ada - 30;\n  throw new Error("Crash halfway!");\n});\nconsole.log(result, accounts.ada, accounts.bo);\n',
       tests: [
-        { id: 't1', description: 'When work finishes, its changes are kept and the result is "COMMIT"', assert: '(() => { const db = { ada: 100, bo: 50 }; const r = transaction(db, (d) => { d.ada = d.ada - 30; d.bo = d.bo + 30; }); return r === "COMMIT" && db.ada === 70 && db.bo === 80; })()' },
-        { id: 't2', description: 'When work fails after one change, nothing is kept and the result is "ROLLBACK"', assert: '(() => { const db = { ada: 100, bo: 50 }; const r = transaction(db, (d) => { d.ada = d.ada - 30; throw new Error("Crash"); }); return r === "ROLLBACK" && db.ada === 100 && db.bo === 50; })()' },
-        { id: 't3', description: 'When work fails after two changes, both are undone', assert: '(() => { const db = { ada: 100, bo: 50 }; transaction(db, (d) => { d.ada = 0; d.bo = 0; throw new Error("Crash"); }); return db.ada === 100 && db.bo === 50; })()' },
-        { id: 't4', description: 'The original object itself holds the committed change', assert: '(() => { const db = { ada: 100 }; const same = db; transaction(db, (d) => { d.ada = 1; }); return same.ada === 1; })()' },
-        { id: 't5', description: 'work is called exactly once', assert: '(() => { let calls = 0; transaction({ ada: 1 }, () => { calls = calls + 1; }); return calls === 1; })()' },
-        { id: 't6', description: 'A new value added by work is kept on COMMIT', assert: '(() => { const db = { ada: 100 }; transaction(db, (d) => { d.cy = 10; }); return db.cy === 10 && db.ada === 100; })()' },
+        beCheck('t1', 'When work finishes, its changes are kept and the result is "COMMIT"', 'const db = { ada: 100, bo: 50 }; const r = transaction(db, (d) => { d.ada = d.ada - 30; d.bo = d.bo + 30; }); gave("transaction", r, "COMMIT"); same("db", db, { ada: 70, bo: 80 });'),
+        beCheck('t2', 'When work fails after one change, nothing is kept and the result is "ROLLBACK"', 'const db = { ada: 100, bo: 50 }; let r; try { r = transaction(db, (d) => { d.ada = d.ada - 30; throw new Error("Crash"); }); } catch (e) { must(false, "The error escaped from transaction. Catch it."); } gave("transaction", r, "ROLLBACK"); same("db", db, { ada: 100, bo: 50 });'),
+        beCheck('t3', 'When work fails after two changes, both are undone', 'const db = { ada: 100, bo: 50 }; const r = transaction(db, (d) => { d.ada = 0; d.bo = 0; throw new Error("Crash"); }); gave("transaction", r, "ROLLBACK"); same("db", db, { ada: 100, bo: 50 });'),
+        beCheck('t4', 'The original object itself holds the committed change', 'const db = { ada: 100 }; transaction(db, (d) => { d.ada = 1; }); same("db.ada", db.ada, 1);'),
+        beCheck('t5', 'work is called exactly once', 'let calls = 0; transaction({ ada: 1 }, () => { calls = calls + 1; }); must(calls === 1, "work ran " + calls + " times. It should run once.");'),
+        beCheck('t6', 'A new value added by work is kept on COMMIT', 'const db = { ada: 100 }; transaction(db, (d) => { d.cy = 10; }); same("db", db, { ada: 100, cy: 10 });'),
       ],
       solution: 'function transaction(db, work) {\n  const draft = Object.assign({}, db);   // like BEGIN\n  try {\n    work(draft);\n    Object.assign(db, draft);            // like COMMIT\n    return "COMMIT";\n  } catch (error) {\n    return "ROLLBACK";                   // db was never touched\n  }\n}\n\nconst accounts = { ada: 100, bo: 50 };\nconst result = transaction(accounts, (data) => {\n  data.ada = data.ada - 30;\n  throw new Error("Crash halfway!");\n});\nconsole.log(result, accounts.ada, accounts.bo);\n',
       solutionAfterAttempts: 3,
@@ -309,7 +425,7 @@ const transactions: Lesson = {
 /* ================================================================== */
 
 const concurrency: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Predict when a transaction has to wait for a row lock, and when it does not.' },
     { id: 'o2', text: 'Explain how a deadlock forms, and what the database does about it.' },
@@ -376,6 +492,34 @@ const concurrency: Lesson = {
       ],
     },
     {
+      kind: 'trace',
+      heading: 'A list of locks',
+      intro: 'A small model in plain JavaScript. The database notes which transaction holds which row. T1 and T2 are short for transaction 1 and transaction 2.',
+      code: `const locks = {};
+function ask(row, who) {
+  if (locks[row] === undefined) {
+    locks[row] = who;
+    return who + " goes ahead";
+  }
+  return who + " waits for " + locks[row];
+}
+console.log(ask("row1", "T1"));
+console.log(ask("row1", "T2"));
+console.log(ask("row2", "T2"));
+delete locks["row1"];
+console.log(ask("row1", "T2"));`,
+      steps: [
+        { line: 1, say: 'Nobody holds a lock yet. The list is an empty object.', vars: { locks: '{}' } },
+        { line: 3, say: 'T1 wants to change row1. `locks[row]` looks up the entry whose name is in `row`. There is none, so the row is free.', vars: { locks: '{}', row: '"row1"', who: '"T1"' } },
+        { line: 4, say: 'Note that T1 holds row1 now.', vars: { locks: '{ row1: "T1" }', row: '"row1"', who: '"T1"' } },
+        { line: 9, say: 'T1 can work on the row.', vars: { locks: '{ row1: "T1" }' }, out: 'T1 goes ahead' },
+        { line: 10, say: 'T2 wants the same row. The list says T1 has it, so T2 must wait.', vars: { locks: '{ row1: "T1" }' }, out: 'T2 waits for T1' },
+        { line: 11, say: 'A different row is free. Locks on one row do not affect the others.', vars: { locks: '{ row1: "T1", row2: "T2" }' }, out: 'T2 goes ahead' },
+        { line: 12, say: 'T1 sends COMMIT, so its lock is released. `delete` takes an entry out of an object.', vars: { locks: '{ row2: "T2" }' } },
+        { line: 13, say: 'Now T2 gets row1 as well.', vars: { locks: '{ row2: "T2", row1: "T2" }' }, out: 'T2 goes ahead' },
+      ],
+    },
+    {
       kind: 'text',
       heading: 'Locking rows you only read: FOR UPDATE',
       body: 'Sometimes you read a row, decide something in your app, then change the row. A plain SELECT takes no lock. Another transaction could change the row while you are still deciding.\n\nAdd [[FOR UPDATE]] to the end of the SELECT. It locks the rows it finds, exactly as an UPDATE would. Other writers must wait until you COMMIT.',
@@ -409,6 +553,29 @@ const concurrency: Lesson = {
         { from: 'db', label: 'Finds the circle', note: 'After about a second of waiting, PostgreSQL checks who waits for whom. 1 waits for 2, and 2 waits for 1.' },
         { from: 'db', to: 't1', label: 'ERROR: deadlock detected', note: 'Transaction 1 waited first, so its check runs first. PostgreSQL stops it and rolls back its change to Ada. You cannot choose which one it picks.', tone: 'bad' },
         { from: 'db', to: 't2', label: 'Done: row 1 changed', note: 'Transaction 2 gets row 1 and can COMMIT. The app behind transaction 1 should now retry it.', tone: 'good' },
+      ],
+    },
+    {
+      kind: 'trace',
+      heading: 'How to find a circle',
+      intro: 'A small model of the database\'s check. Each entry says who waits for whom. Start at one transaction, and follow the arrows.',
+      code: `const waitsFor = { T1: "T2", T2: "T3", T3: "T1" };
+let current = waitsFor["T1"];
+console.log(current);
+current = waitsFor[current];
+console.log(current);
+current = waitsFor[current];
+console.log(current);
+console.log(current === "T1");`,
+      steps: [
+        { line: 1, say: 'Three transactions: T1 waits for T2, T2 waits for T3, and T3 waits for T1.', vars: { waitsFor: '{ T1: "T2", T2: "T3", T3: "T1" }' } },
+        { line: 2, say: 'Start at T1. Who is it waiting for?', vars: { current: '"T2"' } },
+        { line: 3, say: 'The first arrow leads to T2.', vars: { current: '"T2"' }, out: 'T2' },
+        { line: 4, say: 'Move on: who is T2 waiting for?', vars: { current: '"T3"' } },
+        { line: 5, say: 'The second arrow leads to T3.', vars: { current: '"T3"' }, out: 'T3' },
+        { line: 6, say: 'And who is T3 waiting for?', vars: { current: '"T1"' } },
+        { line: 7, say: 'The third arrow leads to T1.', vars: { current: '"T1"' }, out: 'T1' },
+        { line: 8, say: 'We are back where we started, so this is a deadlock. A chain that ends somewhere would be harmless: the last one finishes, then the one before it.', vars: { current: '"T1"' }, out: 'true' },
       ],
     },
     {
@@ -455,6 +622,70 @@ const concurrency: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'lock-list',
+      title: 'Warm-Up: Keeper of the Locks',
+      brief: 'Play the database: decide who must wait, hand out a lock, and take it back. This is a small model in plain JavaScript.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1 joins two questions: `return locks[row] !== undefined && locks[row] !== who;`.',
+        'Job 2: `locks[row] = who;`.',
+        'Job 3: `delete locks[row];`.',
+      ],
+      starterCode: `// locks says who holds which row, such as { row1: "T1" }.
+
+// 1. Must "who" wait for this row? Give back true or false.
+//    - Nobody holds it: false
+//    - "who" holds it already: false
+//    - Somebody else holds it: true
+function mustWait(locks, row, who) {
+
+}
+
+// 2. Write down that "who" holds this row now.
+function takeLock(locks, row, who) {
+
+}
+
+// 3. COMMIT: take the entry of this row out of the list.
+function releaseLock(locks, row) {
+
+}
+
+// Try it:
+const locks = { row1: "T1" };
+console.log(mustWait(locks, "row1", "T2"));
+releaseLock(locks, "row1");
+console.log(mustWait(locks, "row1", "T2"));
+`,
+      tests: [
+        beCheck('t1', 'A free row: nobody waits', 'gave("mustWait for a free row", mustWait({}, "row1", "T1"), false);'),
+        beCheck('t2', 'A row held by T1: T2 must wait', 'gave("mustWait for T2", mustWait({ row1: "T1" }, "row1", "T2"), true);'),
+        beCheck('t3', 'T1 does not wait for its own lock', 'gave("mustWait for T1 itself", mustWait({ row1: "T1" }, "row1", "T1"), false);'),
+        beCheck('t4', 'takeLock writes down who holds the row', 'const list = { row1: "T1" }; takeLock(list, "row2", "T2"); same("The list", list, { row1: "T1", row2: "T2" });'),
+        beCheck('t5', 'releaseLock removes this lock, and no other', 'const list = { row1: "T1", row2: "T2" }; releaseLock(list, "row1"); same("The list", list, { row2: "T2" });'),
+      ],
+      solution: `function mustWait(locks, row, who) {
+  return locks[row] !== undefined && locks[row] !== who;
+}
+
+function takeLock(locks, row, who) {
+  locks[row] = who;
+}
+
+function releaseLock(locks, row) {
+  delete locks[row];
+}
+
+const locks = { row1: "T1" };
+console.log(mustWait(locks, "row1", "T2"));
+releaseLock(locks, "row1");
+console.log(mustWait(locks, "row1", "T2"));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'deadlock-lab',
       title: 'Find the Circle',
       brief: 'Write the check a database runs to spot a deadlock: follow who waits for whom, and see if you come back to the start. Then write the rule that prevents deadlocks.',
@@ -467,12 +698,12 @@ const concurrency: Lesson = {
       ],
       starterCode: '// A small model of how a database spots a deadlock.\n// Each entry says: this transaction waits for a lock that one holds.\nconst waits = [\n  { who: "T1", waitsFor: "T2" },\n  { who: "T2", waitsFor: "T1" },\n  { who: "T3", waitsFor: "T1" },\n];\n\n// Ready-made helper: who is name waiting for?\n// Gives back null if name is not waiting for anyone.\nfunction waitingFor(waits, name) {\n  for (const w of waits) {\n    if (w.who === name) {\n      return w.waitsFor;\n    }\n  }\n  return null;\n}\n\n// 1. inDeadlock(waits, name): follow the arrows from name, one at a time.\n//    Start with: let current = waitingFor(waits, name);\n//    - If current is null, the chain has ended: give back false.\n//    - If current === name, you are back at the start: a deadlock. Give back true.\n//    - Otherwise move on: current = waitingFor(waits, current);\n//    Take at most waits.length steps. A circle that does not include\n//    name must not keep you going round forever.\nfunction inDeadlock(waits, name) {\n  // your code here\n}\n\n// 2. firstToLock(idA, idB): every transfer locks the smaller id first.\n//    Give back an array: [smaller, larger].\nfunction firstToLock(idA, idB) {\n  // your code here\n}\n\nconsole.log(inDeadlock(waits, "T1")); // true\nconsole.log(inDeadlock(waits, "T3")); // false: T3 waits, but it is not in the circle\nconsole.log(firstToLock(9, 4));       // [4, 9]\n',
       tests: [
-        { id: 't1', description: 'T1 and T2 waiting for each other: both are in a deadlock', assert: '(() => { const w = [{ who: "T1", waitsFor: "T2" }, { who: "T2", waitsFor: "T1" }]; return inDeadlock(w, "T1") === true && inDeadlock(w, "T2") === true; })()' },
-        { id: 't2', description: 'A chain that ends (T1 waits for T2, T2 waits for T3) is not a deadlock', assert: '(() => { const w = [{ who: "T1", waitsFor: "T2" }, { who: "T2", waitsFor: "T3" }]; return inDeadlock(w, "T1") === false; })()' },
-        { id: 't3', description: 'A transaction that is not waiting is not in a deadlock', assert: 'inDeadlock([{ who: "T1", waitsFor: "T2" }], "T2") === false && inDeadlock([], "T1") === false' },
-        { id: 't4', description: 'T3 waits for a transaction in a circle, but T3 itself is not in it', assert: 'inDeadlock([{ who: "T1", waitsFor: "T2" }, { who: "T2", waitsFor: "T1" }, { who: "T3", waitsFor: "T1" }], "T3") === false' },
-        { id: 't5', description: 'A circle of three (T1 → T2 → T3 → T1) is a deadlock', assert: 'inDeadlock([{ who: "T1", waitsFor: "T2" }, { who: "T2", waitsFor: "T3" }, { who: "T3", waitsFor: "T1" }], "T2") === true' },
-        { id: 't6', description: 'firstToLock puts the smaller id first, whichever order they come in', assert: '(() => { const a = firstToLock(9, 4); const b = firstToLock(4, 9); return a[0] === 4 && a[1] === 9 && b[0] === 4 && b[1] === 9; })()' },
+        beCheck('t1', 'T1 and T2 waiting for each other: both are in a deadlock', 'const w = [{ who: "T1", waitsFor: "T2" }, { who: "T2", waitsFor: "T1" }]; gave("inDeadlock for T1", inDeadlock(w, "T1"), true); gave("inDeadlock for T2", inDeadlock(w, "T2"), true);'),
+        beCheck('t2', 'A chain that ends (T1 waits for T2, T2 waits for T3) is not a deadlock', 'const w = [{ who: "T1", waitsFor: "T2" }, { who: "T2", waitsFor: "T3" }]; gave("inDeadlock for T1", inDeadlock(w, "T1"), false);'),
+        beCheck('t3', 'A transaction that is not waiting is not in a deadlock', 'gave("inDeadlock for T2, which waits for nobody,", inDeadlock([{ who: "T1", waitsFor: "T2" }], "T2"), false); gave("inDeadlock with an empty list", inDeadlock([], "T1"), false);'),
+        beCheck('t4', 'T3 waits for a transaction in a circle, but T3 itself is not in it', 'gave("inDeadlock for T3", inDeadlock([{ who: "T1", waitsFor: "T2" }, { who: "T2", waitsFor: "T1" }, { who: "T3", waitsFor: "T1" }], "T3"), false);'),
+        beCheck('t5', 'A circle of three (T1 → T2 → T3 → T1) is a deadlock', 'gave("inDeadlock for T2", inDeadlock([{ who: "T1", waitsFor: "T2" }, { who: "T2", waitsFor: "T3" }, { who: "T3", waitsFor: "T1" }], "T2"), true);'),
+        beCheck('t6', 'firstToLock puts the smaller id first, whichever order they come in', 'gave("firstToLock(9, 4)", firstToLock(9, 4), [4, 9]); gave("firstToLock(4, 9)", firstToLock(4, 9), [4, 9]);'),
       ],
       solution: 'const waits = [\n  { who: "T1", waitsFor: "T2" },\n  { who: "T2", waitsFor: "T1" },\n  { who: "T3", waitsFor: "T1" },\n];\n\nfunction waitingFor(waits, name) {\n  for (const w of waits) {\n    if (w.who === name) {\n      return w.waitsFor;\n    }\n  }\n  return null;\n}\n\nfunction inDeadlock(waits, name) {\n  let current = waitingFor(waits, name);\n  for (let step = 0; step < waits.length; step++) {\n    if (current === null) {\n      return false;\n    }\n    if (current === name) {\n      return true;\n    }\n    current = waitingFor(waits, current);\n  }\n  return false;\n}\n\nfunction firstToLock(idA, idB) {\n  if (idA < idB) {\n    return [idA, idB];\n  }\n  return [idB, idA];\n}\n\nconsole.log(inDeadlock(waits, "T1")); // true\nconsole.log(inDeadlock(waits, "T3")); // false: T3 waits, but it is not in the circle\nconsole.log(firstToLock(9, 4));       // [4, 9]\n',
       solutionAfterAttempts: 3,
@@ -569,7 +800,7 @@ const concurrency: Lesson = {
 /* ================================================================== */
 
 const isolation: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Name the anomalies (dirty, non-repeatable and phantom reads, lost updates, write skew) and spot them in a timeline.' },
     { id: 'o2', text: 'Predict what a transaction sees under READ COMMITTED and under REPEATABLE READ.' },
@@ -667,6 +898,20 @@ const isolation: Lesson = {
       caption: 'You can also send SET TRANSACTION ISOLATION LEVEL SERIALIZABLE; as the first statement after BEGIN.',
     },
     {
+      kind: 'code',
+      heading: 'Refused, instead of a lost update',
+      language: 'sql',
+      code: `-- A mug costs 10. T1 wants to add 2, and T2 wants to add 5.
+T1: BEGIN ISOLATION LEVEL REPEATABLE READ;
+T1: SELECT price FROM products WHERE id = 2;      -- 10
+T2: UPDATE products SET price = 15 WHERE id = 2;  -- committed at once
+T1: UPDATE products SET price = 12 WHERE id = 2;
+--  ERROR:  could not serialize access due to concurrent update
+T1: ROLLBACK;
+-- T1 starts again from BEGIN. It now reads 15, and writes 17.`,
+      caption: 'T1: and T2: only show who sends each line. They are not part of SQL. Without the error, T1 would have written 12, and the 5 from T2 would be lost.',
+    },
+    {
       kind: 'text',
       heading: 'SERIALIZABLE: as if one at a time',
       body: 'SERIALIZABLE is the strongest level. The result must be the same as running the transactions one after another, in some order.\n\nPostgreSQL does not make the transactions take turns for this. It lets them run, and watches what each one reads and writes. If the mix could not happen one at a time, it stops one of them. It even catches [[write skew]].',
@@ -696,6 +941,42 @@ const isolation: Lesson = {
       tone: 'warning',
       title: 'Stronger levels need retry code',
       body: 'REPEATABLE READ and SERIALIZABLE do not just make things slower. They stop transactions with errors that have code 40001. That is normal, not a bug. Your app must catch the error and run the whole transaction again, from BEGIN.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Running a transaction again',
+      intro: 'A small model. `payOrder` stands for a whole transaction, from BEGIN to COMMIT. It is stopped once, then it works.',
+      code: `let calls = 0;
+function payOrder() {
+  calls = calls + 1;
+  if (calls === 1) {
+    const error = new Error("could not serialize access");
+    error.code = "40001";
+    throw error;
+  }
+  return "paid";
+}
+for (let attempt = 1; attempt <= 3; attempt++) {
+  try {
+    console.log(payOrder());
+    break;
+  } catch (error) {
+    console.log("Try", attempt, "failed:", error.code);
+  }
+}`,
+      steps: [
+        { line: 1, say: 'Count how often the transaction runs.', vars: { calls: '0' } },
+        { line: 11, say: 'Allow at most three tries. This is the first.', vars: { calls: '0', attempt: '1' } },
+        { line: 6, say: 'The database stops the transaction. An error is an object, so it can carry an extra property: the code.', vars: { calls: '1', attempt: '1' } },
+        { line: 16, say: 'catch gets the error. The loop has not ended, so it simply goes round again.', vars: { calls: '1', attempt: '1' }, out: 'Try 1 failed: 40001' },
+        { line: 13, say: 'The second try runs the whole transaction from the start. This time it works.', vars: { calls: '2', attempt: '2' }, out: 'paid' },
+        { line: 14, say: '`break` ends the loop. Without it, the order would be paid again.', vars: { calls: '2', attempt: '2' } },
+      ],
+    },
+    {
+      kind: 'text',
+      heading: 'Which errors deserve another try?',
+      body: 'Look at the code of the error before you try again.\n\n- **Code 40001**: another transaction was in the way. A moment later, the same work will probably succeed. Try again.\n- **Any other error**, such as a wrong table name: it would fail every time. Throw the error on at once.\n\nAlso set a highest number of tries. If the last one fails too, throw its error on, so the rest of your app hears about it.\n\n(A deadlock has a code of its own, 40P01. It deserves another try as well.)',
     },
     {
       kind: 'summary',
@@ -750,6 +1031,70 @@ const isolation: Lesson = {
     },
     {
       kind: 'code',
+      id: 'two-views',
+      title: 'Warm-Up: Fresh or Frozen?',
+      brief: 'Write a small model of two isolation levels, and the question every retry starts with.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return Object.assign({}, table);`.',
+        'Job 2: `if (level === "REPEATABLE READ") return snapshot.stock;`. Below it: `return table.stock;`.',
+        'Job 3: `return error.code === "40001";`.',
+      ],
+      starterCode: `// table holds the committed data, such as { stock: 5 }.
+
+// 1. Take a snapshot: give back a copy of table.
+function takeSnapshot(table) {
+
+}
+
+// 2. What does a SELECT see? level is a text.
+//    - "REPEATABLE READ": the stock in the snapshot
+//    - any other level in this lab: the stock in the table, right now
+function readStock(level, table, snapshot) {
+
+}
+
+// 3. Should the app run the transaction again after this error?
+//    Give back true only if error.code is the text "40001".
+function shouldRetry(error) {
+
+}
+
+// Try it:
+const table = { stock: 5 };
+const snapshot = takeSnapshot(table);
+table.stock = 4;   // another transaction sells one and commits
+console.log(readStock("READ COMMITTED", table, snapshot));
+`,
+      tests: [
+        beCheck('t1', 'The snapshot holds the same values, and does not change with the table', 'const t = { stock: 5 }; const s = takeSnapshot(t); gave("takeSnapshot", s, { stock: 5 }); t.stock = 1; must(s.stock === 5, "The snapshot changed together with the table. It must be a copy.");'),
+        beCheck('t2', 'READ COMMITTED sees the newest stock', 'gave("readStock at READ COMMITTED", readStock("READ COMMITTED", { stock: 4 }, { stock: 5 }), 4);'),
+        beCheck('t3', 'REPEATABLE READ sees the stock in its snapshot', 'gave("readStock at REPEATABLE READ", readStock("REPEATABLE READ", { stock: 4 }, { stock: 5 }), 5);'),
+        beCheck('t4', 'A serialization failure deserves another try, and other errors do not', 'const e = new Error("x"); e.code = "40001"; gave("shouldRetry for code 40001", shouldRetry(e), true); gave("shouldRetry for an error without a code", shouldRetry(new Error("no such table")), false);'),
+      ],
+      solution: `function takeSnapshot(table) {
+  return Object.assign({}, table);
+}
+
+function readStock(level, table, snapshot) {
+  if (level === "REPEATABLE READ") return snapshot.stock;
+  return table.stock;
+}
+
+function shouldRetry(error) {
+  return error.code === "40001";
+}
+
+const table = { stock: 5 };
+const snapshot = takeSnapshot(table);
+table.stock = 4;   // another transaction sells one and commits
+console.log(readStock("READ COMMITTED", table, snapshot));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'retry-lab',
       title: 'Try, Try Again',
       brief: 'Write `runWithRetry(work, maxTries)`. It runs a transaction again when it fails with a serialization failure, and gives up on any other error.',
@@ -762,10 +1107,10 @@ const isolation: Lesson = {
       ],
       starterCode: '// When PostgreSQL stops a transaction at REPEATABLE READ or SERIALIZABLE,\n// the error has code "40001": a serialization failure.\n// The fix is to run the whole transaction again.\n//\n// runWithRetry(work, maxTries):\n// 1. Call work(). If it finishes, give back what it returned.\n// 2. If it throws an error with error.code === "40001", call work() again.\n//    Try at most maxTries times in total.\n// 3. If it throws any other error, throw that error at once. No retry.\n// 4. If the last try also fails with "40001", throw that error.\nfunction runWithRetry(work, maxTries) {\n  // your code here\n}\n\n// bookRoom stands for a whole transaction, from BEGIN to COMMIT.\n// In this model it fails twice, then works.\nlet calls = 0;\nfunction bookRoom() {\n  calls = calls + 1;\n  if (calls < 3) {\n    const error = new Error("could not serialize access");\n    error.code = "40001";\n    throw error;\n  }\n  return "booked";\n}\nconsole.log(runWithRetry(bookRoom, 5), "after", calls, "tries");\n',
       tests: [
-        { id: 't1', description: 'Work that succeeds at once is called once, and its result comes back', assert: '(() => { let n = 0; const r = runWithRetry(() => { n = n + 1; return "ok"; }, 3); return r === "ok" && n === 1; })()' },
-        { id: 't2', description: 'Two serialization failures, then success: called 3 times, result comes back', assert: '(() => { let n = 0; const r = runWithRetry(() => { n = n + 1; if (n < 3) { const e = new Error("x"); e.code = "40001"; throw e; } return "ok"; }, 5); return r === "ok" && n === 3; })()' },
-        { id: 't3', description: 'Any other error is thrown at once, with no retry', assert: '(() => { let n = 0; try { runWithRetry(() => { n = n + 1; throw new Error("table missing"); }, 5); } catch (error) { return error.message === "table missing" && n === 1; } return false; })()' },
-        { id: 't4', description: 'If every try fails with 40001, it stops after maxTries and throws that error', assert: '(() => { let n = 0; try { runWithRetry(() => { n = n + 1; const e = new Error("x"); e.code = "40001"; throw e; }, 4); } catch (error) { return error.code === "40001" && n === 4; } return false; })()' },
+        beCheck('t1', 'Work that succeeds at once is called once, and its result comes back', 'let n = 0; const r = runWithRetry(() => { n = n + 1; return "ok"; }, 3); must(n === 1, "work ran " + n + " times. It should run once."); gave("runWithRetry", r, "ok");'),
+        beCheck('t2', 'Two serialization failures, then success: called 3 times, result comes back', 'let n = 0; let r; try { r = runWithRetry(() => { n = n + 1; if (n < 3) { const e = new Error("x"); e.code = "40001"; throw e; } return "ok"; }, 5); } catch (e) { must(false, "It gave up after try " + n + ", although 5 tries were allowed."); } must(n === 3, "work ran " + n + " times. It should run 3 times."); gave("runWithRetry", r, "ok");'),
+        beCheck('t3', 'Any other error is thrown at once, with no retry', 'let n = 0; let caught; try { runWithRetry(() => { n = n + 1; throw new Error("table missing"); }, 5); } catch (error) { caught = error; } must(n > 0, "work never ran."); must(caught !== undefined, "The error was swallowed. Throw it on."); must(n === 1, "work ran " + n + " times. An error without the code 40001 deserves no second try."); same("The message of the error", caught.message, "table missing");'),
+        beCheck('t4', 'If every try fails with 40001, it stops after maxTries and throws that error', 'let n = 0; let caught; try { runWithRetry(() => { n = n + 1; if (n > 50) throw new Error("endless"); const e = new Error("x"); e.code = "40001"; throw e; }, 4); } catch (error) { caught = error; } must(n === 4, "work ran " + n + " times. With maxTries 4, it should run 4 times."); must(caught !== undefined, "After the last try, the error was swallowed. Throw it on."); same("The code of the error", caught.code, "40001");'),
       ],
       solution: 'function runWithRetry(work, maxTries) {\n  for (let attempt = 1; attempt <= maxTries; attempt++) {\n    try {\n      return work();\n    } catch (error) {\n      if (error.code !== "40001" || attempt === maxTries) {\n        throw error;\n      }\n      // a serialization failure: go round and try again\n    }\n  }\n}\n\nlet calls = 0;\nfunction bookRoom() {\n  calls = calls + 1;\n  if (calls < 3) {\n    const error = new Error("could not serialize access");\n    error.code = "40001";\n    throw error;\n  }\n  return "booked";\n}\nconsole.log(runWithRetry(bookRoom, 5), "after", calls, "tries");\n',
       solutionAfterAttempts: 3,
@@ -867,7 +1212,7 @@ const isolation: Lesson = {
 /* ================================================================== */
 
 const raceConditions: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain how a lost update happens when two checkouts read, then write.' },
     { id: 'o2', text: 'Fix a lost update with one atomic UPDATE, and check the rows affected.' },
@@ -883,7 +1228,7 @@ const raceConditions: Lesson = {
     { term: 'pessimistic locking', plain: 'Locking a row first, with SELECT … FOR UPDATE, so nobody else can change it while you decide.', concept: 'pessimistic-locking' },
     { term: 'version column', plain: 'A number stored in each row that goes up by one every time the row changes.', concept: 'lost-update' },
     { term: 'optimistic locking', plain: 'Taking no lock at all. When you write, you check that the version is still the one you read.', concept: 'lost-update' },
-    { term: 'UNIQUE', plain: 'A rule on a column that the database itself checks: no two rows may hold the same value. A second row with that value is refused with an error.' },
+    { term: 'UNIQUE', plain: 'A rule on a column that the database itself checks: no two rows may hold the same value. A second row with that value is refused with an error.', concept: 'db-constraints' },
     { term: 'PostgreSQL', plain: 'A popular free relational database. These lessons point out where it behaves in its own way.', concept: 'postgres' },
   ],
   sections: [
@@ -959,6 +1304,37 @@ const raceConditions: Lesson = {
       caption: 'In fix 1, the row lock makes a second checkout wait, then use the new stock. In fix 3, 0 rows affected means the note changed since you read it.',
     },
     {
+      kind: 'code',
+      heading: 'Reading the rows affected in your app',
+      language: 'js',
+      code: `const rows = db.run("UPDATE products SET stock = stock - 1 WHERE id = 1 AND stock > 0");
+
+if (rows === 1) {
+  console.log("Sold!");
+} else {
+  console.log("Sorry, sold out.");   // 0 rows: the WHERE matched nothing
+}`,
+      caption: 'A sketch for fix 1: `db.run` stands in for your database library, and gives back the rows affected. An UPDATE that changes 0 rows is not an error. So your app has to ask.',
+    },
+    {
+      kind: 'sequence',
+      heading: 'Fix 2: the second checkout waits',
+      intro: 'The same two checkouts as before, with 5 cakes. This time both read with FOR UPDATE, inside a transaction.',
+      lanes: [
+        { id: 'a', label: 'Checkout A', icon: '🛒', sub: 'a moment earlier' },
+        { id: 'db', label: 'Database', icon: '🗄️', sub: '5 cakes' },
+        { id: 'b', label: 'Checkout B', icon: '🧺', sub: 'a moment later' },
+      ],
+      steps: [
+        { from: 'a', to: 'db', label: 'SELECT … FOR UPDATE', note: 'A reads the stock and locks the row.' },
+        { from: 'db', to: 'a', label: '5', note: 'A sees 5 cakes.' },
+        { from: 'b', to: 'db', label: 'SELECT … FOR UPDATE', note: 'B wants to read and lock the same row. It has to wait, so it cannot see the old 5.', tone: 'bad' },
+        { from: 'a', to: 'db', label: 'SET stock = 4; COMMIT', note: 'A writes 4 and commits. Its lock is released.' },
+        { from: 'db', to: 'b', label: '4', note: 'Only now does B get its answer: the new stock.', tone: 'good' },
+        { from: 'b', to: 'db', label: 'SET stock = 3; COMMIT', note: 'Two cakes sold, and the stock went down by two.', tone: 'good' },
+      ],
+    },
+    {
       kind: 'sequence',
       heading: 'Two editors, one version number',
       intro: 'Ada and Bo open the same note in two browser tabs. Watch the version number protect Ada\'s work.',
@@ -987,6 +1363,20 @@ const raceConditions: Lesson = {
       kind: 'text',
       heading: 'Check, then insert: duplicates',
       body: 'Sign-up code often checks first: "Is this email free?" If it is, the code adds the new user with INSERT.\n\nTwo sign-ups with the same email can both pass the check before either one inserts. Now there are two accounts with one email.\n\nOnly the database can check and insert in one step. A [[UNIQUE]] rule on the column makes it refuse the second row with an error. Your app catches that error and says "This email is already registered".',
+    },
+    {
+      kind: 'code',
+      heading: 'A UNIQUE rule at work',
+      language: 'sql',
+      code: `CREATE TABLE users (
+  id     bigint,
+  email  text UNIQUE
+);
+
+INSERT INTO users (id, email) VALUES (1, 'ada@example.com');   -- works
+INSERT INTO users (id, email) VALUES (2, 'ada@example.com');
+-- ERROR:  duplicate key value violates unique constraint "users_email_key"`,
+      caption: 'The word UNIQUE after the type is all it takes. "Constraint" is the database\'s word for such a rule. The second row is not added.',
     },
     {
       kind: 'summary',
@@ -1024,12 +1414,12 @@ const raceConditions: Lesson = {
       ],
       starterCode: '// Two small models of single-step database statements.\n//\n// 1. sellOne(product) models:\n//      UPDATE products SET stock = stock - 1 WHERE id = 1 AND stock > 0;\n//    product looks like { stock: 5 }.\n//    If stock is above 0, take one away and give back 1 (one row affected).\n//    Otherwise change nothing and give back 0 (no rows affected: sold out).\nfunction sellOne(product) {\n  // your code here\n}\n\n// 2. insertUser(users, email) models an INSERT into a table with a\n//    UNIQUE rule on the email column.\n//    users is an array of objects like { email: "ada@example.com" }.\n//    If a user with this email is already there,\n//      throw new Error("Email already registered").\n//    Otherwise add { email: email } to the end of users and give back 1.\nfunction insertUser(users, email) {\n  // your code here\n}\n\nconst cake = { stock: 1 };\nconsole.log(sellOne(cake), sellOne(cake), cake.stock); // 1 0 0\n',
       tests: [
-        { id: 't1', description: 'Selling from a stock of 2 gives back 1 and leaves 1', assert: '(() => { const p = { stock: 2 }; return sellOne(p) === 1 && p.stock === 1; })()' },
-        { id: 't2', description: 'Three sales from a stock of 2 give back 1, 1, then 0, and the stock ends at 0', assert: '(() => { const p = { stock: 2 }; const a = sellOne(p); const b = sellOne(p); const c = sellOne(p); return a === 1 && b === 1 && c === 0 && p.stock === 0; })()' },
-        { id: 't3', description: 'A sold-out product is left at 0, never below', assert: '(() => { const p = { stock: 0 }; return sellOne(p) === 0 && p.stock === 0; })()' },
-        { id: 't4', description: 'A new email is added, and the result is 1', assert: '(() => { const u = []; const r = insertUser(u, "ada@example.com"); return r === 1 && u.length === 1 && u[0].email === "ada@example.com"; })()' },
-        { id: 't5', description: 'A second sign-up with the same email throws an error, and adds nothing', assert: '(() => { const u = [{ email: "ada@example.com" }]; try { insertUser(u, "ada@example.com"); } catch (error) { return u.length === 1; } return false; })()' },
-        { id: 't6', description: 'Two different emails are both added', assert: '(() => { const u = []; insertUser(u, "ada@example.com"); insertUser(u, "bo@example.com"); return u.length === 2; })()' },
+        beCheck('t1', 'Selling from a stock of 2 gives back 1 and leaves 1', 'const p = { stock: 2 }; gave("sellOne", sellOne(p), 1); same("The stock", p.stock, 1);'),
+        beCheck('t2', 'Three sales from a stock of 2 give back 1, 1, then 0, and the stock ends at 0', 'const p = { stock: 2 }; gave("The first sellOne", sellOne(p), 1); gave("The second sellOne", sellOne(p), 1); gave("The third sellOne", sellOne(p), 0); same("The stock", p.stock, 0);'),
+        beCheck('t3', 'A sold-out product is left at 0, never below', 'const p = { stock: 0 }; gave("sellOne for a stock of 0", sellOne(p), 0); same("The stock", p.stock, 0);'),
+        beCheck('t4', 'A new email is added, and the result is 1', 'const u = []; gave("insertUser", insertUser(u, "ada@example.com"), 1); same("The list of users", u, [{ email: "ada@example.com" }]);'),
+        beCheck('t5', 'A second sign-up with the same email throws an error, and adds nothing', 'const u = [{ email: "ada@example.com" }]; let failed = false; try { insertUser(u, "ada@example.com"); } catch (error) { failed = true; } must(failed, "No error was thrown for an email that is already there."); must(u.length === 1, "There are " + u.length + " users now. The second one should not be added.");'),
+        beCheck('t6', 'Two different emails are both added', 'const u = []; insertUser(u, "ada@example.com"); insertUser(u, "bo@example.com"); same("The list of users", u, [{ email: "ada@example.com" }, { email: "bo@example.com" }]);'),
       ],
       solution: 'function sellOne(product) {\n  if (product.stock > 0) {\n    product.stock = product.stock - 1;\n    return 1;\n  }\n  return 0;\n}\n\nfunction insertUser(users, email) {\n  for (const u of users) {\n    if (u.email === email) {\n      throw new Error("Email already registered");\n    }\n  }\n  users.push({ email: email });\n  return 1;\n}\n\nconst cake = { stock: 1 };\nconsole.log(sellOne(cake), sellOne(cake), cake.stock); // 1 0 0\n',
       solutionAfterAttempts: 3,
@@ -1058,10 +1448,10 @@ const raceConditions: Lesson = {
       ],
       buggyCode: '// note looks like { text: "...", version: 3 }\n// edit looks like { text: "new text", versionSeen: 3 }\n// versionSeen is the version the editor had open.\n// saveNote gives back true if the edit was saved,\n// and false if it was refused.\nfunction saveNote(note, edit) {\n  note.text = edit.text;\n  note.version = note.version + 1;\n  return true;\n}\n',
       tests: [
-        { id: 't1', description: 'A save based on the current version is kept, and the version goes up by one', assert: '(() => { const n = { text: "old", version: 3 }; const r = saveNote(n, { text: "Ada", versionSeen: 3 }); return r === true && n.text === "Ada" && n.version === 4; })()' },
-        { id: 't2', description: 'A second save based on the same old version is refused, and the first text stays', assert: '(() => { const n = { text: "old", version: 3 }; saveNote(n, { text: "Ada", versionSeen: 3 }); const r = saveNote(n, { text: "Bo", versionSeen: 3 }); return r === false && n.text === "Ada"; })()' },
-        { id: 't3', description: 'A refused save does not change the version', assert: '(() => { const n = { text: "old", version: 3 }; saveNote(n, { text: "Ada", versionSeen: 3 }); saveNote(n, { text: "Bo", versionSeen: 3 }); return n.version === 4; })()' },
-        { id: 't4', description: 'After reloading version 4, the second editor can save', assert: '(() => { const n = { text: "old", version: 3 }; saveNote(n, { text: "Ada", versionSeen: 3 }); const r = saveNote(n, { text: "Ada and Bo", versionSeen: 4 }); return r === true && n.text === "Ada and Bo" && n.version === 5; })()' },
+        beCheck('t1', 'A save based on the current version is kept, and the version goes up by one', 'const n = { text: "old", version: 3 }; gave("saveNote", saveNote(n, { text: "Ada", versionSeen: 3 }), true); same("The note", n, { text: "Ada", version: 4 });'),
+        beCheck('t2', 'A second save based on the same old version is refused, and the first text stays', 'const n = { text: "old", version: 3 }; saveNote(n, { text: "Ada", versionSeen: 3 }); const r = saveNote(n, { text: "Bo", versionSeen: 3 }); same("The text of the note", n.text, "Ada"); gave("The second saveNote", r, false);'),
+        beCheck('t3', 'A refused save does not change the version', 'const n = { text: "old", version: 3 }; saveNote(n, { text: "Ada", versionSeen: 3 }); saveNote(n, { text: "Bo", versionSeen: 3 }); same("After one good and one refused save, the version", n.version, 4);'),
+        beCheck('t4', 'After reloading version 4, the second editor can save', 'const n = { text: "old", version: 3 }; saveNote(n, { text: "Ada", versionSeen: 3 }); gave("saveNote with versionSeen 4", saveNote(n, { text: "Ada and Bo", versionSeen: 4 }), true); same("The note", n, { text: "Ada and Bo", version: 5 });'),
       ],
       rootCause: 'Both editors loaded version 3. `saveNote` never looked at `versionSeen`, so Bo\'s save, based on the old text, simply replaced Ada\'s. That is a lost update.\n\nThe fix is **optimistic locking**. A save is only accepted if the note is still at the version the editor opened. In SQL, it is `UPDATE notes SET body = ..., version = version + 1 WHERE id = 3 AND version = 3`. 0 rows affected means someone saved first, so the app reloads instead of overwriting.',
       solution: '// note looks like { text: "...", version: 3 }\n// edit looks like { text: "new text", versionSeen: 3 }\n// versionSeen is the version the editor had open.\n// saveNote gives back true if the edit was saved,\n// and false if it was refused.\nfunction saveNote(note, edit) {\n  if (note.version !== edit.versionSeen) {\n    return false;   // someone saved first: like 0 rows affected\n  }\n  note.text = edit.text;\n  note.version = note.version + 1;\n  return true;\n}\n',

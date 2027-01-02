@@ -1,4 +1,6 @@
-import type { Lesson, TopicId } from '../types';
+import type { CodeTest, Lesson, TopicId } from '../types';
+import { beCheck } from './be-kit';
+import { check, fail } from './proj-kit';
 
 /**
  * Lessons for: sec.sql-injection, sec.xss, sec.csrf, sec.input-validation, sec.file-upload-security, sec.headers.
@@ -11,12 +13,28 @@ import type { Lesson, TopicId } from '../types';
  * are modelled with plain objects and functions. Each lab says so.
  */
 
+/* Checks for the labs of this file. Each says in plain words what it found. */
+
+/** The CSRF lab: checkCsrf allows this request (code), or refuses it with 403. */
+const guard = (id: string, description: string, request: string, allowed: boolean, session = '{ userId: 7, csrfToken: "tok-123" }'): CodeTest =>
+  beCheck(id, description, `const r = checkCsrf(${request}, ${session}, "https://bank.example"); must(r !== undefined, "checkCsrf gave back undefined. Is there a return?"); ${allowed
+    ? 'must(r.ok === true, "The request was refused: " + show(r));'
+    : 'must(r.ok === false, "The request was let through: " + show(r)); same("The status", r.status, 403);'}`);
+
+/** The username lab: every one of these values (code) is refused. */
+const refuses = (id: string, description: string, values: string): CodeTest =>
+  beCheck(id, description, `for (const v of ${values}) { const r = validateUsername(v); must(r !== undefined, "validateUsername gave back undefined. Is there a return?"); must(r.ok === false, "validateUsername accepted " + show(v) + "."); }`);
+
+/** The download lab: this name (code) gets this status. */
+const answers = (id: string, description: string, name: string, status: number): CodeTest =>
+  beCheck(id, description, `same("The status", download(${name}).status, ${status});`);
+
 /* ================================================================== */
 /* sec.sql-injection                                                    */
 /* ================================================================== */
 
 const sqlInjection: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Predict how a query built by gluing text together changes when someone types a quote.' },
     { id: 'o2', text: 'Rewrite a query so the values travel separately, with placeholders such as $1.' },
@@ -49,7 +67,22 @@ const sqlInjection: Lesson = {
     {
       kind: 'text',
       heading: 'Gluing text makes a hole',
-      body: 'Your server often needs a value from the request inside a query. The tempting way is to glue the pieces together with `+`.\n\nIn SQL, a quote mark starts and ends a piece of text. So if the user types a quote, it ends your text early. Whatever they type after it is read as SQL: new conditions, comments, even new commands.\n\nThat is [[SQL injection]]. The user is no longer filling in a blank. They are rewriting your query.',
+      body: 'Your server often needs a value from the request inside a query. The tempting way is to glue the pieces together with `+`, or with `${ }` inside backticks. Both do the same.\n\nIn SQL, a quote mark starts and ends a piece of text. So if the user types a quote, it ends your text early. Whatever they type after it is read as SQL: new conditions, comments, even new commands.\n\nThat is [[SQL injection]]. The user is no longer filling in a blank. They are rewriting your query.',
+    },
+    {
+      kind: 'code',
+      heading: 'It goes wrong even without an attacker',
+      language: 'js',
+      code: `function findByName(name) {
+  return "SELECT * FROM users WHERE name = '" + name + "'";
+}
+
+console.log(findByName("Ada"));
+// SELECT * FROM users WHERE name = 'Ada'       as planned
+
+console.log(findByName("O'Brien"));
+// SELECT * FROM users WHERE name = 'O'Brien'   the text ends after the O`,
+      caption: 'For most names this works, so the mistake is easy to miss. Then Ms O\'Brien signs up. Her name ends the text early, and the database cannot make sense of the rest: Brien\'. It answers with an error. An attacker types something that does make sense.',
     },
     {
       kind: 'trace',
@@ -80,7 +113,7 @@ const sqlInjection: Lesson = {
     {
       kind: 'text',
       heading: 'The fix: send the values separately',
-      body: 'Write the query text with [[placeholder|placeholders]] where the values go. Then hand the values over in a separate list. This is a [[parameterised query]], also called a prepared statement.\n\nWith pg, the [[driver]] sends the two parts to the database separately. The database reads the text as SQL and works out the plan. Only then does it fill in the values, always as data. A quote in a value is just a character in the text being searched for. (A few drivers fill in the values themselves, with careful escaping. For you, the rule is the same.)\n\nIn the pg driver, placeholders are written `$1`, `$2` and so on. Many other drivers use `?` instead. The idea is the same.',
+      body: 'Write the query text with [[placeholder|placeholders]] where the values go. Then hand the values over in a separate list. This is a [[parameterised query]], also called a prepared statement.\n\nWith pg, the [[driver]] sends the two parts to the database separately. The database reads only the text as SQL. After that, it fills in the values, always as data. A quote in a value is just a character in the text being searched for. (A few drivers fill in the values themselves, with careful escaping. For you, the rule is the same.)\n\nIn the pg driver, placeholders are written `$1`, `$2` and so on. Many other drivers use `?` instead. The idea is the same.',
     },
     {
       kind: 'code',
@@ -127,7 +160,7 @@ const sqlInjection: Lesson = {
       kind: 'callout',
       tone: 'warning',
       title: 'Checking the input is not the fix',
-      body: 'Validation helps: an email field should look like an email. But many fields must allow quotes, such as a surname like O\'Brien. Escaping quotes by hand is easy to get wrong, and attackers know every trick that slips past. Use placeholders for every value, every time, even after validation.',
+      body: 'Validation helps: an email field should look like an email. But many fields must allow quotes, such as a surname like O\'Brien. Some people try to **escape** quotes by hand: they double each one, so that SQL reads it as an ordinary character. That is easy to get wrong. And a number needs no quote at all: `id = 1 OR 1=1`. Use placeholders for every value, every time, even after validation.',
     },
     {
       kind: 'text',
@@ -170,13 +203,13 @@ const sqlInjection: Lesson = {
       ],
       starterCode: '// A small model of preparing a query for a database driver.\n// The driver takes two things: the query text, and a list of values.\n// In the text, $1 stands for the first value and $2 for the second.\n//\n// 1. findUser(email) gives back:\n//    { text: "SELECT id, email FROM users WHERE email = $1", values: [email] }\n// 2. findNotes(ownerId, title) gives back:\n//    { text: "SELECT id, title FROM notes WHERE owner_id = $1 AND title = $2",\n//      values: [ownerId, title] }\n// 3. Never put anything the user typed into text.\n\nfunction findUser(email) {\n  // This glues the email into the text. Fix it.\n  return { text: "SELECT id, email FROM users WHERE email = \'" + email + "\'", values: [] };\n}\n\nfunction findNotes(ownerId, title) {\n  // your code here\n}\n\nconsole.log(findUser("ada@example.com"));\nconsole.log(findUser("\' OR \'1\'=\'1"));\n',
       tests: [
-        { id: 't1', description: 'findUser gives back the fixed text, with $1 where the email goes', assert: 'findUser("ada@example.com").text === "SELECT id, email FROM users WHERE email = $1"' },
-        { id: 't2', description: 'findUser puts the email, and only the email, in values', assert: 'JSON.stringify(findUser("ada@example.com").values) === JSON.stringify(["ada@example.com"])' },
-        { id: 't3', description: 'A typed quote does not change the text at all', assert: 'findUser("\' OR \'1\'=\'1").text === findUser("bob@example.com").text' },
-        { id: 't4', description: 'The odd input is kept whole, as one value', assert: 'findUser("\' OR \'1\'=\'1").values[0] === "\' OR \'1\'=\'1"' },
-        { id: 't5', description: 'findNotes gives back the fixed text with $1 and $2', assert: 'findNotes(7, "Shopping").text === "SELECT id, title FROM notes WHERE owner_id = $1 AND title = $2"' },
-        { id: 't6', description: 'findNotes lists the values in the same order as the placeholders', assert: 'JSON.stringify(findNotes(7, "Shopping").values) === JSON.stringify([7, "Shopping"])' },
-        { id: 't7', description: 'Nothing typed into the title ever reaches the text', assert: '!findNotes(7, "x\' OR \'1\'=\'1").text.includes("OR")' },
+        beCheck('t1', 'findUser gives back the fixed text, with $1 where the email goes', 'same("The text of findUser", findUser("ada@example.com").text, "SELECT id, email FROM users WHERE email = $1");'),
+        beCheck('t2', 'findUser puts the email, and only the email, in values', 'same("The list of values", findUser("ada@example.com").values, ["ada@example.com"]);'),
+        beCheck('t3', 'A typed quote does not change the text at all', 'const odd = findUser("\' OR \'1\'=\'1").text; must(odd === findUser("bob@example.com").text, "The typed quote is inside the query text: " + odd);'),
+        beCheck('t4', 'The odd input is kept whole, as one value', 'same("The first value", findUser("\' OR \'1\'=\'1").values[0], "\' OR \'1\'=\'1");'),
+        beCheck('t5', 'findNotes gives back the fixed text with $1 and $2', 'const q = findNotes(7, "Shopping"); must(q !== undefined, "findNotes gave back undefined. Is there a return?"); same("The text of findNotes", q.text, "SELECT id, title FROM notes WHERE owner_id = $1 AND title = $2");'),
+        beCheck('t6', 'findNotes lists the values in the same order as the placeholders', 'const q = findNotes(7, "Shopping"); must(q !== undefined, "findNotes gave back undefined. Is there a return?"); same("The list of values", q.values, [7, "Shopping"]);'),
+        beCheck('t7', 'Nothing typed into the title ever reaches the text', 'const q = findNotes(7, "x\' OR \'1\'=\'1"); must(q !== undefined, "findNotes gave back undefined. Is there a return?"); must(!q.text.includes("OR"), "The typed title is inside the query text: " + q.text);'),
       ],
       solution: 'function findUser(email) {\n  return { text: "SELECT id, email FROM users WHERE email = $1", values: [email] };\n}\n\nfunction findNotes(ownerId, title) {\n  return {\n    text: "SELECT id, title FROM notes WHERE owner_id = $1 AND title = $2",\n    values: [ownerId, title],\n  };\n}\n\nconsole.log(findUser("ada@example.com"));\nconsole.log(findUser("\' OR \'1\'=\'1"));\n',
       solutionAfterAttempts: 3,
@@ -205,12 +238,12 @@ const sqlInjection: Lesson = {
       ],
       buggyCode: '// A small model of the notes list route.\n// query:   the parsed query string, such as { sort: "title" }\n// ownerId: the signed-in user\'s id\n// Gives back the status, and the query it would send to the driver.\nfunction listNotes(query, ownerId) {\n  const sort = query.sort || "created_at";\n  const text = "SELECT id, title FROM notes WHERE owner_id = $1 ORDER BY " + sort;\n  return { status: 200, text, values: [ownerId] };\n}\n',
       tests: [
-        { id: 't1', description: 'sort=title gives 200, ORDER BY title, and the owner as $1', assert: '(() => { const r = listNotes({ sort: "title" }, 7); return r.status === 200 && r.text === "SELECT id, title FROM notes WHERE owner_id = $1 ORDER BY title" && JSON.stringify(r.values) === "[7]"; })()' },
-        { id: 't2', description: 'No sort at all sorts by created_at', assert: 'listNotes({}, 7).text === "SELECT id, title FROM notes WHERE owner_id = $1 ORDER BY created_at"' },
-        { id: 't3', description: 'An extra query in sort gets 400, and no query text is built', assert: '(() => { const r = listNotes({ sort: "(SELECT email FROM users LIMIT 1)" }, 7); return r.status === 400 && r.text === undefined; })()' },
-        { id: 't4', description: 'A second command after a semicolon gets 400', assert: 'listNotes({ sort: "title; DROP TABLE notes" }, 7).status === 400' },
-        { id: 't5', description: 'A repeated key (a list of values) gets 400', assert: 'listNotes({ sort: ["title", "created_at"] }, 7).status === 400' },
-        { id: 't6', description: 'created_at is still allowed by name', assert: 'listNotes({ sort: "created_at" }, 9).status === 200' },
+        beCheck('t1', 'sort=title gives 200, ORDER BY title, and the owner as $1', 'const r = listNotes({ sort: "title" }, 7); same("The status", r.status, 200); same("The text", r.text, "SELECT id, title FROM notes WHERE owner_id = $1 ORDER BY title"); same("The list of values", r.values, [7]);'),
+        beCheck('t2', 'No sort at all sorts by created_at', 'same("The text", listNotes({}, 7).text, "SELECT id, title FROM notes WHERE owner_id = $1 ORDER BY created_at");'),
+        beCheck('t3', 'An extra query in sort gets 400, and no query text is built', 'const r = listNotes({ sort: "(SELECT email FROM users LIMIT 1)" }, 7); same("The status", r.status, 400); must(r.text === undefined, "The answer still holds a query: " + r.text);'),
+        beCheck('t4', 'A second command after a semicolon gets 400', 'same("The status for a sort with a second command", listNotes({ sort: "title; DROP TABLE notes" }, 7).status, 400);'),
+        beCheck('t5', 'A repeated key (a list of values) gets 400', 'same("The status for a list of two names", listNotes({ sort: ["title", "created_at"] }, 7).status, 400);'),
+        beCheck('t6', 'created_at is still allowed by name', 'same("The status for created_at", listNotes({ sort: "created_at" }, 9).status, 200);'),
       ],
       rootCause: 'The sort value went straight from the request into the query text. Column names cannot be placeholders, so the server glued it in, and anything after ORDER BY was read as SQL.\n\nThe fix keeps an allow-list of the two real column names. The request may only pick one of them. Anything else, including a list from a repeated key, gets a 400 before any query is built.',
       solution: '// A small model of the notes list route.\nconst SORTABLE = ["created_at", "title"];\n\nfunction listNotes(query, ownerId) {\n  const sort = query.sort === undefined ? "created_at" : query.sort;\n  if (!SORTABLE.includes(sort)) {\n    return { status: 400, error: "sort must be created_at or title" };\n  }\n  const text = "SELECT id, title FROM notes WHERE owner_id = $1 ORDER BY " + sort;\n  return { status: 200, text, values: [ownerId] };\n}\n',
@@ -303,7 +336,7 @@ const sqlInjection: Lesson = {
 const XSS_LAB_DATA = 'const comments = [\n  { name: "Ada", text: "Lovely recipe!" },\n  { name: "Sam", text: "I used <b>twice</b> the garlic." },\n  { name: "Mallory", text: "<img src=\\"x\\" onerror=\\"document.querySelector(\'#title\').textContent = \'Hacked!\'\\">" },\n];\n';
 
 const xss: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain how text put into a page with innerHTML can run an attacker\'s script.' },
     { id: 'o2', text: 'Tell apart stored, reflected and DOM-based XSS from a short description.' },
@@ -341,6 +374,13 @@ const xss: Lesson = {
       body: 'You met `innerHTML` in the DOM lesson. It reads its text as HTML and builds real elements from it. That is fine for markup you wrote yourself.\n\nNow imagine a comment that says `<img src="x" onerror="...">`. Put it in with `innerHTML` and the browser builds a real picture element. The address x does not exist, so the picture fails to load. The browser then runs the script in the [[onerror attribute]].\n\nThat is [[XSS]]: the attacker\'s text became code in your page.',
     },
     {
+      kind: 'preview',
+      heading: 'The same comment, shown two ways',
+      intro: 'Sam typed a comment with a harmless tag in it. The first line went into the page as HTML. The second went in as text. In HTML, `&lt;` is the code that shows a < on the screen, and `&gt;` shows a >.',
+      html: `<p>As HTML: I used <b>twice</b> the garlic.</p>
+<p>As text: I used &lt;b&gt;twice&lt;/b&gt; the garlic.</p>`,
+    },
+    {
       kind: 'code',
       heading: 'One line decides',
       language: 'js',
@@ -367,6 +407,33 @@ const xss: Lesson = {
       body: 'For text, use `textContent`. It never builds tags, so nothing in the text can run.\n\nSometimes you must build HTML as a string. Then [[escape]] every piece of untrusted data first. Escaping swaps `<` for `&lt;`, `>` for `&gt;`, `&` for `&amp;` and quote marks for codes too. The browser shows the characters, and builds no tags.\n\nMany tools that build pages for you escape text by default. Learn how yours does it, and when it does not.',
     },
     {
+      kind: 'code',
+      heading: 'A bold word, built safely',
+      language: 'js',
+      code: `// typed holds the search word, whatever a stranger wrote
+const line = document.createElement("p");
+line.textContent = "You searched for: ";
+
+const word = document.createElement("strong");
+word.textContent = typed;   // text, never tags
+
+line.append(word);          // the bold word goes into the paragraph`,
+      caption: 'Do you need bold text? Then make the bold element yourself, and put the untrusted words in with textContent. You never have to glue tags and words together.',
+    },
+    {
+      kind: 'code',
+      heading: 'Swapping every copy of a character',
+      language: 'js',
+      code: `const text = "<b>Hi</b>";
+
+const step1 = text.replaceAll("<", "&lt;");
+console.log(step1);    // &lt;b>Hi&lt;/b>
+
+const step2 = step1.replaceAll(">", "&gt;");
+console.log(step2);    // &lt;b&gt;Hi&lt;/b&gt;`,
+      caption: '`replaceAll(a, b)` gives back a new text, in which every a became b. The next example does the same for five characters. It calls one replaceAll right after the other, without storing each step.',
+    },
+    {
       kind: 'trace',
       heading: 'Escaping, step by step',
       intro: 'A small model of escaping, in plain JavaScript. It only builds strings, so you can see what `innerHTML` would be handed.',
@@ -384,6 +451,18 @@ const xss: Lesson = {
       kind: 'text',
       heading: 'Where the text goes matters',
       body: 'Escaping is right for text between tags, and inside an attribute value in quotes. Some places need more care:\n\n- **Links.** An address can start with `javascript:`, which runs script when clicked. Only allow addresses that start with `https://` or `/`.\n- **Inside a `<script>` tag, or an on... attribute.** Never put untrusted data there. No simple escaping makes it safe.\n- **When some formatting must stay**, such as bold text in comments, [[sanitize]] the HTML. Use a well-tested library such as [[DOMPurify]]: `box.innerHTML = DOMPurify.sanitize(comment)`. Never write your own filter.',
+    },
+    {
+      kind: 'code',
+      heading: 'Checking how an address starts',
+      language: 'js',
+      code: `const typed = "javascript:steal()";
+console.log(typed.startsWith("https://"));          // false
+console.log(typed.startsWith("/"));                 // false: refuse this link
+
+console.log("/recipes/7".startsWith("/"));          // true: a page on your own site
+console.log("https://ada.example".startsWith("https://"));  // true`,
+      caption: '`startsWith` asks whether a text begins with another text. Only put an address into `href` if one of the two answers is true.',
     },
     {
       kind: 'callout',
@@ -419,6 +498,63 @@ const xss: Lesson = {
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'keep-it-text',
+      title: 'Warm-Up: Keep It Text',
+      brief: 'Write three small guards for text that strangers typed. They only build strings, so nothing can run here.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return text.replaceAll("<", "&lt;").replaceAll(">", "&gt;");`.',
+        'Job 2: `return "<li>" + escapeTags(text) + "</li>";`. Only the comment is escaped, not your own tags.',
+        'Job 3: `return address.startsWith("https://") || address.startsWith("/");`.',
+      ],
+      starterCode: `// 1. Swap every < for &lt; and every > for &gt;. Give back the new text.
+//    (For real pages, also swap & and both quote marks, as in the lesson.)
+function escapeTags(text) {
+  return text;
+}
+
+// 2. Build one list item. Repair it: the comment must be escaped first.
+function commentItem(text) {
+  return "<li>" + text + "</li>";
+}
+
+// 3. May this address go into a link? Give back true only
+//    if it starts with "https://" or with "/".
+function isSafeLink(address) {
+
+}
+
+// Try it:
+console.log(commentItem("I used <b>twice</b> the garlic."));
+console.log(isSafeLink("javascript:steal()"));
+`,
+      tests: [
+        beCheck('t1', 'escapeTags swaps every < and every >', 'gave("escapeTags(\\"<b>Hi</b>\\")", escapeTags("<b>Hi</b>"), "&lt;b&gt;Hi&lt;/b&gt;");'),
+        beCheck('t2', 'Text without tags stays as it is', 'gave("escapeTags(\\"Lovely recipe!\\")", escapeTags("Lovely recipe!"), "Lovely recipe!");'),
+        beCheck('t3', 'commentItem escapes the comment, but keeps its own li tags', 'gave("commentItem(\\"<i>Yum</i>\\")", commentItem("<i>Yum</i>"), "<li>&lt;i&gt;Yum&lt;/i&gt;</li>");'),
+        beCheck('t4', 'Links that start with https:// or / are allowed', 'for (const a of ["https://ada.example", "/recipes/7"]) gave("isSafeLink(" + show(a) + ")", isSafeLink(a), true);'),
+        beCheck('t5', 'A link that starts with javascript: is refused', 'gave("isSafeLink(\\"javascript:steal()\\")", isSafeLink("javascript:steal()"), false);'),
+      ],
+      solution: `function escapeTags(text) {
+  return text.replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
+function commentItem(text) {
+  return "<li>" + escapeTags(text) + "</li>";
+}
+
+function isSafeLink(address) {
+  return address.startsWith("https://") || address.startsWith("/");
+}
+
+console.log(commentItem("I used <b>twice</b> the garlic."));
+console.log(isSafeLink("javascript:steal()"));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'page',
       id: 'safe-comments',
       title: 'Pin Up the Comments Safely',
@@ -441,13 +577,13 @@ const xss: Lesson = {
         js: `// These comments came from the server. Anyone could have written them.\n${XSS_LAB_DATA}\nconst list = document.querySelector("#comments");\n\nfor (const c of comments) {\n  const li = document.createElement("li");\n\n  const who = document.createElement("strong");\n  who.textContent = c.name; // text, never tags\n\n  const words = document.createElement("span");\n  words.textContent = ": " + c.text; // text, never tags\n\n  li.append(who);\n  li.append(words);\n  list.append(li);\n}\n`,
       },
       tests: [
-        { id: 'three', description: 'All three comments are shown, one item each', assert: '$t.count("#comments > li") === 3' },
-        { id: 'names', description: 'Each name is in a strong element: Ada, Sam and Mallory', assert: '$t.all("#comments li strong").map((s) => s.textContent).join(",") === "Ada,Sam,Mallory"' },
-        { id: 'sam', description: 'Sam\'s comment shows <b>twice</b> as typed, angle brackets and all', assert: '$t.all("#comments > li")[1].textContent === "Sam: I used <b>twice</b> the garlic."' },
-        { id: 'no-img', description: 'Mallory\'s comment builds no picture element', assert: '$t.count("#comments img") === 0' },
-        { id: 'mallory', description: 'Mallory\'s comment is shown as the exact text she typed', assert: '$t.all("#comments > li")[2].textContent.includes("onerror=")' },
-        { id: 'heading', description: 'Even if a picture fails to load, the heading still says Comments', assert: '(() => { for (const img of $t.all("#comments img")) $t.fire(img, "error"); return $t.text("#title") === "Comments"; })()' },
-        { id: 'no-innerhtml', description: 'The script no longer sets innerHTML', assert: '!/\\.innerHTML\\s*=/.test($t.js)' },
+        check('three', 'All three comments are shown, one item each', `const n = $t.count("#comments > li"); ${fail('n !== 3', '"The list has " + n + " items. It should have 3."')}`),
+        check('names', 'Each name is in a strong element: Ada, Sam and Mallory', `const got = $t.all("#comments li strong").map((s) => s.textContent).join(","); ${fail('got !== "Ada,Sam,Mallory"', '"The strong elements hold: " + (got || "nothing")')}`),
+        check('sam', 'Sam\'s comment shows <b>twice</b> as typed, angle brackets and all', `const li = $t.all("#comments > li")[1]; ${fail('!li', '"There is no second comment."')} ${fail('li.textContent !== "Sam: I used <b>twice</b> the garlic."', '"The second comment shows: " + li.textContent')}`),
+        check('no-img', 'Mallory\'s comment builds no picture element', fail('$t.count("#comments img") > 0', '"There is a real picture element in the list. The comment became a tag."')),
+        check('mallory', 'Mallory\'s comment is shown as the exact text she typed', `const li = $t.all("#comments > li")[2]; ${fail('!li', '"There is no third comment."')} ${fail('!li.textContent.includes("onerror=")', '"The third comment shows: " + li.textContent')}`),
+        check('heading', 'Even if a picture fails to load, the heading still says Comments', `for (const img of $t.all("#comments img")) $t.fire(img, "error"); const got = $t.text("#title"); ${fail('got !== "Comments"', '"Script from a comment has run. The heading now says: " + got')}`),
+        check('no-innerhtml', 'The script no longer sets innerHTML', fail('/\\.innerHTML\\s*=/.test($t.js)', '"The script still has a line with innerHTML = ..."')),
       ],
       solutionAfterAttempts: 3,
     },
@@ -562,7 +698,7 @@ const xss: Lesson = {
 /* ================================================================== */
 
 const csrf: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain, step by step, how a page on another site can make your browser send a request with your cookies.' },
     { id: 'o2', text: 'Choose the right defences for a cookie-based site: SameSite, CSRF tokens and an Origin check.' },
@@ -635,7 +771,7 @@ const csrf: Lesson = {
     {
       kind: 'text',
       heading: 'Defence 1: SameSite cookies',
-      body: 'A session cookie marked `SameSite=Lax` is not sent with a POST form that another site submits. `SameSite=Strict` is not sent with any request another site starts, even a link click.\n\nChrome and Edge treat a cookie without SameSite as Lax. Other browsers may not, so always set it yourself. (Chrome still sends a cookie with no SameSite with another site\'s POST form, for two minutes after the cookie is set.) Two gaps remain. Lax still sends the cookie when someone follows a normal link, which is a GET. And SameSite treats every sub-site of example.com as the same site, so a hacked forum.example.com can still attack bank.example.com.',
+      body: 'The SameSite setting of a cookie says what happens when **another** site starts the request:\n\n- `SameSite=Lax`: the cookie is not sent with a POST form. It is still sent when somebody follows a normal link.\n- `SameSite=Strict`: the cookie is not sent at all, not even with a link.\n\nAlways set it yourself. Chrome and Edge treat a cookie without SameSite as Lax, but other browsers may not. And for the first two minutes, Chrome still sends such a cookie with another site\'s POST form.\n\nTwo gaps remain. With Lax, a followed link is a GET that carries the cookie. And every sub-site of example.com counts as the same site. So a hacked forum.example.com can still attack bank.example.com.',
     },
     {
       kind: 'text',
@@ -659,10 +795,29 @@ const csrf: Lesson = {
       heading: 'The server\'s checks for one request',
       intro: 'Follow the forged transfer through a server that checks properly.',
       stages: [
-        { name: 'Read the method', detail: 'GET only reads, so it needs no check. Every POST that changes something goes on.', view: 'POST /transfer  → check it' },
+        { name: 'Read the method', detail: 'GET only reads, so it needs no check. The same goes for HEAD, which asks for the headers of a page without its body. Every POST that changes something goes on.', view: 'POST /transfer  → check it' },
         { name: 'Check the Origin', detail: 'The Origin header says evil.example. The bank only accepts its own address.', view: 'Origin: https://evil.example\nexpected: https://bank.example  ✘' },
         { name: 'Check the token', detail: 'Had the Origin been missing, the token would decide. The forged form has none, so it would fail here too.', view: 'session token: Jx7rQ2mV9kTq4wLs8bNe\nform token:    (missing)            ✘' },
         { name: 'Refuse', detail: 'The server answers 403 Forbidden and moves no money.', view: '403 Forbidden' },
+      ],
+    },
+    {
+      kind: 'trace',
+      heading: 'When nothing equals nothing',
+      intro: 'Comparing the two tokens sounds easy. But watch what happens when both are missing. This session was made before the site had tokens.',
+      code: `const session = { userId: 7 };
+const body = { to: "99", amount: "500" };
+console.log(session.csrfToken);
+console.log(body.csrfToken);
+console.log(body.csrfToken === session.csrfToken);
+console.log(typeof session.csrfToken === "string");`,
+      steps: [
+        { line: 1, say: 'The session holds no token.', vars: { session: '{ userId: 7 }' } },
+        { line: 2, say: 'The forged form holds no token either.', vars: { session: '{ userId: 7 }', body: '{ to: "99", amount: "500" }' } },
+        { line: 3, say: 'Reading a property that is not there gives undefined.', out: 'undefined' },
+        { line: 4, say: 'The same here.', out: 'undefined' },
+        { line: 5, say: 'The two are equal! A check that only compares them would let the forged transfer through.', out: 'true' },
+        { line: 6, say: 'So first ask whether the session has a token at all. It has none, so the server refuses.', out: 'false' },
       ],
     },
     {
@@ -698,6 +853,67 @@ const csrf: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'three-questions',
+      title: 'Warm-Up: Three Questions at the Counter',
+      brief: 'Write the three questions a server asks about a request. In the next exercise you join them into one guard.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return method === "GET" || method === "HEAD";`.',
+        'Job 2: both must be true: `return origin !== undefined && origin !== ownOrigin;`.',
+        'Job 3: `return typeof kept === "string" && sent === kept;`.',
+      ],
+      starterCode: `// 1. Does this request only read? Give back true for the
+//    methods "GET" and "HEAD", and false for all others.
+function onlyReads(method) {
+
+}
+
+// 2. Did another site start the request?
+//    origin is the value of the Origin header, or undefined if it is missing.
+//    Give back true only if it is there, and is not ownOrigin.
+function fromAnotherSite(origin, ownOrigin) {
+
+}
+
+// 3. Does the token in the form fit the one the server kept?
+//    Give back true only if kept is a string, and sent is the same.
+function tokenFits(sent, kept) {
+
+}
+
+// Try it:
+console.log(onlyReads("POST"));
+console.log(fromAnotherSite("https://evil.example", "https://bank.example"));
+console.log(tokenFits(undefined, undefined));
+`,
+      tests: [
+        beCheck('t1', 'GET and HEAD only read, POST and DELETE do not', 'for (const m of ["GET", "HEAD"]) gave("onlyReads(" + show(m) + ")", onlyReads(m), true); for (const m of ["POST", "DELETE"]) gave("onlyReads(" + show(m) + ")", onlyReads(m), false);'),
+        beCheck('t2', 'evil.example is another site, bank.example is not', 'const own = "https://bank.example"; gave("fromAnotherSite for evil.example", fromAnotherSite("https://evil.example", own), true); gave("fromAnotherSite for the bank itself", fromAnotherSite(own, own), false);'),
+        beCheck('t3', 'A missing Origin header is no proof of another site', 'gave("fromAnotherSite with no Origin header", fromAnotherSite(undefined, "https://bank.example"), false);'),
+        beCheck('t4', 'Only the same token fits', 'gave("tokenFits for two equal tokens", tokenFits("tok-123", "tok-123"), true); gave("tokenFits for a guessed token", tokenFits("guess", "tok-123"), false);'),
+        beCheck('t5', 'When both tokens are missing, they do not fit', 'gave("tokenFits(undefined, undefined)", tokenFits(undefined, undefined), false);'),
+      ],
+      solution: `function onlyReads(method) {
+  return method === "GET" || method === "HEAD";
+}
+
+function fromAnotherSite(origin, ownOrigin) {
+  return origin !== undefined && origin !== ownOrigin;
+}
+
+function tokenFits(sent, kept) {
+  return typeof kept === "string" && sent === kept;
+}
+
+console.log(onlyReads("POST"));
+console.log(fromAnotherSite("https://evil.example", "https://bank.example"));
+console.log(tokenFits(undefined, undefined));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'csrf-guard',
       title: 'Guard the Transfer Button',
       brief: 'Write `checkCsrf(request, session, ownOrigin)`. It lets reading requests through, and refuses changing requests from other sites or without the right token. Requests and sessions are plain objects in this model.',
@@ -710,13 +926,13 @@ const csrf: Lesson = {
       ],
       starterCode: '// A small model of a server\'s CSRF check.\n// request: { method: "POST", headers: { origin: "https://bank.example" }, body: { csrfToken: "Jx7r..." } }\n//          (headers.origin may be missing)\n// session: what the server keeps for this visitor, such as { userId: 7, csrfToken: "Jx7r..." }\n// ownOrigin: this site\'s own address, such as "https://bank.example"\n//\n// Give back { ok: true } or { ok: false, status: 403, reason: "..." }.\n// 1. GET and HEAD only read, so give back { ok: true }.\n// 2. If headers.origin is there and is not ownOrigin, refuse.\n// 3. If the session has no csrfToken, refuse.\n// 4. If body.csrfToken is not the same as session.csrfToken, refuse.\n// 5. Otherwise give back { ok: true }.\nfunction checkCsrf(request, session, ownOrigin) {\n  // your code here\n  return { ok: true };\n}\n\nconst session = { userId: 7, csrfToken: "Jx7rQ2mV9kTq4wLs8bNe" };\nconsole.log(checkCsrf({ method: "POST", headers: { origin: "https://evil.example" }, body: {} }, session, "https://bank.example"));\n',
       tests: [
-        { id: 't1', description: 'A POST from the bank\'s own page, with the right token, is allowed', assert: 'checkCsrf({ method: "POST", headers: { origin: "https://bank.example" }, body: { csrfToken: "tok-123" } }, { userId: 7, csrfToken: "tok-123" }, "https://bank.example").ok === true' },
-        { id: 't2', description: 'A GET is allowed without any token', assert: 'checkCsrf({ method: "GET", headers: { origin: "https://evil.example" }, body: {} }, { userId: 7, csrfToken: "tok-123" }, "https://bank.example").ok === true' },
-        { id: 't3', description: 'A POST whose Origin is another site gets 403, even with the right token', assert: '(() => { const r = checkCsrf({ method: "POST", headers: { origin: "https://evil.example" }, body: { csrfToken: "tok-123" } }, { userId: 7, csrfToken: "tok-123" }, "https://bank.example"); return r.ok === false && r.status === 403; })()' },
-        { id: 't4', description: 'A POST with no token gets 403', assert: '(() => { const r = checkCsrf({ method: "POST", headers: { origin: "https://bank.example" }, body: {} }, { userId: 7, csrfToken: "tok-123" }, "https://bank.example"); return r.ok === false && r.status === 403; })()' },
-        { id: 't5', description: 'A POST with the wrong token gets 403', assert: 'checkCsrf({ method: "POST", headers: { origin: "https://bank.example" }, body: { csrfToken: "guess" } }, { userId: 7, csrfToken: "tok-123" }, "https://bank.example").status === 403' },
-        { id: 't6', description: 'A session without a token refuses a POST without a token (undefined must not match undefined)', assert: 'checkCsrf({ method: "POST", headers: {}, body: {} }, { userId: 7 }, "https://bank.example").ok === false' },
-        { id: 't7', description: 'A POST with no Origin header but the right token is allowed', assert: 'checkCsrf({ method: "POST", headers: {}, body: { csrfToken: "tok-123" } }, { userId: 7, csrfToken: "tok-123" }, "https://bank.example").ok === true' },
+        guard('t1', 'A POST from the bank\'s own page, with the right token, is allowed', '{ method: "POST", headers: { origin: "https://bank.example" }, body: { csrfToken: "tok-123" } }', true),
+        guard('t2', 'A GET is allowed without any token', '{ method: "GET", headers: { origin: "https://evil.example" }, body: {} }', true),
+        guard('t3', 'A POST whose Origin is another site gets 403, even with the right token', '{ method: "POST", headers: { origin: "https://evil.example" }, body: { csrfToken: "tok-123" } }', false),
+        guard('t4', 'A POST with no token gets 403', '{ method: "POST", headers: { origin: "https://bank.example" }, body: {} }', false),
+        guard('t5', 'A POST with the wrong token gets 403', '{ method: "POST", headers: { origin: "https://bank.example" }, body: { csrfToken: "guess" } }', false),
+        guard('t6', 'A session without a token refuses a POST without a token (undefined must not match undefined)', '{ method: "POST", headers: {}, body: {} }', false, '{ userId: 7 }'),
+        guard('t7', 'A POST with no Origin header but the right token is allowed', '{ method: "POST", headers: {}, body: { csrfToken: "tok-123" } }', true),
       ],
       solution: 'function checkCsrf(request, session, ownOrigin) {\n  // 1. Reading requests change nothing.\n  if (request.method === "GET" || request.method === "HEAD") {\n    return { ok: true };\n  }\n  // 2. A request started by another site.\n  const origin = request.headers.origin;\n  if (origin !== undefined && origin !== ownOrigin) {\n    return { ok: false, status: 403, reason: "wrong origin" };\n  }\n  // 3. No token kept for this session: nothing to compare with.\n  if (typeof session.csrfToken !== "string" || session.csrfToken === "") {\n    return { ok: false, status: 403, reason: "no token in session" };\n  }\n  // 4. The token must match exactly.\n  if (request.body.csrfToken !== session.csrfToken) {\n    return { ok: false, status: 403, reason: "bad token" };\n  }\n  return { ok: true };\n}\n\nconst session = { userId: 7, csrfToken: "Jx7rQ2mV9kTq4wLs8bNe" };\nconsole.log(checkCsrf({ method: "POST", headers: { origin: "https://evil.example" }, body: {} }, session, "https://bank.example"));\n',
       solutionAfterAttempts: 3,
@@ -813,7 +1029,7 @@ const csrf: Lesson = {
 /* ================================================================== */
 
 const inputValidation: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain why an allow-list of good values is safer than a deny-list of bad ones.' },
     { id: 'o2', text: 'Canonicalise text before checking it: normalize, trim, lower-case, and decode only once.' },
@@ -892,9 +1108,45 @@ const inputValidation: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'Two patterns at work',
+      language: 'js',
+      code: `const username = /^[a-z0-9_]{3,20}$/;
+console.log(username.test("ada_99"));         // true
+console.log(username.test("ab"));             // false: too short
+console.log(username.test("ada lovelace"));   // false: a space is not in the set
+
+const picture = /^[a-z]+\\.(png|jpg)$/;
+console.log(picture.test("cat.png"));         // true
+console.log(picture.test("cat.exe"));         // false
+console.log(picture.test("../cat.png"));      // false: it starts with dots`,
+      caption: 'Three new signs in the second pattern. `+` means one or more. A dot alone stands for any character, so `\\.` means a real dot. `(png|jpg)` means either png or jpg.',
+    },
+    {
       kind: 'text',
       heading: 'Decode once, then check',
       body: 'Addresses arrive [[percent-encoding|percent-encoded]]. Express decodes the query string once for you, so `%2e` arrives as a dot.\n\nNever decode a second time after your checks. An attacker can encode twice: `%252e` becomes `%2e` after the first decoding, which passes a check for dots. A second decoding then turns it into a dot, after the check has already said yes.\n\nThe rule: get the value into its final form first. Check that form. Then use exactly what you checked.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Decoded twice',
+      intro: '`decodeURIComponent` turns percent codes back into characters. In a path, `../` means "one folder up", so a server that reads files must refuse it. %25 is the code for the % sign itself.',
+      code: `const sent = "%252e%252e%252f";
+const once = decodeURIComponent(sent);
+console.log(once);
+console.log(once.includes("../"));
+const twice = decodeURIComponent(once);
+console.log(twice);
+console.log(twice.includes("../"));`,
+      steps: [
+        { line: 1, say: 'Somebody encoded the text ../ twice before sending it.', vars: { sent: '"%252e%252e%252f"' } },
+        { line: 2, say: 'Express decodes once. Each %25 becomes a %.', vars: { sent: '"%252e%252e%252f"', once: '"%2e%2e%2f"' } },
+        { line: 3, say: 'The text still looks odd, but harmless.', vars: { once: '"%2e%2e%2f"' }, out: '%2e%2e%2f' },
+        { line: 4, say: 'The check looks for ../ and finds nothing. It lets the text through.', vars: { once: '"%2e%2e%2f"' }, out: 'false' },
+        { line: 5, say: 'Now careless code decodes again, after the check.', vars: { once: '"%2e%2e%2f"', twice: '"../"' } },
+        { line: 6, say: 'The dangerous text has appeared.', vars: { twice: '"../"' }, out: '../' },
+        { line: 7, say: 'A check at this point would have caught it. The repair is simple: never decode again, and check the value that you use.', vars: { twice: '"../"' }, out: 'true' },
+      ],
     },
     {
       kind: 'steps',
@@ -954,6 +1206,68 @@ const inputValidation: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'plain-checks',
+      title: 'Warm-Up: Standard Form, List, Limit',
+      brief: 'Three short jobs: put text into one standard form, check it against an allow-list, and limit a number.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return text.trim().toLowerCase();`.',
+        'Job 2: `return COLOURS.includes(standardForm(text));`.',
+        'Job 3: `return Number.isInteger(n) && n >= 1 && n <= 10;`.',
+      ],
+      starterCode: `const COLOURS = ["red", "green", "blue"];   // the allow-list
+
+// 1. Give back the text without spaces at its ends, in small letters.
+function standardForm(text) {
+
+}
+
+// 2. Is this colour allowed? Put it into its standard form first,
+//    then ask the allow-list. Give back true or false.
+function isAllowedColour(text) {
+
+}
+
+// 3. Is n a whole number from 1 to 10? Give back true or false.
+function isQuantity(n) {
+
+}
+
+// Try it:
+console.log(standardForm("  GREEN "));
+console.log(isAllowedColour("  GREEN "), isAllowedColour("pink"));
+console.log(isQuantity(3), isQuantity(2.5));
+`,
+      tests: [
+        beCheck('t1', 'standardForm removes the outer spaces and the capitals', 'gave("standardForm(\\"  GREEN \\")", standardForm("  GREEN "), "green");'),
+        beCheck('t2', 'Red is allowed, however it is written', 'for (const c of ["red", "Red", " RED "]) gave("isAllowedColour(" + show(c) + ")", isAllowedColour(c), true);'),
+        beCheck('t3', 'A colour that is not on the list is refused', 'for (const c of ["pink", "", "redd"]) gave("isAllowedColour(" + show(c) + ")", isAllowedColour(c), false);'),
+        beCheck('t4', '1 and 10 are allowed quantities', 'for (const n of [1, 10]) gave("isQuantity(" + n + ")", isQuantity(n), true);'),
+        beCheck('t5', '0, 11, 2.5, NaN and the text "3" are refused', 'for (const n of [0, 11, 2.5, NaN, "3"]) gave("isQuantity(" + show(n) + ")", isQuantity(n), false);'),
+      ],
+      solution: `const COLOURS = ["red", "green", "blue"];   // the allow-list
+
+function standardForm(text) {
+  return text.trim().toLowerCase();
+}
+
+function isAllowedColour(text) {
+  return COLOURS.includes(standardForm(text));
+}
+
+function isQuantity(n) {
+  return Number.isInteger(n) && n >= 1 && n <= 10;
+}
+
+console.log(standardForm("  GREEN "));
+console.log(isAllowedColour("  GREEN "), isAllowedColour("pink"));
+console.log(isQuantity(3), isQuantity(2.5));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'username-lab',
       title: 'One Name, One Spelling',
       brief: 'Write `canonicalUsername` and `validateUsername`. Replace the deny-list on raw text with canonicalising and an allow-list.',
@@ -967,14 +1281,14 @@ const inputValidation: Lesson = {
       ],
       starterCode: '// 1. canonicalUsername(raw): one standard form for a username.\n//    normalize("NFKC"), then trim the spaces at both ends, then lower-case.\n// 2. validateUsername(raw): give back { ok: true, value } or { ok: false, error }.\n//    a. raw must be a string of at most 100 characters. Refuse giant input first.\n//    b. Canonicalise it.\n//    c. It must match /^[a-z0-9_]{3,20}$/ (3 to 20 of a-z, 0-9 and _).\n//    d. It must not be one of the reserved names.\n//    e. value is the canonical name.\nconst RESERVED = ["admin", "root", "support"];\n\nfunction canonicalUsername(raw) {\n  // your code here\n  return raw;\n}\n\nfunction validateUsername(raw) {\n  // This only checks a deny-list, on the raw text. Replace it.\n  if (RESERVED.includes(raw)) {\n    return { ok: false, error: "is reserved" };\n  }\n  return { ok: true, value: raw };\n}\n\nconsole.log(validateUsername("  Ada_Lovelace "));\nconsole.log(validateUsername("ＡＤＭＩＮ"));\n',
       tests: [
-        { id: 't1', description: 'canonicalUsername turns "  ＡＤＡ " into "ada"', assert: 'canonicalUsername("  ＡＤＡ ") === "ada"' },
-        { id: 't2', description: 'A good name is accepted in its canonical form', assert: '(() => { const r = validateUsername("  Ada_Lovelace "); return r.ok === true && r.value === "ada_lovelace"; })()' },
-        { id: 't3', description: 'Admin, ADMIN with a space, and wide ａｄｍｉｎ are all refused as reserved', assert: '["Admin", "ADMIN ", "ａｄｍｉｎ", "Root"].every((n) => validateUsername(n).ok === false)' },
-        { id: 't4', description: 'Spaces inside the name and other symbols are refused', assert: 'validateUsername("ada lovelace").ok === false && validateUsername("ada!").ok === false' },
-        { id: 't5', description: 'A look-alike letter from another alphabet is refused by the allow-list', assert: 'validateUsername("\\u0430dmin").ok === false' },
-        { id: 't6', description: '3 to 20 characters: "ab" and 21 letters fail, 20 letters pass', assert: 'validateUsername("ab").ok === false && validateUsername("a".repeat(21)).ok === false && validateUsername("a".repeat(20)).ok === true' },
-        { id: 't7', description: 'A list, a number or null is refused without crashing', assert: '[["ada"], 42, null].every((v) => validateUsername(v).ok === false)' },
-        { id: 't8', description: 'Giant input is refused', assert: 'validateUsername("a".repeat(100000)).ok === false' },
+        beCheck('t1', 'canonicalUsername turns "  ＡＤＡ " into "ada"', 'gave("canonicalUsername(\\"  ＡＤＡ \\")", canonicalUsername("  ＡＤＡ "), "ada");'),
+        beCheck('t2', 'A good name is accepted in its canonical form', 'const r = validateUsername("  Ada_Lovelace "); must(r !== undefined, "validateUsername gave back undefined. Is there a return?"); must(r.ok === true, "The name was refused: " + show(r)); same("The value", r.value, "ada_lovelace");'),
+        refuses('t3', 'Admin, ADMIN with a space, and wide ａｄｍｉｎ are all refused as reserved', '["Admin", "ADMIN ", "ａｄｍｉｎ", "Root"]'),
+        refuses('t4', 'Spaces inside the name and other symbols are refused', '["ada lovelace", "ada!"]'),
+        refuses('t5', 'A look-alike letter from another alphabet is refused by the allow-list', '["\\u0430dmin"]'),
+        beCheck('t6', '3 to 20 characters: "ab" and 21 letters fail, 20 letters pass', 'const ok = (n) => validateUsername("a".repeat(n)).ok; gave("For a name of 2 letters, ok", ok(2), false); gave("For a name of 21 letters, ok", ok(21), false); gave("For a name of 20 letters, ok", ok(20), true);'),
+        refuses('t7', 'A list, a number or null is refused without crashing', '[["ada"], 42, null]'),
+        beCheck('t8', 'Giant input is refused', 'gave("For a name of 100000 letters, ok", validateUsername("a".repeat(100000)).ok, false);'),
       ],
       solution: 'const RESERVED = ["admin", "root", "support"];\n\nfunction canonicalUsername(raw) {\n  return raw.normalize("NFKC").trim().toLowerCase();\n}\n\nfunction validateUsername(raw) {\n  if (typeof raw !== "string" || raw.length > 100) {\n    return { ok: false, error: "must be text of at most 100 characters" };\n  }\n  const name = canonicalUsername(raw);\n  if (!/^[a-z0-9_]{3,20}$/.test(name)) {\n    return { ok: false, error: "use 3 to 20 letters, digits or _" };\n  }\n  if (RESERVED.includes(name)) {\n    return { ok: false, error: "is reserved" };\n  }\n  return { ok: true, value: name };\n}\n\nconsole.log(validateUsername("  Ada_Lovelace "));\nconsole.log(validateUsername("ＡＤＭＩＮ"));\n',
       solutionAfterAttempts: 3,
@@ -1004,13 +1318,13 @@ const inputValidation: Lesson = {
       ],
       buggyCode: '// A small model of a download route: GET /files?name=report.pdf\n// name: req.query.name. Express has ALREADY decoded the address once.\n// Gives back the status, and the path the server would read.\nfunction download(name) {\n  if (typeof name !== "string" || name.includes("../")) {\n    return { status: 400 };\n  }\n  const real = decodeURIComponent(name); // decode again, "to be safe"\n  return { status: 200, path: "/srv/files/" + real };\n}\n',
       tests: [
-        { id: 't1', description: 'report.pdf gives 200 and the path /srv/files/report.pdf', assert: '(() => { const r = download("report.pdf"); return r.status === 200 && r.path === "/srv/files/report.pdf"; })()' },
-        { id: 't2', description: 'A name with digits, _ and - is fine: notes_2024-01.txt', assert: 'download("notes_2024-01.txt").status === 200' },
-        { id: 't3', description: 'The twice-encoded %2e%2e%2fsecret.txt gets 400', assert: 'download("%2e%2e%2fsecret.txt").status === 400' },
-        { id: 't4', description: 'A plain ../secret.txt still gets 400', assert: 'download("../secret.txt").status === 400' },
-        { id: 't5', description: 'A Windows-style ..\\secret.txt gets 400', assert: 'download("..\\\\secret.txt").status === 400' },
-        { id: 't6', description: 'A list instead of text gets 400', assert: 'download(["report.pdf"]).status === 400' },
-        { id: 't7', description: 'Encoded letters are never decoded again: %72eport.pdf gets 400', assert: 'download("%72eport.pdf").status === 400' },
+        beCheck('t1', 'report.pdf gives 200 and the path /srv/files/report.pdf', 'const r = download("report.pdf"); same("The status", r.status, 200); same("The path", r.path, "/srv/files/report.pdf");'),
+        answers('t2', 'A name with digits, _ and - is fine: notes_2024-01.txt', '"notes_2024-01.txt"', 200),
+        answers('t3', 'The twice-encoded %2e%2e%2fsecret.txt gets 400', '"%2e%2e%2fsecret.txt"', 400),
+        answers('t4', 'A plain ../secret.txt still gets 400', '"../secret.txt"', 400),
+        answers('t5', 'A Windows-style ..\\secret.txt gets 400', '"..\\\\secret.txt"', 400),
+        answers('t6', 'A list instead of text gets 400', '["report.pdf"]', 400),
+        answers('t7', 'Encoded letters are never decoded again: %72eport.pdf gets 400', '"%72eport.pdf"', 400),
       ],
       rootCause: 'The route checked the name, then decoded it a second time. The attacker encoded the dots and slash twice. Express decoded once, giving %2e%2e%2f, which has no ../ in it, so the check passed. The second decoding then turned it into ../ after the check.\n\nThe fix removes the second decoding and swaps the deny-list for an allow-list. Only names made of a-z, digits, _ and -, ending in .pdf or .txt, are accepted. No dots-and-slashes trick, in any encoding, matches that.',
       solution: '// A small model of a download route: GET /files?name=report.pdf\n// name: req.query.name. Express has ALREADY decoded the address once.\nconst SAFE_NAME = /^[a-z0-9_-]{1,50}\\.(pdf|txt)$/;\n\nfunction download(name) {\n  // Check the final value against an allow-list, and never decode it again.\n  if (typeof name !== "string" || !SAFE_NAME.test(name)) {\n    return { status: 400 };\n  }\n  return { status: 200, path: "/srv/files/" + name };\n}\n',
@@ -1101,7 +1415,7 @@ const inputValidation: Lesson = {
 /* ================================================================== */
 
 const fileUploadSecurity: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'List what can go wrong when a server keeps files from strangers, and which control stops each threat.' },
     { id: 'o2', text: 'Check a file\'s real type from its magic bytes, against an allow-list.' },
@@ -1114,6 +1428,7 @@ const fileUploadSecurity: Lesson = {
     { term: 'magic bytes', plain: 'The first few bytes of a file, which most formats fix. Every PNG picture starts with the same 8 bytes.', concept: 'path-traversal' },
     { term: 'hexadecimal', plain: 'A way of writing numbers with 16 digits: 0 to 9, then A to F. Bytes are usually shown this way: FF is 255. In JavaScript, write 0xff.' },
     { term: 'allow-list', plain: 'A short list of the only values you accept. Anything that is not on it is refused.', concept: 'allow-list' },
+    { term: 'regular expression', plain: 'A small pattern for text, written between slashes. `pattern.test(text)` gives back true when the text fits it.' },
     { term: 'path traversal', plain: 'Using ../ in a file name to climb out of the folder a server meant to use, and read or write files elsewhere.', concept: 'path-traversal' },
     { term: 'HTML', plain: 'The language web pages are written in. An HTML file can carry scripts that run when a browser opens it.', concept: 'html-css' },
     { term: 'XSS', plain: 'Cross-site scripting: an attacker gets their own script to run inside your site\'s pages, with your site\'s powers.', concept: 'xss' },
@@ -1150,6 +1465,16 @@ const fileUploadSecurity: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'One number, two ways to write it',
+      language: 'js',
+      code: `console.log(0x0a);           // 10
+console.log(0x50);           // 80
+console.log(0xff);           // 255
+console.log(0x50 === 80);    // true`,
+      caption: '`0x` in front says: this number is in hexadecimal. A letter stands for a digit above 9: a is 10, and f is 15. The first digit counts sixteens, so 0x50 is 5 × 16 = 80. You do not have to work this out yourself. Just copy the bytes from the table below.',
+    },
+    {
+      kind: 'code',
       heading: 'The first bytes of some common formats',
       language: 'text',
       code: 'PNG   89 50 4E 47 0D 0A 1A 0A   (the second to fourth bytes spell PNG)\nJPEG  FF D8 FF\nPDF   25 50 44 46 2D            (the text %PDF-)\nGIF   47 49 46 38               (the text GIF8)\nZIP   50 4B 03 04               (PK, which is also how .docx starts)\nHTML  no magic bytes at all     (often < followed by letters)',
@@ -1178,6 +1503,22 @@ const fileUploadSecurity: Lesson = {
       kind: 'text',
       heading: 'Never trust the name',
       body: 'The file name comes from the sender. A name such as `../../etc/passwd` tries [[path traversal]]: each `../` climbs one folder up, out of your upload folder. On Windows, a backslash `\\` separates folders too.\n\nSo do not build a path from the name at all. Save each file under a random id your code makes, with an ending from your own allow-list. Keep the original name only to show it back to the user, after refusing names that hold slashes or `..`.',
+    },
+    {
+      kind: 'code',
+      heading: 'Only ordinary characters in a name',
+      language: 'js',
+      code: `const ordinary = /^[A-Za-z0-9._ -]+$/;
+
+console.log(ordinary.test("Holiday photo_2.png"));   // true
+console.log(ordinary.test("<img>.png"));             // false
+console.log(ordinary.test("photos/me.png"));         // false
+console.log(ordinary.test("..png"));                 // true: dots are allowed
+
+const windowsName = "photos\\\\me.png";
+console.log(windowsName);                            // photos\\me.png
+console.log(windowsName.includes("\\\\"));             // true`,
+      caption: 'The line between the slashes is a [[regular expression]]. `^` is the start and `$` is the end of the text. Between `[` and `]` stand all the characters you allow, and `+` means one or more of them. Two dots pass, so look for ".." separately. In a string, a backslash is written twice: `"\\\\"` is one backslash.',
     },
     {
       kind: 'text',
@@ -1239,6 +1580,68 @@ const fileUploadSecurity: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'bytes-and-labels',
+      title: 'Warm-Up: Bytes, Not Labels',
+      brief: 'Write three small upload checks: look at the first bytes, pick the ending yourself, and make the name on disk.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46;`.',
+        'Job 2: `if (type === "image/png") return ".png";`, the same for JPEG, and `return null;` at the end.',
+        'Job 3: `return id + endingFor(type);`.',
+      ],
+      starterCode: `// 1. Does this file start like a GIF? Its first three bytes
+//    must be 0x47, 0x49 and 0x46. Give back true or false.
+//    bytes is an array of numbers.
+function startsLikeGif(bytes) {
+
+}
+
+// 2. The ending comes from your own list, never from the sender's name.
+//    "image/png" gives ".png", and "image/jpeg" gives ".jpg".
+//    Any other type gives null.
+function endingFor(type) {
+
+}
+
+// 3. Repair this: it still uses the name that the sender wrote.
+//    Use the id, followed by the ending for the type.
+function nameOnDisk(id, type, sentName) {
+  return sentName;
+}
+
+// Try it:
+console.log(startsLikeGif([0x47, 0x49, 0x46, 0x38]));
+console.log(nameOnDisk("7c9e41d2", "image/png", "../../server.js"));
+`,
+      tests: [
+        beCheck('t1', 'A GIF is recognised by its first bytes', 'gave("startsLikeGif for a GIF", startsLikeGif([0x47, 0x49, 0x46, 0x38, 0x39]), true);'),
+        beCheck('t2', 'A web page, a nearly-GIF and an empty file are not GIFs', 'gave("startsLikeGif for a web page", startsLikeGif([0x3c, 0x68, 0x74]), false); gave("startsLikeGif when only the third byte is different", startsLikeGif([0x47, 0x49, 0x00]), false); gave("startsLikeGif for an empty file", startsLikeGif([]), false);'),
+        beCheck('t3', 'PNG and JPEG get their endings', 'gave("endingFor(\\"image/png\\")", endingFor("image/png"), ".png"); gave("endingFor(\\"image/jpeg\\")", endingFor("image/jpeg"), ".jpg");'),
+        beCheck('t4', 'A type that is not on the list gives null', 'gave("endingFor(\\"text/html\\")", endingFor("text/html"), null);'),
+        beCheck('t5', 'The name on disk is the id and the right ending', 'gave("nameOnDisk", nameOnDisk("7c9e41d2", "image/png", "../../server.js"), "7c9e41d2.png"); gave("nameOnDisk for a JPEG", nameOnDisk("a1", "image/jpeg", "me.png"), "a1.jpg");'),
+      ],
+      solution: `function startsLikeGif(bytes) {
+  return bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46;
+}
+
+function endingFor(type) {
+  if (type === "image/png") return ".png";
+  if (type === "image/jpeg") return ".jpg";
+  return null;
+}
+
+function nameOnDisk(id, type, sentName) {
+  return id + endingFor(type);
+}
+
+console.log(startsLikeGif([0x47, 0x49, 0x46, 0x38]));
+console.log(nameOnDisk("7c9e41d2", "image/png", "../../server.js"));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'sniff-lab',
       title: 'Open the Crate',
       brief: 'Write `sniffType(bytes)`, which finds a file\'s real type from its magic bytes, and `safeName(name)`, which refuses names that try path traversal.',
@@ -1252,16 +1655,16 @@ const fileUploadSecurity: Lesson = {
       ],
       starterCode: '// A small model of two upload checks. bytes is an array of numbers, 0 to 255.\n// The magic bytes on your allow-list:\nconst PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];\nconst JPEG = [0xff, 0xd8, 0xff];\nconst PDF = [0x25, 0x50, 0x44, 0x46, 0x2d]; // "%PDF-"\n\n// 1. sniffType(bytes): give back "image/png", "image/jpeg" or "application/pdf"\n//    when bytes starts with those magic bytes. Anything else: null.\nfunction sniffType(bytes) {\n  // your code here\n  return null;\n}\n\n// 2. safeName(name): the name to show the user, or null to refuse it.\n//    Refuse anything that is not a string, is empty or is over 100 characters.\n//    Refuse names that include "/", "\\\\" or "..".\n//    Allow only letters, digits, dots, spaces, _ and -.\nfunction safeName(name) {\n  // your code here\n  return name;\n}\n\nconsole.log(sniffType([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]));\nconsole.log(safeName("../../etc/passwd"));\n',
       tests: [
-        { id: 't1', description: 'PNG bytes give "image/png"', assert: 'sniffType([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]) === "image/png"' },
-        { id: 't2', description: 'JPEG bytes give "image/jpeg"', assert: 'sniffType([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]) === "image/jpeg"' },
-        { id: 't3', description: 'PDF bytes give "application/pdf"', assert: 'sniffType([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]) === "application/pdf"' },
-        { id: 't4', description: 'A web page ("<html") gives null, whatever it is called', assert: 'sniffType([0x3c, 0x68, 0x74, 0x6d, 0x6c, 0x3e]) === null' },
-        { id: 't5', description: 'A GIF is not on the allow-list, so it gives null', assert: 'sniffType([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]) === null' },
-        { id: 't6', description: 'A file shorter than the magic bytes gives null', assert: 'sniffType([0x89, 0x50]) === null && sniffType([]) === null' },
-        { id: 't7', description: 'safeName keeps an ordinary name: "Holiday photo_2.png"', assert: 'safeName("Holiday photo_2.png") === "Holiday photo_2.png"' },
-        { id: 't8', description: 'safeName refuses ../ and ..\\ and slashes', assert: '["../../etc/passwd", "..\\\\..\\\\boot.ini", "a/b.png", "photos\\\\me.png"].every((n) => safeName(n) === null)' },
-        { id: 't9', description: 'safeName refuses empty, overlong and non-text names', assert: 'safeName("") === null && safeName("a".repeat(101)) === null && safeName(42) === null' },
-        { id: 't10', description: 'safeName refuses names with other symbols, such as <', assert: 'safeName("<img>.png") === null' },
+        beCheck('t1', 'PNG bytes give "image/png"', 'gave("sniffType for a PNG", sniffType([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]), "image/png");'),
+        beCheck('t2', 'JPEG bytes give "image/jpeg"', 'gave("sniffType for a JPEG", sniffType([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]), "image/jpeg");'),
+        beCheck('t3', 'PDF bytes give "application/pdf"', 'gave("sniffType for a PDF", sniffType([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]), "application/pdf");'),
+        beCheck('t4', 'A web page ("<html") gives null, whatever it is called', 'gave("sniffType for a web page", sniffType([0x3c, 0x68, 0x74, 0x6d, 0x6c, 0x3e]), null);'),
+        beCheck('t5', 'A GIF is not on the allow-list, so it gives null', 'gave("sniffType for a GIF", sniffType([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]), null);'),
+        beCheck('t6', 'A file shorter than the magic bytes gives null', 'gave("sniffType for a file of 2 bytes", sniffType([0x89, 0x50]), null); gave("sniffType for an empty file", sniffType([]), null);'),
+        beCheck('t7', 'safeName keeps an ordinary name: "Holiday photo_2.png"', 'gave("safeName(\\"Holiday photo_2.png\\")", safeName("Holiday photo_2.png"), "Holiday photo_2.png");'),
+        beCheck('t8', 'safeName refuses ../ and ..\\ and slashes', 'for (const n of ["../../etc/passwd", "..\\\\..\\\\boot.ini", "a/b.png", "photos\\\\me.png"]) gave("safeName for the name " + n, safeName(n), null);'),
+        beCheck('t9', 'safeName refuses empty, overlong and non-text names', 'gave("safeName for an empty name", safeName(""), null); gave("safeName for a name of 101 letters", safeName("a".repeat(101)), null); gave("safeName(42)", safeName(42), null);'),
+        beCheck('t10', 'safeName refuses names with other symbols, such as <', 'gave("safeName(\\"<img>.png\\")", safeName("<img>.png"), null);'),
       ],
       solution: 'const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];\nconst JPEG = [0xff, 0xd8, 0xff];\nconst PDF = [0x25, 0x50, 0x44, 0x46, 0x2d]; // "%PDF-"\n\nfunction startsWith(bytes, magic) {\n  for (let i = 0; i < magic.length; i++) {\n    if (bytes[i] !== magic[i]) return false;\n  }\n  return true;\n}\n\nfunction sniffType(bytes) {\n  if (startsWith(bytes, PNG)) return "image/png";\n  if (startsWith(bytes, JPEG)) return "image/jpeg";\n  if (startsWith(bytes, PDF)) return "application/pdf";\n  return null;\n}\n\nfunction safeName(name) {\n  if (typeof name !== "string" || name.length === 0 || name.length > 100) return null;\n  if (name.includes("/") || name.includes("\\\\") || name.includes("..")) return null;\n  if (!/^[A-Za-z0-9._ -]+$/.test(name)) return null;\n  return name;\n}\n\nconsole.log(sniffType([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]));\nconsole.log(safeName("../../etc/passwd"));\n',
       solutionAfterAttempts: 3,
@@ -1358,7 +1761,7 @@ const fileUploadSecurity: Lesson = {
 const QUIZ_CSP = "Content-Security-Policy: default-src 'self'; script-src 'self' https://cdn.example.com";
 
 const securityHeaders: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Read a Content-Security-Policy and predict which scripts and pictures the browser allows.' },
     { id: 'o2', text: 'Explain what Strict-Transport-Security does, and why it cannot protect the very first visit without the preload list.' },
@@ -1411,6 +1814,28 @@ const securityHeaders: Lesson = {
       kind: 'text',
       heading: 'Content-Security-Policy: where things may come from',
       body: 'A [[Content-Security-Policy]] is a list of [[directive|directives]], split by semicolons. Each directive names a kind of thing, then the places it may come from.\n\n- `script-src` is for scripts, `img-src` for pictures, `style-src` for styles.\n- `default-src` is the fallback for every kind that has no directive of its own.\n- `\'self\'` means your own site: the same scheme, host and port as the page.\n- `https://cdn.example.com` allows one other site.\n- `\'none\'` allows nothing at all.\n\nThe quotes matter. `\'self\'` and `\'none\'` are always written in single quotes. Addresses are written without them.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Asking the policy',
+      intro: 'A small model of the browser. The policy is an object: each directive has a list of allowed places. The names hold a dash, so they stand in quotes, and we read them with square brackets.',
+      code: `const policy = {
+  "default-src": ["'self'"],
+  "script-src": ["'self'", "https://cdn.example.com"],
+};
+const scripts = policy["script-src"];
+console.log(scripts.includes("https://cdn.example.com"));
+console.log(scripts.includes("https://evil.example"));
+console.log(policy["img-src"]);
+console.log(policy["default-src"]);`,
+      steps: [
+        { line: 1, say: 'The policy of a shop, with two directives.' },
+        { line: 5, say: 'A script wants to load, so the browser looks up script-src.', vars: { scripts: '[ "\'self\'", "https://cdn.example.com" ]' } },
+        { line: 6, say: '`includes` asks: is this value in the list? It is, so a script from there may load.', vars: { scripts: '[ "\'self\'", "https://cdn.example.com" ]' }, out: 'true' },
+        { line: 7, say: 'evil.example is not in the list. The browser blocks the script.', vars: { scripts: '[ "\'self\'", "https://cdn.example.com" ]' }, out: 'false' },
+        { line: 8, say: 'Next, a picture wants to load. But there is no img-src in this policy.', out: 'undefined' },
+        { line: 9, say: 'So the fallback decides: pictures may only come from the shop\'s own site.', out: '[ "\'self\'" ]' },
+      ],
     },
     {
       kind: 'text',
@@ -1487,6 +1912,61 @@ const securityHeaders: Lesson = {
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'repair-response',
+      title: 'Warm-Up: Repair a Response',
+      brief: 'The headers of a response are kept in an object here. Add what is missing, repair one value and remove what is obsolete.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `headers["X-Content-Type-Options"] = "nosniff";`.',
+        'Job 2: `headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";`.',
+        'Job 3: the word self needs single quotes inside the text: `"script-src \'self\'"`.',
+        'Job 4: `delete headers["X-XSS-Protection"];`.',
+      ],
+      starterCode: `const headers = {
+  "Content-Type": "text/html; charset=utf-8",
+  "Content-Security-Policy": "script-src self",
+  "X-XSS-Protection": "1; mode=block",
+};
+
+// 1. Add the header X-Content-Type-Options with the value nosniff.
+//    A name with dashes needs brackets and quotes: headers["Name"] = "value";
+
+// 2. Add Strict-Transport-Security with the value
+//    max-age=31536000; includeSubDomains
+
+// 3. The Content-Security-Policy has a mistake: self has no single quotes.
+//    Give the header a new, correct value.
+
+// 4. Take the obsolete header X-XSS-Protection out of the object.
+//    This is how: delete headers["Name"];
+
+console.log(headers);
+`,
+      tests: [
+        beCheck('t1', 'X-Content-Type-Options is nosniff', 'const got = headers["X-Content-Type-Options"]; must(got !== undefined, "There is no header X-Content-Type-Options yet."); same("X-Content-Type-Options", got, "nosniff");'),
+        beCheck('t2', 'Strict-Transport-Security asks for HTTPS for one year, sub-sites too', 'const got = headers["Strict-Transport-Security"]; must(got !== undefined, "There is no header Strict-Transport-Security yet."); same("Strict-Transport-Security", got, "max-age=31536000; includeSubDomains");'),
+        beCheck('t3', 'The policy allows scripts from your own site', 'same("Content-Security-Policy", headers["Content-Security-Policy"], "script-src \'self\'");'),
+        beCheck('t4', 'X-XSS-Protection is gone', 'must(!("X-XSS-Protection" in headers), "The header X-XSS-Protection is still there.");'),
+        beCheck('t5', 'The Content-Type is still there', 'same("Content-Type", headers["Content-Type"], "text/html; charset=utf-8");'),
+      ],
+      solution: `const headers = {
+  "Content-Type": "text/html; charset=utf-8",
+  "Content-Security-Policy": "script-src self",
+  "X-XSS-Protection": "1; mode=block",
+};
+
+headers["X-Content-Type-Options"] = "nosniff";
+headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
+headers["Content-Security-Policy"] = "script-src 'self'";
+delete headers["X-XSS-Protection"];
+
+console.log(headers);
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'match',
       id: 'headers-match',
       title: 'Which Rule Does It Set?',
@@ -1516,6 +1996,96 @@ const securityHeaders: Lesson = {
         { id: 'c7', label: 'Permissions-Policy: camera=(), microphone=(), geolocation=()', targetId: 'features', wrongFeedback: 'Empty brackets switch each browser feature off for everyone.' },
         { id: 'c8', label: 'X-XSS-Protection: 1; mode=block', targetId: 'obsolete', wrongFeedback: 'This controlled an old filter that browsers have removed.' },
       ],
+    },
+    {
+      kind: 'code',
+      id: 'be-the-browser',
+      title: 'Be the Browser',
+      brief: 'Write the three questions a browser asks a Content-Security-Policy. This is a small model: the policy is an object, as in the lesson.',
+      difficulty: 2,
+      xp: 120,
+      hints: [
+        'Job 1: store `policy[kind]` in a const. If it is undefined, give back `policy["default-src"]` instead.',
+        'Job 2: first `const places = placesFor(policy, kind);`. Then `if (site === OWN_SITE) return places.includes("\'self\'");`. Below it: `return places.includes(site);`.',
+        'Job 3: with no nonce, give back false. Otherwise look for the text `"\'nonce-" + nonce + "\'"` in the places for script-src.',
+      ],
+      starterCode: `const OWN_SITE = "https://shop.example";
+
+const policy = {
+  "default-src": ["'self'"],
+  "script-src": ["'self'", "https://cdn.example.com", "'nonce-4f9a2c'"],
+};
+
+// 1. Which places are allowed for this kind, such as "script-src"?
+//    Give back its list. If the policy has no such directive,
+//    give back the list of "default-src".
+function placesFor(policy, kind) {
+
+}
+
+// 2. May a file of this kind come from this site? Use placesFor.
+//    - For OWN_SITE, the list must include "'self'".
+//    - For any other site, the list must include the site itself.
+function mayLoad(policy, kind, site) {
+
+}
+
+// 3. May a script written inside the page run?
+//    nonce is the nonce on its tag, or undefined if it has none.
+//    The list for "script-src" must include 'nonce-...' with this nonce,
+//    single quotes and all.
+function mayRunInline(policy, nonce) {
+
+}
+
+// Try it:
+console.log(mayLoad(policy, "script-src", "https://cdn.example.com"));
+console.log(mayLoad(policy, "img-src", "https://cdn.example.com"));
+console.log(mayRunInline(policy, undefined));
+`,
+      tests: [
+        beCheck('t1', 'placesFor finds the list of a directive', 'gave("placesFor for script-src", placesFor({ "default-src": ["\'none\'"], "script-src": ["\'self\'"] }, "script-src"), ["\'self\'"]);'),
+        beCheck('t2', 'Without its own directive, a kind falls back to default-src', 'gave("placesFor for img-src", placesFor({ "default-src": ["\'none\'"], "script-src": ["\'self\'"] }, "img-src"), ["\'none\'"]);'),
+        beCheck('t3', 'A listed site may send scripts, evil.example may not', 'const p = { "default-src": ["\'self\'"], "script-src": ["\'self\'", "https://cdn.example.com"] }; gave("mayLoad for cdn.example.com", mayLoad(p, "script-src", "https://cdn.example.com"), true); gave("mayLoad for evil.example", mayLoad(p, "script-src", "https://evil.example"), false);'),
+        beCheck('t4', 'Your own site counts as \'self\'', 'const own = "https://shop.example"; gave("mayLoad for the own site, with \'self\' in the list,", mayLoad({ "default-src": ["\'self\'"] }, "img-src", own), true); gave("mayLoad for the own site, with only \'none\' in the list,", mayLoad({ "default-src": ["\'none\'"] }, "img-src", own), false);'),
+        beCheck('t5', 'A script with the right nonce runs', 'gave("mayRunInline with the right nonce", mayRunInline({ "default-src": ["\'self\'"], "script-src": ["\'nonce-77aa\'"] }, "77aa"), true);'),
+        beCheck('t6', 'A script with no nonce, or an old one, is blocked', 'const p = { "default-src": ["\'self\'"], "script-src": ["\'nonce-77aa\'"] }; gave("mayRunInline with no nonce", mayRunInline(p, undefined), false); gave("mayRunInline with an old nonce", mayRunInline(p, "12bb"), false);'),
+      ],
+      solution: `const OWN_SITE = "https://shop.example";
+
+const policy = {
+  "default-src": ["'self'"],
+  "script-src": ["'self'", "https://cdn.example.com", "'nonce-4f9a2c'"],
+};
+
+function placesFor(policy, kind) {
+  const places = policy[kind];
+  if (places === undefined) {
+    return policy["default-src"];
+  }
+  return places;
+}
+
+function mayLoad(policy, kind, site) {
+  const places = placesFor(policy, kind);
+  if (site === OWN_SITE) {
+    return places.includes("'self'");
+  }
+  return places.includes(site);
+}
+
+function mayRunInline(policy, nonce) {
+  if (nonce === undefined) {
+    return false;
+  }
+  return placesFor(policy, "script-src").includes("'nonce-" + nonce + "'");
+}
+
+console.log(mayLoad(policy, "script-src", "https://cdn.example.com"));
+console.log(mayLoad(policy, "img-src", "https://cdn.example.com"));
+console.log(mayRunInline(policy, undefined));
+`,
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'quiz',

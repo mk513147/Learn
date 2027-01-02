@@ -1,4 +1,5 @@
 import type { JavaFile, Lesson } from '../types';
+import { found } from './java-kit';
 import { LOCAL_DATABASE_SETTINGS, application, checkDatabase, localDatabase, mainDir, pom, testDir } from './spring-kit';
 
 /**
@@ -65,7 +66,7 @@ ${body.trim().split('\n').map((l) => (l ? `    ${l}` : l)).join('\n')}
 const poolDir = mainDir('pool');
 
 const validation: Lesson = {
-  estimatedMinutes: 55,
+  estimatedMinutes: 65,
   objectives: [
     { id: 'o1', text: 'Explain why a server must check input, even when the web page checks it too.' },
     { id: 'o2', text: 'Write rules on a record, with your own messages.' },
@@ -183,6 +184,22 @@ public class BookController {
       body: 'A [[pattern]] describes a text, sign by sign. Two pieces are enough for a start:\n\n- square brackets hold the signs that are allowed: `[0-9]` is one digit;\n- curly brackets say how many: `{13}` is exactly 13, and `{6,15}` is 6 to 15.\n\nSo `@Pattern(regexp = "[0-9]{13}")` wants exactly 13 digits. Inside the square brackets you can list more signs. `[0-9 ]` allows digits and spaces.\n\nFor email addresses, use `@Email`. A pattern of your own nearly always refuses real addresses.',
     },
     {
+      kind: 'trace',
+      heading: 'Try a pattern by hand',
+      intro: 'Java can compare a text with a pattern without Spring. The method is called `matches`, and its answer is true or false. The whole text must fit.',
+      language: 'java',
+      code: `String postcode = "[0-9]{5}";
+System.out.println("10115".matches(postcode));
+System.out.println("1011".matches(postcode));
+System.out.println("10a15".matches(postcode));`,
+      steps: [
+        { line: 1, say: 'The pattern is an ordinary text. It says: a digit, exactly 5 times.', vars: { postcode: '"[0-9]{5}"' } },
+        { line: 2, say: 'Five digits. This fits.', vars: { postcode: '"[0-9]{5}"' }, out: 'true' },
+        { line: 3, say: 'Only four digits. One is missing, so it does not fit.', vars: { postcode: '"[0-9]{5}"' }, out: 'false' },
+        { line: 4, say: 'The length is right, but the letter a is not in the square brackets.', vars: { postcode: '"[0-9]{5}"' }, out: 'false' },
+      ],
+    },
+    {
       kind: 'callout',
       tone: 'warning',
       title: 'Most rules say nothing about a missing value',
@@ -280,20 +297,31 @@ public class ShelfController {
       kind: 'code',
       heading: 'A rule that belongs in the service',
       language: 'java',
-      code: `@Service
+      code: `// File: LoanRepository.java
+public interface LoanRepository {
+
+    int countFor(String member);
+
+    void save(String member, String title);
+}
+// File: LoanService.java
+@Service
 public class LoanService {
 
-    private final Map<String, Integer> booksAtHome = new HashMap<>();
+    private final LoanRepository loans;
 
-    public void lend(String member) {
-        int count = booksAtHome.getOrDefault(member, 0);
-        if (count >= 5) {
+    public LoanService(LoanRepository loans) {
+        this.loans = loans;
+    }
+
+    public void lend(String member, String title) {
+        if (loans.countFor(member) >= 5) {
             throw new IllegalStateException(member + " already has 5 books");
         }
-        booksAtHome.put(member, count + 1);
+        loans.save(member, title);
     }
 }`,
-      caption: 'The next lesson turns an exception like this into a clear answer for the client.',
+      caption: 'The service has to ask the repository before it can decide. No annotation on a form could do that. The next lesson turns an exception like this into a clear answer for the client.',
     },
     {
       kind: 'callout',
@@ -352,6 +380,87 @@ public class LoanService {
         { id: 'c5', label: 'The rules of the address inside the booking are checked', targetId: 'valid', wrongFeedback: 'The address has its own rules. Something must tell Spring to go inside.' },
         { id: 'c6', label: 'Nobody books the same show twice', targetId: 'service', wrongFeedback: 'You need the list of earlier bookings to decide this.' },
       ],
+    },
+    {
+      kind: 'java',
+      id: 'rules-by-hand',
+      title: 'Warm-Up: Three Rules by Hand',
+      brief: 'Write three small checks in plain Java: a pattern, a required text, and a value that may be missing. In the project after this one, annotations do the same work.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'For job 1, the pattern for exactly 4 digits is `"[0-9]{4}"`.',
+        'For job 2, look for null first: `return name != null && !name.isBlank();`.',
+        'For job 3, null is fine: `return pin == null || isPin(pin);`. With `||`, Java stops as soon as the first part is true.',
+      ],
+      starter: [
+        {
+          name: 'Rules.java',
+          source: `class Rules {
+
+    /** True for exactly 4 digits, such as "0451". */
+    static boolean isPin(String text) {
+        // 1. Write the pattern for exactly 4 digits between the quotes.
+        return text.matches("");
+    }
+
+    /** Like @NotBlank: the name must be there, and it must not be blank. */
+    static boolean isName(String name) {
+        // 2. Give back true only if name is not null and not blank.
+        return true;
+    }
+
+    /** Like @Pattern: a missing value is fine. If there is one, it must be a pin. */
+    static boolean isOptionalPin(String pin) {
+        // 3. Give back true if pin is null, or if it is a pin.
+        return false;
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'Rules.java',
+          source: `class Rules {
+
+    /** True for exactly 4 digits, such as "0451". */
+    static boolean isPin(String text) {
+        return text.matches("[0-9]{4}");
+    }
+
+    /** Like @NotBlank: the name must be there, and it must not be blank. */
+    static boolean isName(String name) {
+        return name != null && !name.isBlank();
+    }
+
+    /** Like @Pattern: a missing value is fine. If there is one, it must be a pin. */
+    static boolean isOptionalPin(String pin) {
+        return pin == null || isPin(pin);
+    }
+}
+`,
+        },
+      ],
+      support: [
+        { name: 'Main.java', source: `public class Main {
+    public static void main(String[] args) {
+        System.out.println("Pin 0451:    " + Rules.isPin("0451"));
+        System.out.println("Pin 45:      " + Rules.isPin("45"));
+        System.out.println("Name Mia:    " + Rules.isName("Mia"));
+        System.out.println("Name blank:  " + Rules.isName("  "));
+        System.out.println("No pin sent: " + Rules.isOptionalPin(null));
+    }
+}
+` },
+      ],
+      tests: [
+        { id: 't1', description: 'The text 0451 is a pin', assert: found('Rules.isPin("0451")', 'true for 0451', 'false for 0451') },
+        { id: 't2', description: 'The texts 045, 04510 and 04a1 are not pins', assert: 'Check.same("false false false", Rules.isPin("045") + " " + Rules.isPin("04510") + " " + Rules.isPin("04a1"))' },
+        { id: 't3', description: 'Mia is a name. A blank text and a missing value are not', assert: 'Check.same("Mia: true, blank: false, missing: false", "Mia: " + Rules.isName("Mia") + ", blank: " + Rules.isName("  ") + ", missing: " + Rules.isName(null))' },
+        { id: 't4', description: 'An optional pin may be missing. If it is there, it must be right', assert: 'Check.same("missing: true, 0451: true, 45: false", "missing: " + Rules.isOptionalPin(null) + ", 0451: " + Rules.isOptionalPin("0451") + ", 45: " + Rules.isOptionalPin("45"))' },
+      ],
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'project',
@@ -748,7 +857,7 @@ public record Address(@NotBlank String street) {}`,
 const bakeryDir = mainDir('bakery');
 
 const errors: Lesson = {
-  estimatedMinutes: 60,
+  estimatedMinutes: 75,
   objectives: [
     { id: 'o1', text: 'Choose an honest status code: 400, 404, 409 or 500.' },
     { id: 'o2', text: 'Turn your own exceptions into answers, in one place for the whole app.' },
@@ -937,6 +1046,11 @@ public class InputErrors {
       caption: 'When a rule after `@Valid` is broken, Spring throws this exception. It knows every field and every message. With `setProperty` you add a part of your own to the answer.',
     },
     {
+      kind: 'text',
+      heading: 'The same method, line by line',
+      body: '- `e.getFieldErrors()` gives a list with one entry for each broken rule.\n- `error.getField()` is the name of the value, such as year.\n- `error.getDefaultMessage()` is the message. If you wrote one on the rule, you get yours.\n- The `TreeMap` collects them, sorted by name.\n- `setProperty("errors", errors)` puts the whole map into the answer, under the name errors.\n\nYou can copy this method into nearly every project. Only the words of the detail change.',
+    },
+    {
       kind: 'code',
       heading: 'Now a web page can help its visitor',
       language: 'http',
@@ -990,6 +1104,11 @@ public class StorageErrors {
     }
 }`,
       caption: 'The Logger from the package org.slf4j writes a line with the time and the name of the class. Give it the exception as the last value. Then the log also holds the full stack trace.',
+    },
+    {
+      kind: 'text',
+      heading: 'What is new in this code',
+      body: '- `LoggerFactory.getLogger(StorageErrors.class)` makes a logger that carries the name of this class. So each line in the [[log]] says where it comes from.\n- `private static final` means: one logger for the class, and it never changes.\n- `log.error("...", e)` writes your sentence, and then the whole exception with its [[stack trace]].\n- `Throwable cause` is the exception that came first. `Throwable` is the type above all exceptions, so any of them fits. Hand it to `super`, and the log shows both.',
     },
     {
       kind: 'text',
@@ -1052,6 +1171,119 @@ public class StorageErrors {
         { id: 'c5', label: 'The JSON has a bracket too few', targetId: 's400', wrongFeedback: 'The server cannot read this request. The client must repair it.' },
         { id: 'c6', label: 'Seat A1 was sold to somebody else a second ago', targetId: 's409', wrongFeedback: 'The same request was fine a minute earlier. Only the situation has changed.' },
       ],
+    },
+    {
+      kind: 'java',
+      id: 'ticket-answers',
+      title: 'Warm-Up: One Place for All Problems',
+      brief: 'A ticket shop throws an exception whenever something goes wrong. Write the one method that turns each exception into an honest answer. This is plain Java, without Spring.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'For job 1, glue the code and the message together: `return "404 " + e.getMessage();`.',
+        'For job 2, write a second `catch` between the two others: `} catch (SoldOutException e) {`. Its answer begins with 409.',
+        'If Java says that the exception "has already been caught", your new `catch` stands too low. `RuntimeException` catches everything, so it must come last.',
+        'For job 3, give back only your own sentence: `return "500 Please try again later.";`.',
+      ],
+      starter: [
+        {
+          name: 'Answers.java',
+          source: `class Answers {
+
+    /** The answer for somebody who wants a ticket for this concert. */
+    static String buy(int concert) {
+        try {
+            return "200 " + TicketShop.buy(concert);
+        } catch (ConcertNotFoundException e) {
+            // 1. Give back the code 404, a space and the message of the exception.
+            return "200 Sorry";
+
+        // 2. Write a catch for SoldOutException here. Its code is 409,
+        //    again with a space and the message.
+
+        } catch (RuntimeException e) {
+            // The log is only for the team. This line is right.
+            System.out.println("LOG: " + e.getMessage());
+            // 3. This tells strangers too much. Give back: 500 Please try again later.
+            return "500 " + e.getMessage();
+        }
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'Answers.java',
+          source: `class Answers {
+
+    /** The answer for somebody who wants a ticket for this concert. */
+    static String buy(int concert) {
+        try {
+            return "200 " + TicketShop.buy(concert);
+        } catch (ConcertNotFoundException e) {
+            return "404 " + e.getMessage();
+        } catch (SoldOutException e) {
+            return "409 " + e.getMessage();
+        } catch (RuntimeException e) {
+            // The log is only for the team. This line is right.
+            System.out.println("LOG: " + e.getMessage());
+            return "500 Please try again later.";
+        }
+    }
+}
+`,
+        },
+      ],
+      support: [
+        { name: 'TicketShop.java', source: `/** Finished. It knows the rules, but no status codes. */
+class TicketShop {
+
+    static String buy(int concert) {
+        if (concert == 1) {
+            return "Your ticket for the jazz night";
+        }
+        if (concert == 2) {
+            throw new SoldOutException("The rock night is sold out");
+        }
+        if (concert == 3) {
+            // A problem that nobody expected
+            throw new IllegalStateException("Cannot read C:/shop/passwords.txt");
+        }
+        throw new ConcertNotFoundException("There is no concert " + concert);
+    }
+}
+` },
+        { name: 'ConcertNotFoundException.java', source: `class ConcertNotFoundException extends RuntimeException {
+
+    ConcertNotFoundException(String message) {
+        super(message);
+    }
+}
+` },
+        { name: 'SoldOutException.java', source: `class SoldOutException extends RuntimeException {
+
+    SoldOutException(String message) {
+        super(message);
+    }
+}
+` },
+        { name: 'Main.java', source: `public class Main {
+    public static void main(String[] args) {
+        for (int concert = 1; concert <= 4; concert++) {
+            System.out.println("Concert " + concert + ": " + Answers.buy(concert));
+        }
+    }
+}
+` },
+      ],
+      tests: [
+        { id: 't1', description: 'A good request still gives 200', assert: 'Check.same("200 Your ticket for the jazz night", Answers.buy(1))' },
+        { id: 't2', description: 'An unknown concert gives 404 with the message', assert: 'Check.same("404 There is no concert 4", Answers.buy(4))' },
+        { id: 't3', description: 'A sold out concert gives 409 with the message', assert: 'Check.same("409 The rock night is sold out", Answers.buy(2))' },
+        { id: 't4', description: 'An unexpected problem gives 500 and gives nothing away', assert: 'Check.same("500 Please try again later.", Answers.buy(3))' },
+      ],
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'project',
@@ -1284,7 +1516,7 @@ void springsOwnErrorsStayHonest() {
 
 void problem(String request, MvcTestResult answer, int status, String detail) {
     status(request, answer, status);
-    assertThat(String.valueOf(answer.getResponse().getContentType())).as("Content type of the answer to " + request + ". Give back a ProblemDetail").startsWith("application/problem+json");
+    assertThat(String.valueOf(answer.getResponse().getContentType()).startsWith("application/problem+json")).withFailMessage("The status code of " + request + " is right, but the answer is not a problem detail. Does your method in ErrorAnswers give back a ProblemDetail?").isTrue();
     if (detail != null) assertThat(answer).bodyJson().extractingPath("$.detail").as(request + ": the detail").isEqualTo(detail);
 }`, ['@SpringBootTest', '@ExtendWith(OutputCaptureExtension.class)'])],
       tests: [
@@ -1471,7 +1703,7 @@ public ProblemDetail storage(StorageException e) {
 const cinemaDir = mainDir('cinema');
 
 const settings: Lesson = {
-  estimatedMinutes: 55,
+  estimatedMinutes: 65,
   objectives: [
     { id: 'o1', text: 'Move values that change from place to place out of your code.' },
     { id: 'o2', text: 'Read one setting with `@Value`, and a whole group with a record.' },
@@ -1582,7 +1814,7 @@ public record LibrarySettings(
     @Min(1) int maxLoans,
     @NotNull Duration loanTime
 ) {}`,
-      caption: 'The text in brackets is the prefix. The setting library.max-loans goes into maxLoans. Spring even turns 14d into a Duration of 14 days.',
+      caption: 'The text in brackets is the prefix. The setting library.max-loans goes into maxLoans. `Duration` is a Java type for a length of time. Spring turns 14d into 14 days, and 30m would be 30 minutes.',
     },
     {
       kind: 'code',
@@ -1667,7 +1899,7 @@ library.max-loans=2`,
       stages: [
         { name: 'application.properties', detail: 'This file is always read. It holds the normal values.', view: 'library.max-loans=5\n\nresult: 5' },
         { name: 'application-dev.properties', detail: 'It is only read when the profile dev is on. Its values are stronger.', view: 'library.max-loans=2\n\nresult: 2' },
-        { name: 'Environment variables', detail: 'They come from outside the app, and they beat every file inside it. Write the name in capital letters, with an underscore in place of each dot and dash.', view: 'LIBRARY_MAX_LOANS=8\n\nresult: 8' },
+        { name: 'Environment variables', detail: 'They come from outside the app, and they beat every file inside it. Write the name in capital letters, with an underscore in place of each dot and dash. Spring also accepts the name without a sign for the dash: LIBRARY_MAXLOANS.', view: 'LIBRARY_MAX_LOANS=8\n\nresult: 8' },
         { name: 'The command that starts the app', detail: 'A value in the command itself is stronger still. It is handy for trying something once.', view: 'java -jar library.jar --library.max-loans=9\n\nresult: 9' },
       ],
     },
@@ -1758,6 +1990,100 @@ for (String setting : List.of("max-loans", "loan-time")) {
         { before: 'dev', after: 'env', reason: 'An environment variable comes from outside and beats every file inside the app.' },
         { before: 'env', after: 'command', reason: 'The command is written for this one start, so it is the strongest.' },
       ],
+    },
+    {
+      kind: 'java',
+      id: 'find-the-value',
+      title: 'Warm-Up: Find the Right Value',
+      brief: 'Do by hand what Spring does when your app starts. Take a line of a settings file apart, and let a value from outside win.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'After the split, `parts[0]` is the text before the equals sign, and `parts[1]` is the text after it.',
+        'For job 2, put two calls behind each other: `name.toUpperCase().replace(".", "_")`. Then add a third one for the dash.',
+        'For job 3, `outside.containsKey(name)` tells you whether the value is there. If it is, `return outside.get(name);`.',
+      ],
+      starter: [
+        {
+          name: 'Settings.java',
+          source: `import java.util.Map;
+
+class Settings {
+
+    /** "pool.name=Blue bay" has the value "Blue bay". */
+    static String valueIn(String line) {
+        String[] parts = line.split("=");
+        // 1. This gives back the name. Give back the value.
+        return parts[0];
+    }
+
+    /** The name of a setting as an environment variable: pool.max-guests is POOL_MAX_GUESTS. */
+    static String environmentName(String name) {
+        // 2. The capital letters are done. Also turn each dot and each dash into an underscore.
+        return name.toUpperCase();
+    }
+
+    /** Looks for a setting. A value from outside is stronger than the file. */
+    static String find(String name, Map<String, String> outside, Map<String, String> file) {
+        // 3. If outside knows this name, give back the value from there.
+
+        return file.get(name);
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'Settings.java',
+          source: `import java.util.Map;
+
+class Settings {
+
+    /** "pool.name=Blue bay" has the value "Blue bay". */
+    static String valueIn(String line) {
+        String[] parts = line.split("=");
+        return parts[1];
+    }
+
+    /** The name of a setting as an environment variable: pool.max-guests is POOL_MAX_GUESTS. */
+    static String environmentName(String name) {
+        return name.toUpperCase().replace(".", "_").replace("-", "_");
+    }
+
+    /** Looks for a setting. A value from outside is stronger than the file. */
+    static String find(String name, Map<String, String> outside, Map<String, String> file) {
+        if (outside.containsKey(name)) {
+            return outside.get(name);
+        }
+        return file.get(name);
+    }
+}
+`,
+        },
+      ],
+      support: [
+        { name: 'Main.java', source: `import java.util.Map;
+
+public class Main {
+    public static void main(String[] args) {
+        System.out.println("Value:    " + Settings.valueIn("pool.name=Blue bay"));
+        System.out.println("Outside:  " + Settings.environmentName("pool.max-guests"));
+        Map<String, String> file = Map.of("max-guests", "40", "name", "Blue bay");
+        Map<String, String> outside = Map.of("max-guests", "25");
+        System.out.println("Guests:   " + Settings.find("max-guests", outside, file));
+        System.out.println("Name:     " + Settings.find("name", outside, file));
+    }
+}
+` },
+      ],
+      tests: [
+        { id: 't1', description: 'The value of the line pool.name=Blue bay is Blue bay', assert: 'Check.same("Blue bay", Settings.valueIn("pool.name=Blue bay"))' },
+        { id: 't2', description: 'The setting pool.max-guests is called POOL_MAX_GUESTS outside', assert: 'Check.same("POOL_MAX_GUESTS", Settings.environmentName("pool.max-guests"))' },
+        { id: 't3', description: 'A value from outside wins', assert: 'Check.same("25", Settings.find("max-guests", Map.of("max-guests", "25"), Map.of("max-guests", "40")))' },
+        { id: 't4', description: 'If nothing comes from outside, the value of the file is used', assert: 'Check.same("40", Settings.find("max-guests", Map.of(), Map.of("max-guests", "40")))' },
+      ],
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'project',
@@ -1918,7 +2244,7 @@ void devProfile() throws Exception {
 @Test
 void onlyDifferences() throws Exception {
     try (InputStream file = getClass().getResourceAsStream("/application-dev.properties")) {
-        assertThat(file).as("The file application-dev.properties in src/main/resources").isNotNull();
+        assertThat(file != null).withFailMessage("There is no file application-dev.properties in src/main/resources yet").isTrue();
         Properties dev = new Properties();
         dev.load(file);
         assertThat(dev.containsKey("cinema.ticket-price")).as("application-dev.properties repeats the price, which is not different").isFalse();
@@ -2214,7 +2540,7 @@ public record NewBook(@NotBlank String title, @NotBlank String author, @NotNull 
 ];
 
 const postgres: Lesson = {
-  estimatedMinutes: 70,
+  estimatedMinutes: 85,
   objectives: [
     { id: 'o1', text: 'Explain why data must live outside your app.' },
     { id: 'o2', text: 'Start a PostgreSQL database for your project and connect the app to it.' },
@@ -2291,7 +2617,7 @@ create table if not exists book (
     author text not null,
     year   int  not null
 );`,
-      caption: 'Spring Boot can run this file at every start. For that, add the setting spring.sql.init.mode=always.',
+      caption: 'The line for id says: a big whole number that the database counts up by itself, and the key of the table. Spring Boot can run this file at every start. For that, add the setting spring.sql.init.mode=always.',
     },
     {
       kind: 'callout',
@@ -2326,6 +2652,16 @@ public class BookQueries {
     }
 }`,
       caption: 'Read it from top to bottom: this SQL, these values, one Book for each row, as a list. With optional() you get an empty Optional when there is no row.',
+    },
+    {
+      kind: 'steps',
+      heading: 'The chain, link by link',
+      steps: [
+        { title: '`sql(...)`', detail: 'The SQL as text. A name with a colon, such as `:id`, is a gap for a value.' },
+        { title: '`param("id", id)`', detail: 'Fills the gap. First comes its name, without the colon, and then the value. Write one `param` for each gap.' },
+        { title: '`query(Book.class)`', detail: 'Says what you want back: here, a `Book` for each row.' },
+        { title: '`list()`, `optional()` or `single()`', detail: 'Says how many rows you expect: any number, one or none, or exactly one.' },
+      ],
     },
     {
       kind: 'text',
@@ -2479,6 +2815,190 @@ System.out.println(values.get("author"));`,
         { id: 'c4', label: 'relation "book" already exists', targetId: 'exists', wrongFeedback: 'The table is there from the last start, and the file tries to make it again.' },
         { id: 'c5', label: 'Failed to configure a DataSource: \'url\' attribute is not specified', targetId: 'url', wrongFeedback: 'The app does not know where to look, so it never even tried to connect.' },
       ],
+    },
+    {
+      kind: 'java',
+      id: 'paper-queries',
+      title: 'Warm-Up: Queries with Gaps',
+      brief: 'Practise `param` and `update` without a database. `PaperClient` is a small model of JdbcClient, with three books in memory. It only understands simple statements like the ones here.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'For job 1, the SQL ends like this: `where author = :author"`. There is no plus sign and no single quote any more.',
+        'The next link of the chain hands the value over: `.param("author", author)`.',
+        'For job 2, add `.param("year", year)` on a line of its own, above `.query(String.class)`.',
+        'For job 3, `rows` says how many rows were removed. So `return rows == 1;`.',
+      ],
+      starter: [
+        {
+          name: 'BookQueries.java',
+          source: `import java.util.List;
+
+class BookQueries {
+    private final PaperClient jdbc;
+
+    BookQueries(PaperClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /** The titles of the books by this author. */
+    List<String> titlesBy(String author) {
+        // 1. This glues the author into the SQL, and a stranger can use that.
+        //    Write the gap :author instead, and hand over the value with param.
+        return jdbc.sql("select title from book where author = '" + author + "'")
+            .query(String.class)
+            .list();
+    }
+
+    /** The titles of the books from this year. */
+    List<String> titlesFrom(int year) {
+        // 2. The gap is there, but nobody hands over a value.
+        return jdbc.sql("select title from book where year = :year")
+            .query(String.class)
+            .list();
+    }
+
+    /** Removes a book. Gives back false if there is no such book. */
+    boolean remove(String title) {
+        int rows = jdbc.sql("delete from book where title = :title")
+            .param("title", title)
+            .update();
+        // 3. This is always true. Give back true only if one row was removed.
+        return true;
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'BookQueries.java',
+          source: `import java.util.List;
+
+class BookQueries {
+    private final PaperClient jdbc;
+
+    BookQueries(PaperClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /** The titles of the books by this author. */
+    List<String> titlesBy(String author) {
+        return jdbc.sql("select title from book where author = :author")
+            .param("author", author)
+            .query(String.class)
+            .list();
+    }
+
+    /** The titles of the books from this year. */
+    List<String> titlesFrom(int year) {
+        return jdbc.sql("select title from book where year = :year")
+            .param("year", year)
+            .query(String.class)
+            .list();
+    }
+
+    /** Removes a book. Gives back false if there is no such book. */
+    boolean remove(String title) {
+        int rows = jdbc.sql("delete from book where title = :title")
+            .param("title", title)
+            .update();
+        return rows == 1;
+    }
+}
+`,
+        },
+      ],
+      support: [
+        { name: 'Main.java', source: `public class Main {
+    public static void main(String[] args) {
+        BookQueries books = new BookQueries(new PaperClient());
+        System.out.println("By Michael Ende:  " + books.titlesBy("Michael Ende"));
+        // A stranger types this into the search box. Nobody has such a name, so the list should be empty.
+        System.out.println("By a stranger:    " + books.titlesBy("nobody' or '1'='1"));
+        System.out.println("Remove Momo:      " + books.remove("Momo"));
+        System.out.println("Remove it again:  " + books.remove("Momo"));
+    }
+}
+` },
+        { name: 'PaperClient.java', hidden: true, source: `import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/** A small model of JdbcClient, with three books in memory. */
+class PaperClient {
+    private final List<Map<String, String>> table = new ArrayList<>(List.of(
+        Map.of("title", "Momo", "author", "Michael Ende", "year", "1973"),
+        Map.of("title", "Heidi", "author", "Johanna Spyri", "year", "1880"),
+        Map.of("title", "Dune", "author", "Frank Herbert", "year", "1965")));
+
+    Statement sql(String text) {
+        return new Statement(text);
+    }
+
+    record Rows(List<String> list) {
+    }
+
+    class Statement {
+        private final String text;
+        private final Map<String, String> values = new HashMap<>();
+
+        Statement(String text) {
+            this.text = text;
+        }
+
+        Statement param(String name, Object value) {
+            values.put(name, String.valueOf(value));
+            return this;
+        }
+
+        Rows query(Class<String> type) {
+            return new Rows(matching().stream().map(row -> row.get("title")).toList());
+        }
+
+        int update() {
+            List<Map<String, String>> found = matching();
+            table.removeAll(found);
+            return found.size();
+        }
+
+        private List<Map<String, String>> matching() {
+            String condition = text.substring(text.indexOf(" where ") + 7);
+            return table.stream().filter(row -> Arrays.stream(condition.split(" or ")).anyMatch(part -> {
+                String[] sides = part.split("=", 2);
+                return sides.length == 2 && value(sides[0].strip(), row).equals(value(sides[1].strip(), row));
+            })).toList();
+        }
+
+        private String value(String piece, Map<String, String> row) {
+            if (piece.length() > 1 && piece.startsWith("'") && piece.endsWith("'")) {
+                return piece.substring(1, piece.length() - 1);
+            }
+            if (piece.startsWith(":")) {
+                String name = piece.substring(1);
+                if (!values.containsKey(name)) {
+                    throw new IllegalArgumentException("The gap " + piece + " has no value. Hand it over with param");
+                }
+                return values.get(name);
+            }
+            if (!row.containsKey(piece)) {
+                throw new IllegalArgumentException("The model does not understand this part of the SQL: " + piece);
+            }
+            return row.get(piece);
+        }
+    }
+}
+` },
+      ],
+      tests: [
+        { id: 't1', description: 'titlesBy finds the book by Michael Ende', assert: 'Check.same("[Momo]", new BookQueries(new PaperClient()).titlesBy("Michael Ende").toString())' },
+        { id: 't2', description: 'The trap of the stranger finds nothing', assert: 'Check.same("[]", new BookQueries(new PaperClient()).titlesBy("nobody\' or \'1\'=\'1").toString())' },
+        { id: 't3', description: 'titlesFrom(1880) finds Heidi', assert: 'Check.same("[Heidi]", new BookQueries(new PaperClient()).titlesFrom(1880).toString())' },
+        { id: 't4', description: 'remove gives back true for a book that is there, and then false', assert: '{ BookQueries b = new BookQueries(new PaperClient()); return Check.same("true, then false", b.remove("Dune") + ", then " + b.remove("Dune")); }' },
+      ],
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'project',
@@ -2945,7 +3465,7 @@ public class MemoryBookRepository implements BookRepository {
 const museumDir = mainDir('museum');
 
 const jpa: Lesson = {
-  estimatedMinutes: 70,
+  estimatedMinutes: 85,
   objectives: [
     { id: 'o1', text: 'Turn a class into an entity that fits a table.' },
     { id: 'o2', text: 'Save, find and remove objects with a repository that you only declare.' },
@@ -3012,7 +3532,18 @@ public class Book {
         this.title = title;
     }
 }`,
-      caption: '@Entity: one object is one row. @Id: this is the primary key. @GeneratedValue: the database chooses the number. A new book has the id null until it is saved.',
+      caption: 'Most of this is an ordinary class with private fields. Only three annotations are new.',
+    },
+    {
+      kind: 'steps',
+      heading: 'What is special about this class',
+      steps: [
+        { title: '`@Entity`', detail: 'One object of this class stands for one row of the table.' },
+        { title: '`@Id`', detail: 'This field is the primary key. It says which row the object stands for.' },
+        { title: '`@GeneratedValue(strategy = GenerationType.IDENTITY)`', detail: 'The database chooses the number, because the column says `generated always as identity`.' },
+        { title: '`Long`, not `long`', detail: 'The wrapper type can be null. A new book has the id null until it is saved.' },
+        { title: 'No method to set the id', detail: 'Nobody in your code should choose or change it.' },
+      ],
     },
     {
       kind: 'text',
@@ -3031,7 +3562,7 @@ public class Book {
       language: 'java',
       code: `public interface BookRepository extends JpaRepository<Book, Long> {
 }`,
-      caption: 'That is all! In the angle brackets stand the entity and the type of its id. Spring sees this interface at the start and makes the class behind it. It is a bean, so you can ask for it in a constructor.',
+      caption: 'That is all! An interface can extend another one, and then it has all its methods too. In the angle brackets stand the entity and the type of its id. Spring sees this interface at the start and makes the class behind it. It is a bean, so you can ask for it in a constructor.',
     },
     {
       kind: 'code',
@@ -3042,8 +3573,9 @@ findById(7L)      an Optional with the book, or empty
 findAll()         all books, as a list
 existsById(7L)    true or false
 count()           how many rows there are
-deleteById(7L)    remove the row, if there is one`,
-      caption: 'save looks at the id. If it is null, the book is new. After that, the book knows its id.',
+deleteById(7L)    remove the row, if there is one
+delete(book)      remove the row of this book`,
+      caption: 'The L in 7L makes the number a long. save looks at the id. If it is null, the book is new. After that, the book knows its id. Notice that deleteById says nothing when there is no such row. If you want a 404 then, find the book first and hand it to delete.',
     },
     {
       kind: 'sequence',
@@ -3107,6 +3639,11 @@ public interface AuthorSearch extends JpaRepository<Book, Long> {
       kind: 'text',
       heading: 'Changing a book',
       body: 'Here comes the part that surprises everyone. To change a saved object, you load it and change it. That is all. You do not call save.\n\nThis works inside a method with [[@Transactional]]. It opens a [[transaction]]. While it is open, Hibernate remembers every object that it loaded. At the end, it compares. If a field is different now, it sends an update.\n\nA later lesson is all about transactions. For now, remember one rule: **a method that changes a loaded object needs `@Transactional`.**',
+    },
+    {
+      kind: 'text',
+      heading: 'Get it, or throw',
+      body: '`findById` gives back an Optional. Often you want the book, and an exception if there is none. There is a short way to say that: `orElseThrow`.\n\nIn its brackets you write how to make the exception:\n\n- `orElseThrow(BookNotFoundException::new)` calls the constructor without parameters;\n- `orElseThrow(() -> new BookNotFoundException(id))` is the form for a constructor that wants the id.\n\nIf the Optional holds a book, you get the book, and no exception is made.',
     },
     {
       kind: 'code',
@@ -3212,7 +3749,7 @@ public class BookController {
         return books.findAll().stream().map(BookView::of).toList();
     }
 }`,
-      caption: 'The record lists exactly what the world may see. If somebody adds a field with private notes to Book, it stays inside. You can also rename a field without breaking your clients.',
+      caption: 'For an ordinary class, Spring writes the value of every getter into the JSON. The record instead lists exactly what the world may see. If somebody adds a field with private notes to Book, it stays inside. You can also rename a field without breaking your clients.',
     },
     {
       kind: 'text',
@@ -3263,6 +3800,114 @@ public class BookController {
         { id: 'c4', label: 'Is there a bike with the number A-17?', targetId: 'exists', wrongFeedback: 'The answer is yes or no, not a bike.' },
         { id: 'c5', label: 'How many blue bikes do we have?', targetId: 'count', wrongFeedback: 'The answer is a number. You do not need the bikes themselves.' },
       ],
+    },
+    {
+      kind: 'java',
+      id: 'paper-repository',
+      title: 'Warm-Up: What save Does',
+      brief: 'Build a tiny repository by hand, with a map in place of the table. Then nothing about `save` and `findById` is magic any more.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'For job 1, count first and then use the number: `lastId = lastId + 1;`, and on the next line `book.id = lastId;`.',
+        'For job 2, the id is the key and the book is the value: `table.put(book.id, book);`.',
+        'For job 3, `table.get(id)` gives the book or null. `Optional.ofNullable(...)` turns both into an Optional.',
+      ],
+      starter: [
+        {
+          name: 'PaperRepository.java',
+          source: `import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+
+class PaperRepository {
+    private final Map<Long, Book> table = new HashMap<>();
+    private long lastId = 0;
+
+    Book save(Book book) {
+        if (book.id == null) {
+            // 1. This book is new. Count lastId up by 1, and give the book this id.
+        }
+        // 2. Put the book into the table, under its id.
+
+        return book;
+    }
+
+    Optional<Book> findById(long id) {
+        // 3. Give back the book with this id. If there is none, the Optional is empty.
+        return Optional.empty();
+    }
+
+    int count() {
+        return table.size();
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'PaperRepository.java',
+          source: `import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+
+class PaperRepository {
+    private final Map<Long, Book> table = new HashMap<>();
+    private long lastId = 0;
+
+    Book save(Book book) {
+        if (book.id == null) {
+            lastId = lastId + 1;
+            book.id = lastId;
+        }
+        table.put(book.id, book);
+        return book;
+    }
+
+    Optional<Book> findById(long id) {
+        return Optional.ofNullable(table.get(id));
+    }
+
+    int count() {
+        return table.size();
+    }
+}
+`,
+        },
+      ],
+      support: [
+        { name: 'Book.java', source: `class Book {
+    Long id;
+    String title;
+
+    Book(String title) {
+        this.title = title;
+    }
+}
+` },
+        { name: 'Main.java', source: `public class Main {
+    public static void main(String[] args) {
+        PaperRepository books = new PaperRepository();
+        Book heidi = new Book("Heidi");
+        System.out.println("Before save: " + heidi.id);
+        books.save(heidi);
+        System.out.println("After save:  " + heidi.id);
+        books.save(heidi);
+        System.out.println("Books in the table after a second save: " + books.count());
+        System.out.println("Is there a book 1? " + books.findById(1).isPresent());
+        System.out.println("Is there a book 9? " + books.findById(9).isPresent());
+    }
+}
+` },
+      ],
+      tests: [
+        { id: 't1', description: 'The first two new books get the ids 1 and 2', assert: '{ PaperRepository r = new PaperRepository(); return Check.same("1 and 2", r.save(new Book("Heidi")).id + " and " + r.save(new Book("Momo")).id); }' },
+        { id: 't2', description: 'A book that is saved twice keeps its id, and is in the table once', assert: '{ PaperRepository r = new PaperRepository(); Book b = new Book("Heidi"); r.save(b); r.save(b); return Check.same("id 1, 1 book", "id " + b.id + ", " + r.count() + " book" + (r.count() == 1 ? "" : "s")); }' },
+        { id: 't3', description: 'findById finds a saved book', assert: '{ PaperRepository r = new PaperRepository(); r.save(new Book("Heidi")); r.save(new Book("Momo")); return Check.same("Momo", r.findById(2).map(b -> b.title).orElse("(an empty Optional)")); }' },
+        { id: 't4', description: 'For an unknown id, findById gives an empty Optional', assert: '{ PaperRepository r = new PaperRepository(); r.save(new Book("Heidi")); return Check.same("found 1: true, found 9: false", "found 1: " + r.findById(1).isPresent() + ", found 9: " + r.findById(9).isPresent()); }' },
+      ],
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'project',

@@ -1,4 +1,5 @@
-import type { Lesson, TopicId } from '../types';
+import type { CodeTest, Lesson, TopicId } from '../types';
+import { beCheck } from './be-kit';
 
 /**
  * Lessons for: ops.ci-cd, ops.deploy-strategies, ops.migrations-deploy, ops.rollbacks, ops.monitoring.
@@ -21,6 +22,9 @@ import type { Lesson, TopicId } from '../types';
  *   "status code" without defining it.
  */
 
+/** Joins lines of code with newlines, so long code reads as code here. */
+const js = (...lines: string[]) => lines.join('\n');
+
 /* ================================================================== */
 /* ops.ci-cd                                                           */
 /* ================================================================== */
@@ -35,10 +39,10 @@ const CI_WORKFLOW = [
   '  build:',
   '    runs-on: ubuntu-latest',
   '    steps:',
-  '      - uses: actions/checkout@v4',
-  '      - uses: actions/setup-node@v4',
+  '      - uses: actions/checkout@v7',
+  '      - uses: actions/setup-node@v7',
   '        with:',
-  '          node-version: 22',
+  '          node-version: 24',
   '          cache: npm',
   '      - run: npm ci',
   '      - run: npm run lint',
@@ -48,7 +52,7 @@ const CI_WORKFLOW = [
 
 const CD_WORKFLOW = [
   '      # ...the build job from before, plus one last step:',
-  '      - uses: actions/upload-artifact@v4',
+  '      - uses: actions/upload-artifact@v7',
   '        with:',
   '          name: site',
   '          path: dist',
@@ -59,8 +63,8 @@ const CD_WORKFLOW = [
   '    runs-on: ubuntu-latest',
   '    environment: production',
   '    steps:',
-  '      - uses: actions/checkout@v4',
-  '      - uses: actions/download-artifact@v4',
+  '      - uses: actions/checkout@v7',
+  '      - uses: actions/download-artifact@v8',
   '        with:',
   '          name: site',
   '          path: dist',
@@ -69,8 +73,35 @@ const CD_WORKFLOW = [
   '          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}',
 ].join('\n');
 
+/** For the hidden checks: make([true, false]) builds steps that write down when they run. */
+const STEP_LIST = 'const ran = []; const make = (list) => list.map((ok, i) => ({ name: "step " + (i + 1), run: () => { ran.push(i + 1); return ok; } }));';
+
+const PIPELINE_STEPS = js(
+  '// Each step has a name, and a function that does the work.',
+  '// The function gives back true if it worked, and false if it failed.',
+  'const goodSteps = [',
+  '  { name: "install", run: () => true },',
+  '  { name: "test", run: () => true },',
+  '  { name: "build", run: () => true },',
+  '];',
+  'const badSteps = [',
+  '  { name: "install", run: () => true },',
+  '  { name: "test", run: () => false },',
+  '  { name: "build", run: () => { console.log("building..."); return true; } },',
+  '];',
+  '',
+);
+
+const PIPELINE_RUN = js(
+  '',
+  'console.log(runSteps(goodSteps));             // should be: green',
+  'console.log(runSteps(badSteps));              // should be: red, and nothing is built',
+  'console.log(pipeline(goodSteps, "push", "main"));',
+  '',
+);
+
 const ciCd: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain what continuous integration checks on every push, and why it runs on a clean machine.' },
     { id: 'o2', text: 'Read a GitHub Actions workflow and predict when it runs and what happens when a step fails.' },
@@ -136,7 +167,21 @@ const ciCd: Lesson = {
       heading: 'A complete CI workflow',
       language: 'text',
       code: CI_WORKFLOW,
-      caption: 'Spaces matter in YAML: each level is indented by two spaces, and tabs are not allowed. The @v4 picks version 4 of each ready-made action.',
+      caption: 'Do not try to read it all at once. The next two parts take it to pieces. Spaces matter in YAML: each level is indented by two spaces, and tabs are not allowed.',
+    },
+    {
+      kind: 'code',
+      heading: 'YAML next to JavaScript',
+      language: 'text',
+      code: js(
+        'YAML                     The same in JavaScript',
+        '',
+        'name: CI                 { name: "CI",',
+        'steps:                     steps: [',
+        '  - run: npm ci              { run: "npm ci" },',
+        '  - run: npm test            { run: "npm test" } ] }',
+      ),
+      caption: 'A `name: value` line is a property. A line that starts with a dash is one item of a list. Indented lines belong to the line above them. Most text needs no quotes.',
     },
     {
       kind: 'steps',
@@ -145,9 +190,42 @@ const ciCd: Lesson = {
         { title: 'on: [push, pull_request]', detail: 'When to run: on every push to any branch, and whenever a PR opens or gets new commits.' },
         { title: 'jobs: build:', detail: 'One [[job]] called build. A workflow can have several jobs.' },
         { title: 'runs-on: ubuntu-latest', detail: 'Run the job on a fresh Linux machine that GitHub lends you.' },
-        { title: 'uses: actions/checkout@v4', detail: 'A ready-made action that copies your repository onto the machine.' },
-        { title: 'uses: actions/setup-node@v4', detail: 'A ready-made action that installs a chosen version of node. With cache: npm, it also keeps a [[cache]] of downloaded packages for the next run.' },
+        { title: 'uses: actions/checkout@v7', detail: 'A ready-made action that copies your repository onto the machine. The @v7 picks its version 7. Each action counts its own versions, so look up the newest when you write a file.' },
+        { title: 'uses: actions/setup-node@v7', detail: 'A ready-made action that installs a chosen version of node. The lines under with: are its settings. With cache: npm, it also keeps a [[cache]] of downloaded packages for the next run.' },
         { title: 'run: npm ci, then lint, test and build', detail: 'Plain commands, run in order. If one fails, the job stops there and turns red.' },
+      ],
+    },
+    {
+      kind: 'trace',
+      heading: 'A pipeline is a loop that stops',
+      intro: 'This small model follows the same rule as a real pipeline: run the steps in order, and stop at the first failure. Here the test step fails.',
+      code: js(
+        'const steps = [',
+        '  { name: "install", works: true },',
+        '  { name: "test", works: false },',
+        '  { name: "build", works: true },',
+        '];',
+        'let result = "green";',
+        'for (const step of steps) {',
+        '  if (!step.works) {',
+        '    console.log(step.name + " failed");',
+        '    result = "red";',
+        '    break;',
+        '  }',
+        '  console.log(step.name + " passed");',
+        '}',
+        'console.log(result);',
+      ),
+      steps: [
+        { line: 1, say: 'Three steps, in order. In this model, `works` says how each one will end.' },
+        { line: 6, say: 'Nothing has failed yet, so start with green.', vars: { result: '"green"' } },
+        { line: 7, say: 'The first step is install.', vars: { result: '"green"', step: '{ name: "install", works: true }' } },
+        { line: 13, say: 'It works, so the loop goes on.', vars: { result: '"green"', step: '{ name: "install", works: true }' }, out: 'install passed' },
+        { line: 7, say: 'The next step is test.', vars: { result: '"green"', step: '{ name: "test", works: false }' } },
+        { line: 9, say: 'It does not work.', vars: { result: '"green"', step: '{ name: "test", works: false }' }, out: 'test failed' },
+        { line: 10, say: 'One failure is enough: the whole run is red.', vars: { result: '"red"', step: '{ name: "test", works: false }' } },
+        { line: 11, say: '`break` leaves the loop. The build step never gets its turn.', vars: { result: '"red"' } },
+        { line: 15, say: 'This result is the red cross on your PR.', vars: { result: '"red"' }, out: 'red' },
       ],
     },
     {
@@ -210,6 +288,67 @@ const ciCd: Lesson = {
     'Open-source projects run CI on every outside PR, so maintainers know the tests pass before they read the code.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'mini-pipeline',
+      title: 'Build a Mini Pipeline',
+      brief: 'Write a small model of a pipeline in JavaScript. It runs steps in order, stops at the first failure, and decides whether to deploy.',
+      difficulty: 2,
+      xp: 90,
+      hints: [
+        'Job 1: loop with `for (const step of steps)`. Call the function of a step with `step.run()`.',
+        'Job 1: inside the loop: `if (!step.run()) return "red";`. The `return` ends the function, so later steps never run. After the loop: `return "green";`.',
+        'Job 2: join three comparisons with &&: `return result === "green" && event === "push" && branch === "main";`.',
+        'Job 3: `const result = runSteps(steps);`. Then `if (shouldDeploy(result, event, branch)) return "deployed";`, and below it `return "not deployed";`.',
+      ],
+      starterCode: PIPELINE_STEPS + js(
+        '// 1. Run the steps in order.',
+        '//    If one fails, stop there and give back "red".',
+        '//    If all of them work, give back "green".',
+        'function runSteps(steps) {',
+        '  return "green";',
+        '}',
+        '',
+        '// 2. Give back true only if all three are so:',
+        '//    the result is "green", the event is "push", the branch is "main".',
+        'function shouldDeploy(result, event, branch) {',
+        '  return true;',
+        '}',
+        '',
+        '// 3. Join both: run the steps, then decide.',
+        '//    Give back "deployed" or "not deployed".',
+        'function pipeline(steps, event, branch) {',
+        '',
+        '}',
+      ) + PIPELINE_RUN,
+      solution: PIPELINE_STEPS + js(
+        'function runSteps(steps) {',
+        '  for (const step of steps) {',
+        '    if (!step.run()) return "red";',
+        '  }',
+        '  return "green";',
+        '}',
+        '',
+        'function shouldDeploy(result, event, branch) {',
+        '  return result === "green" && event === "push" && branch === "main";',
+        '}',
+        '',
+        'function pipeline(steps, event, branch) {',
+        '  const result = runSteps(steps);',
+        '  if (shouldDeploy(result, event, branch)) return "deployed";',
+        '  return "not deployed";',
+        '}',
+      ) + PIPELINE_RUN,
+      tests: [
+        beCheck('t1', 'When every step works, all of them run and the result is "green"', `${STEP_LIST} const r = runSteps(make([true, true, true])); gave("runSteps", r, "green"); same("The list of steps that ran", ran, [1, 2, 3]);`),
+        beCheck('t2', 'When step 2 of 3 fails, the result is "red"', `${STEP_LIST} gave("runSteps", runSteps(make([true, false, true])), "red");`),
+        beCheck('t3', 'After a failure, the later steps do not run', `${STEP_LIST} runSteps(make([true, false, true])); same("The list of steps that ran", ran, [1, 2]);`),
+        beCheck('t4', 'A green push to main is deployed', 'gave(\'shouldDeploy("green", "push", "main")\', shouldDeploy("green", "push", "main"), true);'),
+        beCheck('t5', 'A red run, a pull request and another branch are not deployed', 'for (const [a, b, c] of [["red", "push", "main"], ["green", "pull_request", "main"], ["green", "push", "new-menu"]]) gave("shouldDeploy(" + show(a) + ", " + show(b) + ", " + show(c) + ")", shouldDeploy(a, b, c), false);'),
+        beCheck('t6', 'pipeline joins both parts', `${STEP_LIST} gave("pipeline for a green push to main", pipeline(make([true, true]), "push", "main"), "deployed"); gave("pipeline for a red push to main", pipeline(make([true, false]), "push", "main"), "not deployed"); gave("pipeline for a green push to another branch", pipeline(make([true]), "push", "new-menu"), "not deployed");`),
+      ],
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'order',
       id: 'pipeline-order',
@@ -366,8 +505,20 @@ const ciCd: Lesson = {
 
 const CANARY_EXAMPLE = '\nconsole.log(nextCanaryStep(1, { canaryVisits: 500, canaryErrors: 2, oldVisits: 50000, oldErrors: 150 }));\nconsole.log(nextCanaryStep(5, { canaryVisits: 600, canaryErrors: 30, oldVisits: 50000, oldErrors: 150 }));\n';
 
+/** nextCanaryStep(current, stats) gives back { action, percent }. */
+const canaryStep = (id: string, description: string, current: number, stats: string, action: string, percent: number): CodeTest =>
+  beCheck(id, description, `gave("nextCanaryStep(${current}, ...)", nextCanaryStep(${current}, { ${stats} }), { action: "${action}", percent: ${percent} });`);
+
+const CANARY_PARTS_RUN = js(
+  '',
+  'console.log(errorRate(3, 200));                       // should be: 0.015',
+  'console.log(versionFor(3, 5), versionFor(40, 5));     // should be: new old',
+  'console.log(checkoutFor({ staff: true }, { newCheckout: true }));',
+  '',
+);
+
 const deployStrategies: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Describe recreate, rolling, blue-green and canary releases, and feature flags, in plain words.' },
     { id: 'o2', text: 'Explain why two versions of an app often run at the same time during a release, and what that demands.' },
@@ -417,6 +568,18 @@ const deployStrategies: Lesson = {
       body: 'Say four instances sit behind a [[load balancer]]. A **[[rolling update]]** replaces them one or two at a time. The others keep serving, so there is no downtime.\n\nThe catch: for a few minutes, **old and new versions run at the same time**. One visitor may reach the new version, and their next click the old one. Both versions must work with the same data, the same database and each other.\n\nOn its own, undoing a rolling update means rolling the old version back out, one instance at a time.',
     },
     {
+      kind: 'pipeline',
+      heading: 'A rolling update, one instance at a time',
+      intro: 'Four instances, and version 2 is ready. Step through the rollout, and count who is serving at each moment.',
+      stages: [
+        { name: 'Before', detail: 'All four instances run version 1, and share the traffic.', view: '[v1] [v1] [v1] [v1]\nserving: 4' },
+        { name: 'First one out', detail: 'The load balancer stops sending visitors to one instance. It is replaced, while the other three carry on.', view: '[..] [v1] [v1] [v1]\nserving: 3' },
+        { name: 'First one in', detail: 'The new instance is ready. From now on, two versions serve at the same time.', view: '[v2] [v1] [v1] [v1]\nserving: 4' },
+        { name: 'Half way', detail: 'The same again for the second one. Each click of a visitor may reach either version.', view: '[v2] [v2] [v1] [v1]\nserving: 4' },
+        { name: 'Done', detail: 'The last old instance is gone. At no moment did the app stop answering.', view: '[v2] [v2] [v2] [v2]\nserving: 4' },
+      ],
+    },
+    {
       kind: 'text',
       heading: 'Health checks before traffic',
       body: 'A new instance needs a few seconds to start. It may still be connecting to the database.\n\nSo the load balancer asks it a [[health check]] first, such as a visit to its /health page. Traffic only goes to the new instance once it answers "ready". If it never does, the rollout stops and the old instances keep serving.',
@@ -452,6 +615,25 @@ const deployStrategies: Lesson = {
         { from: 'v2', label: 'Errors: 6% (version 1: 0.3%)', note: 'A bug shows up that only some real users trigger.', tone: 'bad' },
         { from: 'lb', to: 'v1', label: 'All visits back to version 1', note: 'The release stops. Version 1 takes all traffic again, and the team investigates.', tone: 'good' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'The small sums behind a canary',
+      language: 'js',
+      code: js(
+        '// An error rate: errors divided by visits.',
+        'console.log(150 / 50000);  // 0.003, or 0.3%',
+        'console.log(30 / 600);     // 0.05, or 5%: much worse',
+        '',
+        '// 5% of visits: the first 5 of every 100.',
+        'console.log(203 % 100 < 5);  // true: the rest is 3',
+        'console.log(240 % 100 < 5);  // false: the rest is 40',
+        '',
+        '// The step after 5, from a list of steps.',
+        'const STEPS = [1, 5, 25, 50, 100];',
+        'console.log(STEPS[STEPS.indexOf(5) + 1]);  // 25',
+      ),
+      caption: 'Compare rates, never plain counts: 30 errors are fewer than 150, but the canary had far fewer visits. Real load balancers often pick visitors at random. Counting, as here, gives the same share.',
     },
     {
       kind: 'text',
@@ -534,6 +716,63 @@ const deployStrategies: Lesson = {
     },
     {
       kind: 'code',
+      id: 'canary-parts',
+      title: 'Warm-Up: The Parts of a Careful Release',
+      brief: 'Three short functions, as small models: an error rate, a share of the traffic, and a feature flag.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: first `if (visits === 0) return 0;`, and then `return errors / visits;`.',
+        'Job 2: `visit % 100` is a number from 0 to 99. So: `return visit % 100 < percent ? "new" : "old";`.',
+        'Job 3: both must be true: `if (flags.newCheckout && user.staff) return "new checkout";`, and below it `return "old checkout";`.',
+      ],
+      starterCode: js(
+        '// 1. Give back the error rate: errors divided by visits.',
+        '//    With 0 visits, give back 0.',
+        'function errorRate(errors, visits) {',
+        '',
+        '}',
+        '',
+        '// 2. visit is the number of a visit: 0, 1, 2, and so on.',
+        '//    The first `percent` visits of every 100 get "new", the others "old".',
+        'function versionFor(visit, percent) {',
+        '  return "old";',
+        '}',
+        '',
+        '// 3. Staff try the new checkout first.',
+        '//    Give back "new checkout" if flags.newCheckout is true',
+        '//    AND user.staff is true. Otherwise give back "old checkout".',
+        'function checkoutFor(user, flags) {',
+        '  return "old checkout";',
+        '}',
+      ) + CANARY_PARTS_RUN,
+      solution: js(
+        'function errorRate(errors, visits) {',
+        '  if (visits === 0) return 0;',
+        '  return errors / visits;',
+        '}',
+        '',
+        'function versionFor(visit, percent) {',
+        '  return visit % 100 < percent ? "new" : "old";',
+        '}',
+        '',
+        'function checkoutFor(user, flags) {',
+        '  if (flags.newCheckout && user.staff) return "new checkout";',
+        '  return "old checkout";',
+        '}',
+      ) + CANARY_PARTS_RUN,
+      tests: [
+        beCheck('t1', '5 errors in 100 visits are a rate of 0.05', 'gave("errorRate(5, 100)", errorRate(5, 100), 0.05);'),
+        beCheck('t2', 'With no visits at all, the rate is 0', 'gave("errorRate(0, 0)", errorRate(0, 0), 0);'),
+        beCheck('t3', 'At 5%, visits 0, 4 and 104 get the new version', 'for (const v of [0, 4, 104]) gave("versionFor(" + v + ", 5)", versionFor(v, 5), "new");'),
+        beCheck('t4', 'At 5%, visits 5 and 99 get the old version', 'for (const v of [5, 99]) gave("versionFor(" + v + ", 5)", versionFor(v, 5), "old");'),
+        beCheck('t5', 'With the flag on, staff see the new checkout', 'gave("The call", checkoutFor({ staff: true }, { newCheckout: true }), "new checkout");'),
+        beCheck('t6', 'Other users, and everybody while the flag is off, see the old one', 'gave("For a user who is not staff, checkoutFor", checkoutFor({ staff: false }, { newCheckout: true }), "old checkout"); gave("With the flag off, checkoutFor", checkoutFor({ staff: true }, { newCheckout: false }), "old checkout");'),
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'canary-lab',
       title: 'Decide the Next Canary Step',
       brief: 'Write the rule an automatic canary release follows: wait for enough data, go back if errors are worse, otherwise move to the next step.',
@@ -546,13 +785,13 @@ const deployStrategies: Lesson = {
       ],
       starterCode: '// A small model of an automatic canary release.\n// The canary (the new version) gets a growing share of traffic, in percent.\nconst STEPS = [1, 5, 25, 50, 100];\n\n// stats looks like { canaryVisits: 500, canaryErrors: 2, oldVisits: 50000, oldErrors: 150 }\n//\n// nextCanaryStep(current, stats) gives back { action, percent }.\n// Check these in order:\n// 1. Fewer than 200 canary visits: not enough data yet.\n//    Give back { action: "hold", percent: current }.\n// 2. Work out both error rates: errors divided by visits.\n//    If the canary rate is more than 0.01 above the old rate,\n//    give back { action: "rollback", percent: 0 }.\n// 3. If current is 100, the release is finished.\n//    Give back { action: "done", percent: 100 }.\n// 4. Otherwise give back { action: "promote", percent: the next number in STEPS }.\nfunction nextCanaryStep(current, stats) {\n  // So far it always moves on. Add steps 1 to 3.\n  const next = STEPS[STEPS.indexOf(current) + 1];\n  return { action: "promote", percent: next };\n}\n' + CANARY_EXAMPLE,
       tests: [
-        { id: 't1', description: 'Healthy numbers at 1% move on to 5%', assert: '(() => { const r = nextCanaryStep(1, { canaryVisits: 500, canaryErrors: 2, oldVisits: 50000, oldErrors: 150 }); return r.action === "promote" && r.percent === 5; })()' },
-        { id: 't2', description: 'With only 50 canary visits, it holds at the current step', assert: '(() => { const r = nextCanaryStep(5, { canaryVisits: 50, canaryErrors: 0, oldVisits: 9000, oldErrors: 20 }); return r.action === "hold" && r.percent === 5; })()' },
-        { id: 't3', description: 'Exactly 200 canary visits counts as enough data', assert: '(() => { const r = nextCanaryStep(5, { canaryVisits: 200, canaryErrors: 0, oldVisits: 9000, oldErrors: 20 }); return r.action === "promote" && r.percent === 25; })()' },
-        { id: 't4', description: 'A canary error rate far above the old one rolls back to 0%', assert: '(() => { const r = nextCanaryStep(25, { canaryVisits: 600, canaryErrors: 36, oldVisits: 50000, oldErrors: 150 }); return r.action === "rollback" && r.percent === 0; })()' },
-        { id: 't5', description: 'A slightly higher rate, within 0.01, still moves on', assert: '(() => { const r = nextCanaryStep(25, { canaryVisits: 400, canaryErrors: 4, oldVisits: 40000, oldErrors: 200 }); return r.action === "promote" && r.percent === 50; })()' },
-        { id: 't6', description: 'Healthy at 100% means the release is done', assert: '(() => { const r = nextCanaryStep(100, { canaryVisits: 50000, canaryErrors: 150, oldVisits: 1000, oldErrors: 3 }); return r.action === "done" && r.percent === 100; })()' },
-        { id: 't7', description: 'Bad numbers at 100% still roll back', assert: '(() => { const r = nextCanaryStep(100, { canaryVisits: 50000, canaryErrors: 4000, oldVisits: 1000, oldErrors: 3 }); return r.action === "rollback" && r.percent === 0; })()' },
+        canaryStep('t1', 'Healthy numbers at 1% move on to 5%', 1, 'canaryVisits: 500, canaryErrors: 2, oldVisits: 50000, oldErrors: 150', 'promote', 5),
+        canaryStep('t2', 'With only 50 canary visits, it holds at the current step', 5, 'canaryVisits: 50, canaryErrors: 0, oldVisits: 9000, oldErrors: 20', 'hold', 5),
+        canaryStep('t3', 'Exactly 200 canary visits counts as enough data', 5, 'canaryVisits: 200, canaryErrors: 0, oldVisits: 9000, oldErrors: 20', 'promote', 25),
+        canaryStep('t4', 'A canary error rate far above the old one rolls back to 0%', 25, 'canaryVisits: 600, canaryErrors: 36, oldVisits: 50000, oldErrors: 150', 'rollback', 0),
+        canaryStep('t5', 'A slightly higher rate, within 0.01, still moves on', 25, 'canaryVisits: 400, canaryErrors: 4, oldVisits: 40000, oldErrors: 200', 'promote', 50),
+        canaryStep('t6', 'Healthy at 100% means the release is done', 100, 'canaryVisits: 50000, canaryErrors: 150, oldVisits: 1000, oldErrors: 3', 'done', 100),
+        canaryStep('t7', 'Bad numbers at 100% still roll back', 100, 'canaryVisits: 50000, canaryErrors: 4000, oldVisits: 1000, oldErrors: 3', 'rollback', 0),
       ],
       solution: '// A small model of an automatic canary release.\nconst STEPS = [1, 5, 25, 50, 100];\n\nfunction nextCanaryStep(current, stats) {\n  // 1. Not enough data yet: wait.\n  if (stats.canaryVisits < 200) {\n    return { action: "hold", percent: current };\n  }\n  // 2. Clearly worse than the old version: send everything back.\n  const canaryRate = stats.canaryErrors / stats.canaryVisits;\n  const oldRate = stats.oldErrors / stats.oldVisits;\n  if (canaryRate > oldRate + 0.01) {\n    return { action: "rollback", percent: 0 };\n  }\n  // 3. Already at 100%: finished.\n  if (current === 100) {\n    return { action: "done", percent: 100 };\n  }\n  // 4. Healthy: the next step.\n  const next = STEPS[STEPS.indexOf(current) + 1];\n  return { action: "promote", percent: next };\n}\n' + CANARY_EXAMPLE,
       solutionAfterAttempts: 3,
@@ -640,8 +879,25 @@ const deployStrategies: Lesson = {
 /* ops.migrations-deploy                                               */
 /* ================================================================== */
 
+/** For the hidden checks: a table t with four rows to fill. */
+const TABLE = 'const t = ["A", "B", "C", "D"].map((n) => ({ name: n, full_name: null }));';
+
+const RENAME_RUN = js(
+  '',
+  'const rows = [',
+  '  { name: "Ada", full_name: null },',
+  '  { name: "Bo", full_name: null },',
+  '  { name: "Cy", full_name: null },',
+  '];',
+  'saveName(rows[1], "Bo Berg");',
+  'console.log(rows[1]);            // both columns hold "Bo Berg"',
+  'console.log(backfill(rows, 1));  // should be: 1 (Ada\'s row)',
+  'console.log(rows);',
+  '',
+);
+
 const migrationsDeploy: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Explain why a migration must work with both the old and the new version of the app during a deploy.' },
     { id: 'o2', text: 'Put the steps of an expand–contract change in order, such as renaming a column safely.' },
@@ -720,13 +976,46 @@ const migrationsDeploy: Lesson = {
       kind: 'code',
       heading: 'The same rename, as SQL across releases',
       language: 'sql',
-      code: '-- Release 1, expand: add the new column. Old code ignores it.\nALTER TABLE users ADD COLUMN full_name text;\n\n-- Backfill, after every instance runs release 1.\n-- One batch of ids at a time, until all rows are done.\nUPDATE users SET full_name = name\nWHERE id BETWEEN 1 AND 1000;\n-- ...then 1001 to 2000, and so on.\n\n-- Release 2 reads full_name and still writes both.\n-- Release 3 writes only full_name.\n\n-- Release 4, contract: no running version reads or writes name.\nALTER TABLE users DROP COLUMN name;',
-      caption: 'Each part ships separately. Between them, every running version still finds the columns it expects.',
+      code: '-- Release 1, expand: add the new column. Old code ignores it.\nALTER TABLE users ADD COLUMN full_name text;\n\n-- Backfill, after every instance runs release 1.\n-- One batch of ids at a time, until all rows are done.\nUPDATE users SET full_name = name\nWHERE id BETWEEN 1 AND 1000\n  AND full_name IS NULL;\n-- ...then 1001 to 2000, and so on.\n\n-- Release 2 reads full_name and still writes both.\n-- Release 3 writes only full_name.\n\n-- Release 4, contract: no running version reads or writes name.\nALTER TABLE users DROP COLUMN name;',
+      caption: 'Each part ships separately. Between them, every running version still finds the columns it expects. `IS NULL` skips rows that release 1 has filled in already.',
     },
     {
       kind: 'text',
       heading: 'Why backfill in batches?',
       body: 'One UPDATE over 20 million rows runs as a single [[transaction]]. Every row it changes stays locked until the very end. Other writes to those rows wait, perhaps for many minutes.\n\nSmall batches finish in moments. Other work slips in between them. If a batch fails, you only redo that batch.',
+    },
+    {
+      kind: 'trace',
+      heading: 'A backfill, two rows at a time',
+      intro: 'A model in JavaScript. The list plays the part of a table with four rows, and `null` means "still empty". Release 1 already filled in the third row.',
+      code: js(
+        'const names = ["Ada", "Bo", "Cy", "Di"];',
+        'const fullNames = [null, null, "Cy", null];',
+        'for (let start = 0; start < names.length; start += 2) {',
+        '  let filled = 0;',
+        '  for (let i = start; i < start + 2; i++) {',
+        '    if (fullNames[i] === null) {',
+        '      fullNames[i] = names[i];',
+        '      filled += 1;',
+        '    }',
+        '  }',
+        '  console.log("Batch done, rows filled:", filled);',
+        '}',
+        'console.log(fullNames);',
+      ),
+      steps: [
+        { line: 1, say: 'The old column, with four names.' },
+        { line: 2, say: 'The new column. Only row 2 (counted from 0) has a value.', vars: { fullNames: '[ null, null, "Cy", null ]' } },
+        { line: 3, say: 'The first batch starts at row 0.', vars: { fullNames: '[ null, null, "Cy", null ]', start: '0' } },
+        { line: 7, say: 'Row 0 is empty, so copy the name.', vars: { fullNames: '[ "Ada", null, "Cy", null ]', start: '0', i: '0', filled: '0' } },
+        { line: 7, say: 'Row 1 is empty too.', vars: { fullNames: '[ "Ada", "Bo", "Cy", null ]', start: '0', i: '1', filled: '1' } },
+        { line: 11, say: 'The batch is finished. In a real database, other work gets its turn now.', vars: { fullNames: '[ "Ada", "Bo", "Cy", null ]', start: '0', filled: '2' }, out: 'Batch done, rows filled: 2' },
+        { line: 3, say: 'The second batch starts at row 2.', vars: { fullNames: '[ "Ada", "Bo", "Cy", null ]', start: '2' } },
+        { line: 6, say: 'Row 2 already has a value, so leave it alone.', vars: { fullNames: '[ "Ada", "Bo", "Cy", null ]', start: '2', i: '2', filled: '0' } },
+        { line: 7, say: 'Row 3 is empty, so copy the name.', vars: { fullNames: '[ "Ada", "Bo", "Cy", "Di" ]', start: '2', i: '3', filled: '0' } },
+        { line: 11, say: 'The second batch filled one row.', vars: { fullNames: '[ "Ada", "Bo", "Cy", "Di" ]', start: '2', filled: '1' }, out: 'Batch done, rows filled: 1' },
+        { line: 13, say: 'No row is empty. Now it is safe to read the new column.', vars: { fullNames: '[ "Ada", "Bo", "Cy", "Di" ]' }, out: '[ "Ada", "Bo", "Cy", "Di" ]' },
+      ],
     },
     {
       kind: 'text',
@@ -764,7 +1053,7 @@ const migrationsDeploy: Lesson = {
       heading: 'Adding NOT NULL without a long lock',
       language: 'sql',
       code: "-- 1. Quick: new and changed rows are checked from now on.\nALTER TABLE users ADD CONSTRAINT full_name_not_null\n  CHECK (full_name IS NOT NULL) NOT VALID;\n\n-- 2. Checks the old rows. Reads and writes carry on meanwhile.\nALTER TABLE users VALIDATE CONSTRAINT full_name_not_null;\n\n-- 3. Quick: PostgreSQL trusts the checked rule and skips the scan.\nALTER TABLE users ALTER COLUMN full_name SET NOT NULL;\n\n-- 4. The CHECK rule is no longer needed.\nALTER TABLE users DROP CONSTRAINT full_name_not_null;",
-      caption: '[[NOT VALID]] skips the old rows at first. [[VALIDATE CONSTRAINT]] checks them later, with a weaker lock that lets other work go on. Step 3 skips its scan since PostgreSQL 12.',
+      caption: '[[NOT VALID]] skips the old rows at first. [[VALIDATE CONSTRAINT]] checks them later, with a weaker lock that lets other work go on. Step 3 skips its scan since PostgreSQL 12. From version 18 on, there is a shorter way: NOT NULL itself can be added as NOT VALID.',
     },
     {
       kind: 'text',
@@ -799,6 +1088,75 @@ const migrationsDeploy: Lesson = {
     'Many migration tools let you mark a migration to run outside a transaction, just for CREATE INDEX CONCURRENTLY.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'safe-rename',
+      title: 'Write Both, Backfill, Then Drop',
+      brief: 'Write the code behind a safe rename from name to full_name. This is a model: an array plays the table, and each object is a row. In a new column, null means "still empty".',
+      difficulty: 2,
+      xp: 90,
+      hints: [
+        'Job 1: two lines: `row.name = text;` and `row.full_name = text;`.',
+        'Job 2: start with `let filled = 0;`. Loop over the rows. Inside, `if (row.full_name === null && filled < size)`, copy the name and add 1 to `filled`.',
+        'Job 2: after the loop, `return filled;`.',
+        'Job 3: loop over the releases. `if (release < 3) return false;` finds one that still needs the column. After the loop: `return true;`.',
+      ],
+      starterCode: js(
+        '// 1. Release 1: a user changes their name.',
+        '//    Write the new text to BOTH columns, name and full_name.',
+        'function saveName(row, text) {',
+        '  row.name = text;',
+        '}',
+        '',
+        '// 2. One batch of the backfill. Go through the rows.',
+        '//    Where full_name is null, copy name into it.',
+        '//    Stop after `size` rows, and never touch a row that has a full_name.',
+        '//    Give back how many rows you filled.',
+        'function backfill(rows, size) {',
+        '  return 0;',
+        '}',
+        '',
+        '// 3. May we drop the column name? `running` lists the releases that',
+        '//    are still running, such as [2, 3]. Releases 1 and 2 need the column.',
+        '//    Give back true only if every release in the list is 3 or higher.',
+        'function canDropName(running) {',
+        '  return true;',
+        '}',
+      ) + RENAME_RUN,
+      solution: js(
+        'function saveName(row, text) {',
+        '  row.name = text;',
+        '  row.full_name = text;',
+        '}',
+        '',
+        'function backfill(rows, size) {',
+        '  let filled = 0;',
+        '  for (const row of rows) {',
+        '    if (row.full_name === null && filled < size) {',
+        '      row.full_name = row.name;',
+        '      filled = filled + 1;',
+        '    }',
+        '  }',
+        '  return filled;',
+        '}',
+        '',
+        'function canDropName(running) {',
+        '  for (const release of running) {',
+        '    if (release < 3) return false;',
+        '  }',
+        '  return true;',
+        '}',
+      ) + RENAME_RUN,
+      tests: [
+        beCheck('t1', 'saveName writes to both columns', 'const row = { name: "Ada", full_name: null }; saveName(row, "Ada Lovelace"); same("The column name", row.name, "Ada Lovelace"); same("The column full_name", row.full_name, "Ada Lovelace");'),
+        beCheck('t2', 'A batch of 2 fills the first two empty rows, and gives back 2', `${TABLE} gave("backfill(rows, 2)", backfill(t, 2), 2); same("The new column", t.map((r) => r.full_name), ["A", "B", null, null]);`),
+        beCheck('t3', 'The next batches fill the rest. At the end there is nothing to do: 0', `${TABLE} backfill(t, 3); gave("The second call", backfill(t, 3), 1); gave("The third call", backfill(t, 3), 0); same("The new column", t.map((r) => r.full_name), ["A", "B", "C", "D"]);`),
+        beCheck('t4', 'A row that already has a full_name keeps it, and does not count', 'const t = [{ name: "A", full_name: "Ann" }, { name: "B", full_name: null }]; gave("backfill(rows, 5)", backfill(t, 5), 1); same("The new column", t.map((r) => r.full_name), ["Ann", "B"]);'),
+        beCheck('t5', 'With only releases 3 and 4 running, the column can go', 'gave("canDropName([3, 4])", canDropName([3, 4]), true);'),
+        beCheck('t6', 'While release 1 or 2 is running, it must stay', 'gave("canDropName([3, 2])", canDropName([3, 2]), false); gave("canDropName([1, 3])", canDropName([1, 3]), false);'),
+      ],
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'order',
       id: 'expand-contract-order',
@@ -945,8 +1303,25 @@ const migrationsDeploy: Lesson = {
 /* ops.rollbacks                                                       */
 /* ================================================================== */
 
+/** wayBack for one bad release. */
+const wayBackIs = (id: string, description: string, behindFlag: boolean, oldCannotReadData: boolean, oldCopyRunning: boolean, want: string): CodeTest =>
+  beCheck(id, description, `gave("wayBack", wayBack({ behindFlag: ${behindFlag}, oldCannotReadData: ${oldCannotReadData}, oldCopyRunning: ${oldCopyRunning} }), ${JSON.stringify(want)});`);
+
+const ROLLBACK_RUN = js(
+  '',
+  'const releases = [',
+  '  { version: "2.1", good: true, saved: true },',
+  '  { version: "2.2", good: true, saved: true },',
+  '  { version: "2.3", good: false, saved: true },',
+  '];',
+  'console.log(overLimit(0.003, 0.05));       // should be: true',
+  'console.log(versionToDeploy(releases));    // should be: 2.2',
+  'console.log(wayBack({ behindFlag: false, oldCannotReadData: false, oldCopyRunning: false }));',
+  '',
+);
+
 const rollbacks: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Choose the fastest safe way back for a bad release: a flag, a switch, a redeploy or a revert.' },
     { id: 'o2', text: 'Explain what git revert does, and why it is safe on a shared branch.' },
@@ -1034,6 +1409,33 @@ const rollbacks: Lesson = {
       body: 'In the middle of an [[incident]], people hesitate. "Maybe it will settle down." So decide the rules on a calm day:\n\n- **When**: for example, the error rate doubles within 30 minutes of a deploy.\n- **Who**: anyone on duty may roll back, without asking first.\n- **How**: one command or one button, written down and practised.\n\nThen a rollback is a quick, boring routine, not a big decision.',
     },
     {
+      kind: 'trace',
+      heading: 'Which version do we go back to?',
+      intro: 'The list goes from old to new. The program keeps the last good version it has seen.',
+      code: js(
+        'const releases = [',
+        '  { version: "2.1", good: true },',
+        '  { version: "2.2", good: true },',
+        '  { version: "2.3", good: false },',
+        '];',
+        'let target = null;',
+        'for (const r of releases) {',
+        '  if (r.good) {',
+        '    target = r.version;',
+        '  }',
+        '}',
+        'console.log("Go back to", target);',
+      ),
+      steps: [
+        { line: 1, say: 'Three releases. Version 2.3 is live now, and it is the bad one.' },
+        { line: 6, say: 'No version found yet.', vars: { target: 'null' } },
+        { line: 9, say: 'Version 2.1 was good, so remember it.', vars: { target: '"2.1"', r: '{ version: "2.1", good: true }' } },
+        { line: 9, say: 'Version 2.2 was good too, and it is newer. It takes the place of 2.1.', vars: { target: '"2.2"', r: '{ version: "2.2", good: true }' } },
+        { line: 8, say: 'Version 2.3 is not good, so `target` stays as it is.', vars: { target: '"2.2"', r: '{ version: "2.3", good: false }' } },
+        { line: 12, say: 'The newest good version is the known-good version.', vars: { target: '"2.2"' }, out: 'Go back to 2.2' },
+      ],
+    },
+    {
       kind: 'text',
       heading: 'Code goes back. Data does not.',
       body: 'Rolling back swaps the code. It does not undo what the new version did to the [[database]].\n\nSay version 2.3 saved orders with a new status, on_hold, that 2.2 has never heard of. After the rollback, 2.2 meets those orders and fails. A [[migration]] that dropped a column is worse: that data is gone.\n\nSo make each database change work with the version before it, too. Add new columns, but leave old ones in place until later.',
@@ -1071,6 +1473,74 @@ const rollbacks: Lesson = {
     'After an incident, teams write down what happened and add a test, so the same bug cannot ship twice.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'rollback-plan',
+      title: 'Write the Rollback Plan as Code',
+      brief: 'Turn the team\'s rules into three small functions: when to go back, to which version, and by which way. This is a model: nothing is really deployed.',
+      difficulty: 2,
+      xp: 90,
+      hints: [
+        'Job 1: `return after > before * 2;`.',
+        'Job 2: start with `let target = null;`. In the loop: `if (r.good && r.saved) target = r.version;`. After the loop: `return target;`.',
+        'Job 3: four returns, in the order of the comment. The first: `if (bad.behindFlag) return "turn off the flag";`.',
+        'Job 3: the last one needs no `if`: `return "redeploy the old version";`.',
+      ],
+      starterCode: js(
+        '// 1. When? Give back true if the error rate after the deploy',
+        '//    is MORE than twice the rate before it.',
+        'function overLimit(before, after) {',
+        '  return false;',
+        '}',
+        '',
+        '// 2. To which version? The list goes from old to new.',
+        '//    Give back the version of the newest release that was good',
+        '//    AND whose build is saved. If there is none, give back null.',
+        'function versionToDeploy(releases) {',
+        '  return null;',
+        '}',
+        '',
+        '// 3. Which way? Check in this order:',
+        '//    - bad.behindFlag is true: "turn off the flag"',
+        '//    - bad.oldCannotReadData is true: "roll forward"',
+        '//    - bad.oldCopyRunning is true: "switch back"',
+        '//    - otherwise: "redeploy the old version"',
+        'function wayBack(bad) {',
+        '',
+        '}',
+      ) + ROLLBACK_RUN,
+      solution: js(
+        'function overLimit(before, after) {',
+        '  return after > before * 2;',
+        '}',
+        '',
+        'function versionToDeploy(releases) {',
+        '  let target = null;',
+        '  for (const r of releases) {',
+        '    if (r.good && r.saved) target = r.version;',
+        '  }',
+        '  return target;',
+        '}',
+        '',
+        'function wayBack(bad) {',
+        '  if (bad.behindFlag) return "turn off the flag";',
+        '  if (bad.oldCannotReadData) return "roll forward";',
+        '  if (bad.oldCopyRunning) return "switch back";',
+        '  return "redeploy the old version";',
+        '}',
+      ) + ROLLBACK_RUN,
+      tests: [
+        beCheck('t1', 'From 1% to 5% errors is over the limit', 'gave("overLimit(0.01, 0.05)", overLimit(0.01, 0.05), true);'),
+        beCheck('t2', 'A little more, or exactly twice as much, is not over the limit', 'gave("overLimit(0.01, 0.012)", overLimit(0.01, 0.012), false); gave("overLimit(0.01, 0.02)", overLimit(0.01, 0.02), false);'),
+        beCheck('t3', 'It picks the newest good version', 'gave("The call", versionToDeploy([{ version: "1.0", good: true, saved: true }, { version: "1.1", good: true, saved: true }, { version: "1.2", good: false, saved: true }]), "1.1");'),
+        beCheck('t4', 'A good version whose build was not saved is passed over', 'gave("With no saved build for 1.1, the call", versionToDeploy([{ version: "1.0", good: true, saved: true }, { version: "1.1", good: true, saved: false }, { version: "1.2", good: false, saved: true }]), "1.0"); gave("With no good version at all, the call", versionToDeploy([{ version: "1.2", good: false, saved: true }]), null);'),
+        wayBackIs('t5', 'Behind a flag: turn off the flag', true, false, true, 'turn off the flag'),
+        wayBackIs('t6', 'The old version cannot read the data: roll forward, even if it still runs', false, true, true, 'roll forward'),
+        wayBackIs('t7', 'The old copy still runs: switch back', false, false, true, 'switch back'),
+        wayBackIs('t8', 'None of these: redeploy the old version', false, false, false, 'redeploy the old version'),
+      ],
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'order',
       id: 'rollback-order',
@@ -1220,8 +1690,21 @@ const READINESS_TRACE = 'function readiness(checks) {\n  const failed = checks.f
 
 const HEALTH_LAB_RUN = '\nconsole.log(healthReport([\n  { name: "database", ok: true, critical: true },\n  { name: "email", ok: false, critical: false },\n]));\nconsole.log(backupAlert(100, 130, 26));\n';
 
+/** healthReport for these checks (code) gives this status, state and list of failed names. */
+const reports = (id: string, description: string, checks: string, status: number, state: string, failed: string[]): CodeTest =>
+  beCheck(id, description, `gave("healthReport", healthReport([${checks}]), { status: ${status}, body: { state: "${state}", failed: ${JSON.stringify(failed)} } });`);
+
+const FIRST_ALARMS_RUN = js(
+  '',
+  'const app = { running: true, stuck: false, database: false };',
+  'console.log(liveness(app));       // should be: 200',
+  'console.log(readiness(app));      // should be: 503',
+  'console.log(diskAlert(85, 100));  // should be: true',
+  '',
+);
+
 const monitoring: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Tell a liveness check from a readiness check, and predict what the platform does when each one fails.' },
     { id: 'o2', text: 'Write a health check that answers 200 or 503 with details of what failed.' },
@@ -1291,6 +1774,24 @@ const monitoring: Lesson = {
         { line: 6, say: 'Something failed, so it gives back 503 with the names joined together.', vars: { db: '{ name: "database", ok: false }', disk: '{ name: "disk", ok: true }', failed: '["database"]' } },
         { line: 12, say: 'The platform sees 503 and stops sending traffic to this copy.', vars: { db: '{ name: "database", ok: false }', disk: '{ name: "disk", ok: true }' }, out: '503 not ready: database' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'Looking through a list of checks',
+      language: 'js',
+      code: js(
+        'const checks = [',
+        '  { name: "database", ok: true, critical: true },',
+        '  { name: "email", ok: false, critical: false },',
+        '];',
+        '',
+        'const failed = checks.filter((c) => !c.ok);',
+        'console.log(failed.map((c) => c.name));     // [ "email" ]',
+        '',
+        '// some: is there at least one item for which this is true?',
+        'console.log(failed.some((c) => c.critical)); // false',
+      ),
+      caption: 'Not every failure means "no traffic". Without email, most of the app still works: it is **degraded**, not down. So each check says whether it is critical. `some` gives back true as soon as one item fits.',
     },
     {
       kind: 'text',
@@ -1366,6 +1867,61 @@ const monitoring: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'first-alarms',
+      title: 'Warm-Up: Alive, Ready, Full',
+      brief: 'Write two health checks and one alarm. Each is a line or two.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return app.running && !app.stuck ? 200 : 503;`. The database plays no part here.',
+        'Job 2: a copy that is not alive is not ready either. So: `if (liveness(app) === 200 && app.database) return 200;`, and below it `return 503;`.',
+        'Job 3: used divided by total is the full part: `return used / total >= 0.8;`.',
+      ],
+      starterCode: js(
+        '// app looks like { running: true, stuck: false, database: true }.',
+        '',
+        '// 1. Liveness: give back 200 if the app is running and not stuck.',
+        '//    Otherwise give back 503. Do not look at the database.',
+        'function liveness(app) {',
+        '',
+        '}',
+        '',
+        '// 2. Readiness: give back 200 if the app is alive (use liveness)',
+        '//    and app.database is true. Otherwise give back 503.',
+        'function readiness(app) {',
+        '',
+        '}',
+        '',
+        '// 3. Give back true if the disk is 80% full or more.',
+        'function diskAlert(used, total) {',
+        '  return false;',
+        '}',
+      ) + FIRST_ALARMS_RUN,
+      solution: js(
+        'function liveness(app) {',
+        '  return app.running && !app.stuck ? 200 : 503;',
+        '}',
+        '',
+        'function readiness(app) {',
+        '  if (liveness(app) === 200 && app.database) return 200;',
+        '  return 503;',
+        '}',
+        '',
+        'function diskAlert(used, total) {',
+        '  return used / total >= 0.8;',
+        '}',
+      ) + FIRST_ALARMS_RUN,
+      tests: [
+        beCheck('t1', 'An app that runs is alive, even while the database is down', 'gave("liveness", liveness({ running: true, stuck: false, database: false }), 200);'),
+        beCheck('t2', 'An app that is stuck, or not running, is not alive', 'gave("For a stuck app, liveness", liveness({ running: true, stuck: true, database: true }), 503); gave("For an app that is not running, liveness", liveness({ running: false, stuck: false, database: true }), 503);'),
+        beCheck('t3', 'It is ready when it is alive and the database works', 'gave("readiness", readiness({ running: true, stuck: false, database: true }), 200);'),
+        beCheck('t4', 'It is not ready without the database, or when it is stuck', 'gave("With the database down, readiness", readiness({ running: true, stuck: false, database: false }), 503); gave("For a stuck app, readiness", readiness({ running: true, stuck: true, database: true }), 503);'),
+        beCheck('t5', 'The disk alarm fires at 80% and above, and not at 79%', 'gave("diskAlert(80, 100)", diskAlert(80, 100), true); gave("diskAlert(450, 500)", diskAlert(450, 500), true); gave("diskAlert(79, 100)", diskAlert(79, 100), false);'),
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'health-lab',
       title: 'Build a Health Report and a Backup Alarm',
       brief: 'Write the health check that tells the platform whether to send traffic, and the alarm that fires when the newest backup is too old.',
@@ -1378,14 +1934,14 @@ const monitoring: Lesson = {
       ],
       starterCode: '// A small model of a readiness check and a backup alarm.\n\n// 1. healthReport(checks)\n//    checks is an array like [{ name: "database", ok: true, critical: true }].\n//    Give back { status, body }:\n//    - status: 503 if any CRITICAL check failed, otherwise 200.\n//    - body.state: "fail" if a critical check failed,\n//      "degraded" if only non-critical checks failed, otherwise "ok".\n//    - body.failed: the names of every failed check, in the same order.\nfunction healthReport(checks) {\n  // So far it always says all is well.\n  return { status: 200, body: { state: "ok", failed: [] } };\n}\n\n// 2. backupAlert(lastBackupAt, now, maxAgeHours)\n//    Times are hours counted on one clock, such as 100 or 125.5.\n//    lastBackupAt is null if no backup has ever finished.\n//    - null: give back "No backup has ever finished".\n//    - older than maxAgeHours: give back\n//      "Newest backup is 30 hours old (limit 26)", with the real numbers.\n//    - otherwise give back null, which means no alert.\nfunction backupAlert(lastBackupAt, now, maxAgeHours) {\n  return null;\n}\n' + HEALTH_LAB_RUN,
       tests: [
-        { id: 't1', description: 'All checks passing gives 200 and state "ok"', assert: '(() => { const r = healthReport([{ name: "database", ok: true, critical: true }, { name: "disk", ok: true, critical: true }]); return r.status === 200 && r.body.state === "ok" && r.body.failed.length === 0; })()' },
-        { id: 't2', description: 'A failed critical check gives 503 and state "fail"', assert: '(() => { const r = healthReport([{ name: "database", ok: false, critical: true }, { name: "disk", ok: true, critical: true }]); return r.status === 503 && r.body.state === "fail" && r.body.failed.join(",") === "database"; })()' },
-        { id: 't3', description: 'Only a non-critical failure gives 200 and state "degraded"', assert: '(() => { const r = healthReport([{ name: "database", ok: true, critical: true }, { name: "email", ok: false, critical: false }]); return r.status === 200 && r.body.state === "degraded" && r.body.failed.join(",") === "email"; })()' },
-        { id: 't4', description: 'Every failed name is listed, in order', assert: '(() => { const r = healthReport([{ name: "email", ok: false, critical: false }, { name: "database", ok: false, critical: true }, { name: "disk", ok: true, critical: true }]); return r.status === 503 && r.body.state === "fail" && r.body.failed.join(",") === "email,database"; })()' },
-        { id: 't5', description: 'No backup at all raises an alert', assert: 'backupAlert(null, 500, 26) === "No backup has ever finished"' },
-        { id: 't6', description: 'A backup 30 hours old, with a 26-hour limit, raises an alert with the numbers', assert: 'backupAlert(100, 130, 26) === "Newest backup is 30 hours old (limit 26)"' },
-        { id: 't7', description: 'A recent backup gives no alert', assert: 'backupAlert(100, 110, 26) === null' },
-        { id: 't8', description: 'A backup exactly at the limit gives no alert', assert: 'backupAlert(100, 126, 26) === null' },
+        reports('t1', 'All checks passing gives 200 and state "ok"', '{ name: "database", ok: true, critical: true }, { name: "disk", ok: true, critical: true }', 200, 'ok', []),
+        reports('t2', 'A failed critical check gives 503 and state "fail"', '{ name: "database", ok: false, critical: true }, { name: "disk", ok: true, critical: true }', 503, 'fail', ['database']),
+        reports('t3', 'Only a non-critical failure gives 200 and state "degraded"', '{ name: "database", ok: true, critical: true }, { name: "email", ok: false, critical: false }', 200, 'degraded', ['email']),
+        reports('t4', 'Every failed name is listed, in order', '{ name: "email", ok: false, critical: false }, { name: "database", ok: false, critical: true }, { name: "disk", ok: true, critical: true }', 503, 'fail', ['email', 'database']),
+        beCheck('t5', 'No backup at all raises an alert', 'gave("backupAlert(null, 500, 26)", backupAlert(null, 500, 26), "No backup has ever finished");'),
+        beCheck('t6', 'A backup 30 hours old, with a 26-hour limit, raises an alert with the numbers', 'gave("backupAlert(100, 130, 26)", backupAlert(100, 130, 26), "Newest backup is 30 hours old (limit 26)");'),
+        beCheck('t7', 'A recent backup gives no alert', 'gave("backupAlert(100, 110, 26)", backupAlert(100, 110, 26), null);'),
+        beCheck('t8', 'A backup exactly at the limit gives no alert', 'gave("backupAlert(100, 126, 26)", backupAlert(100, 126, 26), null);'),
       ],
       solution: '// A small model of a readiness check and a backup alarm.\n\nfunction healthReport(checks) {\n  const failedChecks = checks.filter((c) => !c.ok);\n  const failed = failedChecks.map((c) => c.name);\n  const criticalFailed = failedChecks.some((c) => c.critical);\n  let state = "ok";\n  if (criticalFailed) {\n    state = "fail";\n  } else if (failed.length > 0) {\n    state = "degraded";\n  }\n  return { status: criticalFailed ? 503 : 200, body: { state: state, failed: failed } };\n}\n\nfunction backupAlert(lastBackupAt, now, maxAgeHours) {\n  if (lastBackupAt === null) {\n    return "No backup has ever finished";\n  }\n  const age = now - lastBackupAt;\n  if (age > maxAgeHours) {\n    return "Newest backup is " + age + " hours old (limit " + maxAgeHours + ")";\n  }\n  return null;\n}\n' + HEALTH_LAB_RUN,
       solutionAfterAttempts: 3,

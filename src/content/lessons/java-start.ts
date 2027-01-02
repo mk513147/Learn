@@ -1,4 +1,5 @@
 import type { Lesson } from '../types';
+import { codeHas, printsLine } from './java-kit';
 
 /**
  * Lessons for: java.setup, java.first-program, java.variables, java.text-input, java.flow, java.methods.
@@ -12,7 +13,7 @@ import type { Lesson } from '../types';
 /* ================================================================== */
 
 const setup: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 35,
   objectives: [
     { id: 'o1', text: 'Say what the JDK is and why you need it.' },
     { id: 'o2', text: 'Check whether your computer has Java, and which version.' },
@@ -22,7 +23,7 @@ const setup: Lesson = {
   newTerms: [
     { term: 'JDK', plain: 'The Java Development Kit: a set of free tools that builds and runs Java programs.' },
     { term: 'JRE', plain: 'The Java Runtime Environment: a smaller set that only runs programs. It cannot build new ones.' },
-    { term: 'javac', plain: 'The tool in the JDK that builds your code. The c stands for compiler.', concept: 'compilation' },
+    { term: 'javac', plain: 'The tool in the JDK that builds your code: it turns the text you write into something Java can run. The c stands for compiler, the word for such a tool.', concept: 'compilation' },
     { term: 'Temurin', plain: 'A free JDK made by a group called Adoptium. It is the one these steps install.' },
     { term: 'IntelliJ IDEA', plain: 'A code editor made for Java. Many Java teams use it. Its free features are enough to learn with.' },
     { term: 'environment variable', plain: 'A named setting that your computer hands to every program it starts.', concept: 'env-vars' },
@@ -44,7 +45,7 @@ const setup: Lesson = {
     {
       kind: 'text',
       heading: 'What you need, and why',
-      body: 'JavaScript came with your browser. Java does not, so you install it once.\n\nThe download you need is called the [[JDK]]. It holds two important tools:\n\n- `javac` builds your code;\n- `java` runs it.\n\nThis app also uses your JDK. The Java labs in the next lessons are real programs, and they run on your own computer.',
+      body: 'JavaScript came with your browser. Java does not, so you install it once.\n\nThe download you need is called the [[JDK]]. It holds two important tools:\n\n- `javac` builds your code: it turns your text into a form that Java can run;\n- `java` runs what was built.\n\nIn JavaScript you never saw the first step. In Java it is a step of its own, and the next lesson shows it slowly.\n\nThis app also uses your JDK. The Java labs in the next lessons are real programs, and they run on your own computer.',
     },
     {
       kind: 'text',
@@ -81,7 +82,7 @@ const setup: Lesson = {
       heading: 'Install it on Windows',
       steps: [
         { title: 'Open adoptium.net', detail: 'This is the official page of [[Temurin]], a free JDK. The exercise below has a button that opens it.' },
-        { title: 'Choose JDK 25, Windows, x64', detail: 'Pick JDK, not JRE. Then download the file that ends in .msi.' },
+        { title: 'Choose JDK 25, Windows, x64', detail: 'Pick JDK, not JRE. x64 is the kind of chip in most Windows computers. Then download the file that ends in .msi.' },
         { title: 'Open the file', detail: 'Press Next until it is finished. The suggested choices are fine. They also add Java to your PATH.' },
         { title: 'Turn on JAVA_HOME if you see it', detail: 'The installer has an option called "Set JAVA_HOME variable". Some tools you meet later look for it.' },
         { title: 'Open a new terminal', detail: 'Type `java --version`. An old window still has the old PATH.' },
@@ -101,7 +102,24 @@ const setup: Lesson = {
       kind: 'callout',
       tone: 'tip',
       title: 'Why there are so many Javas',
-      body: 'Oracle, Microsoft, Amazon and others all offer a JDK. They are built from the same free source code, so your programs behave the same.\n\nAny of them works here, as long as the version is 25 or higher.',
+      body: 'Oracle, Microsoft, Amazon and others all offer a JDK. They are built from the same free source code, so your programs behave the same.\n\nAny of them works here, as long as the version is 25 or higher. We suggest 25 because it is an LTS version: it gets repairs for years.',
+    },
+    {
+      kind: 'code',
+      heading: 'What "not found" looks like',
+      language: 'text',
+      code: 'Windows (PowerShell):\njavac : The term \'javac\' is not recognized as the name of a cmdlet, ...\n\nMac:\nThe operation couldn\'t be completed. Unable to locate a Java Runtime.',
+      caption: 'The words differ, but both mean the same: the computer did not find this tool.',
+    },
+    {
+      kind: 'steps',
+      heading: 'Fixing "not found" after the install',
+      steps: [
+        { title: 'Open a new terminal', detail: 'The old window still has the old PATH. This fixes most cases.' },
+        { title: 'Try both tools', detail: 'Does `java` answer, but `javac` does not? Then you have a JRE. Download the JDK.' },
+        { title: 'Run the installer again', detail: 'On Windows, the installer has an option called "Add to PATH". Make sure that it is turned on.' },
+        { title: 'Restart the computer', detail: 'Your editor and its terminal may still be using the old PATH. After a restart, every program has the new one.' },
+      ],
     },
     {
       kind: 'callout',
@@ -112,7 +130,7 @@ const setup: Lesson = {
     {
       kind: 'text',
       heading: 'An editor for Java',
-      body: 'The labs in this app have their own editor, so you can start right away. For your own Java projects, choose one of these:\n\n- **VS Code**, which you already have. Open Extensions, search for "Extension Pack for Java" by Microsoft, and install it.\n- **[[IntelliJ IDEA]]**, from jetbrains.com/idea. It is made for Java, and it is what many Java teams use. You do not need to pay for it.\n\nBoth underline mistakes while you type. That helps a lot in Java.',
+      body: 'The labs in this app have their own editor, so you can start right away. For your own Java projects, choose one of these:\n\n- **VS Code**, which you already have. On its left side, click the picture with four squares. Search there for "Extension Pack for Java" by Microsoft, and install it.\n- **[[IntelliJ IDEA]]**, from jetbrains.com/idea. It is made for Java, and it is what many Java teams use. You do not need to pay for it.\n\nBoth underline mistakes while you type. That helps a lot in Java.',
     },
     {
       kind: 'text',
@@ -223,7 +241,7 @@ const setup: Lesson = {
 /* ================================================================== */
 
 const firstProgram: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Explain what each line of a small Java program is for.' },
     { id: 'o2', text: 'Print lines of text and numbers.' },
@@ -280,7 +298,20 @@ const firstProgram: Lesson = {
       heading: 'Printing',
       language: 'java',
       code: 'System.out.println("Tickets");      // text goes in double quotes\nSystem.out.println(3 + 4);          // a sum: prints 7\nSystem.out.println("Seats: " + 12); // + glues text and a number\nSystem.out.print("no new ");        // print stays on the same line\nSystem.out.println("line");',
-      caption: 'Every statement ends with a semicolon. In Java it is never optional.',
+      caption: 'Every statement ends with a semicolon. In Java it is never optional. Two slashes start a comment, as in JavaScript.',
+    },
+    {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'Where do these lines go?',
+      body: 'The example above leaves out the class and the main method. Most short examples in these lessons do that.\n\nWhen you try one yourself, put its lines inside main, between the two inner braces.',
+    },
+    {
+      kind: 'code',
+      heading: 'Text first, then a sum',
+      language: 'java',
+      code: 'System.out.println("Chairs: " + 5 + 3);     // Chairs: 53\nSystem.out.println("Chairs: " + (5 + 3));   // Chairs: 8\nSystem.out.println(5 + 3 + " chairs");      // 8 chairs\nSystem.out.println("Legs: " + 8 * 4);       // Legs: 32',
+      caption: 'Java goes from left to right. After a text, + glues. Round brackets are worked out first, so put a sum inside them. Times and divide also come before +, as in maths.',
     },
     {
       kind: 'callout',
@@ -328,6 +359,16 @@ const firstProgram: Lesson = {
       language: 'text',
       code: 'Main.java:3: error: \';\' expected\n        System.out.println("Hello")\n                                   ^\n1 error',
       caption: 'It names the file, the line and what it expected. The small arrow points at the spot.',
+    },
+    {
+      kind: 'steps',
+      heading: 'Four messages every beginner meets',
+      steps: [
+        { title: '"\';\' expected"', detail: 'A semicolon is missing. Look at the end of the line that the message names.' },
+        { title: '"package system does not exist"', detail: 'You wrote `system` with a small s. Java looked for something with that name and found nothing.' },
+        { title: '"unclosed character literal"', detail: 'There are single quotes around a text. Use double quotes.' },
+        { title: '"reached end of file while parsing"', detail: 'Java came to the end of the file, but something was still open. A closing brace is missing.' },
+      ],
     },
     {
       kind: 'text',
@@ -396,7 +437,7 @@ const firstProgram: Lesson = {
       tests: [
         { id: 't1', description: 'The first line is Star Cinema', assert: 'Check.same("Star Cinema", Check.run("Main").lines().findFirst().orElse(""))' },
         { id: 't2', description: 'The second line is Seats left: 75', assert: 'Check.same("Seats left: 75", Check.run("Main").lines().skip(1).findFirst().orElse("(no second line)"))' },
-        { id: 't3', description: 'Java works out the sum', assert: 'Check.source("Main.java").replace(" ", "").contains("120-45")' },
+        { id: 't3', description: 'Java works out the sum', assert: codeHas('Main.java', ['120-45'], 'the sum 120 - 45 in your code', 'no 120 - 45 in your code') },
         { id: 't4', description: 'The sign has exactly three lines, and the last one is Enjoy the film!', assert: 'Check.same("Star Cinema\\nSeats left: 75\\nEnjoy the film!", Check.run("Main"))' },
       ],
       solutionAfterAttempts: 3,
@@ -508,7 +549,7 @@ const firstProgram: Lesson = {
 /* ================================================================== */
 
 const variables: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Choose the right type for a value: int, double, boolean, char, String or long.' },
     { id: 'o2', text: 'Make a variable, change it, and explain why Java refuses the wrong type.' },
@@ -580,7 +621,7 @@ const variables: Lesson = {
       heading: 'The wrong type does not build',
       language: 'java',
       code: 'int cups = "three";   // text in a box for whole numbers\nint price = 2.5;      // the .5 would be lost',
-      caption: 'This does not build. JavaScript would accept both lines.',
+      caption: 'This does not build. In JavaScript, a variable takes any value.',
     },
     {
       kind: 'code',
@@ -590,9 +631,29 @@ const variables: Lesson = {
       caption: '"Incompatible" means that the two types do not fit together. "Lossy" means that a part of the number would be lost.',
     },
     {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'The message "cannot find symbol"',
+      body: 'You will see this one often. A symbol is a name in your code. Java looked for that name and did not find it.\n\nEither you have yet to write it, or you spelled it in another way: `cups` in one place and `cup` in the other. The message says which name is missing.',
+    },
+    {
+      kind: 'code',
+      heading: 'Sums: almost all as in JavaScript',
+      language: 'java',
+      code: 'int eggs = 14;\neggs = eggs + 1;                 // 15\neggs += 5;                       // 20: the short way to add\neggs++;                          // 21: one more\nSystem.out.println(eggs - 1);    // 20\nSystem.out.println(eggs * 2);    // 42\nSystem.out.println(eggs % 6);    // 3: what is left over after boxes of 6',
+      caption: 'Only one sign has a surprise for you: the / for dividing. It comes next.',
+    },
+    {
+      kind: 'code',
+      heading: 'A small type fits into a bigger one',
+      language: 'java',
+      code: 'int kilos = 3;\ndouble weight = kilos;           // fine: 3 becomes 3.0\nlong grams = kilos;              // fine: a long has more room\nSystem.out.println(weight);      // 3.0',
+      caption: 'Nothing can get lost here, so Java does it for you. The other way round, from double to int, it refuses.',
+    },
+    {
       kind: 'text',
       heading: 'Dividing whole numbers',
-      body: 'This is the surprise that catches everyone. When both numbers are ints, the answer is an int too. The part after the point is cut off.\n\nSo `7 / 2` is 3 in Java, not 3.5. It is not rounded either: `19 / 10` is 1.\n\nIf at least one of the two is a double, you get the full answer: `7 / 2.0` is 3.5.\n\nTwo int variables have no decimal point you could add. For them you use a [[cast]]: `(double) a / b`.',
+      body: 'This is the surprise that catches everyone. When both numbers are ints, the answer is an int too. The part after the point is cut off.\n\nSo `7 / 2` is 3 in Java, not 3.5. It is not rounded either: `19 / 10` is 1.\n\nIf at least one of the two is a double, you get the full answer: `7 / 2.0` is 3.5.\n\nTwo int variables have no decimal point you could add. For them you use a [[cast]]: you write a type in round brackets in front of a value.\n\n`(double) a` gives you the value of a as a double. So `(double) a / b` keeps the part after the point.',
     },
     {
       kind: 'trace',
@@ -634,7 +695,7 @@ const variables: Lesson = {
       heading: 'final and var',
       language: 'java',
       code: 'final int maxGuests = 80;   // like const: it can never change\nvar guests = 35;            // Java sees 35, so guests is an int\nguests = guests + 1;        // fine: still a whole number\nSystem.out.println(maxGuests - guests);   // 44',
-      caption: 'var is only a shorter way to write the type. guests is an int for good, and guests = "many" would not build here.',
+      caption: 'var is only a shorter way to write the type. guests is an int for good, and guests = "many" would not build here. Neither would maxGuests = 90: "cannot assign a value to final variable maxGuests".',
     },
     {
       kind: 'callout',
@@ -672,6 +733,73 @@ const variables: Lesson = {
   activities: [
     {
       kind: 'java',
+      id: 'sharing-sweets',
+      title: 'Warm-Up: Sharing Sweets',
+      brief: 'Make a variable, change it, print it, and repair a division.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'The type comes first, then the name: `int sweets = 9;`.',
+        'To change it, leave the type out: `sweets = sweets + 1;`.',
+        'Glue the text and the variable together: `System.out.println("Sweets: " + sweets);`.',
+        'The cast stands right in front of the first number: `(double) total / children`.',
+      ],
+      starter: [{
+        name: 'Main.java',
+        source: `public class Main {
+    public static void main(String[] args) {
+        // 1. Make an int called sweets. Its value is 9.
+
+        // 2. You find one more. Add 1 to sweets.
+
+        // 3. Print it with the variable, like this:
+        //    Sweets: 10
+
+        // 4. Each child should get 2.5, but the .5 is lost.
+        //    Repair the line that divides: put a cast in front of total.
+        int total = 10;
+        int children = 4;
+        double each = total / children;
+        System.out.println("Each: " + each);
+    }
+}
+`,
+      }],
+      solution: [{
+        name: 'Main.java',
+        source: `public class Main {
+    public static void main(String[] args) {
+        // 1. Make an int called sweets. Its value is 9.
+        int sweets = 9;
+
+        // 2. You find one more. Add 1 to sweets.
+        sweets = sweets + 1;
+
+        // 3. Print it with the variable, like this:
+        //    Sweets: 10
+        System.out.println("Sweets: " + sweets);
+
+        // 4. Each child should get 2.5, but the .5 is lost.
+        //    Repair the line that divides: put a cast in front of total.
+        int total = 10;
+        int children = 4;
+        double each = (double) total / children;
+        System.out.println("Each: " + each);
+    }
+}
+`,
+      }],
+      tests: [
+        { id: 't1', description: 'There is an int called sweets that starts with 9', assert: codeHas('Main.java', ['intsweets=9;', 'varsweets=9;'], 'int sweets = 9; in your code', 'no such line') },
+        { id: 't2', description: 'sweets is changed: 1 is added', assert: codeHas('Main.java', ['sweets=sweets+1;', 'sweets=1+sweets;', 'sweets+=1;', 'sweets++;', '++sweets;'], 'sweets = sweets + 1; in your code', 'no line that adds 1 to sweets') },
+        { id: 't3', description: 'The program prints Sweets: 10', assert: printsLine('Sweets:', 'Sweets: 10') },
+        { id: 't4', description: 'The program prints Each: 2.5', assert: printsLine('Each:', 'Each: 2.5') },
+        { id: 't5', description: 'A cast keeps the part after the point', assert: codeHas('Main.java', ['(double)total/', '/(double)children', '((double)total)/', '/((double)children)'], 'a cast in front of total', 'no (double) in front of total') },
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'java',
       id: 'market-stall',
       title: 'The Market Stall',
       brief: 'Keep track of the crates of apples on a market stall. Choose the right type for each value.',
@@ -691,10 +819,10 @@ const variables: Lesson = {
         source: 'public class Main {\n    public static void main(String[] args) {\n        // 1. Make a variable called crates for a whole number. Its value is 5.\n        int crates = 5;\n\n        // 2. Make a variable called pricePerCrate. Its value is 2.75.\n        double pricePerCrate = 2.75;\n\n        // 3. Make a variable called open that is true.\n        boolean open = true;\n\n        // 4. Use your variables to print these two lines:\n        //    Open: true\n        //    Total: 13.75      (crates times pricePerCrate)\n        System.out.println("Open: " + open);\n        System.out.println("Total: " + crates * pricePerCrate);\n\n        // 5. Two crates are sold. Take 2 away from crates.\n        crates = crates - 2;\n\n        // 6. Print the new value like this:\n        //    Crates left: 3\n        System.out.println("Crates left: " + crates);\n    }\n}\n',
       }],
       tests: [
-        { id: 't1', description: 'crates holds the whole number 5, pricePerCrate holds 2.75 and open holds true', assert: '{ String code = Check.source("Main.java").replaceAll("[ \\t\\r\\n]", ""); return code.contains("crates=5;") && code.contains("pricePerCrate=2.75;") && code.contains("open=true;"); }' },
+        { id: 't1', description: 'crates holds the whole number 5, pricePerCrate holds 2.75 and open holds true', assert: '{ String code = Check.source("Main.java").replaceAll("[ \\t\\r\\n]", ""); return Check.same("all three variables", !code.contains("crates=5;") ? "no crates = 5; in your code" : !code.contains("pricePerCrate=2.75;") ? "no pricePerCrate = 2.75; in your code" : !code.contains("open=true;") ? "no open = true; in your code" : "all three variables"); }' },
         { id: 't2', description: 'The first line is Open: true', assert: 'Check.same("Open: true", Check.run("Main").lines().findFirst().orElse("(nothing)"))' },
-        { id: 't3', description: 'The second line is Total: 13.75, and Java works it out from the two variables', assert: '{ String code = Check.source("Main.java").replaceAll("[ \\t\\r\\n()]", ""); return Check.same("Total: 13.75", Check.run("Main").lines().skip(1).findFirst().orElse("(no second line)")) && (code.contains("crates*pricePerCrate") || code.contains("pricePerCrate*crates")); }' },
-        { id: 't4', description: 'crates is changed after it was made: 2 crates are taken away', assert: '{ String code = Check.source("Main.java").replaceAll("[ \\t\\r\\n()]", ""); return code.contains("crates=crates-2;") || code.contains("crates-=2;") || code.contains("crates--;crates--;") || code.contains("crates=-2+crates;"); }' },
+        { id: 't3', description: 'The second line is Total: 13.75, and Java works it out from the two variables', assert: '{ String code = Check.source("Main.java").replaceAll("[ \\t\\r\\n()]", ""); return Check.same("Total: 13.75", Check.run("Main").lines().skip(1).findFirst().orElse("(no second line)")) && Check.same("crates * pricePerCrate in your code", code.contains("crates*pricePerCrate") || code.contains("pricePerCrate*crates") ? "crates * pricePerCrate in your code" : "no sum with both variables"); }' },
+        { id: 't4', description: 'crates is changed after it was made: 2 crates are taken away', assert: '{ String code = Check.source("Main.java").replaceAll("[ \\t\\r\\n()]", ""); return Check.same("crates = crates - 2; in your code", code.contains("crates=crates-2;") || code.contains("crates-=2;") || code.contains("crates--;crates--;") || code.contains("crates=-2+crates;") ? "crates = crates - 2; in your code" : "no line that takes 2 away from crates"); }' },
         { id: 't5', description: 'The program prints exactly the three lines, and the last one is Crates left: 3', assert: 'Check.same("Open: true\\nTotal: 13.75\\nCrates left: 3", Check.run("Main"))' },
       ],
       solutionAfterAttempts: 3,
@@ -723,7 +851,7 @@ const variables: Lesson = {
         { id: 't1', description: 'The first line is Each pays: 6.25', assert: 'Check.same("Each pays: 6.25", Check.run("Main").lines().findFirst().orElse("(nothing)"))' },
         { id: 't2', description: 'The second line is Slices each: 7.5', assert: 'Check.same("Slices each: 7.5", Check.run("Main").lines().skip(1).findFirst().orElse("(no second line)"))' },
         { id: 't3', description: 'The third line is Sold per year: 4800000000', assert: 'Check.same("Sold per year: 4800000000", Check.run("Main").lines().skip(2).findFirst().orElse("(no third line)"))' },
-        { id: 't4', description: 'Java works out the answers: none of them is typed into the code', assert: '{ String code = Check.source("Main.java").replace("_", ""); return !code.contains("6.25") && !code.contains("7.5") && !code.contains("4800000000"); }' },
+        { id: 't4', description: 'Java works out the answers: none of them is typed into the code', assert: '{ String code = Check.source("Main.java").replace("_", ""); return Check.same("no ready-made answers", code.contains("6.25") ? "6.25 typed into the code" : code.contains("7.5") ? "7.5 typed into the code" : code.contains("4800000000") ? "4800000000 typed into the code" : "no ready-made answers"); }' },
       ],
       solutionAfterAttempts: 4,
       rootCause: 'All three bugs have the same cause: Java does the sum first, with the types of the numbers in it. Where you store the answer comes later.\n\n- `total / friends` divides two ints, so 6.25 became 6.\n- `(double) (slices / friends)` divides first and casts afterwards.\n- `soldPerMonth * 12` multiplies two ints, and the answer did not fit. It was an overflow.\n\nThe fix is always to change one of the numbers before the sum.',
@@ -822,15 +950,8 @@ const variables: Lesson = {
 /* java.text-input                                                      */
 /* ================================================================== */
 
-/** A check that runs the program with these answers and compares the printed line that contains `start`. A question on the same line does no harm. */
-const printsLine = (start: string, expected: string, ...answers: string[]): string => {
-  const q = (s: string) => JSON.stringify(s);
-  const run = `Check.run(${['Main', ...answers].map(q).join(', ')})`;
-  return `Check.same(${q(expected)}, ${run}.lines().filter(l -> l.contains(${q(start)})).map(l -> l.substring(l.indexOf(${q(start)}))).findFirst().orElse(${q(`(no line with ${start})`)}))`;
-};
-
 const textInput: Lesson = {
-  estimatedMinutes: 50,
+  estimatedMinutes: 60,
   objectives: [
     { id: 'o1', text: 'Use text methods such as length, charAt, substring and strip.' },
     { id: 'o2', text: 'Explain why a text method gives you a new text and leaves the old one as it was.' },
@@ -863,8 +984,15 @@ const textInput: Lesson = {
       kind: 'code',
       heading: 'Asking a text to do something',
       language: 'java',
-      code: 'String city = "Lisbon";\nSystem.out.println(city.length());         // 6\nSystem.out.println(city.toUpperCase());    // LISBON\nSystem.out.println(city.charAt(0));        // L\nSystem.out.println(city.substring(0, 3));  // Lis\nSystem.out.println(city.contains("bon"));  // true\nSystem.out.println("  tea ".strip());      // tea',
-      caption: 'Every one has brackets, also length(). strip takes away the spaces at both ends, but not the ones in the middle.',
+      code: 'String city = "Lisbon";\nSystem.out.println(city.length());         // 6: how many characters\nSystem.out.println(city.toUpperCase());    // LISBON\nSystem.out.println(city.toLowerCase());    // lisbon\nSystem.out.println(city.contains("bon"));  // true: "bon" is in there\nSystem.out.println("  tea ".strip());      // tea',
+      caption: 'First the text, then a dot, then the name of the method. Every one has brackets, also length(). strip takes away the spaces at both ends, but not the ones in the middle.',
+    },
+    {
+      kind: 'code',
+      heading: 'Taking a piece of a text',
+      language: 'java',
+      code: 'String city = "Lisbon";       // positions: L0 i1 s2 b3 o4 n5\nSystem.out.println(city.charAt(0));        // L: one character\nSystem.out.println(city.substring(0, 3));  // Lis: positions 0, 1 and 2\nSystem.out.println(city.substring(3));     // bon: from 3 to the end',
+      caption: 'charAt gives you a char. substring gives you a new String.',
     },
     {
       kind: 'text',
@@ -886,6 +1014,13 @@ const textInput: Lesson = {
         { line: 6, say: 'The new text in capitals goes into another variable.', vars: { name: '"ada"', loud: '"ADA"' } },
         { line: 7, say: 'Both texts exist, and name did not change.', vars: { name: '"ada"', loud: '"ADA"' }, out: 'ada ADA' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'Two methods in a row',
+      language: 'java',
+      code: 'String typed = "  oslo ";\n\n// The long way: one step at a time\nString clean = typed.strip();         // "oslo"\nString big = clean.toUpperCase();     // "OSLO"\n\n// The short way: both in one line\nString same = typed.strip().toUpperCase();\nSystem.out.println(big + " " + same);   // OSLO OSLO',
+      caption: 'strip gives back a text, so you can ask that text for the next thing right away. Read it from left to right.',
     },
     {
       kind: 'callout',
@@ -911,7 +1046,14 @@ const textInput: Lesson = {
     },
     {
       kind: 'code',
-      heading: 'Put values into a sentence',
+      heading: 'A gap in a text',
+      language: 'java',
+      code: 'String name = "Ada";\nSystem.out.println("Hello, " + name + "!");          // Hello, Ada!\nSystem.out.println("Hello, %s!".formatted(name));    // Hello, Ada!',
+      caption: '%s is a placeholder: it marks a gap. formatted puts the value into the gap and gives you the new text.',
+    },
+    {
+      kind: 'code',
+      heading: 'Several gaps in one text',
       language: 'java',
       code: 'String item = "Bread";\nint count = 3;\ndouble price = 2.5;\nSystem.out.println(item + " x " + count);   // Bread x 3\n\nString line = "%s x %d costs %.2f".formatted(item, count, count * price);\nSystem.out.println(line);                   // Bread x 3 costs 7.50',
       caption: 'The values go into the placeholders from left to right.',
@@ -924,6 +1066,12 @@ const textInput: Lesson = {
         { title: '`%d` for a whole number', detail: 'It takes an int or a long. A double here stops the program with an error.' },
         { title: '`%.2f` for a double', detail: 'It rounds to two digits after the point: 7.5 becomes 7.50. Use `%.1f` for one digit. An int here stops the program.' },
       ],
+    },
+    {
+      kind: 'callout',
+      tone: 'warning',
+      title: 'Two single characters make a number',
+      body: 'For Java, a char is a small number inside. So `word.charAt(0) + word.charAt(1)` is a sum, and you see something like 211.\n\nStart with an empty text, and + glues again: `"" + word.charAt(0) + word.charAt(1)`.',
     },
     {
       kind: 'callout',
@@ -943,7 +1091,7 @@ const textInput: Lesson = {
       heading: 'The new lines, one by one',
       steps: [
         { title: '`import java.util.Scanner;`', detail: 'Scanner comes with Java, but you have to say where it is. The [[import]] goes above the class.' },
-        { title: '`new Scanner(System.in)`', detail: 'Makes a [[Scanner]] that listens to the keyboard. `System.in` is what comes in, `System.out` is what goes out. You need only one Scanner.' },
+        { title: '`Scanner keyboard = new Scanner(System.in);`', detail: 'Makes a [[Scanner]] that listens to the keyboard, and calls it keyboard. Copy this line as it is. The word `new` gets its own lesson later. `System.in` is what comes in, `System.out` is what goes out. You need only one Scanner.' },
         { title: '`keyboard.nextLine()`', detail: 'Waits until somebody presses Enter. It gives you the whole line as a String.' },
         { title: '`Integer.parseInt(...)`', detail: 'Turns the text "36" into the int 36. You need that before you can do sums.' },
       ],
@@ -999,6 +1147,78 @@ const textInput: Lesson = {
     'Using == for text is so common a mistake that Java editors underline it.',
   ],
   activities: [
+    {
+      kind: 'java',
+      id: 'name-badge',
+      title: 'Warm-Up: The Name Badge',
+      brief: 'Use four text methods to make a badge for a party guest. Nobody types anything yet.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Every job is one line, like `System.out.println("Letters: " + guest.length());`.',
+        'For the capital letters, use `guest.toUpperCase()`.',
+        'The first three letters have the positions 0, 1 and 2: `guest.substring(0, 3)`.',
+        'The number goes first, then the name: `"Table %d: %s".formatted(table, guest)`.',
+      ],
+      starter: [{
+        name: 'Main.java',
+        source: `public class Main {
+    public static void main(String[] args) {
+        String guest = "marta";
+        int table = 7;
+        System.out.println("Guest: " + guest);
+
+        // 1. Print how many letters the name has:
+        //    Letters: 5
+
+        // 2. Print the name in capital letters:
+        //    Badge: MARTA
+
+        // 3. Print only the first three letters:
+        //    Code: mar
+
+        // 4. Use formatted, with %d and %s, to print this:
+        //    Table 7: marta
+    }
+}
+`,
+      }],
+      solution: [{
+        name: 'Main.java',
+        source: `public class Main {
+    public static void main(String[] args) {
+        String guest = "marta";
+        int table = 7;
+        System.out.println("Guest: " + guest);
+
+        // 1. Print how many letters the name has:
+        //    Letters: 5
+        System.out.println("Letters: " + guest.length());
+
+        // 2. Print the name in capital letters:
+        //    Badge: MARTA
+        System.out.println("Badge: " + guest.toUpperCase());
+
+        // 3. Print only the first three letters:
+        //    Code: mar
+        System.out.println("Code: " + guest.substring(0, 3));
+
+        // 4. Use formatted, with %d and %s, to print this:
+        //    Table 7: marta
+        System.out.println("Table %d: %s".formatted(table, guest));
+    }
+}
+`,
+      }],
+      tests: [
+        { id: 't1', description: 'The program prints Letters: 5', assert: printsLine('Letters:', 'Letters: 5') },
+        { id: 't2', description: 'The program prints Badge: MARTA', assert: printsLine('Badge:', 'Badge: MARTA') },
+        { id: 't3', description: 'The program prints Code: mar', assert: printsLine('Code:', 'Code: mar') },
+        { id: 't4', description: 'The program prints Table 7: marta', assert: printsLine('Table', 'Table 7: marta') },
+        { id: 't5', description: 'The last line is built with formatted', assert: codeHas('Main.java', ['.formatted('], 'formatted in your code', 'no formatted in your code') },
+      ],
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'java',
       id: 'library-card',
@@ -1153,7 +1373,7 @@ const textInput: Lesson = {
 /* ================================================================== */
 
 const flow: Lesson = {
-  estimatedMinutes: 50,
+  estimatedMinutes: 65,
   objectives: [
     { id: 'o1', text: 'Write conditions that Java accepts: they must be true or false.' },
     { id: 'o2', text: 'Choose between several values with the arrow form of switch.' },
@@ -1203,10 +1423,24 @@ const flow: Lesson = {
     },
     {
       kind: 'code',
-      heading: 'Many choices: switch with arrows',
+      heading: 'Many choices: first with if',
       language: 'java',
-      code: 'String day = "SUN";\n\nswitch (day) {\n    case "SAT", "SUN" -> System.out.println("Open until 10");\n    case "MON" -> System.out.println("Closed");\n    default -> System.out.println("Open until 6");\n}\n\nint price = switch (day) {\n    case "SAT", "SUN" -> 12;\n    default -> 9;\n};\nSystem.out.println(price);   // 12',
-      caption: 'Only the matching arrow runs. A switch can also give back a value. Then it ends with a semicolon, and every case must be covered.',
+      code: 'String day = "SUN";\n\nif (day.equals("SAT") || day.equals("SUN")) {\n    System.out.println("Open until 10");\n} else if (day.equals("MON")) {\n    System.out.println("Closed");\n} else {\n    System.out.println("Open until 6");\n}',
+      caption: 'This works, but you write day.equals again and again. Each line asks about the same variable.',
+    },
+    {
+      kind: 'code',
+      heading: 'The same with switch and arrows',
+      language: 'java',
+      code: 'String day = "SUN";\n\nswitch (day) {\n    case "SAT", "SUN" -> System.out.println("Open until 10");\n    case "MON" -> System.out.println("Closed");\n    default -> System.out.println("Open until 6");\n}',
+      caption: 'switch names the variable once. Each case lists the values it is for. Only the matching arrow runs. default is like else: it takes all the rest.',
+    },
+    {
+      kind: 'code',
+      heading: 'A switch that gives you a value',
+      language: 'java',
+      code: 'String day = "SUN";\n\nint price = switch (day) {\n    case "SAT", "SUN" -> 12;\n    default -> 9;\n};\nSystem.out.println(price);   // 12',
+      caption: 'Here the arrow points at a value, and that value lands in price. Now there is a semicolon at the end. Every possible day needs an answer, so leave default in.',
     },
     {
       kind: 'callout',
@@ -1225,13 +1459,27 @@ const flow: Lesson = {
       kind: 'code',
       heading: 'Arrays have a type and a fixed length',
       language: 'java',
-      code: 'int[] waits = {15, 40, 5};          // three ints, already filled\nSystem.out.println(waits[0]);       // 15\nwaits[0] = 20;                      // you can change a value\nSystem.out.println(waits.length);   // 3: no brackets after length\n\nString[] riders = new String[4];    // four places for text\nriders[0] = "Noor";',
-      caption: 'int[] means a row of ints. Text has length() with brackets, and an array has length without.',
+      code: 'int[] waits = {15, 40, 5};          // three ints, already filled\nSystem.out.println(waits[0]);       // 15\nwaits[0] = 20;                      // you can change a value\nSystem.out.println(waits.length);   // 3: no brackets after length\nSystem.out.println(waits[waits.length - 1]);   // 5: the last one',
+      caption: 'int[] means a row of ints. The values stand in braces, not in square brackets. Text has length() with brackets, and an array has length without.',
+    },
+    {
+      kind: 'code',
+      heading: 'When you do not know the values yet',
+      language: 'java',
+      code: 'String[] riders = new String[4];    // four empty places for text\nriders[0] = "Noor";                 // fill the first one\n\nint people = 3;\nint[] numbers = new int[people];    // the length can be a variable\nSystem.out.println(numbers.length); // 3',
+      caption: 'new makes the row of places. The number in the square brackets says how many.',
     },
     {
       kind: 'text',
       heading: 'What you cannot do with an array',
       body: 'You cannot put text into an `int[]`. All values have the same type.\n\nThere is no `push`. If you made four places, there are four places for good. A later lesson shows lists that can grow.\n\nA new array is not empty. Java fills it: every int is 0, every double is 0.0, every boolean is false. A place for text holds null, which means "nothing here yet".',
+    },
+    {
+      kind: 'code',
+      heading: 'Fill an array from the keyboard',
+      language: 'java',
+      code: 'import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner keyboard = new Scanner(System.in);\n        int[] ages = new int[3];\n        for (int i = 0; i < ages.length; i++) {\n            ages[i] = Integer.parseInt(keyboard.nextLine());\n        }\n        System.out.println("The first age is " + ages[0]);\n    }\n}',
+      caption: 'In the first round i is 0, so the first answer goes to place 0. Then comes place 1, then place 2. Each round reads one line.',
     },
     {
       kind: 'trace',
@@ -1257,6 +1505,13 @@ const flow: Lesson = {
       language: 'java',
       code: 'String[] riders = {"Noor", "Sam", "Ida"};\nfor (String rider : riders) {\n    if (rider.equals("Sam")) {\n        System.out.println("Found Sam!");\n        break;                        // leave the loop now\n    }\n    System.out.println("Not " + rider);\n}',
       caption: 'Read the colon as "in". This is what for...of does in JavaScript. It prints: Not Noor, then Found Sam! Ida is never looked at.',
+    },
+    {
+      kind: 'code',
+      heading: 'Count and add up',
+      language: 'java',
+      code: 'int[] waits = {15, 40, 5};\nint total = 0;\nint longWaits = 0;\nfor (int wait : waits) {\n    total += wait;          // add every value\n    if (wait >= 15) {\n        longWaits++;        // count only some of them\n    }\n}\nSystem.out.println(total);      // 60\nSystem.out.println(longWaits);  // 2',
+      caption: 'Both variables start at 0 before the loop. There is no break here: to count, you have to look at every value.',
     },
     {
       kind: 'text',
@@ -1311,6 +1566,99 @@ const flow: Lesson = {
   activities: [
     {
       kind: 'java',
+      id: 'snack-bar',
+      title: 'Warm-Up: The Snack Bar',
+      brief: 'The program runs already, but four small parts are missing. Each job changes or adds one line.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'The condition is a comparison: `coins >= 5`. It takes the place of `false`.',
+        'A new case looks like the one above it: `case "L" -> 6;`.',
+        'In the loop, `price` holds one value after another: `total += price;`.',
+        'The last index is the length minus 1: `prices[prices.length - 1]`.',
+      ],
+      starter: [{
+        name: 'Main.java',
+        source: `public class Main {
+    public static void main(String[] args) {
+        int coins = 6;
+        String size = "L";
+        int[] prices = {4, 7, 3};
+
+        // 1. Replace false: the condition is true for 5 coins or more.
+        if (false) {
+            System.out.println("You can buy a drink.");
+        } else {
+            System.out.println("Not enough coins.");
+        }
+
+        // 2. Add a case for "L". Its price is 6.
+        int drink = switch (size) {
+            case "S" -> 3;
+            default -> 0;
+        };
+        System.out.println("Drink: " + drink);
+
+        // 3. Add every price to total.
+        int total = 0;
+        for (int price : prices) {
+
+        }
+        System.out.println("Total: " + total);
+
+        // 4. Print the last price, not the first one. Use prices.length.
+        System.out.println("Last: " + prices[0]);
+    }
+}
+`,
+      }],
+      solution: [{
+        name: 'Main.java',
+        source: `public class Main {
+    public static void main(String[] args) {
+        int coins = 6;
+        String size = "L";
+        int[] prices = {4, 7, 3};
+
+        // 1. Replace false: the condition is true for 5 coins or more.
+        if (coins >= 5) {
+            System.out.println("You can buy a drink.");
+        } else {
+            System.out.println("Not enough coins.");
+        }
+
+        // 2. Add a case for "L". Its price is 6.
+        int drink = switch (size) {
+            case "S" -> 3;
+            case "L" -> 6;
+            default -> 0;
+        };
+        System.out.println("Drink: " + drink);
+
+        // 3. Add every price to total.
+        int total = 0;
+        for (int price : prices) {
+            total += price;
+        }
+        System.out.println("Total: " + total);
+
+        // 4. Print the last price, not the first one. Use prices.length.
+        System.out.println("Last: " + prices[prices.length - 1]);
+    }
+}
+`,
+      }],
+      tests: [
+        { id: 't1', description: 'With 6 coins, the first line is You can buy a drink.', assert: 'Check.same("You can buy a drink.", Check.run("Main").lines().findFirst().orElse("(nothing)"))' },
+        { id: 't2', description: 'The condition compares coins with a number', assert: codeHas('Main.java', ['if(coins>=5)', 'if(coins>4)', 'if(5<=coins)', 'if(4<coins)'], 'a condition that is true for 5 coins or more', 'another condition') },
+        { id: 't3', description: 'The size "L" costs 6: the program prints Drink: 6', assert: printsLine('Drink:', 'Drink: 6') },
+        { id: 't4', description: 'The program prints Total: 14', assert: printsLine('Total:', 'Total: 14') },
+        { id: 't5', description: 'The program prints Last: 3', assert: printsLine('Last:', 'Last: 3') },
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'java',
       id: 'boat-ride',
       title: 'The Boat Ride',
       brief: 'A water park asks how many people are waiting, then asks for the height of each one. Work out who can ride, and what to do.',
@@ -1332,7 +1680,7 @@ const flow: Lesson = {
         source: 'import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner keyboard = new Scanner(System.in);\n        int people = Integer.parseInt(keyboard.nextLine());\n\n        // 1. Make an array called heights with one int for each person.\n        int[] heights = new int[people];\n\n        // 2. Fill it: read one line for every place in the array.\n        for (int i = 0; i < heights.length; i++) {\n            heights[i] = Integer.parseInt(keyboard.nextLine());\n        }\n\n        // 3. Count the people who are 120 or taller.\n        int riders = 0;\n        for (int height : heights) {\n            if (height >= 120) {\n                riders++;\n            }\n        }\n\n        System.out.println("Can ride: " + riders);\n\n        // 4. Print one of these lines:\n        //    No boat today      nobody can ride\n        //    One boat           1 to 4 riders\n        //    More boats         5 riders or more\n        if (riders == 0) {\n            System.out.println("No boat today");\n        } else if (riders <= 4) {\n            System.out.println("One boat");\n        } else {\n            System.out.println("More boats");\n        }\n    }\n}\n',
       }],
       tests: [
-        { id: 't1', description: 'The heights are kept in an array that is made with new int[...]', assert: 'Check.source("Main.java").replaceAll("[ \\t\\r\\n]", "").contains("newint[")' },
+        { id: 't1', description: 'The heights are kept in an array that is made with new int[...]', assert: codeHas('Main.java', ['newint['], 'new int[...] in your code', 'no new int[...] in your code') },
         { id: 't2', description: 'Heights 130, 118 and 150: two can ride, in one boat', assert: 'Check.same("Can ride: 2\\nOne boat", Check.run("Main", "3", "130", "118", "150"))' },
         { id: 't3', description: 'Somebody of exactly 120 can ride, and somebody of 119 cannot', assert: 'Check.same("Can ride: 1\\nOne boat", Check.run("Main", "2", "120", "119"))' },
         { id: 't4', description: 'Four riders fit into one boat', assert: 'Check.same("Can ride: 4\\nOne boat", Check.run("Main", "4", "121", "122", "123", "124"))' },
@@ -1467,7 +1815,7 @@ const flow: Lesson = {
 /* ================================================================== */
 
 const methods: Lesson = {
-  estimatedMinutes: 50,
+  estimatedMinutes: 60,
   objectives: [
     { id: 'o1', text: 'Write a method with parameter types and a return type.' },
     { id: 'o2', text: 'Tell a void method from one that gives back a value.' },
@@ -1532,6 +1880,11 @@ const methods: Lesson = {
       ],
     },
     {
+      kind: 'text',
+      heading: 'Where do methods go?',
+      body: 'A method stands directly in the class, next to main. It is never inside main, and never inside another method.\n\nSo close main with its brace first. Then start the new method.\n\nShort examples in this lesson leave out the class. The methods come first there. The lines after them belong in main.',
+    },
+    {
       kind: 'code',
       heading: 'Three calls that Java refuses',
       language: 'java',
@@ -1544,6 +1897,20 @@ const methods: Lesson = {
       language: 'java',
       code: 'static String size(int kilos) {\n    if (kilos <= 0) {\n        return "unknown";   // done: the rest is skipped\n    }\n    if (kilos > 20) {\n        return "large";\n    }\n    return "small";\n}\n\nSystem.out.println(size(25));   // large',
       caption: 'Deal with the odd cases first, and leave. In a void method you can write return; without a value.',
+    },
+    {
+      kind: 'code',
+      heading: 'A method that answers yes or no',
+      language: 'java',
+      code: '// The long way\nstatic boolean isWarm(int degrees) {\n    if (degrees > 20) {\n        return true;\n    }\n    return false;\n}\n\n// The short way: the comparison is already true or false\nstatic boolean isHot(int degrees) {\n    return degrees > 30;\n}\n\nif (isWarm(25)) {\n    System.out.println("Open the window");\n}\nSystem.out.println(isHot(25));   // false',
+      caption: 'You can use such a method right inside an if. Its answer is the condition.',
+    },
+    {
+      kind: 'code',
+      heading: 'An array goes in, one number comes out',
+      language: 'java',
+      code: 'static int sum(int[] numbers) {\n    int total = 0;\n    for (int number : numbers) {\n        total += number;\n    }\n    return total;       // after the loop, not inside it\n}\n\nint[] points = {5, 2, 4};\nSystem.out.println(sum(points));                  // 11\nSystem.out.println(sum(new int[] {1, 2}));        // 3',
+      caption: 'A return inside the loop would end the method in the first round. The last line makes an array right in the call. A method can also give back an array: its return type is then int[].',
     },
     {
       kind: 'callout',
@@ -1615,6 +1982,82 @@ const methods: Lesson = {
   activities: [
     {
       kind: 'java',
+      id: 'first-methods',
+      title: 'Warm-Up: Three Small Methods',
+      brief: 'Fill three methods with one line each, then call one of them from main.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'twice gives back a sum: `return n * 2;`.',
+        'A comparison is already true or false: `return age >= 18;`.',
+        'greet is void, so it prints and gives nothing back: `System.out.println("Hello, " + name + "!");`.',
+        'In main, store what comes back: `int result = twice(21);`.',
+      ],
+      starter: [{
+        name: 'Main.java',
+        source: `public class Main {
+    public static void main(String[] args) {
+        // 4. Replace the 0: call twice with 21, and store what comes back.
+        int result = 0;
+        System.out.println("Twice: " + result);
+
+        greet("Mia");
+    }
+
+    // 1. Give back n times 2.
+    static int twice(int n) {
+        return 0;
+    }
+
+    // 2. Give back true for 18 or older, and false for younger.
+    static boolean isAdult(int age) {
+        return false;
+    }
+
+    // 3. Print a greeting with the name, like this: Hello, Mia!
+    static void greet(String name) {
+    }
+}
+`,
+      }],
+      solution: [{
+        name: 'Main.java',
+        source: `public class Main {
+    public static void main(String[] args) {
+        // 4. Replace the 0: call twice with 21, and store what comes back.
+        int result = twice(21);
+        System.out.println("Twice: " + result);
+
+        greet("Mia");
+    }
+
+    // 1. Give back n times 2.
+    static int twice(int n) {
+        return n * 2;
+    }
+
+    // 2. Give back true for 18 or older, and false for younger.
+    static boolean isAdult(int age) {
+        return age >= 18;
+    }
+
+    // 3. Print a greeting with the name, like this: Hello, Mia!
+    static void greet(String name) {
+        System.out.println("Hello, " + name + "!");
+    }
+}
+`,
+      }],
+      tests: [
+        { id: 't1', description: 'twice(4) gives back 8, and twice(10) gives back 20', assert: 'Check.same(8, Main.twice(4)) && Check.same(20, Main.twice(10))' },
+        { id: 't2', description: 'isAdult is true for 18 and 40, and false for 17', assert: 'Check.same("18: true, 40: true, 17: false", "18: " + Main.isAdult(18) + ", 40: " + Main.isAdult(40) + ", 17: " + Main.isAdult(17))' },
+        { id: 't3', description: 'greet("Zoe") prints Hello, Zoe!', assert: 'Check.same("Hello, Zoe!", Check.prints(() -> Main.greet("Zoe")))' },
+        { id: 't4', description: 'main calls twice(21), and the program prints Twice: 42', assert: printsLine('Twice:', 'Twice: 42') },
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'java',
       id: 'parcel-desk',
       title: 'The Parcel Desk',
       brief: 'Write the methods for a parcel desk. The checks call each method with their own values, so main is only for you to try things.',
@@ -1636,7 +2079,7 @@ const methods: Lesson = {
       }],
       tests: [
         { id: 't1', description: 'cost(2) gives back 7.0, and cost(3.5) gives back 9.25', assert: 'Check.same(7.0, Main.cost(2)) && Check.same(9.25, Main.cost(3.5))' },
-        { id: 't2', description: 'isHeavy is true for 20.5 kilos, and false for exactly 20', assert: 'Check.same(true, Main.isHeavy(20.5)) && Check.same(false, Main.isHeavy(20)) && Check.same(false, Main.isHeavy(3))' },
+        { id: 't2', description: 'isHeavy is true for 20.5 kilos, and false for exactly 20', assert: 'Check.same("20.5: true, 20: false, 3: false", "20.5: " + Main.isHeavy(20.5) + ", 20: " + Main.isHeavy(20) + ", 3: " + Main.isHeavy(3))' },
         { id: 't3', description: 'label gives OSLO for 5 kilos to Oslo, and HEAVY ROMA for 30 kilos to Roma', assert: 'Check.same("OSLO", Main.label("Oslo", 5)) && Check.same("HEAVY ROMA", Main.label("Roma", 30))' },
         { id: 't4', description: 'totalCost adds up both parcels: 2 kilos and 3 kilos cost 15.5 together', assert: 'Check.same(15.5, Main.totalCost(new double[] {2, 3}))' },
         { id: 't5', description: 'totalCost of no parcels is 0', assert: 'Check.same(0.0, Main.totalCost(new double[] {}))' },

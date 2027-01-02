@@ -1,4 +1,5 @@
 import type { JavaFile, Lesson } from '../types';
+import { printsLine } from './java-kit';
 import { application, checkDatabase, LOCAL_DATABASE_SETTINGS, localDatabase, mainDir, pom, testDir } from './spring-kit';
 
 /**
@@ -13,7 +14,7 @@ import { application, checkDatabase, LOCAL_DATABASE_SETTINGS, localDatabase, mai
 /* ================================================================== */
 
 const jobsApis: Lesson = {
-  estimatedMinutes: 65,
+  estimatedMinutes: 85,
   objectives: [
     { id: 'o1', text: 'Run a method on a timetable, with a time that comes from the settings.' },
     { id: 'o2', text: 'Write a job that does no harm when it runs twice.' },
@@ -52,6 +53,20 @@ const jobsApis: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'Switch the clock on, once',
+      language: 'java',
+      code: `@SpringBootApplication
+@EnableScheduling
+public class LibraryApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(LibraryApplication.class, args);
+    }
+}`,
+      caption: 'Only the second line is new. Without it, Spring does not look for jobs at all.',
+    },
+    {
+      kind: 'code',
       heading: 'A job that runs again and again',
       language: 'java',
       code: `import java.util.concurrent.TimeUnit;
@@ -65,12 +80,31 @@ public class ShelfCounter {
         System.out.println("Counting the books on the shelves");
     }
 }`,
-      caption: 'With fixedDelay, a slow run never overlaps with the next one. The pause starts when the work is done. Without timeUnit, the number means milliseconds.',
+      caption: 'A slow run never overlaps with the next one, because the pause starts when the work is done. TimeUnit is an enum of Java with units of time. Without timeUnit, the number means milliseconds: 1000 of them are one second.',
     },
     {
       kind: 'text',
       heading: 'A job at a certain time',
-      body: 'For "every morning at 8" you use a [[cron]] text. Spring reads six parts, from small to large:\n\n- second, minute, hour;\n- day of the month, month, day of the week.\n\nA star means "every". So `0 0 8 * * *` is every day at 08:00:00. And `0 30 17 * * MON-FRI` is half past five on working days.\n\nCron on Linux servers has five parts. It has no seconds. When you copy an example from the web, count the parts.',
+      body: 'For "every morning at 8", a pause is not enough. You need a timetable, and you write it as a [[cron]] text. Spring reads six parts, with a space between them:\n\n- second, minute, hour;\n- day of the month, month, day of the week.\n\nFour signs are enough for most timetables:\n\n- a number means exactly that one;\n- a star `*` means "every";\n- a hyphen means "from ... to", such as `MON-FRI`;\n- a star with a slash, such as `*/10`, means "every 10th".',
+    },
+    {
+      kind: 'code',
+      heading: 'Five timetables to compare',
+      language: 'text',
+      code: `second  minute  hour  day  month  weekday
+
+0       0       8     *    *      *         every day at 08:00:00
+0       30      17    *    *      MON-FRI   working days at 17:30:00
+0       0       9     1    *      *         the first day of each month at 09:00:00
+0       */20    *     *    *      *         every 20 minutes
+*/10    *       *     *    *      *         every 10 seconds`,
+      caption: 'In your settings you write only the six parts, with one space between them: 0 0 8 * * *',
+    },
+    {
+      kind: 'callout',
+      tone: 'warning',
+      title: 'A star at the front is a surprise',
+      body: 'Look at `* 0 8 * * *`. It does not mean "once at 8 o\'clock". It means every second of the minute 08:00, so the job can start 60 times. For once, the seconds must be `0`.\n\nCron on Linux servers has only five parts, because it has no seconds. When you copy an example from the web, count the parts.',
     },
     {
       kind: 'code',
@@ -84,7 +118,7 @@ public class MorningList {
         System.out.println("Books that come back today");
     }
 }`,
-      caption: 'application.properties holds library.morning-list.cron=0 0 8 * * *. Now each place where the app runs can have its own time. A single minus sign as the value switches the job off.',
+      caption: 'The gap is filled from application.properties, as with @Value. There you write library.morning-list.cron=0 0 8 * * *. Each place where the app runs can have its own time. A single minus sign as the value switches the job off.',
     },
     {
       kind: 'callout',
@@ -137,11 +171,44 @@ class Loan {
     },
     {
       kind: 'text',
+      heading: 'One problem must not stop the rest',
+      body: 'Your job has a list of 100 readers. The mail to number 3 fails with an exception. What happens to the other 97?\n\nThat depends on where you catch it. With `try` **around** the loop, the loop is over at the first problem. With `try` **inside** the loop, only that one reader is left out.',
+    },
+    {
+      kind: 'trace',
+      heading: 'try inside the loop',
+      intro: 'Ben has no address, so his mail fails. Watch what happens to Cleo.',
+      language: 'java',
+      code: `for (String name : List.of("Ada", "Ben", "Cleo")) {
+    try {
+        send(name);
+    } catch (IllegalStateException e) {
+        System.out.println("Later: " + e.getMessage());
+    }
+}
+
+static void send(String name) {
+    if (name.equals("Ben")) throw new IllegalStateException("no address for " + name);
+    System.out.println("Mail to " + name);
+}`,
+      steps: [
+        { line: 1, say: 'The loop begins with Ada.', vars: { name: 'Ada' } },
+        { line: 11, say: 'Her mail goes out.', vars: { name: 'Ada' }, out: 'Mail to Ada' },
+        { line: 1, say: 'Next comes Ben.', vars: { name: 'Ben' } },
+        { line: 10, say: 'There is no address. The method stops here, with an exception.', vars: { name: 'Ben' } },
+        { line: 5, say: 'The catch is inside the loop. It writes down what went wrong.', vars: { name: 'Ben' }, out: 'Later: no address for Ben' },
+        { line: 1, say: 'The loop is still alive, so it goes on with Cleo.', vars: { name: 'Cleo' } },
+        { line: 11, say: 'Cleo gets her mail. In a real job, Ben has no tick yet, so the next run tries him again.', vars: { name: 'Cleo' }, out: 'Mail to Cleo' },
+      ],
+    },
+    {
+      kind: 'text',
       heading: 'Two copies of the app',
       body: 'Busy apps often run as two or more copies. At 8 o\'clock, each copy starts its own job. The tick alone does not help when both look at the same moment.\n\nThen let the database choose. Both copies send this:',
     },
     {
       kind: 'code',
+      heading: 'Only one copy can win',
       language: 'sql',
       code: `UPDATE loans SET reminded = true
 WHERE id = 7 AND reminded = false;`,
@@ -149,7 +216,8 @@ WHERE id = 7 AND reminded = false;`,
     },
     {
       kind: 'text',
-      body: 'There is a choice in here. Tick first, and a crash right after it means that the mail is never sent. Mail first, and a crash means that it may be sent twice. For a reminder, twice is better than never. For a payment, neither is good enough, and you need more care.\n\nMany teams use a small library called ShedLock. It lets only one copy run the whole job, with a row in the database as the key.',
+      heading: 'Tick first, or mail first?',
+      body: 'The app can stop at any moment, also between the tick and the mail. So the order is a choice:\n\n- **Tick first.** If the app stops right after it, the mail is never sent.\n- **Mail first.** If the app stops right after it, the mail may be sent twice.\n\nFor a reminder, twice is better than never. For a payment, neither is good enough, and you need more care.\n\nMany teams use a small library called ShedLock. It lets only one copy run the whole job, with a row in the database as the key.',
     },
     {
       kind: 'text',
@@ -195,13 +263,36 @@ public class LoanMail {
     },
     {
       kind: 'text',
+      heading: 'How do the two find each other?',
+      body: 'Nobody calls `send` by name. Spring connects the two:\n\n- `LoanMade` is a small record of your own. It says what happened, and to whom;\n- `ApplicationEventPublisher` is a bean that Spring already has. Ask for it in the constructor;\n- `publishEvent(...)` hands your record to Spring;\n- Spring looks for methods with `@TransactionalEventListener` that take a `LoanMade`. It keeps the record until the transaction has ended well, and then calls them.\n\nSo the type of the parameter makes the connection. You can add a second listener later, and `LendingDesk` stays as it is.',
+    },
+    {
+      kind: 'text',
       heading: 'And @Async?',
       body: 'In the example above, the visitor still waits until the mail is sent. Put [[@Async]] on `send`, and `@EnableAsync` on the application class. Then another [[thread]] does it, and the visitor gets the answer at once.\n\nKnow its traps. It does nothing when a method calls another method of the same class. An exception only shows up in the output of the app, never at the caller. And the work is lost when the app stops at the wrong moment. For work that must not get lost, save a row in the database and let a job pick it up.',
     },
     {
       kind: 'text',
       heading: 'Asking another server',
-      body: 'Your library knows titles and authors. Another server knows how many pages each book has. Your app can send it a request. Now your app is the one that asks.\n\nSpring gives you `RestClient` for this. Ask for a `RestClient.Builder` in your constructor. Spring Boot has already filled it with your settings.',
+      body: 'Your library knows titles and authors. Another server knows how many pages each book has. Your app can send it a request. Now your app is the one that asks.',
+    },
+    {
+      kind: 'code',
+      heading: 'What should travel',
+      language: 'http',
+      code: `GET /pages/111 HTTP/1.1
+Host: localhost:9090
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"pages": 474}`,
+      caption: 'Your app sends the first part. The other server sends the rest.',
+    },
+    {
+      kind: 'text',
+      heading: 'A tool that sends requests',
+      body: 'Spring gives you `RestClient` for this. You do not make one with `new`. You ask for a **builder** in your constructor, a `RestClient.Builder`.\n\nA builder is an object that collects your wishes first, such as the address of the server. When you call `build()`, it makes the finished object. Spring Boot hands you a builder that already knows your settings.',
     },
     {
       kind: 'code',
@@ -231,6 +322,11 @@ public class PageCountClient {
     },
     {
       kind: 'text',
+      heading: 'Read the chain step by step',
+      body: 'Say that `pages.url` is `http://localhost:9090`, and you call `ask("111")`:\n\n- `baseUrl(url)` is the first half of every address: `http://localhost:9090`;\n- `get()` chooses the method GET;\n- `uri("/pages/{isbn}", isbn)` adds the second half, and puts `111` in the gap: `/pages/111`;\n- `retrieve()` means: I want the answer;\n- `body(PageCount.class)` reads the JSON and makes a `PageCount` of it. The names in the record must be the names in the JSON.\n\n`PageCount.class` is how you tell a method which type you want.',
+    },
+    {
+      kind: 'text',
       heading: 'What can go wrong',
       body: 'A method in your own class answers right away. Another server is a different story:\n\n- it answers with 404 or 500. `retrieve()` turns that into an exception;\n- it cannot be reached at all. That is an exception too;\n- it accepts your request, and then stays silent.\n\nThe last one is the worst. If you wait without a limit, that visitor waits too. Soon all your threads are waiting, and your whole app stops answering. One slow server has pulled down yours.\n\nSo **always** set a [[timeout]]. Two lines in application.properties are enough.',
     },
@@ -247,6 +343,11 @@ spring.http.clients.read-timeout=2s`,
       tone: 'warning',
       title: 'RestClient.create() knows nothing of your settings',
       body: 'You will see `RestClient.create()` in many examples. It works, but Spring Boot does not touch it. Your timeouts do not count there.\n\nAsk for the `RestClient.Builder` in the constructor instead.\n\nAnd never ask another server inside a `@Transactional` method. While you wait, you keep a connection to the database busy that others need.',
+    },
+    {
+      kind: 'text',
+      heading: 'Have a plan B',
+      body: 'A timeout ends the waiting, but with an exception. Without a `catch`, your visitor gets a 500 because of somebody else\'s server.\n\nSo decide what you can still give. A book without its page count is a fine [[fallback]]. An empty `Optional` says exactly that: there is no page count.',
     },
     {
       kind: 'code',
@@ -270,7 +371,7 @@ public class PageCounts {
         }
     }
 }`,
-      caption: 'RestClientException covers all three problems: a bad status code, no connection, and a timeout. Catch this one, not every Exception. Then a mistake of your own still shows up.',
+      caption: 'RestClientException covers all three problems: a bad status code, no connection, and a timeout. Catch this one, not every Exception. Then a mistake of your own still shows up. And ofNullable gives an empty Optional when the answer had no body.',
     },
     {
       kind: 'sequence',
@@ -316,14 +417,19 @@ public class PatientPageCounts {
         return client.ask(isbn);
     }
 }`,
-      caption: 'Do the sum: three tries of 2 seconds are 6 seconds of waiting. The exception must leave this method, or there is no retry. So the fallback belongs in the class that calls it.',
+      caption: 'includes names the exceptions after which a new try makes sense. The curly braces hold a list of two.',
+    },
+    {
+      kind: 'text',
+      heading: 'When does it try again?',
+      body: '- `HttpServerErrorException`: the other server answered with 500 or higher. The problem is on its side, and may be over soon.\n- `ResourceAccessException`: there was no answer at all. The server could not be reached, or the timeout was over.\n- `maxRetries = 2` means two more tries after the first one, so three in all.\n- `delay = 200` is the pause before each new try, in milliseconds.\n\nA 404 is not in the list, so it is never tried again.\n\nDo the sum before you use this: three tries of 2 seconds are 6 seconds of waiting. And the exception must leave this method, or Spring sees no reason for a retry. So the fallback belongs in the class that calls it.',
     },
     {
       kind: 'summary',
       points: [
         '`@EnableScheduling` switches the clock on. `@Scheduled` runs a method with a pause or by a cron text of six parts.',
         'Keep the timetable in the settings, and name the time zone.',
-        'A job can run twice. Remember in the database what is done, item by item.',
+        'A job can run twice. Remember in the database what is done, item by item. Catch problems inside the loop.',
         'Send mail after the change is saved, not in the middle of it.',
         'Every request to another server needs a timeout, and a plan for when it fails.',
       ],
@@ -361,6 +467,169 @@ public class PatientPageCounts {
         { id: 'c4', label: 'Show the weather next to the opening hours', targetId: 'timeout', wrongFeedback: 'The weather comes from another server, and that server can be slow or down.' },
         { id: 'c5', label: 'Print the yearly report on 1 January', targetId: 'cron', wrongFeedback: 'A date and a time: that is a timetable.' },
       ],
+    },
+    {
+      kind: 'java',
+      id: 'water-once',
+      title: 'Warm-Up: Water Each Plant Once',
+      brief: 'A garden has a job that waters the plants, and a page that shows the weather. Here they are in plain Java, as a small model without Spring. Make the job safe to run twice, and give the page a plan B.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `if (plant.watered) continue;` skips the rest of this round, and goes on with the next plant.',
+        'Job 2: the tick is a field of the plant: `plant.watered = true;`.',
+        'Job 3: put `return server.ask();` between `try {` and `}`. After it comes `catch (IllegalStateException e) { return "unknown"; }`.',
+        'Job 4 looks like the line above it, with `new BrokenServer()` in place of `new SunnyServer()`.',
+      ],
+      starter: [
+        {
+          name: 'Garden.java',
+          source: `import java.util.List;
+
+class Garden {
+
+    static void water(List<Plant> plants) {
+        for (Plant plant : plants) {
+            // 1. Has this plant had water already? Then go on with the next plant.
+
+            System.out.println("Water for the " + plant.name);
+
+            // 2. Set the tick of this plant, so that the next run knows it.
+
+        }
+    }
+
+    static String weather(WeatherServer server) {
+        // 3. ask() can throw an IllegalStateException. Catch it, and give back "unknown".
+        return server.ask();
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `import java.util.List;
+
+public class Main {
+    public static void main(String[] args) {
+        List<Plant> plants = List.of(new Plant("fern"), new Plant("rose"));
+
+        System.out.println("First run");
+        Garden.water(plants);
+        System.out.println("Second run");
+        Garden.water(plants);
+
+        System.out.println("Weather today: " + Garden.weather(new SunnyServer()));
+        // 4. Do the same with a new BrokenServer(). Print it like this:
+        //    Weather tomorrow: unknown
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'Garden.java',
+          source: `import java.util.List;
+
+class Garden {
+
+    static void water(List<Plant> plants) {
+        for (Plant plant : plants) {
+            // 1. Has this plant had water already? Then go on with the next plant.
+            if (plant.watered) continue;
+
+            System.out.println("Water for the " + plant.name);
+
+            // 2. Set the tick of this plant, so that the next run knows it.
+            plant.watered = true;
+        }
+    }
+
+    static String weather(WeatherServer server) {
+        // 3. ask() can throw an IllegalStateException. Catch it, and give back "unknown".
+        try {
+            return server.ask();
+        } catch (IllegalStateException e) {
+            return "unknown";
+        }
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `import java.util.List;
+
+public class Main {
+    public static void main(String[] args) {
+        List<Plant> plants = List.of(new Plant("fern"), new Plant("rose"));
+
+        System.out.println("First run");
+        Garden.water(plants);
+        System.out.println("Second run");
+        Garden.water(plants);
+
+        System.out.println("Weather today: " + Garden.weather(new SunnyServer()));
+        // 4. Do the same with a new BrokenServer(). Print it like this:
+        //    Weather tomorrow: unknown
+        System.out.println("Weather tomorrow: " + Garden.weather(new BrokenServer()));
+    }
+}
+`,
+        },
+      ],
+      support: [
+        {
+          name: 'Plant.java',
+          source: `class Plant {
+    final String name;
+    boolean watered;   // the tick: false for a new plant
+
+    Plant(String name) {
+        this.name = name;
+    }
+}
+`,
+        },
+        {
+          name: 'WeatherServer.java',
+          source: `/** Plays another server. ask() gives an answer, or throws an IllegalStateException. */
+interface WeatherServer {
+    String ask();
+}
+`,
+        },
+        {
+          name: 'SunnyServer.java',
+          source: `class SunnyServer implements WeatherServer {
+    @Override
+    public String ask() {
+        return "sunny";
+    }
+}
+`,
+        },
+        {
+          name: 'BrokenServer.java',
+          source: `class BrokenServer implements WeatherServer {
+    @Override
+    public String ask() {
+        throw new IllegalStateException("The weather server does not answer");
+    }
+}
+`,
+        },
+      ],
+      tests: [
+        { id: 't1', description: 'A plant that has its tick gets no water', assert: '{ Plant fern = new Plant("fern"); fern.watered = true; String out = Check.prints(() -> Garden.water(List.of(fern))).strip(); return Check.same("no water", out.isEmpty() ? "no water" : out); }' },
+        { id: 't2', description: 'After the job, the plant has its tick', assert: '{ Plant fern = new Plant("fern"); Check.prints(() -> Garden.water(List.of(fern))); return Check.same("watered is true", "watered is " + fern.watered); }' },
+        { id: 't3', description: 'Two runs water each plant once', assert: '{ List<Plant> two = List.of(new Plant("fern"), new Plant("rose")); String out = Check.prints(() -> { Garden.water(two); Garden.water(two); }); return Check.same("Water for the fern, Water for the rose", String.join(", ", out.strip().split("\\\\R"))); }' },
+        { id: 't4', description: 'A server that works is still asked', assert: 'Check.same("sunny", Garden.weather(new SunnyServer()))' },
+        { id: 't5', description: 'A broken server gives "unknown", and not an exception', assert: '{ String got; try { got = Garden.weather(new BrokenServer()); } catch (IllegalStateException e) { got = "an IllegalStateException that nobody caught"; } return Check.same("unknown", got); }' },
+        { id: 't6', description: 'The program prints the weather of tomorrow', assert: printsLine('Weather tomorrow', 'Weather tomorrow: unknown') },
+      ],
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'project',
@@ -579,8 +848,9 @@ class BookInfoCheck {
     @Test
     void showsThePages() {
         MvcTestResult answer = app.get().uri("/books/111").exchange();
-        assertThat(requests).as("The requests that reached the book server at the address in bookinfo.url").contains("GET /info/111");
-        assertThat(answer).as("GET /books/111").hasStatusOk();
+        theServerWasAsked();
+        assertThat(requests).as("The requests that reached the book server").contains("GET /info/111");
+        assertThat(answer.getResponse().getStatus()).as("The status code for GET /books/111").isEqualTo(200);
         assertThat(answer).as("The pages in the answer of GET /books/111").bodyJson().extractingPath("$.pages").isEqualTo(321);
         assertThat(answer).as("The language in the answer of GET /books/111").bodyJson().extractingPath("$.language").isEqualTo("English");
     }
@@ -591,7 +861,7 @@ class BookInfoCheck {
         long start = System.nanoTime();
         MvcTestResult answer = app.get().uri("/books/222").exchange();
         long millis = Duration.ofNanos(System.nanoTime() - start).toMillis();
-        assertThat(requests).as("The requests that reached the slow book server").isNotEmpty();
+        theServerWasAsked();
         assertThat(millis).as("The book server was silent for 12 seconds. The milliseconds that your visitor had to wait").isLessThan(8_000);
         showsTheTitleOnly(answer, "Frankenstein", "a book server that is too slow");
     }
@@ -600,28 +870,34 @@ class BookInfoCheck {
     void survivesAnError() {
         mood = Mood.ERROR;
         showsTheTitleOnly(app.get().uri("/books/333").exchange(), "Dracula", "a book server that answers 500");
-        assertThat(requests).as("The requests that reached the book server").isNotEmpty();
+        theServerWasAsked();
     }
 
     @Test
     void survivesAnUnknownBook() {
         mood = Mood.UNKNOWN;
         showsTheTitleOnly(app.get().uri("/books/333").exchange(), "Dracula", "a book server that answers 404");
-        assertThat(requests).as("The requests that reached the book server").isNotEmpty();
+        theServerWasAsked();
     }
 
     @Test
     void survivesNoAnswer() {
         mood = Mood.SILENT;
         showsTheTitleOnly(app.get().uri("/books/111").exchange(), "Emma", "a book server that hangs up");
-        assertThat(requests).as("The requests that reached the book server").isNotEmpty();
+        theServerWasAsked();
         mood = Mood.GOOD;
-        assertThat(app.get().uri("/books/111")).as("The pages, now that the book server works again").hasStatusOk()
+        assertThat(app.get().uri("/books/111")).as("The pages, now that the book server works again")
             .bodyJson().extractingPath("$.pages").isEqualTo(321);
     }
 
+    private static void theServerWasAsked() {
+        assertThat(requests).withFailMessage("Your app did not send a request to the book server. In BookInfoClient, find should ask the address in bookinfo.url for /info/{isbn}.").isNotEmpty();
+    }
+
     private static void showsTheTitleOnly(MvcTestResult answer, String title, String when) {
-        assertThat(answer).as("Your answer with " + when).hasStatusOk();
+        Throwable problem = answer.getUnresolvedException();
+        assertThat(problem == null ? "" : "" + problem).as("An exception that your app did not catch, with " + when).isEmpty();
+        assertThat(answer.getResponse().getStatus()).as("The status code of your answer with " + when).isEqualTo(200);
         assertThat(answer).as("The title with " + when).bodyJson().extractingPath("$.title").isEqualTo(title);
         assertThat(answer).as("The pages with " + when).bodyJson().extractingPath("$.pages").isNull();
     }
@@ -685,10 +961,10 @@ public class BookInfoClient {
       xp: 140,
       folder: 'spring-reminders',
       hints: [
-        'The repository can find the loans for you: `findByDueOnBeforeAndRemindedFalse(LocalDate day)`.',
+        'The repository can find the loans for you: `findByDueOnBeforeAndRemindedFalse(LocalDate day)`. Call it with today\'s date, `LocalDate.now()`.',
         'After each mail: `loan.setReminded(true)` and then `loans.save(loan)`. Without save, the tick is only in memory.',
         'Put `try` and `catch` inside the loop, around one loan. Then a mail that fails does not stop the others.',
-        'The value of `cron` is a text with a gap: `cron = "${library.reminders.cron}"`.',
+        'The value of `cron` is a text with a gap: `cron = "${library.reminders.cron}"`. The zone comes after it: `zone = "Europe/Amsterdam"`.',
       ],
       steps: [
         'Read `Loan`, `Mailer` and `ReminderJob`. Your work is in `LoanReminderJob`.',
@@ -867,6 +1143,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -935,11 +1212,15 @@ class ReminderCheck {
 
     @Test
     void remindsLateReaders() {
-        LocalDate today = LocalDate.now();
-        loans.save(new Loan("Emma", "anna", today.minusDays(10)));
-        loans.save(new Loan("Dune", "ben", today.minusDays(1)));
-        loans.save(new Loan("Heidi", "carla", today));
-        loans.save(new Loan("Momo", "dora", today.plusDays(4)));
+        // Around midnight, this computer and the library in Amsterdam can have another date. Both are fine here.
+        LocalDate here = LocalDate.now();
+        LocalDate there = LocalDate.now(ZoneId.of("Europe/Amsterdam"));
+        LocalDate first = here.isBefore(there) ? here : there;
+        LocalDate last = here.isBefore(there) ? there : here;
+        loans.save(new Loan("Emma", "anna", first.minusDays(10)));
+        loans.save(new Loan("Dune", "ben", first.minusDays(1)));
+        loans.save(new Loan("Heidi", "carla", last));
+        loans.save(new Loan("Momo", "dora", last.plusDays(4)));
         job.sendReminders();
         assertThat(mailer.members()).as("Loans of anna and ben are late. The one of carla is due today, the one of dora later. Mails went to")
             .containsExactlyInAnyOrder("anna", "ben");
@@ -1048,7 +1329,7 @@ public class LoanReminderJob implements ReminderJob {
     @Override
     @Scheduled(cron = "\${library.reminders.cron}", zone = ZONE)
     public void sendReminders() {
-        LocalDate today = LocalDate.now(ZoneId.of(ZONE));
+        LocalDate today = LocalDate.now(ZoneId.of(ZONE));   // the date on the clock of that zone
         for (Loan loan : loans.findByDueOnBeforeAndRemindedFalse(today)) {
             try {
                 mailer.send(loan.getMember(), "Please bring back " + loan.getTitle() + ". It was due on " + loan.getDueOn() + ".");
@@ -1162,7 +1443,7 @@ ENTRYPOINT ["java", "-jar", "application.jar"]
 `;
 
 const production: Lesson = {
-  estimatedMinutes: 65,
+  estimatedMinutes: 85,
   objectives: [
     { id: 'o1', text: 'Write log lines that help you later, with the right level.' },
     { id: 'o2', text: 'Keep passwords and personal data out of the log.' },
@@ -1180,6 +1461,7 @@ const production: Lesson = {
     { term: 'image', plain: 'A package with your app and everything it needs, such as Java. It never changes after it is made.' },
     { term: 'container', plain: 'A running copy of an image, closed off from the rest of the computer.', concept: 'docker' },
     { term: 'Docker', plain: 'A well-known program that builds images and runs containers.' },
+    { term: 'Dockerfile', plain: 'A text file that tells Docker, step by step, how to make an image.' },
     { term: 'stage', plain: 'One part of a Dockerfile that starts with FROM. Only the last one ends up in the image.', concept: 'docker-build' },
     { term: 'volume', plain: 'A place for files outside the container. They stay when the container is thrown away.' },
     { term: 'Git', plain: 'The tool most teams use to keep the history of their code and to share it.', concept: 'git' },
@@ -1200,7 +1482,7 @@ const production: Lesson = {
     {
       kind: 'text',
       heading: 'From println to a real log',
-      body: 'Until now you used `System.out.println` to see what happens. It has no time, no level and no name of the class. And you cannot switch it off.\n\nJava projects use a [[log]] instead. The usual library is called SLF4J. It is in every Spring Boot project already. The lines that you see at the start of your app come from it too.',
+      body: 'Until now you used `System.out.println` to see what happens. It has no time, no level and no name of the class. And you cannot switch it off.\n\nJava projects use a [[log]] instead. You met the logger in the lesson about errors. There it wrote down one exception. Now you use it for everything that you want to know later.\n\nThe usual library is called SLF4J. It is in every Spring Boot project already. The lines that you see at the start of your app come from it too.',
     },
     {
       kind: 'code',
@@ -1218,7 +1500,7 @@ public class ReturnDesk {
         log.info("Loan {} came back, {} days late", loanId, daysLate);
     }
 }`,
-      caption: 'Each {} is filled with the next value. The text is only put together when the line is really written.',
+      caption: 'Each {} is a gap. The first gap gets the first value, the second gap the next one. The text is only put together when the line is really written.',
     },
     {
       kind: 'code',
@@ -1289,7 +1571,18 @@ public class ReceiptDesk {
         }
     }
 }`,
-      caption: 'Now the log holds the whole stack trace, with the line where it went wrong. With only e.getMessage(), that is lost.',
+      caption: 'Two values, but only one gap. The logger sees that the last value is an exception, and writes all of it.',
+    },
+    {
+      kind: 'code',
+      heading: 'What the log holds then',
+      language: 'text',
+      code: `WARN 4711 --- [library] [main] com.example.library.ReceiptDesk : No receipt for loan 12
+
+java.lang.IllegalStateException: The printer is out of paper
+    at com.example.library.ReceiptDesk.print(ReceiptDesk.java:14)
+    at com.example.library.LoanController.lend(LoanController.java:27)`,
+      caption: 'Your sentence comes first, then the exception with its stack trace. Line 14 of ReceiptDesk.java is the place to look. With only e.getMessage(), that is lost.',
     },
     {
       kind: 'callout',
@@ -1300,10 +1593,11 @@ public class ReceiptDesk {
     {
       kind: 'text',
       heading: 'Are you all right?',
-      body: 'In production, no person watches the app all day. Another program does. It asks every few seconds, and it starts the app again when no good answer comes.\n\nThe Actuator starter, `spring-boot-starter-actuator`, gives you the address for that. Without any code of yours, `GET /actuator/health` answers. It also looks at the database, when the app has one. If something is broken, the status is `DOWN` and the code is 503.',
+      body: 'In production, no person watches the app all day. Another program does. It asks every few seconds, and it starts the app again when no good answer comes.\n\nSpring Boot has a ready-made part for that, called Actuator. In pom.xml it is the starter `spring-boot-starter-actuator`. On start.spring.io, choose "Spring Boot Actuator".\n\nWithout any code of yours, `GET /actuator/health` now answers. It also looks at the database, when the app has one. If something is broken, the status is `DOWN` and the code is 503. That code means: I cannot help you at the moment.',
     },
     {
       kind: 'code',
+      heading: 'A healthy answer',
       language: 'http',
       code: `GET /actuator/health HTTP/1.1
 
@@ -1348,6 +1642,7 @@ Content-Type: application/vnd.spring-boot.actuator.v3+json
     },
     {
       kind: 'code',
+      heading: 'Build it, then run it',
       language: 'shell',
       code: `.\\mvnw package
 java -jar target/library-0.0.1-SNAPSHOT.jar`,
@@ -1376,7 +1671,35 @@ SERVER_PORT=9000 java -jar target/library-0.0.1-SNAPSHOT.jar`,
     },
     {
       kind: 'code',
-      heading: 'Dockerfile',
+      heading: 'The smallest Dockerfile for your app',
+      language: 'text',
+      code: `FROM eclipse-temurin:25-jre
+WORKDIR /app
+COPY target/library-0.0.1-SNAPSHOT.jar application.jar
+ENTRYPOINT ["java", "-jar", "application.jar"]`,
+      caption: 'It packs the JAR that you built with Maven. Four lines are enough.',
+    },
+    {
+      kind: 'text',
+      heading: 'The words of a Dockerfile',
+      body: 'Each line starts with a word in capitals, which is an order for Docker:\n\n- `FROM`: start with an image that somebody else made. This one holds Java 25;\n- `WORKDIR`: work in this folder inside the image from now on;\n- `COPY`: copy a file from your project into the image. First comes the old place, then the new one;\n- `ENTRYPOINT`: the command that starts your app, cut into pieces. It runs when a container starts.\n\nThree more words come in the next file:\n\n- `RUN`: run a command now, while the image is being made;\n- `USER`: the user who runs the app;\n- `EXPOSE`: a note that says which port the app listens on. It opens nothing by itself.',
+    },
+    {
+      kind: 'code',
+      heading: 'Make the image, and start it',
+      language: 'shell',
+      code: `docker build -t library .
+docker run --rm -p 8080:8080 library`,
+      caption: '-t gives the image a name, and the dot means "this folder". --rm throws the container away when it stops. -p connects port 8080 of your computer, on the left, with port 8080 of the container.',
+    },
+    {
+      kind: 'text',
+      heading: 'From four lines to a better file',
+      body: 'The small file works, but it has three weak spots:\n\n- you can forget to build the JAR first, and then pack an old one;\n- a change of one line sends the whole JAR again, with all its libraries;\n- the app runs as root, the user who may do everything.\n\nThe next file repairs all three. It has two parts, and each is called a [[stage]]. The first stage builds the JAR. It gets a name with `AS build`. The second stage takes only the result, with `COPY --from=build`.\n\nYou do not have to know these lines by heart. Most teams copy such a file from one project to the next. But you should be able to say what each part is for.',
+    },
+    {
+      kind: 'code',
+      heading: 'A Dockerfile with two stages',
       language: 'text',
       code: libraryDockerfile.trimEnd(),
       caption: 'Each line that starts with FROM begins a new stage. The image is made from the last one. Maven and your source code stay behind in the first.',
@@ -1387,11 +1710,11 @@ SERVER_PORT=9000 java -jar target/library-0.0.1-SNAPSHOT.jar`,
       intro: 'Follow the file from top to bottom.',
       stages: [
         { name: 'Start with Maven', detail: 'FROM takes an image of someone else as the start. This one holds Maven and Java 25.', view: 'FROM maven:3-eclipse-temurin-25 AS build' },
-        { name: 'Libraries first', detail: 'pom.xml goes in before the source code. Docker keeps the result of each step. If only your code changes, the libraries are not downloaded again.', view: 'COPY pom.xml .\nRUN mvn -B dependency:go-offline' },
+        { name: 'Libraries first', detail: 'pom.xml goes in before the source code. Docker keeps the result of each step. If only your code changes, the libraries are not downloaded again. With -B, Maven asks no questions.', view: 'COPY pom.xml .\nRUN mvn -B dependency:go-offline' },
         { name: 'Build', detail: 'Now your code is built. The tests are skipped here, because you ran them before.', view: 'COPY src src\nRUN mvn -B package -DskipTests' },
         { name: 'Take the JAR apart', detail: 'The libraries hardly ever change, but your classes do. In separate parts, a new version only sends the small part again.', view: 'parts/dependencies          large, stays the same\nparts/application           small, changes often' },
         { name: 'Start clean', detail: 'The second stage begins with Java alone. JRE means: enough to run Java, not to build it. A small image has fewer weak spots.', view: 'FROM eclipse-temurin:25-jre' },
-        { name: 'Give up power', detail: 'Without USER, the app runs as root, the user who may do everything. If someone breaks in, a normal user can do far less harm.', view: 'RUN useradd --system --no-create-home library\nUSER library' },
+        { name: 'Give up power', detail: 'The first line makes a new user called library, without a folder of its own. USER lets the app run as that user. If someone breaks in, a normal user can do far less harm than root.', view: 'RUN useradd --system --no-create-home library\nUSER library' },
         { name: 'Say how to start', detail: 'This runs when a container starts. With the square brackets, Java gets the message "please stop" directly. Without them, a shell sits in between.', view: 'ENTRYPOINT ["java", "-jar", "application.jar"]' },
       ],
     },
@@ -1408,7 +1731,7 @@ data
     {
       kind: 'text',
       heading: 'The app and its database together',
-      body: 'An app with a database needs two containers. The file `compose.yaml` describes both. One command starts them all: `docker compose up --build`.',
+      body: 'An app with a database needs two containers. The file `compose.yaml` describes both. One command starts them all: `docker compose up --build`.\n\nThe way this file is written is called YAML. You need three rules to read it:\n\n- a name, a colon and a value belong together: `image: postgres:18`;\n- lines that are further to the right belong to the line above them;\n- a line that starts with a hyphen is one item of a list.',
     },
     {
       kind: 'code',
@@ -1449,7 +1772,7 @@ volumes:
     {
       kind: 'text',
       heading: 'Read it part by part',
-      body: '- `db` and `app` are the names of the containers, also in the network. So the address of the database is `db:5432`, not localhost.\n- `volumes`: the data lives in a [[volume]]. Without it, all books are gone with the container.\n- `healthcheck` and `depends_on`: the app starts when the database is ready, not a moment earlier.\n- `ports`: port 8080 of the container becomes port 8080 of this computer. With `127.0.0.1` in front, only this computer can reach it. The database has no `ports`, so only the app can reach it.\n- `stop_grace_period`: Docker normally waits 10 seconds and then ends the app by force. Your app may need up to 30.\n- `DB_PASSWORD` comes from a file `.env` next to compose.yaml, with one line: `DB_PASSWORD=...`. That file never goes into [[Git]] or into the image.',
+      body: '- `db` and `app` are the names of the containers, also in the network. So the address of the database is `db:5432`, not localhost.\n- `volumes`: the data lives in a [[volume]]. Without it, all books are gone with the container.\n- `healthcheck`: every 5 seconds, `pg_isready` asks the database whether it is ready. This small program comes with PostgreSQL.\n- `depends_on`: the app waits until that answer is yes.\n- `build: .`: make the image of the app from the Dockerfile in this folder.\n- `ports`: port 8080 of the container becomes port 8080 of this computer. With `127.0.0.1` in front, only this computer can reach it. The database has no `ports`, so only the app can reach it.\n- `stop_grace_period`: Docker normally waits 10 seconds and then ends the app by force. Your app may need up to 30.\n- `DB_PASSWORD` comes from a file `.env` next to compose.yaml, with one line: `DB_PASSWORD=...`. That file never goes into [[Git]] or into the image.\n- The text after `:?` is a message. Docker shows it and stops when the password is missing.',
     },
     {
       kind: 'summary',
@@ -1494,6 +1817,122 @@ volumes:
         { id: 'c4', label: 'The search for "emma" found 3 rows', targetId: 'debug', wrongFeedback: 'Useful while you look for a problem. On a normal day it is only noise.' },
         { id: 'c5', label: 'The nightly job sent 14 reminders', targetId: 'info', wrongFeedback: 'All went well, and it is good to know that the job ran.' },
       ],
+    },
+    {
+      kind: 'java',
+      id: 'tiny-log',
+      title: 'Warm-Up: A Tiny Logger',
+      brief: 'Build the heart of a logger in plain Java: a limit, and a gap that gets a value. It is a small model of the real one. Then repair two bad log lines.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `if (level.compareTo(limit) < 0) return;` leaves the method when the level is below the limit.',
+        'Job 2: `text.replace("{}", value)` gives back the text with the value in the gap. Print `level + " " + text.replace("{}", value)`.',
+        'Job 3: hand over `"" + ada.id()` instead of `ada.toString()`. The `""` in front turns the number into text.',
+        'Job 4: something strange happened, but the app goes on. That is `Level.WARN`.',
+      ],
+      starter: [
+        {
+          name: 'TinyLog.java',
+          source: `class TinyLog {
+    private final Level limit;
+
+    TinyLog(Level limit) {
+        this.limit = limit;
+    }
+
+    void write(Level level, String text, String value) {
+        // 1. Is this level below the limit? Then stop here, and print nothing.
+
+        // 2. Put the value in the gap {}, and the level in front. Like this:
+        //    INFO Loan 12 is made
+        System.out.println(text);
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        TinyLog log = new TinyLog(Level.INFO);
+        Member ada = new Member(5, "Ada", "9035");
+
+        log.write(Level.INFO, "Loan {} is made", "12");
+        log.write(Level.DEBUG, "Looking for book {}", "7");
+
+        // 3. This line writes the PIN of Ada. Hand over only her id.
+        log.write(Level.INFO, "Login by member {}", ada.toString());
+
+        // 4. The printer has no paper, but the loan goes on. Choose the right level.
+        log.write(Level.DEBUG, "No receipt for loan {}", "12");
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'TinyLog.java',
+          source: `class TinyLog {
+    private final Level limit;
+
+    TinyLog(Level limit) {
+        this.limit = limit;
+    }
+
+    void write(Level level, String text, String value) {
+        // 1. Is this level below the limit? Then stop here, and print nothing.
+        if (level.compareTo(limit) < 0) return;
+
+        // 2. Put the value in the gap {}, and the level in front. Like this:
+        //    INFO Loan 12 is made
+        System.out.println(level + " " + text.replace("{}", value));
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        TinyLog log = new TinyLog(Level.INFO);
+        Member ada = new Member(5, "Ada", "9035");
+
+        log.write(Level.INFO, "Loan {} is made", "12");
+        log.write(Level.DEBUG, "Looking for book {}", "7");
+
+        // 3. This line writes the PIN of Ada. Hand over only her id.
+        log.write(Level.INFO, "Login by member {}", "" + ada.id());
+
+        // 4. The printer has no paper, but the loan goes on. Choose the right level.
+        log.write(Level.WARN, "No receipt for loan {}", "12");
+    }
+}
+`,
+        },
+      ],
+      support: [
+        {
+          name: 'Level.java',
+          source: `/** From quiet to loud. A level is below another one when it comes earlier in this list. */
+enum Level { TRACE, DEBUG, INFO, WARN, ERROR }
+`,
+        },
+        {
+          name: 'Member.java',
+          source: `record Member(int id, String name, String pin) {}
+`,
+        },
+      ],
+      tests: [
+        { id: 't1', description: 'A line gets its level in front and its value in the gap', assert: 'Check.same("ERROR Shelf 4 is broken", Check.prints(() -> new TinyLog(Level.INFO).write(Level.ERROR, "Shelf {} is broken", "4")).strip())' },
+        { id: 't2', description: 'A line below the limit is not printed', assert: '{ String out = Check.prints(() -> new TinyLog(Level.WARN).write(Level.INFO, "Shelf {} is full", "4")).strip(); return Check.same("nothing printed", out.isEmpty() ? "nothing printed" : out); }' },
+        { id: 't3', description: 'A line exactly at the limit is printed', assert: 'Check.same("WARN Shelf 4 is full", Check.prints(() -> new TinyLog(Level.WARN).write(Level.WARN, "Shelf {} is full", "4")).strip())' },
+        { id: 't4', description: 'The program writes the id of Ada, and not her PIN', assert: printsLine('Login by', 'Login by member 5') },
+        { id: 't5', description: 'The missing receipt has the level WARN', assert: 'Check.same("WARN No receipt for loan 12", Check.run("Main").lines().filter(l -> l.contains("No receipt")).findFirst().orElse("(no line with No receipt)"))' },
+      ],
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'project',
@@ -1653,6 +2092,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 // Without NONE, the test tool prints the request of a failed test, and the PIN is in it.
 @SpringBootTest(properties = "logging.level.com.example.library=TRACE")
@@ -1667,9 +2107,9 @@ class ProductionCheck {
         String json = """
             {"card": "NL-88231", "pin": "73519", "title": "%s"}
             """.formatted(title);
-        assertThat(app.post().uri("/loans").contentType(MediaType.APPLICATION_JSON).content(json))
-            .as("POST /loans for " + title).hasStatus(201)
-            .bodyJson().extractingPath("$.title").isEqualTo(title);
+        MvcTestResult answer = app.post().uri("/loans").contentType(MediaType.APPLICATION_JSON).content(json).exchange();
+        assertThat(answer.getResponse().getStatus()).as("The status code for POST /loans with the book " + title).isEqualTo(201);
+        assertThat(answer).as("The title in the answer of POST /loans").bodyJson().extractingPath("$.title").isEqualTo(title);
     }
 
     @Test
@@ -1701,9 +2141,10 @@ class ProductionCheck {
 
     @Test
     void saysItIsHealthy() {
-        assertThat(app.get().uri("/actuator/health")).as("GET /actuator/health").hasStatusOk()
-            .bodyJson().extractingPath("$.status").isEqualTo("UP");
-        assertThat(app.get().uri("/actuator/health/readiness")).as("GET /actuator/health/readiness").hasStatusOk();
+        MvcTestResult health = app.get().uri("/actuator/health").exchange();
+        assertThat(health.getResponse().getStatus()).as("The status code for GET /actuator/health").isEqualTo(200);
+        assertThat(health).as("The status in the answer of GET /actuator/health").bodyJson().extractingPath("$.status").isEqualTo("UP");
+        assertThat(app.get().uri("/actuator/health/readiness").exchange().getResponse().getStatus()).as("The status code for GET /actuator/health/readiness").isEqualTo(200);
     }
 
     @Test
@@ -3773,7 +4214,7 @@ const overdueCheck = checkClass('OverdueCheck', `
 `);
 
 const loansApi: Lesson = {
-  estimatedMinutes: 120,
+  estimatedMinutes: 140,
   objectives: [
     { id: 'o1', text: 'Read a contract and turn it into a list of small steps.' },
     { id: 'o2', text: 'Build one feature at a time, from the database to the test.' },
@@ -3806,7 +4247,7 @@ const loansApi: Lesson = {
     {
       kind: 'text',
       heading: 'You can do this',
-      body: 'This is the last lesson of the module, and it is different. It does not tell you what to type. It gives you requirements, as in a real job.\n\nNothing in it is new. You have seen every part: entities, pages, transactions, Flyway, login, tokens and tests. New is only that all of it comes together, and that you decide.\n\nThe work has three parts, and each has its own check. In part 2 and 3 you go on with your own project. You can also start each part fresh, with our solution of the part before.\n\nLooking things up in earlier lessons is not cheating. Every developer does it, every day.',
+      body: 'This is the last lesson of the module, and it is different. It does not tell you what to type. It gives you requirements, as in a real job. Requirements are a list of what the app must do.\n\nYou have seen nearly every part before: entities, pages, transactions, Flyway, login, tokens and tests. The few small tools that are new come further down. The big step is that all of it comes together, and that you decide.\n\nA short warm-up with the rules comes first. Then the real work has three parts, and each has its own check. In part 2 and 3 you go on with your own project. You can also start each part fresh, with our solution of the part before.\n\nLooking things up in earlier lessons is not cheating. Every developer does it, every day.',
     },
     {
       kind: 'text',
@@ -3933,7 +4374,34 @@ public class StartMessage implements CommandLineRunner {
         // for the project: is the account there? If not, save it
     }
 }`,
-      caption: 'Spring Boot calls run after the app has started. It happens at every start, so first look whether the work is already done.',
+      caption: 'Spring Boot calls run after the app has started. It happens at every start, so first look whether the work is already done. String... args means: any number of texts. You do not need them here.',
+    },
+    {
+      kind: 'code',
+      heading: 'Today, and the days in between',
+      language: 'java',
+      code: `import java.time.temporal.ChronoUnit;
+
+@Component
+public class DayCounter {
+
+    private final Clock clock;
+
+    public DayCounter(Clock clock) {
+        this.clock = clock;
+    }
+
+    public long daysSince(LocalDate day) {
+        LocalDate today = LocalDate.now(clock);        // the clock says what "today" is
+        return ChronoUnit.DAYS.between(day, today);    // from the first day to the second
+    }
+}`,
+      caption: 'From 22 March to 26 March, the answer is 4. You need this in part 3, for loans that are late.',
+    },
+    {
+      kind: 'text',
+      heading: 'Let the database say no',
+      body: 'A username may exist only once. You can first ask "is it taken?" and then save. But two people can ask in the same moment, and both hear "no".\n\nSo give the column `unique` in your SQL file, and let the database judge. When the name is taken, saving fails with a `DataIntegrityViolationException`. Catch it, and answer 409.\n\nOne detail matters here. With `save`, Hibernate may send the SQL later, when you have already left your `try`. The method `saveAndFlush` sends it at once. So the exception comes where you can catch it.',
     },
     {
       kind: 'callout',
@@ -3959,7 +4427,7 @@ git commit -m "Add and show one book"    # save them as one step`,
       kind: 'callout',
       tone: 'tip',
       title: 'Stuck for half an hour?',
-      body: '- Read the first line of the error, and then the last "Caused by". The real reason is often there.\n- Make the problem smaller. Does the app start? Does the repository work alone?\n- Go back to the last commit that worked, and take a smaller step.\n- Explain the problem aloud, to a friend or to a rubber duck. Many bugs are found in the middle of the sentence.',
+      body: '- Read the first line of the error, and then the last "Caused by". The real reason is often there.\n- Make the problem smaller. Does the app start? Does the repository work alone?\n- A 401, although your token is good? Look at the output of the app. There may be an exception in your own code. Spring then goes to its error page, and your security rules can close that page too.\n- Go back to the last commit that worked, and take a smaller step.\n- Explain the problem aloud, to a friend or to a rubber duck. Many bugs are found in the middle of the sentence.',
     },
     {
       kind: 'summary',
@@ -4008,6 +4476,144 @@ git commit -m "Add and show one book"    # save them as one step`,
         { before: 'controller', after: 'hand', reason: 'Without a controller, no address answers your request.' },
         { before: 'hand', after: 'commit', reason: 'Save a step that works. Then you can always come back to it.' },
       ],
+    },
+    {
+      kind: 'java',
+      id: 'toy-library',
+      title: 'Warm-Up: The Toy Library',
+      brief: 'A small library lends toys. Write its rules in plain Java, without Spring and without a database. Each method gives back the status code that a backend would send. Your big project has the same kind of rules.',
+      difficulty: 2,
+      xp: 50,
+      hints: [
+        'Each rule is one line, such as `if (toy == null) return 404;`. After `return`, the rest of the method is skipped.',
+        'In `lend`, the limit is `openLoans >= 2`. No toy on the shelf is `toy.available == 0`. Both give 409.',
+        'Only when every rule is fine, change something: `toy.available--;`. Then `return 201;`.',
+        'In `giveBack`, check in this order: `loan == null || !loan.member.equals(who)` gives 404, and `loan.returned` gives 409.',
+        'At the end of `giveBack`: `loan.returned = true;`, then `loan.toy.available++;`, then `return 200;`.',
+      ],
+      starter: [
+        {
+          name: 'ToyLibrary.java',
+          source: `class ToyLibrary {
+
+    /** Somebody with this many open loans wants a toy. toy is null when it does not exist. */
+    static int lend(Toy toy, int openLoans) {
+        // 1. There is no such toy: 404.
+
+        // 2. The member already has 2 open loans: 409.
+
+        // 3. No toy is left on the shelf: 409.
+
+        // 4. All is fine: one toy less on the shelf, and 201.
+        return 0;
+    }
+
+    /** who wants to end this loan. loan is null when it does not exist. */
+    static int giveBack(ToyLoan loan, String who) {
+        // 5. There is no such loan, or it belongs to somebody else: 404.
+
+        // 6. It was returned before: 409.
+
+        // 7. All is fine: the loan is returned, one toy more on the shelf, and 200.
+        return 0;
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'ToyLibrary.java',
+          source: `class ToyLibrary {
+
+    /** Somebody with this many open loans wants a toy. toy is null when it does not exist. */
+    static int lend(Toy toy, int openLoans) {
+        // 1. There is no such toy: 404.
+        if (toy == null) return 404;
+
+        // 2. The member already has 2 open loans: 409.
+        if (openLoans >= 2) return 409;
+
+        // 3. No toy is left on the shelf: 409.
+        if (toy.available == 0) return 409;
+
+        // 4. All is fine: one toy less on the shelf, and 201.
+        toy.available--;
+        return 201;
+    }
+
+    /** who wants to end this loan. loan is null when it does not exist. */
+    static int giveBack(ToyLoan loan, String who) {
+        // 5. There is no such loan, or it belongs to somebody else: 404.
+        if (loan == null || !loan.member.equals(who)) return 404;
+
+        // 6. It was returned before: 409.
+        if (loan.returned) return 409;
+
+        // 7. All is fine: the loan is returned, one toy more on the shelf, and 200.
+        loan.returned = true;
+        loan.toy.available++;
+        return 200;
+    }
+}
+`,
+        },
+      ],
+      support: [
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        Toy kite = new Toy("kite", 1);
+        System.out.println("Ada wants the kite: " + ToyLibrary.lend(kite, 0));
+        System.out.println("Ben wants it too:   " + ToyLibrary.lend(kite, 0));
+
+        ToyLoan loan = new ToyLoan(kite, "ada");
+        System.out.println("Ben returns it:     " + ToyLibrary.giveBack(loan, "ben"));
+        System.out.println("Ada returns it:     " + ToyLibrary.giveBack(loan, "ada"));
+        System.out.println("Kites on the shelf: " + kite.available);
+    }
+}
+`,
+        },
+        {
+          name: 'Toy.java',
+          source: `class Toy {
+    final String name;
+    int available;   // how many are on the shelf
+
+    Toy(String name, int available) {
+        this.name = name;
+        this.available = available;
+    }
+}
+`,
+        },
+        {
+          name: 'ToyLoan.java',
+          source: `class ToyLoan {
+    final Toy toy;
+    final String member;   // who has the toy
+    boolean returned;
+
+    ToyLoan(Toy toy, String member) {
+        this.toy = toy;
+        this.member = member;
+    }
+}
+`,
+        },
+      ],
+      tests: [
+        { id: 't1', description: 'A toy on the shelf can be borrowed, and the shelf has one less', assert: '{ Toy kite = new Toy("kite", 3); int code = ToyLibrary.lend(kite, 1); return Check.same("201, and 2 kites are left", code + ", and " + kite.available + " kites are left"); }' },
+        { id: 't2', description: 'A toy that does not exist gives 404', assert: 'Check.same(404, ToyLibrary.lend(null, 0))' },
+        { id: 't3', description: 'A third toy is refused, and the shelf does not change', assert: '{ Toy kite = new Toy("kite", 3); int code = ToyLibrary.lend(kite, 2); return Check.same("409, and 3 kites are left", code + ", and " + kite.available + " kites are left"); }' },
+        { id: 't4', description: 'An empty shelf gives 409, and never goes below zero', assert: '{ Toy kite = new Toy("kite", 0); int code = ToyLibrary.lend(kite, 0); return Check.same("409, and 0 kites are left", code + ", and " + kite.available + " kites are left"); }' },
+        { id: 't5', description: 'The right member can bring a toy back', assert: '{ Toy kite = new Toy("kite", 0); ToyLoan loan = new ToyLoan(kite, "ada"); int code = ToyLibrary.giveBack(loan, "ada"); return Check.same("200, returned is true, and 1 kite is on the shelf", code + ", returned is " + loan.returned + ", and " + kite.available + " kite is on the shelf"); }' },
+        { id: 't6', description: 'The loan of somebody else, or no loan at all, gives 404', assert: '{ ToyLoan loan = new ToyLoan(new Toy("kite", 0), "ada"); return Check.same("404 for ben, 404 without a loan", ToyLibrary.giveBack(loan, "ben") + " for ben, " + ToyLibrary.giveBack(null, "ben") + " without a loan"); }' },
+        { id: 't7', description: 'The same toy cannot come back twice', assert: '{ Toy kite = new Toy("kite", 0); ToyLoan loan = new ToyLoan(kite, "ada"); ToyLibrary.giveBack(loan, "ada"); int code = ToyLibrary.giveBack(loan, "ada"); return Check.same("409, and 1 kite is on the shelf", code + ", and " + kite.available + " kite is on the shelf"); }' },
+      ],
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'project',

@@ -1,4 +1,5 @@
 import type { Lesson, TopicId } from '../types';
+import { check, fail } from './proj-kit';
 
 /**
  * HTML, CSS & Frontend Fundamentals: fe.html-structure.
@@ -15,7 +16,7 @@ import type { Lesson, TopicId } from '../types';
 /* ================================================================== */
 
 const htmlStructure: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Write an element with a start tag, its content and an end tag.' },
     { id: 'o2', text: 'Add attributes, such as the address of a link and the alt text of a picture.' },
@@ -23,12 +24,14 @@ const htmlStructure: Lesson = {
     { id: 'o4', text: 'Build a small page with a heading, a paragraph, a list, a link and a picture.' },
   ],
   newTerms: [
+    { term: 'browser', plain: 'The program you look at web pages with, such as Chrome, Edge, Firefox or Safari.' },
     { term: 'HTML', plain: 'The language web pages are written in. Tags such as `<h1>` and `<p>` mark the parts of a page.', concept: 'html-css' },
     { term: 'CSS', plain: 'A second language that says how the parts look: colours, sizes, spacing. You meet it properly in the next topics.', concept: 'html-css' },
     { term: 'tag', plain: 'A name in angle brackets, such as `<p>`. A start tag opens a part of the page; an end tag, such as `</p>`, closes it.' },
     { term: 'element', plain: 'One part of the page: a start tag, what is inside it, and the end tag.' },
     { term: 'attribute', plain: 'Extra information written inside a start tag, as name="value". For example, `href` says where a link goes.' },
     { term: 'nesting', plain: 'Putting one element inside another. The inner one must close before the outer one does.' },
+    { term: 'parent', plain: 'The element directly around another one. The element inside is called its child.' },
     { term: 'empty element', plain: 'An element that has no content and no end tag, such as `<img>` (a picture) or `<br>` (a line break).' },
     { term: 'alt text', plain: 'Words that describe a picture. They are shown when the picture cannot load, and read aloud for people who cannot see it.' },
   ],
@@ -49,7 +52,7 @@ const htmlStructure: Lesson = {
     {
       kind: 'text',
       heading: 'What HTML is',
-      body: 'A web page is a plain text file written in [[HTML]]. The text is marked with [[tag|tags]] that say what each part is: a heading, a paragraph, a list.\n\nThe browser reads the file from top to bottom. It draws each part with a sensible look of its own: headings big and bold, list items with bullets.',
+      body: 'A web page is a plain text file written in [[HTML]]. The text is marked with [[tag|tags]] that say what each part is: a heading, a paragraph, a list.\n\nA tag is a short name between the signs `<` and `>`. People call these signs angle brackets.\n\nThe [[browser]] reads the file from top to bottom. It draws each part with a sensible look of its own: headings big and bold, list items with bullets.',
     },
     {
       kind: 'code',
@@ -71,25 +74,46 @@ const htmlStructure: Lesson = {
     },
     {
       kind: 'text',
+      heading: 'The tags you need first',
+      body: 'There are about a hundred tags. These few are enough for most pages:\n\n- `<h1>` is the main heading. `<h2>` to `<h6>` are smaller headings.\n- `<p>` is a paragraph.\n- `<ul>` is a list with bullets, and `<ol>` is a list with numbers. Each item in them is an `<li>`.\n- `<strong>` marks important words, which are drawn bold. `<em>` stresses a word, which is drawn slanted.\n- `<a>` is a link, and `<img>` is a picture.\n- `<div>` and `<span>` are plain boxes with no meaning. `<div>` groups whole parts of a page, and `<span>` groups a few words in a line.',
+    },
+    {
+      kind: 'preview',
+      heading: 'Spaces and new lines do not count',
+      intro: 'You might expect this page to look the way it was typed. Open "Show the code" below it and compare.',
+      html: '<p>I water my plants\n\n\non     Monday.</p>\n<p>First line<br>Second line</p>',
+      css: 'body { font-family: system-ui, sans-serif; margin: 12px 16px; }',
+      variants: [
+        { label: 'As drawn', css: '', note: 'The browser turns any number of spaces and new lines into one single space. Only tags start a new line.' },
+        { label: 'Show the boxes', css: 'p { outline: 2px dashed #d6336c; outline-offset: 2px; }', note: 'For a new block of text, use another `<p>`. For a new line inside the same block, use `<br>`.' },
+      ],
+    },
+    {
+      kind: 'text',
       heading: 'Elements inside elements',
-      body: 'Elements can hold other elements. A list `<ul>` holds list items `<li>`. A paragraph can hold a link `<a>`.\n\nThis is called [[nesting]]. Indenting the inner lines makes it easy to see what sits inside what. The browser does not need the spaces, but people do.',
+      body: 'Elements can hold other elements. A list `<ul>` holds list items `<li>`. A paragraph can hold a link `<a>`.\n\nThis is called [[nesting]]. The element around another one is its [[parent]]. The element inside is the child.\n\nStarting the inner lines a little further to the right makes it easy to see what sits inside what. The browser does not need the spaces, but people do.',
     },
     {
       kind: 'pipeline',
       heading: 'From tags to a tree',
       intro: 'Step through how the browser turns the plant page into a tree of boxes inside boxes.',
       stages: [
-        { name: 'The page', detail: 'Every page starts with one box for the whole document, called `html`. The visible part goes in its `body`.', view: 'html\n└─ body' },
+        { name: 'The page', detail: 'Every page has one box around everything, called `html`. The part you can see goes in the box called `body`.', view: 'html\n└─ body' },
         { name: 'The heading', detail: 'The browser reads `<h1>My Plants</h1>`. It adds a heading box to the body, with the text inside it.', view: 'html\n└─ body\n   └─ h1  "My Plants"' },
         { name: 'A paragraph', detail: 'Next comes a `<p>`. It sits beside the heading, not inside it, because the heading was closed first.', view: 'html\n└─ body\n   ├─ h1  "My Plants"\n   └─ p   "I look after…"' },
         { name: 'A list', detail: 'The `<ul>` opens a list box. Each `<li>` goes inside the list, because the list is still open.', view: 'html\n└─ body\n   ├─ h1\n   ├─ p\n   └─ ul\n      ├─ li  "A cactus"\n      ├─ li  "A fern"\n      └─ li  "A tiny lemon…"' },
-        { name: 'A link', detail: 'The last `<p>` holds some text and an `<a>` link. The link is a box inside the paragraph box.', view: '   └─ p\n      ├─ "Read more on "\n      └─ a  "my blog"' },
+        { name: 'A link', detail: 'The last `<p>` holds some text and an `<a>` link. The paragraph is the parent of the link.', view: '   └─ p\n      ├─ "Read more on "\n      └─ a  "my blog"' },
       ],
     },
     {
       kind: 'text',
       heading: 'Attributes add detail',
-      body: 'An [[attribute]] goes inside the start tag. It looks like `name="value"`.\n\n- A link needs `href`, the address it goes to.\n- A picture needs `src`, the file to show, and `alt`, words that describe it.\n- Almost any element can take a `class`, a name for a group of elements.',
+      body: 'An [[attribute]] goes inside the start tag. It looks like `name="value"`.\n\n- A link needs `href`, the address it goes to.\n- A picture needs `src`, the file to show, and `alt`, words that describe it.\n- Almost any element can take a `class`, a name for a group of elements.\n\nAn address such as `https://example.com` leads to another site. A short one such as `/news` leads to the page called news on the same site.',
+    },
+    {
+      kind: 'text',
+      heading: 'Notes that nobody sees',
+      body: 'Text between `<!--` and `-->` is a comment: a note for people who read the HTML. The browser skips it, so it never shows on the page.\n\nThe exercises use comments to tell you what to write. You can leave them in, or delete them.',
     },
     {
       kind: 'code',
@@ -111,6 +135,17 @@ const htmlStructure: Lesson = {
       caption: 'The title shows on the browser tab, not on the page. Everything in the body shows on the page.',
     },
     {
+      kind: 'steps',
+      heading: 'Try it: make a page on your own computer',
+      steps: [
+        { title: 'Open a plain text editor', detail: 'On Windows, use Notepad. On a Mac, open TextEdit and choose Format, then Make Plain Text.' },
+        { title: 'Type a page', detail: 'Copy the complete page from above. Change the heading to words of your own.' },
+        { title: 'Save it as index.html', detail: 'The name must end in `.html`. In Notepad, choose "All files" as the file type. Otherwise it adds `.txt` to the name.' },
+        { title: 'Open it', detail: 'Double-click the file. Your browser opens it and draws your page.' },
+        { title: 'Change it', detail: 'Edit the text, save the file, then press F5 in the browser to load the page again. On a Mac, press Command and R.' },
+      ],
+    },
+    {
       kind: 'callout',
       tone: 'warning',
       title: 'Close the inner box first',
@@ -128,9 +163,9 @@ const htmlStructure: Lesson = {
   ],
   commonMistakes: [
     { mistake: 'Forgetting the end tag, as in `<p>Hello` with no `</p>`.', why: 'Some tags close themselves when the next block starts, but many do not. The rest of the page can end up inside the open element.', fix: 'Write the end tag as soon as you write the start tag, then fill in the content between them.' },
-    { mistake: 'Closing tags in the wrong order: `<b><i>Hi</b></i>`.', why: 'The inner element must close before the outer one. The browser has to guess what you meant, and it may guess differently from you.', fix: 'Close in the reverse order: `<b><i>Hi</i></b>`. Indenting helps you see the order.' },
+    { mistake: 'Closing tags in the wrong order: `<strong><em>Hi</strong></em>`.', why: 'The inner element must close before the outer one. The browser has to guess what you meant, and it may guess differently from you.', fix: 'Close in the reverse order: `<strong><em>Hi</em></strong>`. Writing the inner lines further to the right helps you see the order.' },
     { mistake: 'Leaving out alt text, or writing alt="image".', why: 'People who cannot see the picture hear only its alt text. "image" tells them nothing.', fix: 'Describe what the picture shows in a few words: alt="A green fern in a blue pot".' },
-    { mistake: 'Putting page content in the `<head>`.', why: 'The head is for facts about the page, such as its title. The browser does not show its content on the page.', fix: 'Put everything that should appear on the page inside `<body>`.' },
+    { mistake: 'Putting page content in the `<head>`.', why: 'The head is for facts about the page, such as its title. Browsers try to repair this mistake, but you cannot be sure of the result.', fix: 'Put everything that should appear on the page inside `<body>`.' },
   ],
   realWorld: [
     'Every website you visit, however fancy, arrives as an HTML file first. Press Ctrl+U in a browser to see a page\'s HTML.',
@@ -165,6 +200,34 @@ const htmlStructure: Lesson = {
     },
     {
       kind: 'page',
+      id: 'first-tags',
+      title: 'Your First Tags',
+      brief: 'Five small jobs on a page about plants. The notes between `<!--` and `-->` say what to do. Watch the preview change as you type.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'For job 1, type `<h1>` in front of the words and `</h1>` after them. Job 2 works the same way with `<p>` and `</p>`.',
+        'For job 3, copy the line `<li>A fern</li>` and change the words. Keep it above `</ul>`.',
+        'For job 4, the line becomes `<a href="https://example.com">Read my blog</a>`.',
+        'For job 5, the inner element closes first: `<p>I <strong>love</strong></p>`.',
+      ],
+      starter: {
+        html: '<!-- 1. Make this a main heading: <h1> before it, </h1> after it. -->\nMy Plants\n\n<!-- 2. Make this a paragraph: <p> before it, </p> after it. -->\nI look after three plants.\n\n<!-- 3. Add a third item to this list. -->\n<ul>\n  <li>A cactus</li>\n  <li>A fern</li>\n</ul>\n\n<!-- 4. This link goes nowhere. Write https://example.com\n        between the quotes of href. -->\n<a href="">Read my blog</a>\n\n<!-- 5. These two end tags are in the wrong order. Swap them. -->\n<p>I <strong>love</p></strong>\n',
+      },
+      solution: {
+        html: '<h1>My Plants</h1>\n\n<p>I look after three plants.</p>\n\n<ul>\n  <li>A cactus</li>\n  <li>A fern</li>\n  <li>A tiny lemon tree</li>\n</ul>\n\n<a href="https://example.com">Read my blog</a>\n\n<p>I <strong>love</strong></p>\n',
+      },
+      tests: [
+        check('heading', 'My Plants is the main heading (h1)', fail('$t.count("h1") === 0', '"There is no h1 yet. Put <h1> before My Plants and </h1> after it."') + fail('$t.count("h1") > 1', '"There are " + $t.count("h1") + " main headings. There should be one."') + fail('$t.text("h1") !== "My Plants"', '"The h1 holds: " + $t.text("h1").slice(0, 60) + ". Is the end tag </h1> right after My Plants?"')),
+        check('paragraph', 'I look after three plants. is a paragraph (p)', fail('!$t.all("p").some((p) => p.textContent.trim() === "I look after three plants.")', '"No paragraph holds exactly: I look after three plants. Check its <p> and </p>."')),
+        check('items', 'The list has three items (li)', fail('$t.count("ul > li") < 3', '"The list has " + $t.count("ul > li") + " items."') + fail('$t.all("ul > li").some((li) => li.textContent.trim() === "")', '"One item has no words in it."')),
+        check('address', 'The link goes to https://example.com', fail('$t.count("a") === 0', '"The link is gone. Press Reset to get it back."') + fail('!/^https:\\/\\/example\\.com\\/?$/.test(($t.attr("a", "href") || "").trim())', '"The href holds: \\"" + ($t.attr("a", "href") || "") + "\\""')),
+        check('order', 'The end tags of the last line are in the right order', fail('!/<p>\\s*I\\s+<strong>\\s*love\\s*<\\/strong>\\s*[.!]?\\s*<\\/p>/i.test($t.html)', '"The last line should close </strong> first, and then </p>."')),
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'page',
       id: 'about-me-page',
       title: 'Build an About Me Page',
       brief: 'Fill in the page: a main heading, a paragraph, a list of three things, a link and a picture with alt text. Watch the preview as you type.',
@@ -182,11 +245,11 @@ const htmlStructure: Lesson = {
         html: '<!DOCTYPE html>\n<html lang="en">\n  <head>\n    <title>About me</title>\n  </head>\n  <body>\n    <h1>Sam Lee</h1>\n    <p>I build bird boxes and walk in the hills.</p>\n    <ul>\n      <li>Strong tea</li>\n      <li>Old maps</li>\n      <li>Sleepy cats</li>\n    </ul>\n    <p>My favourite site is <a href="https://example.com">Example</a>.</p>\n    <img src="me.jpg" alt="Sam smiling on a windy hilltop">\n  </body>\n</html>\n',
       },
       tests: [
-        { id: 'h1', description: 'There is exactly one main heading (h1), with some text in it', assert: '$t.count("h1") === 1 && $t.text("h1") !== ""' },
-        { id: 'p', description: 'A paragraph (p) comes after the heading', assert: '$t.count("h1 ~ p") >= 1 && $t.text("h1 ~ p") !== ""' },
-        { id: 'list', description: 'A list (ul) holds at least three items (li)', assert: '$t.count("ul > li") >= 3 && $t.all("ul > li").every((li) => li.textContent.trim() !== "")' },
-        { id: 'link', description: 'A link (a) has an href that says where it goes, and text to click', assert: '$t.all("a").some((a) => (a.getAttribute("href") || "").trim() !== "" && a.textContent.trim() !== "")' },
-        { id: 'img', description: 'Every picture (img) has alt text of at least a few words', assert: '$t.count("img") >= 1 && $t.all("img").every((img) => (img.getAttribute("alt") || "").trim().split(/\\s+/).length >= 2)' },
+        check('h1', 'There is exactly one main heading (h1), with some text in it', fail('$t.count("h1") !== 1', '"The page has " + $t.count("h1") + " h1 headings."') + fail('$t.text("h1") === ""', '"The h1 has no text in it yet."')),
+        check('p', 'A paragraph (p) comes after the heading', fail('$t.count("p") === 0', '"There is no p yet."') + fail('$t.count("h1 ~ p") === 0', '"No p comes after the h1, side by side with it. Is the h1 closed with </h1>?"') + fail('$t.text("h1 ~ p") === ""', '"The p has no text in it yet."')),
+        check('list', 'A list (ul) holds at least three items (li)', fail('$t.count("ul") === 0', '"There is no ul yet."') + fail('$t.count("ul > li") < 3', '"The list has " + $t.count("ul > li") + " li items."') + fail('!$t.all("ul > li").every((li) => li.textContent.trim() !== "")', '"One li has no text in it."')),
+        check('link', 'A link (a) has an href that says where it goes, and text to click', fail('$t.count("a") === 0', '"There is no a yet."') + fail('!$t.all("a").some((a) => (a.getAttribute("href") || "").trim() !== "")', '"The link has no address. Write href=\\"https://example.com\\" in its start tag."') + fail('!$t.all("a").some((a) => (a.getAttribute("href") || "").trim() !== "" && a.textContent.trim() !== "")', '"The link has no text to click. Write some words before </a>."')),
+        check('img', 'Every picture (img) has alt text of at least two words', fail('$t.count("img") === 0', '"There is no img yet."') + fail('!$t.all("img").every((img) => (img.getAttribute("alt") || "").trim().split(/\\s+/).length >= 2)', '"The alt text is: \\"" + ($t.all("img").map((img) => (img.getAttribute("alt") || "").trim()).find((alt) => alt.split(/\\s+/).length < 2) || "") + "\\". Describe the picture in two words or more."')),
         { id: 'big', description: 'The browser draws the heading bigger than normal text', render: { check: 'style', selector: 'h1', property: 'font-size', equals: '32px' } },
       ],
       solutionAfterAttempts: 3,
@@ -214,7 +277,7 @@ const htmlStructure: Lesson = {
         },
         {
           id: 'q2', type: 'choice', style: 'code-reading',
-          prompt: 'In this tree, what is the parent box of the link?',
+          prompt: 'In this piece of HTML, which element is the parent of the link?',
           code: '<ul>\n  <li>Read <a href="/news">the news</a></li>\n</ul>',
           codeLanguage: 'html',
           options: [
@@ -260,14 +323,14 @@ const htmlStructure: Lesson = {
         },
         {
           id: 'q6', type: 'choice', style: 'scenario',
-          prompt: 'You put `<h1>Welcome</h1>` inside the `<head>`. What happens?',
+          prompt: 'You put `<h1>Welcome</h1>` inside the `<head>`. Is that right?',
           options: [
-            { id: 'a', text: 'It shows at the top of the page, as normal', feedback: 'The head is not shown. Content belongs in the body.' },
-            { id: 'b', text: 'It shows on the browser tab', feedback: 'Only the `<title>` shows on the tab.' },
-            { id: 'c', text: 'It is in the wrong place: page content belongs in the body' },
+            { id: 'a', text: 'Yes: the head is the top part of the page', feedback: 'The name is confusing, but the head is not the top of the page. It holds facts about the page.' },
+            { id: 'b', text: 'Yes: that puts Welcome on the browser tab', feedback: 'Only the `<title>` shows on the tab.' },
+            { id: 'c', text: 'No: page content belongs in the body' },
           ],
           correct: ['c'],
-          explanation: 'The head holds facts about the page, such as its title. Everything you want people to see goes in the body.',
+          explanation: 'The head holds facts about the page, such as its title. Everything you want people to see goes in the body. Browsers try to repair this mistake, but do not rely on that.',
         },
       ],
     },

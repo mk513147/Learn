@@ -1,4 +1,5 @@
 import type { Lesson, TopicId } from '../types';
+import { givesBack, holds } from './fund-kit';
 
 /**
  * Lessons for: tools.setup, tools.vscode, tools.run-node, tools.read-errors, tools.npm.
@@ -14,7 +15,7 @@ import type { Lesson, TopicId } from '../types';
 /* ================================================================== */
 
 const setup: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Name the three tools a new developer needs, and say what each one does.' },
     { id: 'o2', text: 'Install a code editor, Node.js and Git on Windows or on a Mac.' },
@@ -81,6 +82,12 @@ const setup: Lesson = {
       caption: 'Two dashes and the word version: almost every tool answers this with its version number.',
     },
     {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'The notes after a # sign',
+      body: 'In this app, a `#` in a command starts a note for you. Type only the part before it.\n\nIn PowerShell it does no harm to copy the note as well. The shell of a Mac does not skip notes, so it can answer with a strange error. Leave them out there.',
+    },
+    {
       kind: 'code',
       heading: 'What the answers look like',
       language: 'text',
@@ -112,6 +119,20 @@ const setup: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'Look at your own PATH',
+      language: 'shell',
+      code: 'echo $PATH       # Mac, and the practice terminal in this app\n$env:PATH        # Windows (PowerShell)',
+      caption: 'The $ sign means "the value that is kept under this name". So echo prints the list, and not the word PATH.',
+    },
+    {
+      kind: 'code',
+      heading: 'How to read the answer',
+      language: 'text',
+      code: '> echo $PATH\n/usr/local/git/bin:/usr/local/bin:/usr/bin\n\nThat is three folders, in the order the shell searches them:\n1. /usr/local/git/bin\n2. /usr/local/bin\n3. /usr/bin',
+      caption: 'A colon stands between two folders. Windows uses a semicolon instead. Your own list is probably much longer.',
+    },
+    {
+      kind: 'code',
       heading: 'When the shell cannot find it',
       language: 'text',
       code: 'Mac:\nzsh: command not found: node\n\nWindows (PowerShell):\nnode : The term \'node\' is not recognized as the name of a cmdlet, ...',
@@ -138,7 +159,7 @@ const setup: Lesson = {
     {
       kind: 'text',
       heading: 'Tell Git who you are',
-      body: 'Git writes your name and email into every version you save. Set them once per computer:\n\n- `git config --global user.name "Ada Lovelace"`\n- `git config --global user.email ada@example.com`\n\nUse your own name and email. Both commands print nothing. In a terminal, silence usually means it worked.',
+      body: 'Git writes your name and email into every version you save. Set them once per computer:\n\n- `git config --global user.name "Ada Lovelace"`\n- `git config --global user.email ada@example.com`\n\nUse your own name and email. The word `--global` means: for every project on this computer.\n\nBoth commands print nothing. In a terminal, silence usually means it worked. To be sure, type `git config --global user.name` with nothing after it. Git prints the name it has kept.',
     },
     {
       kind: 'steps',
@@ -180,6 +201,31 @@ const setup: Lesson = {
   activities: [
     {
       kind: 'terminal',
+      id: 'home-for-code',
+      title: 'Warm-Up: A Home for Your Code',
+      brief: 'Practise here what you will type on your own computer: check a tool, then make a tidy place for your projects.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Ask Git for its version with: git --version',
+        'Make the folder and go into it: type mkdir code and press Enter, then type cd code',
+        'Make the second folder with: mkdir first-project',
+        'Go in with cd first-project, then write the file with: echo "git works" > tools.txt',
+      ],
+      filesystem: {
+        '/home/learner/': '',
+      },
+      startDirectory: '/home/learner',
+      objectives: [
+        { id: 'h1', text: 'Ask Git for its version', check: 'ranCommand', command: 'git', outputIncludes: 'git version' },
+        { id: 'h2', text: 'Make a folder called code in your home folder', check: 'dirExists', path: '/home/learner/code' },
+        { id: 'h3', text: 'Inside code, make a folder called first-project', check: 'dirExists', path: '/home/learner/code/first-project' },
+        { id: 'h4', text: 'In first-project, make a file tools.txt that says: git works', check: 'fileContains', path: '/home/learner/code/first-project/tools.txt', needle: 'git works' },
+        { id: 'h5', text: 'Finish inside first-project', check: 'cwdIs', path: '/home/learner/code/first-project' },
+      ],
+    },
+    {
+      kind: 'terminal',
       id: 'path-hunt',
       title: 'Mission: Search the PATH',
       brief: 'Do the shell\'s job by hand. Read the PATH, look in its folders, find the node program, and write down where it lives.',
@@ -190,7 +236,7 @@ const setup: Lesson = {
         'The folders in the list are separated by colons. Look inside one with: ls /usr/bin',
         'Try each folder in turn. The one that lists node is your answer.',
         'Write the full path into a file: echo "/usr/local/bin/node" > /home/learner/node-path.txt',
-        'Make both folders at once with: mkdir -p code/practice',
+        'Make both folders at once with: mkdir -p code/practice. Then go in with: cd code/practice',
       ],
       filesystem: {
         '/home/learner/': '',
@@ -322,7 +368,7 @@ const setup: Lesson = {
 /* ================================================================== */
 
 const vscode: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Open a whole project folder in VS Code, and name the main parts of its window.' },
     { id: 'o2', text: 'Find any file or command by typing a few letters of its name.' },
@@ -395,6 +441,16 @@ const vscode: Lesson = {
       ],
     },
     {
+      kind: 'steps',
+      heading: 'When the terminal does not do what you expect',
+      steps: [
+        { title: 'It says it cannot find hello.js', detail: 'Type `ls`. If hello.js is not in the list, the terminal is in another folder. Open your project folder, then open a new terminal.' },
+        { title: 'It prints the old text', detail: 'The file is probably not saved. Save it and run it again. The up arrow key brings back your last command.' },
+        { title: 'The terminal is gone', detail: 'It is only hidden. Choose Terminal, then New Terminal, in the menu. You can have several open at once.' },
+        { title: 'It does not know node', detail: 'Close VS Code completely and open it again, so it reads the new PATH.' },
+      ],
+    },
+    {
       kind: 'text',
       heading: 'Two search boxes to remember',
       body: 'You can do almost everything with two boxes:\n\n- **Go to file:** Ctrl+P, or Cmd+P on a Mac. Type a few letters of a file name and press Enter.\n- **[[Command Palette]]:** Ctrl+Shift+P, or Cmd+Shift+P on a Mac. Type what you want to do, such as "color theme".\n\nThe Command Palette also shows the [[keyboard shortcut]] next to each command. That is a gentle way to learn them.',
@@ -403,13 +459,13 @@ const vscode: Lesson = {
       kind: 'code',
       heading: 'Shortcuts worth learning first',
       language: 'text',
-      code: 'What it does                   Windows         Mac\nSave                           Ctrl+S          Cmd+S\nUndo                           Ctrl+Z          Cmd+Z\nGo to a file                   Ctrl+P          Cmd+P\nCommand Palette                Ctrl+Shift+P    Cmd+Shift+P\nFind in this file              Ctrl+F          Cmd+F\nSearch the whole project       Ctrl+Shift+F    Cmd+Shift+F\nTurn a line into a comment     Ctrl+/          Cmd+/\nMove a line up or down         Alt+arrows      Option+arrows\nRename everywhere              F2              F2',
-      caption: 'Learn one new shortcut a week. On some Mac keyboards you also hold the fn key to press F2.',
+      code: 'What it does                   Windows         Mac\nSave                           Ctrl+S          Cmd+S\nUndo                           Ctrl+Z          Cmd+Z\nGo to a file                   Ctrl+P          Cmd+P\nCommand Palette                Ctrl+Shift+P    Cmd+Shift+P\nShow or hide the terminal      Ctrl+`          Ctrl+`\nFind in this file              Ctrl+F          Cmd+F\nSearch the whole project       Ctrl+Shift+F    Cmd+Shift+F\nTurn a line into a comment     Ctrl+/          Cmd+/\nMove a line up or down         Alt+arrows      Option+arrows\nRename everywhere              F2              F2',
+      caption: 'Learn one new shortcut a week. The ` key is usually above the Tab key. On some Mac keyboards you also hold the fn key to press F2.',
     },
     {
       kind: 'text',
       heading: 'Let the editor help you',
-      body: 'VS Code reads your code while you type.\n\n- [[autocomplete|Autocomplete]] suggests names, so you type less and misspell less.\n- A red [[squiggle]] marks code that will probably not run. Rest the mouse on it to read why.\n- The Problems tab in the bottom panel lists every squiggle in your open files.\n\nA squiggle often sits just **after** the real mistake. If a line looks fine, check the end of the line above.',
+      body: 'VS Code reads your code while you type.\n\n- [[autocomplete|Autocomplete]] suggests names, so you type less and misspell less.\n- A red [[squiggle]] marks code that will probably not run. Rest the mouse on it to read why.\n- The Problems tab in the bottom panel lists every squiggle in your open files.\n\nThree small dots under a name are a gentler hint. They may say: "Did you mean \'city\'?"',
     },
     {
       kind: 'code',
@@ -419,9 +475,29 @@ const vscode: Lesson = {
       caption: '"Unterminated string literal" means: this text has an opening quote, but no closing one.',
     },
     {
+      kind: 'code',
+      heading: 'A squiggle on the wrong line',
+      language: 'text',
+      code: '1  console.log("Hello"\n2  console.log("Bye");      <- \',\' expected.',
+      caption: 'Line 2 is fine. The closing bracket is missing on line 1, but VS Code only notices when it reaches line 2. If a marked line looks right, check the end of the line above.',
+    },
+    {
+      kind: 'callout',
+      tone: 'insight',
+      title: 'No squiggle does not mean no mistake',
+      body: 'In a JavaScript file, VS Code marks code that it cannot read. It does not warn you about every wrong name, and never about a wrong sum.\n\nSo run your program and look at what it prints. A later lesson adds a tool that finds more mistakes.',
+    },
+    {
       kind: 'text',
       heading: 'Rename without missing one',
       body: 'Say you want a better name for a variable that is used in ten places. Changing them by hand is slow, and it is easy to miss one.\n\nClick the name, press F2, type the new name and press Enter. This is called Rename Symbol. VS Code changes that variable everywhere it is used.\n\nIt is smarter than find and replace. It leaves the same word alone inside texts and in other names.',
+    },
+    {
+      kind: 'code',
+      heading: 'Before and after F2',
+      language: 'text',
+      code: 'Before:\n  let t = 20;\n  console.log("t is the total");\n  console.log(t);\n\nClick the first t, press F2, type total, press Enter:\n  let total = 20;\n  console.log("t is the total");\n  console.log(total);',
+      caption: 'Both places that use the variable have changed. The text in quotes has not, because it is only text. You change that one yourself.',
     },
     {
       kind: 'text',
@@ -483,7 +559,7 @@ const vscode: Lesson = {
       kind: 'code',
       id: 'clean-names',
       title: 'Fix the Squiggles',
-      brief: 'VS Code would mark two problems in this file. Fix both, and give the badly named variable a clear name everywhere it is used.',
+      brief: 'This file has a missing quote and a misspelled name, so it does not run yet. Repair both, and give the variable x a clear name everywhere it is used.',
       difficulty: 1,
       xp: 80,
       hints: [
@@ -493,9 +569,9 @@ const vscode: Lesson = {
       ],
       starterCode: '// 1. This text has no closing quote. Add it.\nlet city = "Oslo;\n\n// 2. Rename x to visitors, here and where it is used below.\nlet x = 120;\n\n// 3. One name below is misspelled. Fix it.\nconsole.log(citty);\nconsole.log(x);\n',
       tests: [
-        { id: 't1', description: 'city holds the text Oslo', assert: 'city === "Oslo"' },
-        { id: 't2', description: 'visitors holds 120', assert: 'visitors === 120' },
-        { id: 't3', description: 'The old name x is gone', assert: 'typeof x === "undefined"' },
+        holds('t1', 'city', 'Oslo', 'city holds the text Oslo'),
+        holds('t2', 'visitors', 120, 'visitors holds 120'),
+        { id: 't3', description: 'The old name x is gone', assert: '(() => { if (typeof x !== "undefined") throw new Error("There is still a variable called x."); return true; })()' },
       ],
       solution: '// 1. This text has no closing quote. Add it.\nlet city = "Oslo";\n\n// 2. Rename x to visitors, here and where it is used below.\nlet visitors = 120;\n\n// 3. One name below is misspelled. Fix it.\nconsole.log(city);\nconsole.log(visitors);\n',
       solutionAfterAttempts: 3,
@@ -585,7 +661,7 @@ const vscode: Lesson = {
 /* ================================================================== */
 
 const runNode: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Run a JavaScript file from the terminal with Node.js.' },
     { id: 'o2', text: 'Give a program input when you start it, and read that input in your code.' },
@@ -672,10 +748,24 @@ const runNode: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'Any number of words: use a loop',
+      language: 'js',
+      code: 'const args = ["4", "8", "6"];   // as if you typed: node sum.js 4 8 6\n\nlet total = 0;\nfor (const word of args) {\n  total = total + Number(word);   // turn each word into a number first\n}\n\nconsole.log("Total: " + total);          // Total: 18\nconsole.log("Words: " + args.length);    // Words: 3',
+      caption: 'If you type nothing after the file name, the list is empty. Then args.length is 0, and the loop has nothing to do.',
+    },
+    {
+      kind: 'code',
+      heading: 'How to test for NaN',
+      language: 'js',
+      code: 'const n = Number("four");\n\nconsole.log(n);                 // NaN\nconsole.log(n === NaN);         // false: a surprise!\nconsole.log(Number.isNaN(n));   // true: this is the right way to ask',
+      caption: 'NaN is not equal to anything, not even to itself. So `===` cannot find it. Ask Number.isNaN instead.',
+    },
+    {
+      kind: 'code',
       heading: 'A small program that is kind to its user',
       language: 'js',
       code: 'const args = process.argv.slice(2);\nconst amount = Number(args[0]);\nconst price = Number(args[1]);\n\nif (args.length < 2) {\n  console.log("Usage: node total.js <amount> <price>");\n} else if (Number.isNaN(amount) || Number.isNaN(price)) {\n  console.log("Please type two numbers, such as 4 10.");\n} else {\n  console.log("Total: " + amount * price);\n}',
-      caption: 'If an argument is missing, it shows how to use the program. `Number.isNaN` is true when a value is NaN.',
+      caption: 'First it checks that both words are there. If not, it shows how to use the program. Then it checks that both are numbers. Only then does it do the sum.',
     },
     {
       kind: 'steps',
@@ -698,6 +788,13 @@ const runNode: Lesson = {
       tone: 'tip',
       title: 'Stop a program with Ctrl+C',
       body: 'Some programs never end by themselves. A loop may have no way out, or the program may be waiting for something.\n\nClick in the terminal and press Ctrl+C. It is Ctrl on a Mac too, not Cmd. The program stops, and you get your prompt back.',
+    },
+    {
+      kind: 'code',
+      heading: 'Try it: a program that never ends',
+      language: 'text',
+      code: 'forever.js:\n  while (true) {\n    console.log("Still running");\n  }\n\n> node forever.js\nStill running\nStill running\nStill running\n...                 (now press Ctrl+C)\n>',
+      caption: 'The condition is always true, so the loop has no way out. Save it, run it, and stop it. It cannot harm your computer.',
     },
     {
       kind: 'summary',
@@ -723,6 +820,31 @@ const runNode: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'first-arguments',
+      title: 'Warm-Up: Words from the Command Line',
+      brief: 'Four small jobs with the words that somebody typed after the file name. Each needs one line.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: the first item of a list has index 0. Write `return args[0];`',
+        'Job 2: a list knows how long it is. Write `return args.length;`',
+        'Job 3: turn both words into numbers before you add them: `return Number(args[0]) + Number(args[1]);`',
+        'Job 4: `Number.isNaN(...)` gives back true or false. Write `return Number.isNaN(Number(args[0]));`',
+      ],
+      starterCode: '// args is the list that process.argv.slice(2) gives you.\n\n// 1. Give back the first word. For ["Ada", "3"], that is "Ada".\nfunction firstWord(args) {\n\n}\n\n// 2. Give back how many words there are. For ["Ada", "3"], that is 2.\nfunction howMany(args) {\n\n}\n\n// 3. Add the first two words as numbers. For ["4", "10"], that is 14.\n//    Now it joins them. Repair it.\nfunction addTwo(args) {\n  return args[0] + args[1];\n}\n\n// 4. Give back true if the first word is not a number, and false if it is.\nfunction isNotNumber(args) {\n\n}\n\nconsole.log(firstWord(["Ada", "3"]));\nconsole.log(howMany(["Ada", "3"]));\nconsole.log(addTwo(["4", "10"]));\nconsole.log(isNotNumber(["four"]));\n',
+      tests: [
+        givesBack('t1', 'firstWord(["Ada", "3"])', 'Ada'),
+        givesBack('t2', 'howMany(["Ada", "3"])', 2),
+        givesBack('t3', 'howMany([])', 0),
+        givesBack('t4', 'addTwo(["4", "10"])', 14),
+        givesBack('t5', 'isNotNumber(["four"])', true),
+        givesBack('t6', 'isNotNumber(["4"])', false),
+      ],
+      solution: 'function firstWord(args) {\n  return args[0];\n}\n\nfunction howMany(args) {\n  return args.length;\n}\n\nfunction addTwo(args) {\n  return Number(args[0]) + Number(args[1]);\n}\n\nfunction isNotNumber(args) {\n  return Number.isNaN(Number(args[0]));\n}\n\nconsole.log(firstWord(["Ada", "3"]));\nconsole.log(howMany(["Ada", "3"]));\nconsole.log(addTwo(["4", "10"]));\nconsole.log(isNotNumber(["four"]));\n',
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'average-tool',
       title: 'Build an Average Tool',
       brief: 'Someone runs node average.js 4 8 6. Write the function that turns those words into an answer. It must also cope with bad input.',
@@ -732,14 +854,14 @@ const runNode: Lesson = {
         'Check the empty case first: `if (args.length === 0) { return "Usage: node average.js <numbers>"; }`',
         'Loop over args, and turn each one into a number with `Number(...)`.',
         'Inside the loop, return "Not a number: " + the word as soon as `Number.isNaN(n)` is true.',
-        'After the loop, return "Average: " + the total divided by `args.length`.',
+        'The average is the total divided by how many numbers there are. After the loop: `return "Average: " + total / args.length;`',
       ],
-      starterCode: '// args is what process.argv.slice(2) would give you, for example ["4", "8", "6"].\nfunction average(args) {\n  // 1. No arguments? Return "Usage: node average.js <numbers>"\n\n  // 2. Add up the numbers. Remember: every argument is text.\n  //    If one is not a number, return "Not a number: " and that word.\n  let total = 0;\n  for (const word of args) {\n    total = total + word;\n  }\n\n  // 3. Return "Average: " and the result.\n  return "Average: " + total;\n}\n\nconsole.log(average(["4", "8", "6"]));\nconsole.log(average(["4", "cat"]));\nconsole.log(average([]));\n',
+      starterCode: '// args is what process.argv.slice(2) would give you, for example ["4", "8", "6"].\nfunction average(args) {\n  // 1. No arguments? Return "Usage: node average.js <numbers>"\n\n  // 2. Add up the numbers. Remember: every argument is text.\n  //    If one is not a number, return "Not a number: " and that word.\n  let total = 0;\n  for (const word of args) {\n    total = total + word;\n  }\n\n  // 3. Return "Average: " and the result: the total divided by how many there are.\n  return "Average: " + total;\n}\n\nconsole.log(average(["4", "8", "6"]));\nconsole.log(average(["4", "cat"]));\nconsole.log(average([]));\n',
       tests: [
-        { id: 't1', description: '4 8 6 gives "Average: 6"', assert: 'average(["4", "8", "6"]) === "Average: 6"' },
-        { id: 't2', description: 'One number works too', assert: 'average(["10"]) === "Average: 10"' },
-        { id: 't3', description: 'No arguments: explain how to use the tool', assert: 'average([]) === "Usage: node average.js <numbers>"' },
-        { id: 't4', description: 'A word that is not a number is named in the answer', assert: 'average(["4", "cat"]) === "Not a number: cat"' },
+        givesBack('t1', 'average(["4", "8", "6"])', 'Average: 6', '4 8 6 gives "Average: 6"'),
+        givesBack('t2', 'average(["10"])', 'Average: 10', 'One number works too: 10 gives "Average: 10"'),
+        givesBack('t3', 'average([])', 'Usage: node average.js <numbers>', 'No arguments: explain how to use the tool'),
+        givesBack('t4', 'average(["4", "cat"])', 'Not a number: cat', 'A word that is not a number is named in the answer'),
       ],
       solution: 'function average(args) {\n  if (args.length === 0) {\n    return "Usage: node average.js <numbers>";\n  }\n\n  let total = 0;\n  for (const word of args) {\n    const n = Number(word);\n    if (Number.isNaN(n)) {\n      return "Not a number: " + word;\n    }\n    total = total + n;\n  }\n\n  return "Average: " + total / args.length;\n}\n\nconsole.log(average(["4", "8", "6"]));\nconsole.log(average(["4", "cat"]));\nconsole.log(average([]));\n',
       solutionAfterAttempts: 3,
@@ -829,7 +951,7 @@ const runNode: Lesson = {
 /* ================================================================== */
 
 const readErrors: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Find the file, the line and the reason in an error message from Node.js.' },
     { id: 'o2', text: 'Tell which lines of a stack trace are your own code, and skip the rest.' },
@@ -875,6 +997,16 @@ const readErrors: Lesson = {
       language: 'text',
       code: '> node basket.js\n6\n/Users/ada/practice/basket.js:2\n  return item.price * item.qty;\n              ^\n\nTypeError: Cannot read properties of undefined (reading \'price\')\n    at lineTotal (/Users/ada/practice/basket.js:2:15)\n    at Object.<anonymous> (/Users/ada/practice/basket.js:7:13)\n    at Module._compile (node:internal/modules/cjs/loader:1929:14)\n    at Object..js (node:internal/modules/cjs/loader:2060:10)\n    ... more node:internal lines ...',
       caption: 'The 6 comes from line 6, which worked. Then line 7 went wrong. On Windows, the paths look like C:\\Users\\Ada\\practice\\basket.js.',
+    },
+    {
+      kind: 'pipeline',
+      heading: 'Where the lines with "at" come from',
+      intro: 'Each line that starts with "at" is a call that had not finished yet. Watch the list grow.',
+      stages: [
+        { name: 'Line 7 runs', detail: 'The program is not inside any function yet. So there is only one entry.', view: 'outside any function   line 7' },
+        { name: 'Line 7 calls lineTotal', detail: 'Line 7 has to wait for the answer. The new call goes on top of the list.', view: 'lineTotal              line 2\noutside any function   line 7' },
+        { name: 'Line 2 cannot go on', detail: 'The program stops, and Node.js prints the list as it is now. The top entry broke. The entry below it made the call.', view: 'at lineTotal           basket.js:2:15\nat Object.<anonymous>  basket.js:7:13' },
+      ],
     },
     {
       kind: 'pipeline',
@@ -979,10 +1111,31 @@ const readErrors: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      id: 'three-messages',
+      title: 'Warm-Up: Three Messages, Three Repairs',
+      brief: 'Each function below stops with the message written above it. Read the message, find the line, and repair it.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: "totl is not defined" means that nobody made that name. Compare it with the line above.',
+        'Job 2: a `const` cannot get a new value. This number must change, so make it with `let`.',
+        'Job 3: lists have a method that adds an item to the end. Its name is `push`, not `psuh`.',
+      ],
+      starterCode: '// 1. ReferenceError: totl is not defined\nfunction addUp(a, b) {\n  const total = a + b;\n  return totl;\n}\n\n// 2. TypeError: Assignment to constant variable.\nfunction countItems(items) {\n  const count = 0;\n  for (const item of items) {\n    count = count + 1;\n  }\n  return count;\n}\n\n// 3. TypeError: list.psuh is not a function\nfunction addItem(list, item) {\n  list.psuh(item);\n  return list;\n}\n',
+      tests: [
+        givesBack('t1', 'addUp(2, 3)', 5),
+        givesBack('t2', 'countItems(["pen", "cup", "bag"])', 3),
+        givesBack('t3', 'addItem(["pen"], "cup")', ['pen', 'cup']),
+      ],
+      solution: 'function addUp(a, b) {\n  const total = a + b;\n  return total;\n}\n\nfunction countItems(items) {\n  let count = 0;\n  for (const item of items) {\n    count = count + 1;\n  }\n  return count;\n}\n\nfunction addItem(list, item) {\n  list.push(item);\n  return list;\n}\n',
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'debug',
       id: 'receipt-crash',
       title: 'The Receipt That Crashes',
-      brief: 'Read the terminal output, find the line that caused the crash, and fix it.',
+      brief: 'Read the terminal output, find the line that caused the crash, and fix it. (`toUpperCase()` gives back a text in capital letters. It works fine here.)',
       difficulty: 3,
       xp: 150,
       hints: [
@@ -1002,9 +1155,9 @@ const readErrors: Lesson = {
       ],
       buggyCode: 'function formatLine(item) {\n  return item.name.toUpperCase() + " x" + item.qty;\n}\n\nfunction receipt(items) {\n  const lines = [];\n  for (let i = 0; i <= items.length; i++) {\n    lines.push(formatLine(items[i]));\n  }\n  return lines;\n}\n\nconsole.log(receipt([{ name: "tea", qty: 2 }, { name: "bun", qty: 1 }]));\n',
       tests: [
-        { id: 't1', description: 'Two items give two lines', assert: 'receipt([{ name: "tea", qty: 2 }, { name: "bun", qty: 1 }]).join(",") === "TEA x2,BUN x1"' },
-        { id: 't2', description: 'One item gives one line', assert: 'receipt([{ name: "pie", qty: 4 }]).join(",") === "PIE x4"' },
-        { id: 't3', description: 'An empty order gives an empty list', assert: 'receipt([]).length === 0' },
+        givesBack('t1', 'receipt([{ name: "tea", qty: 2 }, { name: "bun", qty: 1 }])', ['TEA x2', 'BUN x1'], 'Two items give two lines'),
+        givesBack('t2', 'receipt([{ name: "pie", qty: 4 }])', ['PIE x4'], 'One item gives one line'),
+        givesBack('t3', 'receipt([])', [], 'An empty order gives an empty list'),
       ],
       rootCause: 'The loop used `<=`, so it ran once too often. With 2 items it also asked for `items[2]`, which is undefined. formatLine was fine. It broke because it was handed nothing.',
       solution: 'function formatLine(item) {\n  return item.name.toUpperCase() + " x" + item.qty;\n}\n\nfunction receipt(items) {\n  const lines = [];\n  for (let i = 0; i < items.length; i++) {\n    lines.push(formatLine(items[i]));\n  }\n  return lines;\n}\n\nconsole.log(receipt([{ name: "tea", qty: 2 }, { name: "bun", qty: 1 }]));\n',
@@ -1095,7 +1248,7 @@ const readErrors: Lesson = {
 /* ================================================================== */
 
 const npm: Lesson = {
-  estimatedMinutes: 45,
+  estimatedMinutes: 60,
   objectives: [
     { id: 'o1', text: 'Start a project with npm, and explain what package.json is for.' },
     { id: 'o2', text: 'Install a package, import it and use it.' },
@@ -1151,6 +1304,13 @@ const npm: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'What npm init wrote',
+      language: 'text',
+      code: '{\n  "name": "dates",\n  "version": "1.0.0",\n  "main": "index.js",\n  "scripts": {\n    "test": "echo \\"Error: no test specified\\" && exit 1"\n  },\n  "type": "commonjs"\n}',
+      caption: 'Shortened: yours has a few more lines. The name comes from the folder. The test script is only a placeholder. You will meet "type" in a moment.',
+    },
+    {
+      kind: 'code',
       heading: 'Install a package',
       language: 'text',
       code: '> npm install dayjs\n\nadded 1 package, and audited 2 packages in 3s\n\nfound 0 vulnerabilities',
@@ -1184,6 +1344,11 @@ const npm: Lesson = {
     },
     {
       kind: 'text',
+      heading: 'What that line does',
+      body: 'Read it from left to right:\n\n- `dayjs("2027-03-01")` turns the text into a date object.\n- `.format(...)` writes that date as text, in the way you ask for.\n- In the pattern, `D` is the day, `MMMM` is the full name of the month, and `YYYY` is the year.\n\nHow do you find out such things? The page of the package on npmjs.com explains them.',
+    },
+    {
+      kind: 'text',
       heading: 'One setting for import',
       body: 'Run that file now, and you may see "Cannot use import statement outside a module".\n\nNode.js knows two ways to load code. The older way does not use `import`. A new project may be set to the older way, with `"type": "commonjs"`.\n\nOne command switches your project to `import` and `export`:\n\n`npm pkg set type=module`\n\nIt changes one line in package.json. You could also edit that line yourself.',
     },
@@ -1197,12 +1362,24 @@ const npm: Lesson = {
       heading: 'What a version number says',
       language: 'text',
       code: '  2 . 4 . 1\n  |   |   |\n  |   |   patch: a small fix\n  |   minor: a new feature, old code still works\n  major: a big change that may break your code',
-      caption: 'Authors try to follow this rule, but they sometimes get it wrong.',
+      caption: 'When one number goes up, the numbers after it start again at 0. After 2.4.1, the next new feature is 2.5.0. Authors try to follow this rule, but they sometimes get it wrong.',
+    },
+    {
+      kind: 'text',
+      heading: 'Which version is newer?',
+      body: 'Compare two versions from left to right. The first number that differs decides.\n\nSo 1.12.0 is newer than 1.11.3. The first numbers are the same, and 12 is more than 11. The last numbers do not matter any more.\n\nEach part is a whole number, not a decimal. That is why 1.12 comes after 1.9.',
     },
     {
       kind: 'text',
       heading: 'The ^ sign and the lockfile',
-      body: 'The rule for the three numbers is called [[SemVer]].\n\npackage.json may say `"dayjs": "^1.11.0"`. The `^` means: this version or a newer one, but the **first number must stay the same**. So 1.11.5 and 1.12.0 are fine, and 2.0.0 is not. (Versions that start with 0 are treated more strictly.)\n\nThen two people could get different versions. The [[lockfile]] prevents that. It records the exact version, so everyone who types `npm install` gets the same one.\n\nTo move to newer versions on purpose, type `npm update`.',
+      body: 'The rule for the three numbers is called [[SemVer]].\n\npackage.json may say `"dayjs": "^1.11.0"`. The `^` means: this version or a newer one, but the **first number must stay the same**. (Versions that start with 0 are treated more strictly.)\n\nThen two people could get different versions. The [[lockfile]] prevents that. It records the exact version, so everyone who types `npm install` gets the same one.\n\nTo move to newer versions on purpose, type `npm update`.',
+    },
+    {
+      kind: 'code',
+      heading: 'What ^1.11.3 accepts',
+      language: 'text',
+      code: 'Accepted                       Refused\n1.11.3   exactly this one      1.11.2   older\n1.11.9   a newer fix           1.10.9   older\n1.12.0   a newer feature       2.0.0    another first number',
+      caption: 'Two questions decide: is the first number the same, and is the version not older than 1.11.3?',
     },
     {
       kind: 'code',
@@ -1289,23 +1466,47 @@ const npm: Lesson = {
     },
     {
       kind: 'code',
+      id: 'describe-project',
+      title: 'Warm-Up: Fill In package.json',
+      brief: 'The object `project` is a small model of package.json. Change it the way you and npm would change the real file.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: set a property inside a property: `project.dependencies.dayjs = "^1.11.0";`',
+        'Job 2: the same for scripts: `project.scripts.start = "node main.js";`',
+        'Job 3: a new feature raises the middle number, and the last one goes back to 0: `project.version = "1.1.0";`',
+        'Job 4: compare the two first numbers: `return a.major === b.major;`',
+      ],
+      starterCode: 'const project = {\n  name: "dates",\n  version: "1.0.4",\n  scripts: {},\n  dependencies: {},\n};\n\n// 1. You install dayjs. Add it to the dependencies, with the version "^1.11.0".\n\n\n// 2. Add a script called start. It runs the command: node main.js\n\n\n// 3. Your project has a new feature, and old code still works.\n//    Set project.version to the next version.\n\n\n// 4. Give back true if two versions have the same first number.\n//    A version is written like this: { major: 1, minor: 11, patch: 3 }\nfunction sameMajor(a, b) {\n\n}\n\nconsole.log(project);\n',
+      tests: [
+        holds('t1', 'project.dependencies.dayjs', '^1.11.0', 'The project needs dayjs, version ^1.11.0'),
+        holds('t2', 'project.scripts.start', 'node main.js', 'The start script runs node main.js'),
+        holds('t3', 'project.version', '1.1.0', 'The version after a new feature is right'),
+        givesBack('t4', 'sameMajor({ major: 1, minor: 11, patch: 3 }, { major: 1, minor: 2, patch: 0 })', true, 'Versions 1.11.3 and 1.2.0 have the same first number'),
+        givesBack('t5', 'sameMajor({ major: 1, minor: 11, patch: 3 }, { major: 2, minor: 11, patch: 3 })', false, 'Versions 1.11.3 and 2.11.3 do not'),
+      ],
+      solution: 'const project = {\n  name: "dates",\n  version: "1.0.4",\n  scripts: {},\n  dependencies: {},\n};\n\nproject.dependencies.dayjs = "^1.11.0";\nproject.scripts.start = "node main.js";\nproject.version = "1.1.0";\n\nfunction sameMajor(a, b) {\n  return a.major === b.major;\n}\n\nconsole.log(project);\n',
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'caret-check',
       title: 'Would npm Accept It?',
       brief: 'Write the check behind the ^ sign. Given the lowest version you accept and a version on offer, decide if it is allowed.',
       difficulty: 3,
       xp: 140,
       hints: [
-        'First number different? Then the answer is always false.',
-        'First number the same, and the minor number higher? Then it is newer, so true.',
-        'If the minor numbers are the same, compare the patch numbers with `>=`.',
+        'Compare from left to right. First: `if (offered.major !== wanted.major) { return false; }`',
+        'Next, if the minor numbers differ, they decide: `if (offered.minor !== wanted.minor) { return offered.minor > wanted.minor; }`',
+        'Now only the patch number is left: `return offered.patch >= wanted.patch;`',
       ],
       starterCode: '// ^1.11.3 is written here as { major: 1, minor: 11, patch: 3 }.\n// Return true if npm may install the offered version.\n// (Versions that start with 0 have stricter rules. Ignore them here.)\nfunction caretAllows(wanted, offered) {\n  // 1. The major numbers must be the same.\n  // 2. The offered version must not be older than the wanted one.\n  return offered.minor >= wanted.minor;\n}\n\nconst wanted = { major: 1, minor: 11, patch: 3 };\nconsole.log(caretAllows(wanted, { major: 1, minor: 12, patch: 0 })); // should be true\nconsole.log(caretAllows(wanted, { major: 2, minor: 11, patch: 3 })); // should be false\nconsole.log(caretAllows(wanted, { major: 1, minor: 11, patch: 2 })); // should be false\n',
       tests: [
-        { id: 't1', description: 'The same version is allowed', assert: 'caretAllows({ major: 1, minor: 11, patch: 3 }, { major: 1, minor: 11, patch: 3 }) === true' },
-        { id: 't2', description: 'A newer minor version is allowed, even with a lower patch number', assert: 'caretAllows({ major: 1, minor: 11, patch: 3 }, { major: 1, minor: 12, patch: 0 }) === true' },
-        { id: 't3', description: 'A new major version is not allowed', assert: 'caretAllows({ major: 1, minor: 11, patch: 3 }, { major: 2, minor: 11, patch: 3 }) === false' },
-        { id: 't4', description: 'An older patch is not allowed', assert: 'caretAllows({ major: 1, minor: 11, patch: 3 }, { major: 1, minor: 11, patch: 2 }) === false' },
-        { id: 't5', description: 'An older minor version is not allowed', assert: 'caretAllows({ major: 1, minor: 11, patch: 3 }, { major: 1, minor: 10, patch: 9 }) === false' },
+        givesBack('t1', 'caretAllows({ major: 1, minor: 11, patch: 3 }, { major: 1, minor: 11, patch: 3 })', true, 'The same version is allowed: ^1.11.3 accepts 1.11.3'),
+        givesBack('t2', 'caretAllows({ major: 1, minor: 11, patch: 3 }, { major: 1, minor: 12, patch: 0 })', true, 'A newer minor version is allowed, even with a lower patch number: 1.12.0'),
+        givesBack('t3', 'caretAllows({ major: 1, minor: 11, patch: 3 }, { major: 2, minor: 11, patch: 3 })', false, 'A new major version is not allowed: 2.11.3'),
+        givesBack('t4', 'caretAllows({ major: 1, minor: 11, patch: 3 }, { major: 1, minor: 11, patch: 2 })', false, 'An older patch is not allowed: 1.11.2'),
+        givesBack('t5', 'caretAllows({ major: 1, minor: 11, patch: 3 }, { major: 1, minor: 10, patch: 9 })', false, 'An older minor version is not allowed: 1.10.9'),
       ],
       solution: 'function caretAllows(wanted, offered) {\n  if (offered.major !== wanted.major) {\n    return false;\n  }\n  if (offered.minor !== wanted.minor) {\n    return offered.minor > wanted.minor;\n  }\n  return offered.patch >= wanted.patch;\n}\n\nconst wanted = { major: 1, minor: 11, patch: 3 };\nconsole.log(caretAllows(wanted, { major: 1, minor: 12, patch: 0 }));\nconsole.log(caretAllows(wanted, { major: 2, minor: 11, patch: 3 }));\nconsole.log(caretAllows(wanted, { major: 1, minor: 11, patch: 2 }));\n',
       solutionAfterAttempts: 3,

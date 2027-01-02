@@ -1,4 +1,5 @@
 import type { JavaFile, Lesson } from '../types';
+import { codeHas, found, printsLine } from './java-kit';
 
 /**
  * Lessons for: java.lambdas-streams, java.annotations, java.maven, java.junit, java.library-app.
@@ -12,7 +13,7 @@ import type { JavaFile, Lesson } from '../types';
 /* ================================================================== */
 
 const lambdasStreams: Lesson = {
-  estimatedMinutes: 55,
+  estimatedMinutes: 75,
   objectives: [
     { id: 'o1', text: 'Write a lambda and hand it to a method.' },
     { id: 'o2', text: 'Say which interface a lambda stands for: Predicate, Function, Consumer or Supplier.' },
@@ -74,7 +75,7 @@ System.out.println(twice.apply(4));      // 8
 System.out.println(add.apply(2, 3));     // 5
 System.out.println(greeting.get());      // Good evening
 System.out.println(size.apply(150));     // big`,
-      caption: 'Without braces, the result is given back by itself. With braces, you write `return` yourself.',
+      caption: 'Without braces, the result is given back by itself. With braces, you write `return` yourself. The words on the left, such as Function, are the types of these lambdas. They are explained next.',
     },
     {
       kind: 'text',
@@ -107,6 +108,40 @@ System.out.println(roundUp.apply(4.2));    // 5.0`,
       caption: '`Math::ceil` is a [[method reference]]. Use it when a lambda would only pass its input on to a method that already exists.',
     },
     {
+      kind: 'code',
+      heading: 'From a loop to a stream',
+      language: 'java',
+      code: `List<Integer> weights = List.of(4, 9, 7);
+
+// The loop you know
+List<Integer> heavy = new ArrayList<>();
+for (int w : weights) {
+    if (w > 5) {
+        heavy.add(w);
+    }
+}
+System.out.println(heavy);       // [9, 7]
+
+// The same with a stream
+List<Integer> heavyToo = weights.stream()
+    .filter(w -> w > 5)          // keep an item when the answer is yes
+    .toList();                   // put what is left in a new list
+System.out.println(heavyToo);    // [9, 7]`,
+      caption: 'Both do the same work. The loop says how to do it, one action at a time. The stream only says what you want.',
+    },
+    {
+      kind: 'steps',
+      heading: 'The steps you will use most',
+      steps: [
+        { title: '`filter(w -> w > 5)`', detail: 'Keeps an item when the answer is yes. Fewer items may come out, but they do not change.' },
+        { title: '`map(w -> w + " kg")`', detail: 'Replaces each item with something else. The same number of items comes out.' },
+        { title: '`sorted()`', detail: 'With empty brackets, it uses the natural order: low to high, or the alphabet. You can also hand it a Comparator.' },
+        { title: '`limit(3)`', detail: 'Lets the first three items through and stops after that.' },
+        { title: '`toList()`', detail: 'A last step: puts everything in a new list.' },
+        { title: '`forEach(System.out::println)`', detail: 'Another last step: does something with each item. Here it prints each one on its own line.' },
+      ],
+    },
+    {
       kind: 'trace',
       heading: 'Parcels on the belt',
       intro: 'This program keeps the parcels over 5 kg and makes a label for each. Watch the order: every parcel goes down the whole belt before the next one starts.',
@@ -129,6 +164,26 @@ System.out.println(labels);`,
         { line: 2, say: 'The belt is empty. The new list goes into labels. The old list has not changed.', vars: { weights: '[4, 9, 7]', labels: '["9 kg", "7 kg"]' } },
         { line: 6, say: 'Print the new list.', vars: { weights: '[4, 9, 7]', labels: '["9 kg", "7 kg"]' }, out: '[9 kg, 7 kg]' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'A sorting rule gets shorter and shorter',
+      language: 'java',
+      code: `record Film(String title, int minutes) {}
+
+List<Film> films = new ArrayList<>(List.of(new Film("Moon Bakery", 95), new Film("Fog", 80)));
+
+// A lambda can be a Comparator: two films go in, a number comes out
+films.sort((a, b) -> Integer.compare(a.minutes(), b.minutes()));
+
+// Shorter: only say which number to compare
+films.sort(Comparator.comparingInt(film -> film.minutes()));
+
+// Shorter still, with a method reference
+films.sort(Comparator.comparingInt(Film::minutes));
+
+System.out.println(films.get(0).title());   // Fog: the shortest film`,
+      caption: 'These three lines do the same. In an earlier lesson you wrote a whole class for this. For numbers with a decimal point there is comparingDouble. Add .reversed() for the highest first.',
     },
     {
       kind: 'code',
@@ -163,6 +218,26 @@ String line = List.of("Ada", "Bo").stream().collect(Collectors.joining(", ")); /
 
 System.out.println(sold + " " + bigOrders + " " + average + " " + line);`,
       caption: '`mapToInt` and `mapToDouble` make a stream of plain numbers, which knows `sum` and `average`. An empty list has no average. So `average` gives a box that may be empty, and you say what to use then.',
+    },
+    {
+      kind: 'code',
+      heading: 'The same with your own records',
+      language: 'java',
+      code: `record Ticket(String film, double price) {}
+
+List<Ticket> tickets = List.of(new Ticket("Fog", 9.5), new Ticket("Ash", 6.0));
+
+double paid = tickets.stream()
+    .mapToDouble(Ticket::price)          // from a ticket to its price
+    .sum();
+System.out.println(paid);                // 15.5
+
+String poster = tickets.stream()
+    .map(Ticket::film)                   // from a ticket to the name of its film
+    .sorted()                            // in the order of the alphabet
+    .collect(Collectors.joining(", "));  // one text, with ", " in between
+System.out.println(poster);              // Ash, Fog`,
+      caption: 'A record has several values, so first say which one you need. `Ticket::price` is short for `ticket -> ticket.price()`.',
     },
     {
       kind: 'code',
@@ -215,6 +290,86 @@ System.out.println(counts);                         // {comedy=2, drama=1}`,
     'Most Java code from the last ten years has streams in it. Being able to read them is as useful as writing them.',
   ],
   activities: [
+    {
+      kind: 'java',
+      id: 'fruit-stand',
+      title: 'Warm-Up: The Fruit Stand',
+      brief: 'Each job needs one lambda or one extra step. Run the program after every job and look at what changed.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'For job 1: `fruit.removeIf(name -> name.equals("fig"));`.',
+        'For job 2, put `.filter(name -> name.length() > 4)` between `.stream()` and `.toList()`.',
+        'For job 3, put `.map(name -> name.toUpperCase())` in the same place.',
+        'For job 4: `fruit.forEach(name -> System.out.println("Fresh " + name));`.',
+      ],
+      starter: [{
+        name: 'Main.java',
+        source: `import java.util.*;
+
+public class Main {
+    public static void main(String[] args) {
+        List<String> fruit = new ArrayList<>(List.of("kiwi", "fig", "banana", "plum"));
+
+        // 1. The figs are sold out. Take "fig" out of the list with removeIf.
+
+        System.out.println("Left: " + fruit);
+
+        // 2. Add a step filter: keep only names with more than 4 letters.
+        List<String> longNames = fruit.stream()
+            .toList();
+        System.out.println("Long names: " + longNames);
+
+        // 3. Add a step map: turn each name into capital letters.
+        List<String> signs = fruit.stream()
+            .toList();
+        System.out.println("Signs: " + signs);
+
+        // 4. Use forEach on fruit to print one line for each name:
+        //    Fresh kiwi
+    }
+}
+`,
+      }],
+      solution: [{
+        name: 'Main.java',
+        source: `import java.util.*;
+
+public class Main {
+    public static void main(String[] args) {
+        List<String> fruit = new ArrayList<>(List.of("kiwi", "fig", "banana", "plum"));
+
+        // 1. The figs are sold out. Take "fig" out of the list with removeIf.
+        fruit.removeIf(name -> name.equals("fig"));
+        System.out.println("Left: " + fruit);
+
+        // 2. Add a step filter: keep only names with more than 4 letters.
+        List<String> longNames = fruit.stream()
+            .filter(name -> name.length() > 4)
+            .toList();
+        System.out.println("Long names: " + longNames);
+
+        // 3. Add a step map: turn each name into capital letters.
+        List<String> signs = fruit.stream()
+            .map(name -> name.toUpperCase())
+            .toList();
+        System.out.println("Signs: " + signs);
+
+        // 4. Use forEach on fruit to print one line for each name:
+        //    Fresh kiwi
+        fruit.forEach(name -> System.out.println("Fresh " + name));
+    }
+}
+`,
+      }],
+      tests: [
+        { id: 't1', description: 'removeIf takes the fig out of the list', assert: `${printsLine('Left:', 'Left: [kiwi, banana, plum]')} && ${codeHas('Main.java', ['fruit.removeIf('], 'fruit.removeIf(...) in your code', 'no removeIf')}` },
+        { id: 't2', description: 'filter keeps only the name with more than 4 letters', assert: `${printsLine('Long names:', 'Long names: [banana]')} && ${codeHas('Main.java', ['.filter('], 'a step filter in your code', 'no filter')}` },
+        { id: 't3', description: 'map turns the names into capital letters', assert: `${printsLine('Signs:', 'Signs: [KIWI, BANANA, PLUM]')} && ${codeHas('Main.java', ['.map('], 'a step map in your code', 'no map')}` },
+        { id: 't4', description: 'forEach prints a line with Fresh for each fruit', assert: `${printsLine('Fresh kiwi', 'Fresh kiwi')} && ${printsLine('Fresh plum', 'Fresh plum')} && ${codeHas('Main.java', ['.forEach('], 'forEach in your code', 'no forEach')}` },
+      ],
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'java',
       id: 'bakery-reports',
@@ -336,7 +491,7 @@ public class Main {
         { id: 't3', description: 'Report 3 gives the average, and 0 for an empty list', assert: 'Check.same(2.5, Bakery.average(List.of(new Bread("roll", 4), new Bread("bun", 1)))) && Check.same(0.0, Bakery.average(List.of()))' },
         { id: 't4', description: 'Report 4 gives the n highest prices, highest first', assert: 'Check.same(List.of("cake", "pie"), Bakery.mostExpensive(List.of(new Bread("bun", 1), new Bread("pie", 7), new Bread("roll", 3), new Bread("cake", 9)), 2)) && Check.same(List.of("cake"), Bakery.mostExpensive(List.of(new Bread("pie", 7), new Bread("cake", 9)), 1))' },
         { id: 't5', description: 'Report 5 joins the names in alphabetical order', assert: 'Check.same("bun, cake, roll", Bakery.sign(List.of(new Bread("roll", 3), new Bread("cake", 9), new Bread("bun", 1)))) && Check.same("bun", Bakery.sign(List.of(new Bread("bun", 1))))' },
-        { id: 't6', description: 'The reports use streams', assert: 'Check.source("Bakery.java").replaceAll("\\\\s", "").contains(".stream()")' },
+        { id: 't6', description: 'The reports use streams', assert: codeHas('Bakery.java', ['.stream()'], 'a stream in Bakery.java', 'no .stream() in your code') },
       ],
       solutionAfterAttempts: 4,
     },
@@ -555,7 +710,7 @@ System.out.println(names.toList());`,
 /* ================================================================== */
 
 const annotations: Lesson = {
-  estimatedMinutes: 50,
+  estimatedMinutes: 65,
   objectives: [
     { id: 'o1', text: 'Explain what an annotation is, and who reads it.' },
     { id: 'o2', text: 'Use @Override, @Deprecated, @FunctionalInterface and @SuppressWarnings.' },
@@ -692,7 +847,7 @@ class Kitchen {
     {
       kind: 'text',
       heading: 'Writing the reader',
-      body: 'A program can look at its own classes while it runs. This is called [[reflection]].\n\n- `Kitchen.class` is an object that describes the class Kitchen.\n- `getDeclaredMethods()` gives all its methods, in no fixed order.\n- `isAnnotationPresent(Chore.class)` asks whether a method has the note.\n- `getAnnotation(Chore.class)` gives the note, so that you can read its values. Without a note it gives `null`.\n- `method.invoke(kitchen)` runs the method on that object.\n\n`invoke` can throw checked exceptions, so `main` says `throws Exception` here.',
+      body: 'A program can look at its own classes while it runs. This is called [[reflection]].\n\n- `Kitchen.class` is an object that describes the class Kitchen.\n- `getDeclaredMethods()` gives all its methods, in no fixed order.\n- `isAnnotationPresent(Chore.class)` asks whether a method has the note.\n- `getAnnotation(Chore.class)` gives the note, so that you can read its values. Without a note it gives `null`.\n- `method.invoke(kitchen)` runs the method on that object.\n\nDo you have only an object, and not the name of its class? Then `kitchen.getClass()` gives the same description as `Kitchen.class`.\n\n`invoke` can throw checked exceptions, so `main` says `throws Exception` here.',
     },
     {
       kind: 'trace',
@@ -739,6 +894,35 @@ public class Main {
       ],
     },
     {
+      kind: 'code',
+      heading: 'Count the notes in any class',
+      language: 'java',
+      code: `import java.lang.annotation.*;
+import java.lang.reflect.Method;
+
+@Retention(RetentionPolicy.RUNTIME)
+@interface Loud { }
+
+class Band {
+    @Loud public void drum() { }
+    @Loud public void sing() { }
+    public void rest() { }
+}
+
+static int countLoud(Class<?> type) {
+    int count = 0;
+    for (Method m : type.getDeclaredMethods()) {
+        if (m.isAnnotationPresent(Loud.class)) {
+            count++;
+        }
+    }
+    return count;
+}
+
+System.out.println(countLoud(Band.class));   // 2`,
+      caption: 'Class<?> means: the description of a class, and it does not matter which one. So you can hand over Band.class, or the class of somebody else.',
+    },
+    {
       kind: 'text',
       heading: 'Why this matters so much',
       body: 'Look at the program above once more. Nobody wrote `door.unlock()`. You put a note on a method, and a reader found it and ran it.\n\nBig Java tools work in this way. A test tool looks for methods with a test note and runs each one. [[Spring]], a popular toolkit for Java web applications, reads the notes on your classes and connects them for you.\n\nIt can look like magic. It is not. Behind every note is a reader: ordinary Java code, like the loop you just saw.',
@@ -771,6 +955,104 @@ public class Main {
     'In a web application, one short note can say which web address a method answers. A toolkit reads it when the application starts.',
   ],
   activities: [
+    {
+      kind: 'java',
+      id: 'parrot-notes',
+      title: 'Warm-Up: Notes for a Parrot',
+      brief: 'Put four notes on the methods of a class. The note @Reminder is ready-made, and Main reads it.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'A note goes on its own line, right above the method.',
+        'With `@Override` above it, the compiler says that `cal` replaces nothing. The method in Bird is called `call`, with two times the letter l.',
+        'For job 3: `@Reminder(day = "Monday")`.',
+        'For job 4, leave the brackets out: `@Reminder`.',
+      ],
+      starter: [{
+        name: 'Parrot.java',
+        source: `public class Parrot extends Bird {
+
+    // 1. This should replace the method call from Bird, but it has a wrong name.
+    //    Put @Override above it, press Run and read the message.
+    //    Then repair the name.
+    public String cal() { return "Hello!"; }
+
+    // 2. Nobody should use this method any more. Mark it with @Deprecated.
+    public int oldAge() { return 3; }
+
+    // 3. Put the note @Reminder above it, with the value "Monday" for day.
+    public void cleanCage() { System.out.println("The cage is clean"); }
+
+    // 4. Put the note @Reminder above this one too, without a value.
+    public void fillWater() { System.out.println("The water is fresh"); }
+}
+`,
+      }],
+      solution: [{
+        name: 'Parrot.java',
+        source: `public class Parrot extends Bird {
+
+    // 1. This should replace the method call from Bird, but it has a wrong name.
+    //    Put @Override above it, press Run and read the message.
+    //    Then repair the name.
+    @Override
+    public String call() { return "Hello!"; }
+
+    // 2. Nobody should use this method any more. Mark it with @Deprecated.
+    @Deprecated
+    public int oldAge() { return 3; }
+
+    // 3. Put the note @Reminder above it, with the value "Monday" for day.
+    @Reminder(day = "Monday")
+    public void cleanCage() { System.out.println("The cage is clean"); }
+
+    // 4. Put the note @Reminder above this one too, without a value.
+    @Reminder
+    public void fillWater() { System.out.println("The water is fresh"); }
+}
+`,
+      }],
+      support: [
+        { name: 'Bird.java', source: 'public class Bird {\n    public String call() { return "Tweet"; }\n}\n' },
+        {
+          name: 'Reminder.java',
+          source: `import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+
+@Retention(RetentionPolicy.RUNTIME)
+public @interface Reminder {
+    String day() default "every day";
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `import java.lang.reflect.Method;
+
+public class Main {
+    public static void main(String[] args) {
+        System.out.println("The parrot says: " + new Parrot().call());
+
+        // The reader: it looks for methods with the note @Reminder.
+        for (Method m : Parrot.class.getDeclaredMethods()) {
+            if (m.isAnnotationPresent(Reminder.class)) {
+                System.out.println(m.getName() + ": " + m.getAnnotation(Reminder.class).day());
+            }
+        }
+    }
+}
+`,
+        },
+      ],
+      tests: [
+        { id: 't1', description: 'The parrot says Hello! and not Tweet', assert: 'Check.same("Hello!", new Parrot().call())' },
+        { id: 't2', description: 'The method call has the note @Override', assert: codeHas('Parrot.java', ['@OverridepublicStringcall()'], '@Override above the method call', 'no @Override right above it') },
+        { id: 't3', description: 'oldAge has the note @Deprecated', assert: found('Parrot.class.getMethod("oldAge").isAnnotationPresent(Deprecated.class)', '@Deprecated above oldAge', 'no such note') },
+        { id: 't4', description: 'cleanCage has a reminder for Monday', assert: '{ var note = Parrot.class.getMethod("cleanCage").getAnnotation(Reminder.class); return Check.same("Monday", note == null ? "(no @Reminder above cleanCage)" : note.day()); }' },
+        { id: 't5', description: 'fillWater has a reminder with the default value', assert: '{ var note = Parrot.class.getMethod("fillWater").getAnnotation(Reminder.class); return Check.same("every day", note == null ? "(no @Reminder above fillWater)" : note.day()); }' },
+      ],
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'java',
       id: 'chore-board',
@@ -906,9 +1188,9 @@ public class Board {
 `,
       }],
       tests: [
-        { id: 't1', description: 'A running program can see the note @Chore on vacuum', assert: 'House.class.getMethod("vacuum").isAnnotationPresent(Chore.class)' },
-        { id: 't2', description: 'The note has a value who, and its default is "anyone"', assert: 'Check.same("anyone", Chore.class.getMethod("who").getDefaultValue())' },
-        { id: 't3', description: 'feedCat is a chore of 5 minutes for Mina, and watchFilm has no note', assert: '{ var c = House.class.getMethod("feedCat").getAnnotation(Chore.class); return c != null && c.minutes() == 5 && Check.same("Mina", Chore.class.getMethod("who").invoke(c)) && House.class.getMethod("watchFilm").getAnnotations().length == 0; }' },
+        { id: 't1', description: 'A running program can see the note @Chore on vacuum', assert: found('House.class.getMethod("vacuum").isAnnotationPresent(Chore.class)', 'a note @Chore that a running program can see', 'a note that is gone when the program runs') },
+        { id: 't2', description: 'The note has a value who, and its default is "anyone"', assert: '{ for (var m : Chore.class.getDeclaredMethods()) if (m.getName().equals("who")) return Check.same("anyone", m.getDefaultValue()); return Check.same("a value called who in Chore", "no such value"); }' },
+        { id: 't3', description: 'feedCat is a chore of 5 minutes for Mina, and watchFilm has no note', assert: '{ var c = House.class.getMethod("feedCat").getAnnotation(Chore.class); if (c == null) return Check.same("a note @Chore above feedCat", "no note that a running program can see"); if (!Check.same(5, c.minutes())) return false; String who = "(no value called who)"; for (var m : Chore.class.getDeclaredMethods()) if (m.getName().equals("who")) who = String.valueOf(m.invoke(c)); return Check.same("Mina", who) && Check.same("no note above watchFilm", House.class.getMethod("watchFilm").getAnnotations().length == 0 ? "no note above watchFilm" : "a note above watchFilm"); }' },
         { id: 't4', description: 'totalMinutes adds the minutes of every method with the note, for any class', assert: '{ class Garden { @Chore(minutes = 30) public void mow() {} @Chore(minutes = 12) public void rake() {} public void nap() {} } class Empty { public void rest() {} } return Check.same(42, Board.totalMinutes(Garden.class)) && Check.same(0, Board.totalMinutes(Empty.class)); }' },
         { id: 't5', description: 'minutesFor adds only the chores of that person', assert: '{ class Garden { @Chore(minutes = 30, who = "Tom") public void mow() {} @Chore(minutes = 12, who = "Ada") public void rake() {} @Chore(minutes = 4, who = "Tom") public void sweep() {} public void nap() {} } return Check.same(34, Board.minutesFor(Garden.class, new String("Tom"))) && Check.same(0, Board.minutesFor(Garden.class, "Zoe")); }' },
         { id: 't6', description: 'The program prints 20 minutes in all, 5 for Mina and 15 for anyone', assert: 'Check.same("All chores: 20 minutes\\nFor Mina: 5 minutes\\nFor anyone: 15 minutes", Check.run("Main"))' },
@@ -1028,8 +1310,8 @@ public class Guard {
 `,
       }],
       tests: [
-        { id: 't1', description: 'A running program can see the note @AtNight', assert: 'Museum.class.getMethod("lockDoors").isAnnotationPresent(AtNight.class)' },
-        { id: 't2', description: 'The guard runs the methods with the note, and only those', assert: '{ class Shop { @AtNight public void a() { System.out.println("lights off"); } public void b() { System.out.println("open"); } } return Check.prints(() -> Guard.startNight(new Shop())).contains("lights off") && !Check.prints(() -> Guard.startNight(new Shop())).contains("open"); }' },
+        { id: 't1', description: 'A running program can see the note @AtNight', assert: found('Museum.class.getMethod("lockDoors").isAnnotationPresent(AtNight.class)', 'a note @AtNight that a running program can see', 'a note that is gone when the program runs') },
+        { id: 't2', description: 'The guard runs the methods with the note, and only those', assert: '{ class Shop { @AtNight public void a() { System.out.println("lights off"); } public void b() { System.out.println("open"); } } String s = Check.prints(() -> Guard.startNight(new Shop())); return Check.same("the method with the note ran", s.contains("lights off") ? "the method with the note ran" : "it did not run") && Check.same("the method without a note did not run", s.contains("open") ? "it ran too" : "the method without a note did not run"); }' },
         { id: 't3', description: 'The guard counts the methods it ran', assert: '{ class Shop { @AtNight public void a() {} @AtNight public void b() {} public void c() {} } return Check.same(2, Guard.startNight(new Shop())); }' },
         { id: 't4', description: 'Printing a museum shows City Museum', assert: 'Check.same("City Museum", new Museum().toString())' },
         { id: 't5', description: 'The whole program prints three lines: the welcome, the locked doors and one job done', assert: 'Check.same("Welcome to City Museum\\nDoors locked\\nNight jobs done: 1", Check.run("Main"))' },
@@ -1168,7 +1450,7 @@ public class Main {
 /* ================================================================== */
 
 const maven: Lesson = {
-  estimatedMinutes: 55,
+  estimatedMinutes: 70,
   objectives: [
     { id: 'o1', text: 'Put classes into packages, and use a class from another package.' },
     { id: 'o2', text: 'Find your way in the folders of a Maven project.' },
@@ -1264,6 +1546,15 @@ public class Main {
       body: 'The word `public` says that code in every package may use something. It works for classes, records, methods and constructors.\n\nLeave the word out, and only code in the **same package** can use it. This is called package-private. It is useful for helpers that nobody else should touch.\n\nSo there are now three levels to know: `private` for one class, no word for one package, and `public` for everybody.',
     },
     {
+      kind: 'steps',
+      heading: 'Three messages about packages',
+      steps: [
+        { title: '`package shop.stocks does not exist`', detail: 'An import names a package that Java cannot find. Compare it letter by letter with the folder and with the `package` line of the other file.' },
+        { title: '`cannot find symbol ... class Item`', detail: 'Java does not know the short name Item here. Mostly the import is missing.' },
+        { title: '`count() is not public in Shelf; cannot be accessed from outside package`', detail: 'Java found the method, but it is only for its own package. Write `public` in front of it if everybody may use it.' },
+      ],
+    },
+    {
       kind: 'text',
       heading: 'Why a tool like Maven?',
       body: 'With one file, `javac Main.java` is enough. A real project has hundreds of files, and it uses code from other people.\n\n[[Maven]] does three jobs for you:\n\n- it finds and builds all your files;\n- it downloads the code of others that you need;\n- it runs your tests and packs the result into one file.\n\nMany teams use Maven. Others use a tool called Gradle, which does the same jobs and has other files. When you know one, the other is easy to learn.',
@@ -1284,6 +1575,16 @@ public class Main {
       java/shop/stock/ItemTest.java your tests
   target/                           what Maven makes`,
       caption: 'Nearly every Maven project looks like this. In a project you have never seen, you know at once where the code is. The packages start below `src/main/java`.',
+    },
+    {
+      kind: 'code',
+      heading: 'How to read XML',
+      language: 'html',
+      code: `<book>
+  <title>Dune</title>
+  <pages>412</pages>
+</book>`,
+      caption: 'This is [[XML]]. Each piece starts with a tag such as `<title>` and ends with the same tag and a slash. A piece can hold other pieces: title and pages belong to book.',
     },
     {
       kind: 'code',
@@ -1310,7 +1611,7 @@ public class Main {
     </dependency>
   </dependencies>
 </project>`,
-      caption: 'This is [[XML]]: every piece sits between an opening tag and a closing tag. An editor usually writes most of it for you.',
+      caption: 'It is longer than the book, but it works in the same way. The next part goes through it. An editor usually writes most of it for you.',
     },
     {
       kind: 'steps',
@@ -1401,6 +1702,85 @@ public class Main {
     'When a library has a security problem, a team often changes one version number in pom.xml and builds again.',
   ],
   activities: [
+    {
+      kind: 'java',
+      id: 'cellar-lamp',
+      title: 'Warm-Up: The Lamp in the Cellar',
+      brief: 'The class Lamp is in the folder house/cellar, and Main is in the folder house. Connect the two with four short lines.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Each folder is one part of the name, with a dot in between: `package house.cellar;`.',
+        'For job 2, write `public` in front of `class Lamp`.',
+        'An import has the package, a dot and the class: `import house.cellar.Lamp;`.',
+        'For job 4: `System.out.println(new Lamp().light());`.',
+      ],
+      mainClass: 'house.Main',
+      starter: [
+        {
+          name: 'house/cellar/Lamp.java',
+          source: `// 1. Say which package this file is in. Look at its folder.
+
+// 2. Make the class public, so that other packages can use it.
+class Lamp {
+    public String light() { return "The cellar is bright"; }
+}
+`,
+        },
+        {
+          name: 'house/Main.java',
+          source: `package house;
+
+// 3. Import the class Lamp by its full name.
+
+public class Main {
+    public static void main(String[] args) {
+        System.out.println("You open the cellar door");
+
+        // 4. Make a new Lamp, and print what its method light() gives back.
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'house/cellar/Lamp.java',
+          source: `// 1. Say which package this file is in. Look at its folder.
+package house.cellar;
+
+// 2. Make the class public, so that other packages can use it.
+public class Lamp {
+    public String light() { return "The cellar is bright"; }
+}
+`,
+        },
+        {
+          name: 'house/Main.java',
+          source: `package house;
+
+// 3. Import the class Lamp by its full name.
+import house.cellar.Lamp;
+
+public class Main {
+    public static void main(String[] args) {
+        System.out.println("You open the cellar door");
+
+        // 4. Make a new Lamp, and print what its method light() gives back.
+        System.out.println(new Lamp().light());
+    }
+}
+`,
+        },
+      ],
+      tests: [
+        { id: 't1', description: 'Lamp.java says that it is in the package house.cellar', assert: codeHas('house/cellar/Lamp.java', ['packagehouse.cellar;'], 'package house.cellar;', 'no such line') },
+        { id: 't2', description: 'The class Lamp is public', assert: codeHas('house/cellar/Lamp.java', ['publicclassLamp', 'publicfinalclassLamp'], 'public class Lamp', 'a class Lamp without public') },
+        { id: 't3', description: 'Main imports Lamp', assert: codeHas('house/Main.java', ['importhouse.cellar.Lamp;', 'importhouse.cellar.*;'], 'import house.cellar.Lamp;', 'no such line') },
+        { id: 't4', description: 'The program prints that the cellar is bright', assert: 'Check.same("The cellar is bright", Check.run("house.Main").lines().filter(l -> l.contains("bright")).findFirst().orElse("(no such line)"))' },
+      ],
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'java',
       id: 'flower-shop',
@@ -1513,7 +1893,7 @@ public record Flower(String name, double price) {}
 `,
       }],
       tests: [
-        { id: 't1', description: 'Till is a public class in the package flowers.pay', assert: 'java.lang.reflect.Modifier.isPublic(Class.forName("flowers.pay.Till").getModifiers())' },
+        { id: 't1', description: 'Till is a public class in the package flowers.pay', assert: `${codeHas('flowers/pay/Till.java', ['packageflowers.pay;'], 'package flowers.pay;', 'no such line')} && ${codeHas('flowers/pay/Till.java', ['publicclassTill', 'publicfinalclassTill'], 'public class Till', 'a class Till without public')}` },
         { id: 't2', description: 'total adds the prices of the flowers', assert: 'Check.same(6.5, flowers.pay.Till.total(List.of(new flowers.stock.Flower("iris", 2.5), new flowers.stock.Flower("daisy", 4.0))))' },
         { id: 't3', description: 'With exactly 10 flowers, the customer pays 10% less', assert: 'Check.same(18.0, flowers.pay.Till.total(Collections.nCopies(10, new flowers.stock.Flower("iris", 2.0))))' },
         { id: 't4', description: 'With 9 flowers, the customer pays the full price', assert: 'Check.same(18.0, flowers.pay.Till.total(Collections.nCopies(9, new flowers.stock.Flower("iris", 2.0))))' },
@@ -1610,9 +1990,9 @@ public record Animal(String name, int weight) {}
       }],
       tests: [
         { id: 't1', description: 'The program builds and prints the food for the lion and the duck', assert: 'Check.same("lion: 9 kg\\nduck: 1 kg", Check.run("zoo.Main"))' },
-        { id: 't2', description: 'Kitchen is in the package zoo.food, like its folder', assert: 'Class.forName("zoo.food.Kitchen") != null' },
+        { id: 't2', description: 'Kitchen is in the package zoo.food, like its folder', assert: codeHas('zoo/food/Kitchen.java', ['packagezoo.food;'], 'package zoo.food;', 'another package line') },
         { id: 't3', description: 'Code in every package can use portion', assert: 'Check.same(5, zoo.food.Kitchen.portion(new zoo.animals.Animal("wolf", 100)))' },
-        { id: 't4', description: 'The class Animal is still in one place only: zoo.animals', assert: '!Check.source("zoo/Main.java").contains("record") && !Check.source("zoo/food/Kitchen.java").contains("record")' },
+        { id: 't4', description: 'The class Animal is still in one place only: zoo.animals', assert: found('!Check.source("zoo/Main.java").contains("record") && !Check.source("zoo/food/Kitchen.java").contains("record")', 'one Animal, in zoo.animals', 'a second record in another file') },
       ],
       solutionAfterAttempts: 4,
       rootCause: 'There were three mistakes:\n\n- Kitchen.java said `package zoo.foods;`, but it is in the folder zoo/food. So Main could not find the package zoo.food.\n- Main used Animal without an import. Only classes from the same package need none.\n- `portion` had no `public`. Without the word, only code in zoo.food can use it.\n\nThe last message appeared only after the first two were fixed. That is normal: fix one, build again, read again.',
@@ -2005,9 +2385,35 @@ function broken(source: string, name: string, mark: string, from: string, to: st
   return { name: `${other}.java`, hidden: true, source: source.replace(new RegExp(`\\b${name}\\b`, 'g'), other).replace(from, () => to) };
 }
 
+/** All tests of the learner pass. If not, the check names the ones that fail. */
+const allPass = (test: string): string =>
+  `Check.same("no failing tests", TestRunner.failures(${test}.class) == 0 ? "no failing tests" : "failing: " + TestRunner.results(${test}.class).entrySet().stream().filter(e -> e.getValue() != null).map(Map.Entry::getKey).collect(java.util.stream.Collectors.joining(", ")))`;
+
+/** One test of the learner exists and passes. */
+const passes = (test: string, method: string): string =>
+  `Check.same("${method} passes", !TestRunner.results(${test}.class).containsKey("${method}()") ? "JUnit finds no test called ${method}" : TestRunner.results(${test}.class).get("${method}()") == null ? "${method} passes" : TestRunner.results(${test}.class).get("${method}()"))`;
+
+/** The learner's tests fail with this broken class. */
+const notices = (test: string, real: string, mark: string): string =>
+  found(`TestRunner.catches("${test}", "${real}", "${real.slice(0, -1)}${mark}")`, 'a test that fails when this rule is broken', 'no passing test that looks at this rule');
+
 /* ================================================================== */
 /* java.junit                                                           */
 /* ================================================================== */
+
+const FERRY = `public class Ferry {
+
+    // The ferry has 12 seats. A number of people below 0 is refused.
+    public static int seatsLeft(int people) {
+        if (people < 0) throw new IllegalArgumentException("People below 0: " + people);
+        return 12 - people;
+    }
+
+    public static boolean isFull(int people) {
+        return people >= 12;
+    }
+}
+`;
 
 const POOL_PRICE = `public class PoolPrice {
 
@@ -2024,7 +2430,7 @@ const POOL_PRICE = `public class PoolPrice {
 `;
 
 const junit: Lesson = {
-  estimatedMinutes: 60,
+  estimatedMinutes: 75,
   objectives: [
     { id: 'o1', text: 'Explain what a test is for, and when it pays off.' },
     { id: 'o2', text: 'Write a test class with @Test, assertEquals, assertTrue and assertThrows.' },
@@ -2104,6 +2510,31 @@ class CarParkTest {
         { title: 'Act', detail: 'Do the one thing you want to test, and keep the result.' },
         { title: 'Assert', detail: 'Compare the result with what you expect. You work out the expected value yourself, from the rule.' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'The three parts in one test',
+      language: 'java',
+      code: `import org.junit.jupiter.api.Test;
+import java.util.ArrayList;
+import java.util.List;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class GuestListTest {
+
+    @Test
+    void oneMoreGuestMakesThree() {
+        // arrange: prepare a list with two guests
+        List<String> guests = new ArrayList<>(List.of("Ada", "Bo"));
+
+        // act: do the one thing that we test
+        guests.add("Cem");
+
+        // assert: compare with what we expect
+        assertEquals(3, guests.size());
+    }
+}`,
+      caption: 'The comments are only here to show the parts. Most people leave an empty line between them. Without the JUnit library, this file does not build.',
     },
     {
       kind: 'trace',
@@ -2253,6 +2684,109 @@ class WaitingListTest {
   activities: [
     {
       kind: 'java',
+      id: 'ferry-tests',
+      title: 'Warm-Up: Four Tests for a Ferry',
+      brief: 'The class Ferry is correct. Its four tests are not finished yet. Complete one test at a time, and run them after each change.',
+      difficulty: 2,
+      xp: 50,
+      hints: [
+        'The ferry has 12 seats, and five people are on it. 12 - 5 is the number you expect.',
+        'JUnit looks for the note `@Test`. Put it on the line above the method.',
+        'For job 3: `assertTrue(Ferry.isFull(12));`.',
+        'For job 4: `assertThrows(IllegalArgumentException.class, () -> Ferry.seatsLeft(-1));`.',
+      ],
+      starter: [{
+        name: 'FerryTest.java',
+        source: `import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class FerryTest {
+
+    // 1. The ferry has 12 seats. How many are left with five people?
+    //    The 0 is wrong. Write the number that you expect.
+    @Test
+    void fivePeopleLeaveSeats() {
+        assertEquals(0, Ferry.seatsLeft(5));
+    }
+
+    // 2. This test is fine, but JUnit does not see it. What is missing above it?
+    void emptyFerryIsNotFull() {
+        assertFalse(Ferry.isFull(0));
+    }
+
+    // 3. Twelve people fill the ferry. Check it with assertTrue and Ferry.isFull.
+    @Test
+    void twelvePeopleFillTheFerry() {
+    }
+
+    // 4. Minus one person is refused. Check it with assertThrows and Ferry.seatsLeft.
+    @Test
+    void minusOnePersonIsRefused() {
+    }
+}
+`,
+      }],
+      solution: [{
+        name: 'FerryTest.java',
+        source: `import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class FerryTest {
+
+    // 1. The ferry has 12 seats. How many are left with five people?
+    //    The 0 is wrong. Write the number that you expect.
+    @Test
+    void fivePeopleLeaveSeats() {
+        assertEquals(7, Ferry.seatsLeft(5));
+    }
+
+    // 2. This test is fine, but JUnit does not see it. What is missing above it?
+    @Test
+    void emptyFerryIsNotFull() {
+        assertFalse(Ferry.isFull(0));
+    }
+
+    // 3. Twelve people fill the ferry. Check it with assertTrue and Ferry.isFull.
+    @Test
+    void twelvePeopleFillTheFerry() {
+        assertTrue(Ferry.isFull(12));
+    }
+
+    // 4. Minus one person is refused. Check it with assertThrows and Ferry.seatsLeft.
+    @Test
+    void minusOnePersonIsRefused() {
+        assertThrows(IllegalArgumentException.class, () -> Ferry.seatsLeft(-1));
+    }
+}
+`,
+      }],
+      support: [
+        { name: 'Ferry.java', source: FERRY },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        // Finds and runs all your tests. In a real project, your editor or Maven does this.
+        TestRunner.run(FerryTest.class);
+    }
+}
+`,
+        },
+        ...JUNIT,
+        broken(FERRY, 'Ferry', '1', 'people >= 12', 'people > 12'),
+        broken(FERRY, 'Ferry', '2', 'if (people < 0) throw new IllegalArgumentException("People below 0: " + people);', ''),
+      ],
+      tests: [
+        { id: 't1', description: 'The test with five people expects the right number', assert: passes('FerryTest', 'fivePeopleLeaveSeats') },
+        { id: 't2', description: 'JUnit finds the test for the empty ferry', assert: passes('FerryTest', 'emptyFerryIsNotFull') },
+        { id: 't3', description: 'Your tests notice when twelve people do not fill the ferry', assert: `${passes('FerryTest', 'twelvePeopleFillTheFerry')} && ${notices('FerryTest', 'Ferry', '1')}` },
+        { id: 't4', description: 'Your tests notice when minus one person is no longer refused', assert: `${passes('FerryTest', 'minusOnePersonIsRefused')} && ${notices('FerryTest', 'Ferry', '2')}` },
+      ],
+      solutionAfterAttempts: 3,
+      timeoutMs: 10000,
+    },
+    {
+      kind: 'java',
       id: 'pool-tests',
       title: 'Test the Swimming Pool Prices',
       brief: 'PoolPrice is correct today. Write the tests that keep it correct. Your tests must pass now, and they must fail when somebody breaks a rule. Main runs your tests.',
@@ -2366,12 +2900,12 @@ class PoolPriceTest {
         broken(POOL_PRICE, 'PoolPrice', '7', 'if (age < 0) throw new IllegalArgumentException("Age below 0: " + age);', ''),
       ],
       tests: [
-        { id: 't1', description: 'All your tests pass, and there are at least 5 of them', assert: '{ var bad = TestRunner.results(PoolPriceTest.class).entrySet().stream().filter(e -> e.getValue() != null).map(Map.Entry::getKey).toList(); return Check.same(List.of(), bad) && TestRunner.count(PoolPriceTest.class) >= 5; }' },
-        { id: 't2', description: 'Your tests notice when a child of 3 has to pay', assert: 'TestRunner.catches("PoolPriceTest", "PoolPrice", "PoolPric1")' },
-        { id: 't3', description: 'Your tests notice when a child of 4 swims for free', assert: 'TestRunner.catches("PoolPriceTest", "PoolPrice", "PoolPric2")' },
-        { id: 't4', description: 'Your tests notice when the edge at 18 moves by one year, in either direction', assert: 'TestRunner.catches("PoolPriceTest", "PoolPrice", "PoolPric3") && TestRunner.catches("PoolPriceTest", "PoolPrice", "PoolPric4")' },
-        { id: 't5', description: 'Your tests notice when the edge at 65 moves by one year, in either direction', assert: 'TestRunner.catches("PoolPriceTest", "PoolPrice", "PoolPric5") && TestRunner.catches("PoolPriceTest", "PoolPrice", "PoolPric6")' },
-        { id: 't6', description: 'Your tests notice when an age below 0 is no longer refused', assert: 'TestRunner.catches("PoolPriceTest", "PoolPrice", "PoolPric7")' },
+        { id: 't1', description: 'All your tests pass, and there are at least 5 of them', assert: `${allPass('PoolPriceTest')} && Check.same("at least 5 tests", TestRunner.count(PoolPriceTest.class) >= 5 ? "at least 5 tests" : "only " + TestRunner.count(PoolPriceTest.class))` },
+        { id: 't2', description: 'Your tests notice when a child of 3 has to pay', assert: notices('PoolPriceTest', 'PoolPrice', '1') },
+        { id: 't3', description: 'Your tests notice when a child of 4 swims for free', assert: notices('PoolPriceTest', 'PoolPrice', '2') },
+        { id: 't4', description: 'Your tests notice when the edge at 18 moves by one year, in either direction', assert: `${notices('PoolPriceTest', 'PoolPrice', '3')} && ${notices('PoolPriceTest', 'PoolPrice', '4')}` },
+        { id: 't5', description: 'Your tests notice when the edge at 65 moves by one year, in either direction', assert: `${notices('PoolPriceTest', 'PoolPrice', '5')} && ${notices('PoolPriceTest', 'PoolPrice', '6')}` },
+        { id: 't6', description: 'Your tests notice when an age below 0 is no longer refused', assert: notices('PoolPriceTest', 'PoolPrice', '7') },
       ],
       solutionAfterAttempts: 4,
       timeoutMs: 10000,
@@ -2501,7 +3035,7 @@ class CoffeeCardTest {
         ...JUNIT,
       ],
       tests: [
-        { id: 't1', description: 'All six tests pass', assert: '{ var bad = TestRunner.results(CoffeeCardTest.class).entrySet().stream().filter(e -> e.getValue() != null).map(Map.Entry::getKey).toList(); return Check.same(List.of(), bad); }' },
+        { id: 't1', description: 'All six tests pass', assert: allPass('CoffeeCardTest') },
         { id: 't2', description: 'Two customers do not share their stamps', assert: '{ var a = new CoffeeCard(); var b = new CoffeeCard(); a.buy(2); a.buy(2); b.buy(2); return Check.same(2, a.stamps()) && Check.same(1, b.stamps()); }' },
         { id: 't3', description: 'In twelve coffees for 2 euros, exactly two are free', assert: '{ var c = new CoffeeCard(); double sum = 0; for (int i = 0; i < 12; i++) sum += c.buy(2); return Check.same(20.0, sum); }' },
         { id: 't4', description: 'A refused price gives no stamp', assert: '{ var c = new CoffeeCard(); return Check.throwsA(IllegalArgumentException.class, () -> c.buy(-0.5)) && Check.same(0, c.stamps()); }' },
@@ -2721,7 +3255,7 @@ public class Library {
 `;
 
 const libraryApp: Lesson = {
-  estimatedMinutes: 120,
+  estimatedMinutes: 140,
   objectives: [
     { id: 'o1', text: 'Turn a list of rules into classes, records and methods.' },
     { id: 'o2', text: 'Give each class one job, and keep its data private.' },
@@ -2753,7 +3287,7 @@ const libraryApp: Lesson = {
     {
       kind: 'text',
       heading: 'What you will build',
-      body: 'This lesson has few new ideas. You put together what you know, in four labs:\n\n- **The catalogue:** books that can be added and found.\n- **The lending desk:** the rules for borrowing.\n- **The memory:** save, load and report.\n- **The proof:** tests for the rules.\n\nEach lab starts with the finished parts of the labs before it. So if you get stuck in one, you can still go on with the next.\n\nTake your time. An app like this is not written in one go, not even by professionals.',
+      body: 'This lesson has few new ideas. You put together what you know. After a short warm-up, there are four labs:\n\n- **The catalogue:** books that can be added and found.\n- **The lending desk:** the rules for borrowing.\n- **The memory:** save, load and report.\n- **The proof:** tests for the rules.\n\nEach lab starts with the finished parts of the labs before it. So if you get stuck in one, you can still go on with the next.\n\nTake your time. An app like this is not written in one go, not even by professionals.',
     },
     {
       kind: 'text',
@@ -2854,6 +3388,39 @@ try {
     },
     {
       kind: 'code',
+      heading: 'Small tools for the labs: enums and maps',
+      language: 'java',
+      code: `enum Genre { NOVEL, SCIENCE }
+
+Genre genre = Genre.valueOf("NOVEL");         // from a text to a value of the enum
+System.out.println("Dune;" + genre);          // Dune;NOVEL: + turns it into text again
+
+Map<String, Integer> pages = new LinkedHashMap<>();
+pages.put("Dune", 412);
+pages.put("Emma", 474);
+System.out.println(pages.values());           // [412, 474]: the values without their keys
+
+List<Integer> copy = List.copyOf(pages.values());   // a copy that nobody can change
+pages.remove("Dune");                         // takes out the key and its value
+System.out.println(pages);                    // {Emma=474}
+System.out.println(copy);                     // [412, 474]`,
+      caption: 'valueOf wants exactly the name in the enum, with the same capitals. For any other text it throws an IllegalArgumentException.',
+    },
+    {
+      kind: 'code',
+      heading: 'map works on an Optional too',
+      language: 'java',
+      code: `record Book(String title, int pages) {}
+
+Optional<Book> found = Optional.of(new Book("Dune", 412));
+Optional<Book> nothing = Optional.empty();
+
+System.out.println(found.map(Book::title).orElse("not found"));     // Dune
+System.out.println(nothing.map(Book::title).orElse("not found"));   // not found`,
+      caption: 'When the box is full, map changes what is inside: here from a book to its title. An empty box stays empty. Main uses this in the first lab.',
+    },
+    {
+      kind: 'code',
       heading: 'Saving: one line for each book',
       language: 'java',
       code: `record Book(String id, String title, String author) {}
@@ -2874,7 +3441,7 @@ static List<Book> load(Path file) throws IOException {
     }
     return books;
 }`,
-      caption: 'The two methods must agree on the [[file format]]: the same parts, in the same order, with the same separator. That is why they belong together in one class.',
+      caption: 'Files.write takes a list and puts each item on its own line. The two methods must agree on the [[file format]]: the same parts, in the same order, with the same separator. That is why they belong together in one class.',
     },
     {
       kind: 'callout',
@@ -2942,6 +3509,77 @@ static List<Book> load(Path file) throws IOException {
     'In a job interview, "design a small library" is a well-known task. People want to hear your rules and your reasons, not only see code.',
   ],
   activities: [
+    {
+      kind: 'java',
+      id: 'cake-orders',
+      title: 'Warm-Up: Cake Orders on One Line',
+      brief: 'A bakery keeps each cake order as one line of text, such as Ada;SMALL;no nuts. Write the two directions: from an order to a line, and back.',
+      difficulty: 2,
+      xp: 50,
+      hints: [
+        'For job 1, glue the three values together with `";"` in between. A record gives you its values with `order.name()`, `order.size()` and `order.wish()`.',
+        'For job 2: `String[] parts = line.split(";", -1);`. The -1 keeps an empty wish at the end.',
+        'The second part is text. `Size.valueOf(parts[1])` makes a Size of it.',
+        'The last line of job 2 is `return new Order(parts[0], Size.valueOf(parts[1]), parts[2]);`.',
+      ],
+      support: [
+        { name: 'Size.java', source: 'public enum Size { SMALL, LARGE }\n' },
+        { name: 'Order.java', source: 'public record Order(String name, Size size, String wish) {}\n' },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        Order order = new Order("Ada", Size.SMALL, "no nuts");
+        System.out.println("As a line: " + OrderLine.toLine(order));
+        System.out.println("And back: " + OrderLine.fromLine("Bo;LARGE;"));
+    }
+}
+`,
+        },
+      ],
+      starter: [{
+        name: 'OrderLine.java',
+        source: `public class OrderLine {
+
+    // 1. Make one line from an order: name, size and wish, with a ; in between.
+    //    Ada;SMALL;no nuts
+    public static String toLine(Order order) {
+        return order.name();
+    }
+
+    // 2. Make an order from such a line. The wish may be empty: Bo;LARGE;
+    public static Order fromLine(String line) {
+        return new Order("", Size.SMALL, "");
+    }
+}
+`,
+      }],
+      solution: [{
+        name: 'OrderLine.java',
+        source: `public class OrderLine {
+
+    // 1. Make one line from an order: name, size and wish, with a ; in between.
+    //    Ada;SMALL;no nuts
+    public static String toLine(Order order) {
+        return order.name() + ";" + order.size() + ";" + order.wish();
+    }
+
+    // 2. Make an order from such a line. The wish may be empty: Bo;LARGE;
+    public static Order fromLine(String line) {
+        String[] parts = line.split(";", -1);
+        return new Order(parts[0], Size.valueOf(parts[1]), parts[2]);
+    }
+}
+`,
+      }],
+      tests: [
+        { id: 't1', description: 'toLine puts the three values on one line', assert: 'Check.same("Cem;LARGE;with a candle", OrderLine.toLine(new Order("Cem", Size.LARGE, "with a candle")))' },
+        { id: 't2', description: 'toLine ends with a ; when there is no wish', assert: 'Check.same("Di;SMALL;", OrderLine.toLine(new Order("Di", Size.SMALL, "")))' },
+        { id: 't3', description: 'fromLine makes the order again', assert: 'Check.same(new Order("Cem", Size.LARGE, "with a candle"), OrderLine.fromLine("Cem;LARGE;with a candle"))' },
+        { id: 't4', description: 'fromLine also works when the wish is empty', assert: 'Check.same(new Order("Di", Size.LARGE, ""), OrderLine.fromLine("Di;LARGE;"))' },
+      ],
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'java',
       id: 'catalogue',
@@ -3197,7 +3835,7 @@ public class Library {
         { id: 't2', description: 'A book that is not in the library is refused, and nothing is remembered', assert: '{ var l = new Library(); return Check.throwsA(LibraryException.class, () -> l.lend("nope", "Zoe")) && Check.same(0, l.loansOf("Zoe")) && Check.same(Optional.empty(), l.borrower("nope")); }' },
         { id: 't3', description: 'A book that somebody has is refused, and stays with the first member', assert: '{ var l = new Library(); l.add(new Book("p", "P", "A", Genre.NOVEL)); l.lend("p", "Zoe"); return Check.throwsA(LibraryException.class, () -> l.lend("p", "Max")) && Check.same(Optional.of("Zoe"), l.borrower("p")); }' },
         { id: 't4', description: 'A member can have three books, and the fourth is refused', assert: '{ var l = new Library(); for (String s : List.of("a", "b", "c", "d")) l.add(new Book(s, s, "A", Genre.NOVEL)); l.lend("a", "Zoe"); l.lend("b", "Zoe"); l.lend("c", "Zoe"); return Check.throwsA(LibraryException.class, () -> l.lend("d", "Zoe")) && Check.same(3, l.loansOf("Zoe")) && Check.same(Optional.empty(), l.borrower("d")); }' },
-        { id: 't5', description: 'After giving a book back, somebody else can take it, and the member can borrow again', assert: '{ var l = new Library(); for (String s : List.of("a", "b", "c", "d")) l.add(new Book(s, s, "A", Genre.NOVEL)); l.lend("a", "Zoe"); l.lend("b", "Zoe"); l.lend("c", "Zoe"); l.giveBack("a"); boolean free = l.borrower("a").isEmpty(); l.lend("a", "Max"); l.lend("d", "Zoe"); return free && Check.same(Optional.of("Max"), l.borrower("a")) && Check.same(3, l.loansOf("Zoe")); }' },
+        { id: 't5', description: 'After giving a book back, somebody else can take it, and the member can borrow again', assert: '{ var l = new Library(); for (String s : List.of("a", "b", "c", "d")) l.add(new Book(s, s, "A", Genre.NOVEL)); l.lend("a", "Zoe"); l.lend("b", "Zoe"); l.lend("c", "Zoe"); l.giveBack("a"); if (!Check.same(Optional.empty(), l.borrower("a"))) return false; l.lend("a", "Max"); l.lend("d", "Zoe"); return Check.same(Optional.of("Max"), l.borrower("a")) && Check.same(3, l.loansOf("Zoe")); }' },
         { id: 't6', description: 'Giving back a book that nobody has is refused', assert: '{ var l = new Library(); l.add(new Book("p", "P", "A", Genre.NOVEL)); return Check.throwsA(LibraryException.class, () -> l.giveBack("p")) && Check.throwsA(LibraryException.class, () -> l.giveBack("nope")); }' },
       ],
       solutionAfterAttempts: 4,
@@ -3526,13 +4164,13 @@ class LibraryTest {
         broken(LIBRARY, 'Library', '6', '!loans.containsKey(id)', 'false'),
       ],
       tests: [
-        { id: 't1', description: 'All your tests pass with the correct Library', assert: '{ var bad = TestRunner.results(LibraryTest.class).entrySet().stream().filter(e -> e.getValue() != null).map(Map.Entry::getKey).toList(); return Check.same(List.of(), bad) && TestRunner.count(LibraryTest.class) >= 1; }' },
-        { id: 't2', description: 'Your tests notice when an unknown book can be lent', assert: 'TestRunner.catches("LibraryTest", "Library", "Librar1")' },
-        { id: 't3', description: 'Your tests notice when Bo can take a book that Ada has', assert: 'TestRunner.catches("LibraryTest", "Library", "Librar2")' },
-        { id: 't4', description: 'Your tests notice when a fourth book is allowed', assert: 'TestRunner.catches("LibraryTest", "Library", "Librar3")' },
-        { id: 't5', description: 'Your tests notice when a third book is refused', assert: 'TestRunner.catches("LibraryTest", "Library", "Librar4")' },
-        { id: 't6', description: 'Your tests notice when a book that came back still counts as lent', assert: 'TestRunner.catches("LibraryTest", "Library", "Librar5")' },
-        { id: 't7', description: 'Your tests notice when a book that nobody has can be given back', assert: 'TestRunner.catches("LibraryTest", "Library", "Librar6")' },
+        { id: 't1', description: 'All your tests pass with the correct Library', assert: `${allPass('LibraryTest')} && Check.same("at least 1 test", TestRunner.count(LibraryTest.class) >= 1 ? "at least 1 test" : "no tests")` },
+        { id: 't2', description: 'Your tests notice when an unknown book can be lent', assert: notices('LibraryTest', 'Library', '1') },
+        { id: 't3', description: 'Your tests notice when Bo can take a book that Ada has', assert: notices('LibraryTest', 'Library', '2') },
+        { id: 't4', description: 'Your tests notice when a fourth book is allowed', assert: notices('LibraryTest', 'Library', '3') },
+        { id: 't5', description: 'Your tests notice when a third book is refused', assert: notices('LibraryTest', 'Library', '4') },
+        { id: 't6', description: 'Your tests notice when a book that came back still counts as lent', assert: notices('LibraryTest', 'Library', '5') },
+        { id: 't7', description: 'Your tests notice when a book that nobody has can be given back', assert: notices('LibraryTest', 'Library', '6') },
       ],
       solutionAfterAttempts: 4,
       timeoutMs: 10000,

@@ -1,4 +1,6 @@
 import type { Lesson, TopicId } from '../types';
+import { holds } from './fund-kit';
+import { reactCheck } from './react-kit';
 
 /**
  * Lessons for: react.hooks, react.effects, react.refs, react.context, react.composition.
@@ -12,7 +14,8 @@ import type { Lesson, TopicId } from '../types';
  *   "Strict Mode" and "commit phase" are avoided (effects defines Strict Mode
  *   as a new word). Browser events, timers, errors (throw), spread and Map are
  *   not in the chain either: "event handler" is written "click handler".
- * - effects and refs add only hooks, so setInterval is a new word in both.
+ * - effects and refs add only hooks, so setInterval and setTimeout are new
+ *   words in both.
  * - context adds props and hooks; composition (children, slots) is not in its
  *   chain, so "the children prop" is avoided there.
  * - composition needs only props: no state, no hooks, no "re-render", and no
@@ -26,8 +29,11 @@ import type { Lesson, TopicId } from '../types';
 /* react.hooks                                                          */
 /* ================================================================== */
 
+/** For the checks of custom-hook-lab: the drawn component shows this text. */
+const SHOWS = 'const shows = (drawn, text, who) => must(drawn.text === text, who + " shows " + show(drawn.text) + "."); ';
+
 const hooks: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Spot code that breaks the rules of hooks, and say which rule it breaks.' },
     { id: 'o2', text: 'Explain how React matches each hook call to its saved value by the order of the calls.' },
@@ -63,7 +69,7 @@ const hooks: Lesson = {
     {
       kind: 'text',
       heading: 'The two rules of hooks',
-      body: '**Rule 1: only call hooks at the [[top level]].** Call them directly inside your component, before any early `return`. Never call a hook inside an `if`, inside a loop, or inside a function within your component, such as a click handler.\n\n**Rule 2: only call hooks from React functions.** That means from a component, or from a [[custom hook]]. Never from an ordinary JavaScript function.\n\nBoth rules have one goal: every render calls the same hooks, in the same order.',
+      body: '**Rule 1: only call hooks at the [[top level]].** Call them directly inside your component, before any early `return`. Never call a hook inside an `if`, inside a loop, or inside a function within your component, such as a click handler.\n\n**Rule 2: only call hooks from React functions.** That means from a component, or from a [[custom hook]]. Never from an ordinary JavaScript function.\n\nBoth rules have one goal: every render calls the same hooks, in the same order.\n\nYou do not have to watch for this alone. Most React projects use a code checker: a tool that reads your code and warns you about a broken rule.',
     },
     {
       kind: 'code',
@@ -82,12 +88,32 @@ const hooks: Lesson = {
     {
       kind: 'text',
       heading: 'Why the order matters',
-      body: 'React does not see your variable names. For each component, it keeps a list of [[slot|slots]]: one slot per hook call.\n\nOn every render, React starts again at the first slot. The first hook call gets slot 0, the second gets slot 1, and so on. That is how `useState` finds the value it stored last time.\n\nIf a render calls more or fewer hooks than the one before, React notices and stops with an error. If the number stays the same but two hooks of the same kind, such as two `useState` calls, swap places, React cannot tell. The values quietly land in the wrong place.',
+      body: 'React does not see your variable names. For each component, it keeps a list of [[slot|slots]]: one slot per hook call.\n\nOn every render, React starts again at the first slot. The first hook call gets slot 0, the second gets slot 1, and so on. That is how `useState` finds the value it stored last time.',
+    },
+    {
+      kind: 'code',
+      heading: 'Two hooks, two slots',
+      language: 'text',
+      code: `Your code                                      React's list
+
+const [age, setAge]   = useState(36);       →  slot 0: 36
+const [city, setCity] = useState("Paris");  →  slot 1: "Paris"
+
+After setAge(37), on the next render:
+
+the first useState call                     →  slot 0: 37
+the second useState call                    →  slot 1: "Paris"`,
+      caption: 'Nothing in the list says "age" or "city". React only knows: first call, first slot. Second call, second slot.',
+    },
+    {
+      kind: 'text',
+      heading: 'When the order changes',
+      body: 'If a render calls more or fewer hooks than the one before, React notices and stops with an error. If the number stays the same but two hooks of the same kind, such as two `useState` calls, swap places, React cannot tell. The values quietly land in the wrong place.',
     },
     {
       kind: 'trace',
       heading: 'A model of hook slots',
-      intro: 'This is a small model of what React does inside. It is not React\'s real code. `useSlot` plays the part of `useState`, but it only gives back the value. Watch what happens when the second render takes the other branch of the `if`.',
+      intro: 'This is a small model of what React does inside. It is not React\'s real code. `useSlot` plays the part of `useState`, but it only gives back the value. Watch what goes wrong when the second render runs the `else` part instead of the `if` part.',
       code: 'const slots = [];\nlet next = 0;\nfunction useSlot(initial) {\n  const i = next;\n  next = next + 1;\n  if (i === slots.length) {\n    slots.push(initial);\n  }\n  return slots[i];\n}\nfunction Profile(showAge) {\n  let detail;\n  if (showAge) {\n    detail = "age " + useSlot(36);\n  } else {\n    detail = "city " + useSlot("Paris");\n  }\n  const name = useSlot("Ada");\n  console.log(name + ", " + detail);\n}\nfunction render(showAge) {\n  next = 0;\n  Profile(showAge);\n}\nrender(true);\nrender(false);',
       steps: [
         { line: 1, say: 'React keeps a list of slots for each component. This one starts empty.', vars: { slots: '[]' } },
@@ -105,6 +131,23 @@ const hooks: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'The same lines, twice',
+      language: 'jsx',
+      code: `function Lamp() {
+  const [on, setOn] = useState(false);
+  const flip = () => setOn(!on);          // ! turns true into false, and back
+  return <button onClick={flip}>{on ? "On" : "Off"}</button>;
+}
+
+function Menu() {
+  const [open, setOpen] = useState(false);
+  const flip = () => setOpen(!open);      // the same idea again
+  return <button onClick={flip}>{open ? "Close menu" : "Open menu"}</button>;
+}`,
+      caption: 'Both components need an on/off switch. The first two lines of each do the same job, with other names.',
+    },
+    {
       kind: 'text',
       heading: 'Custom hooks: share the logic, not the values',
       body: 'When two components need the same logic, move it into a [[custom hook]]. A custom hook is a function whose name starts with `use`, followed by a capital letter. Inside, it calls other hooks.\n\nEach component that calls a custom hook gets its **own** state. The hook shares the code, not the values. It is like calling `makeCounter` twice in the closures lesson: two calls, two separate sets of variables.',
@@ -114,7 +157,7 @@ const hooks: Lesson = {
       heading: 'A custom hook for an on/off switch',
       language: 'jsx',
       code: 'function useToggle(start) {\n  const [on, setOn] = useState(start);   // a hook inside a hook: allowed\n  const flip = () => setOn(!on);\n  return [on, flip];\n}\n\nfunction Lamp() {\n  const [lit, flipLit] = useToggle(false);   // this Lamp gets its own state\n  return <button onClick={flipLit}>{lit ? "On" : "Off"}</button>;\n}',
-      caption: 'Put two `<Lamp />`s on a page, and each one switches on and off by itself. The name starts with `use`, so React\'s code checker knows the rules of hooks apply to it.',
+      caption: 'useToggle gives back an array with the value and a function, like useState does. `Lamp` gives them its own names. `Menu` can use the same hook. The name starts with `use`, so the code checker knows that the rules of hooks apply to it.',
     },
     {
       kind: 'text',
@@ -127,6 +170,11 @@ const hooks: Lesson = {
       language: 'js',
       code: 'function render(count) {\n  return () => console.log("count is " + count);   // a click handler made during this render\n}\nconst first = render(0);    // render 1: count is 0\nconst second = render(1);   // render 2: count is 1\nfirst();                    // count is 0: a stale value from render 1\nsecond();                   // count is 1',
       caption: 'This model shows two renders as two calls. Each handler keeps the `count` of the render that made it.',
+    },
+    {
+      kind: 'text',
+      heading: 'How to avoid an old value',
+      body: 'When a function may run later, do not count on a value it remembers. Hand an [[updater function]] to the set function: `setCount((c) => c + 1)`. React calls it with the newest value, however old the function is.',
     },
     {
       kind: 'callout',
@@ -157,6 +205,104 @@ const hooks: Lesson = {
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'hooks-warmup',
+      title: 'Warm-Up: Slots and Renders',
+      brief: 'Three small jobs about order and memory. The last one repairs a component that breaks a rule of hooks.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: indexOf gives the place of an item in a list: `return calls.indexOf(name);`.',
+        'Job 2: give back a function without calling it: `return () => "count is " + count;`.',
+        'Job 3: the hook comes after an early return. Move the line with `useSlot` to the top, above the `if`.',
+      ],
+      starterCode: `// 1. calls is a list of hook calls in order, such as ["age", "city"].
+//    Give back the number of the slot that the hook called name gets.
+//    The first call gets slot 0. calls.indexOf(name) finds the place.
+function slotOf(calls, name) {
+
+}
+
+// 2. Give back a function. When somebody calls it, it gives back
+//    "count is " and the count of this render.
+function makeHandler(count) {
+
+}
+
+// A small model of React's slots. You do not have to change it.
+const slots = [];
+let next = 0;
+function useSlot(start) {
+  const i = next;
+  next = next + 1;
+  if (i === slots.length) {
+    slots.push(start);
+  }
+  return slots[i];
+}
+function render(props) {
+  next = 0;
+  return Welcome(props);
+}
+
+// 3. Repair Welcome: it must call its hook on every render.
+function Welcome(props) {
+  if (props.name === "") {
+    return "Who are you?";
+  }
+  const greeting = useSlot("Hello");
+  return greeting + ", " + props.name;
+}
+
+console.log(slotOf(["age", "city"], "city"));
+console.log(render({ name: "" }));
+console.log(render({ name: "Ada" }));
+`,
+      tests: [
+        reactCheck('t1', 'The first hook gets slot 0, and the third gets slot 2', 'const calls = ["age", "city", "name"]; gave(slotOf(calls, "age"), 0, "For the first call, it"); gave(slotOf(calls, "name"), 2, "For the third call, it");'),
+        reactCheck('t2', 'Each function remembers the count of its own render', 'const one = makeHandler(0); const two = makeHandler(1); must(typeof one === "function", "It gave back " + show(one) + ", not a function."); gave(one(), "count is 0", "The function of render 1"); gave(two(), "count is 1", "The function of render 2");'),
+        reactCheck('t3', 'Welcome calls its hook on a render without a name too', 'render({ name: "" }); must(next === 1, "On a render without a name, Welcome called " + next + " hooks. It must call 1 every time.");'),
+        reactCheck('t4', 'Welcome still shows the right texts', 'gave(render({ name: "" }), "Who are you?", "Without a name, it"); gave(render({ name: "Ada" }), "Hello, Ada", "For Ada, it");'),
+      ],
+      solution: `function slotOf(calls, name) {
+  return calls.indexOf(name);
+}
+
+function makeHandler(count) {
+  return () => "count is " + count;
+}
+
+// A small model of React's slots. You do not have to change it.
+const slots = [];
+let next = 0;
+function useSlot(start) {
+  const i = next;
+  next = next + 1;
+  if (i === slots.length) {
+    slots.push(start);
+  }
+  return slots[i];
+}
+function render(props) {
+  next = 0;
+  return Welcome(props);
+}
+
+function Welcome(props) {
+  const greeting = useSlot("Hello");
+  if (props.name === "") {
+    return "Who are you?";
+  }
+  return greeting + ", " + props.name;
+}
+
+console.log(slotOf(["age", "city"], "city"));
+console.log(render({ name: "" }));
+console.log(render({ name: "Ada" }));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'debug',
       id: 'hook-order-bug',
       title: 'The Swapped Drafts',
@@ -180,10 +326,10 @@ const hooks: Lesson = {
       ],
       buggyCode: '// A small model of React\'s hook slots (not React\'s real code).\n// You only need to fix Editor, at the bottom.\nconst slots = [];\nlet next = 0;\nlet calls = [];   // which hooks ran in the last render, for the tests\nfunction useSlot(initial) {\n  const i = next;\n  next = next + 1;\n  calls.push(initial);\n  if (i === slots.length) {\n    slots.push(initial);\n  }\n  return slots[i];\n}\nfunction render(component, props) {\n  next = 0;\n  calls = [];\n  return component(props);\n}\n\n// The component. It gives back the text it shows.\nfunction Editor(props) {\n  let text;\n  if (props.tab === "email") {\n    text = useSlot("Dear team,");     // the email draft\n  } else {\n    text = useSlot("Quick note:");    // the chat draft\n  }\n  const fontSize = useSlot(14);\n  return props.tab + ": " + text + " (" + fontSize + "px)";\n}\n\nconst first = render(Editor, { tab: "email" });\nconst second = render(Editor, { tab: "chat" });\nconst third = render(Editor, { tab: "email" });\nconsole.log(first);\nconsole.log(second);\nconsole.log(third);\n',
       tests: [
-        { id: 't1', description: 'The email tab shows "email: Dear team, (14px)"', assert: 'first === "email: Dear team, (14px)"' },
-        { id: 't2', description: 'The chat tab shows its own draft: "chat: Quick note: (14px)"', assert: 'second === "chat: Quick note: (14px)"' },
-        { id: 't3', description: 'Going back to the email tab still shows the email draft', assert: 'third === "email: Dear team, (14px)"' },
-        { id: 't4', description: 'Editor calls the same hooks, in the same order, on every render', assert: '(() => { render(Editor, { tab: "email" }); const a = calls.join("|"); render(Editor, { tab: "chat" }); return a === calls.join("|"); })()' },
+        holds('t1', 'first', 'email: Dear team, (14px)', 'The email tab shows "email: Dear team, (14px)"'),
+        holds('t2', 'second', 'chat: Quick note: (14px)', 'The chat tab shows its own draft: "chat: Quick note: (14px)"'),
+        holds('t3', 'third', 'email: Dear team, (14px)', 'Going back to the email tab still shows the email draft'),
+        reactCheck('t4', 'Editor calls the same hooks, in the same order, on every render', 'render(Editor, { tab: "email" }); const onEmail = show(calls); render(Editor, { tab: "chat" }); const onChat = show(calls); must(onEmail === onChat, "On the email tab, the hooks were called with " + onEmail + ". On the chat tab, they were called with " + onChat + ".");'),
       ],
       rootCause: 'The two draft hooks sat in the two branches of an `if`. On the email tab, the email hook was the first call. On the chat tab, the chat hook was the first call instead. Both got slot 0, which held "Dear team,".\n\nThe fix calls both draft hooks on every render, at the top. Each one now always gets its own slot. The `if` (or `? :`) only chooses which draft to show.',
       solution: '// A small model of React\'s hook slots (not React\'s real code).\n// You only need to fix Editor, at the bottom.\nconst slots = [];\nlet next = 0;\nlet calls = [];   // which hooks ran in the last render, for the tests\nfunction useSlot(initial) {\n  const i = next;\n  next = next + 1;\n  calls.push(initial);\n  if (i === slots.length) {\n    slots.push(initial);\n  }\n  return slots[i];\n}\nfunction render(component, props) {\n  next = 0;\n  calls = [];\n  return component(props);\n}\n\n// The component. It gives back the text it shows.\nfunction Editor(props) {\n  const emailDraft = useSlot("Dear team,");   // always slot 0\n  const chatDraft = useSlot("Quick note:");   // always slot 1\n  const fontSize = useSlot(14);               // always slot 2\n  const text = props.tab === "email" ? emailDraft : chatDraft;\n  return props.tab + ": " + text + " (" + fontSize + "px)";\n}\n\nconst first = render(Editor, { tab: "email" });\nconst second = render(Editor, { tab: "chat" });\nconst third = render(Editor, { tab: "email" });\nconsole.log(first);\nconsole.log(second);\nconsole.log(third);\n',
@@ -203,10 +349,10 @@ const hooks: Lesson = {
       ],
       starterCode: '// A small model of React (not React\'s real code).\n// Each copy of a component on the screen has its own list of slots.\nlet slots = [];\nlet next = 0;\nfunction useState(initial) {\n  const mySlots = slots;\n  const i = next;\n  next = next + 1;\n  if (i === mySlots.length) {\n    mySlots.push(initial);\n  }\n  const setValue = (value) => {\n    mySlots[i] = value;\n  };\n  return [mySlots[i], setValue];\n}\n// render(component, componentSlots) draws one copy of a component.\n// In real React, a set function asks React to render again.\n// Here, you and the tests call render yourselves.\nfunction render(component, componentSlots) {\n  slots = componentSlots;\n  next = 0;\n  return component();\n}\n\n// 1. Write useCounter(start). It must call useState(start), then give back\n//    an object with three properties:\n//    - count: the current count\n//    - add: a function that sets the count to count + 1\n//    - reset: a function that sets the count back to start\nfunction useCounter(start) {\n  // your code here\n  return { count: start, add: () => {}, reset: () => {} };\n}\n\n// These two components use your custom hook. Do not change them.\nfunction Clicker() {\n  const counter = useCounter(0);\n  return { text: "Clicks: " + counter.count, add: counter.add, reset: counter.reset };\n}\nfunction Stars() {\n  const stars = useCounter(5);\n  return { text: "Stars: " + stars.count, add: stars.add, reset: stars.reset };\n}\n\n// Try it: one Clicker, clicked once, then drawn again.\nconst mine = [];\nrender(Clicker, mine).add();\nconsole.log(render(Clicker, mine).text);   // should print Clicks: 1\n',
       tests: [
-        { id: 't1', description: 'A new Clicker shows "Clicks: 0"', assert: 'render(Clicker, []).text === "Clicks: 0"' },
-        { id: 't2', description: 'Each add, followed by a new render, adds one', assert: '(() => { const s = []; render(Clicker, s).add(); render(Clicker, s).add(); return render(Clicker, s).text === "Clicks: 2"; })()' },
-        { id: 't3', description: 'Two Clickers keep separate counts', assert: '(() => { const a = []; const b = []; render(Clicker, a).add(); render(Clicker, b); return render(Clicker, a).text === "Clicks: 1" && render(Clicker, b).text === "Clicks: 0"; })()' },
-        { id: 't4', description: 'Stars starts at 5, counts up, and reset goes back to 5', assert: '(() => { const s = []; const startText = render(Stars, s).text; render(Stars, s).add(); render(Stars, s).add(); const upText = render(Stars, s).text; render(Stars, s).reset(); return startText === "Stars: 5" && upText === "Stars: 7" && render(Stars, s).text === "Stars: 5"; })()' },
+        reactCheck('t1', 'A new Clicker shows "Clicks: 0"', SHOWS + 'shows(render(Clicker, []), "Clicks: 0", "A new Clicker");'),
+        reactCheck('t2', 'Each add, followed by a new render, adds one', SHOWS + 'const s = []; render(Clicker, s).add(); render(Clicker, s).add(); shows(render(Clicker, s), "Clicks: 2", "After two clicks, it");'),
+        reactCheck('t3', 'Two Clickers keep separate counts', SHOWS + 'const a = []; const b = []; render(Clicker, a).add(); render(Clicker, b); shows(render(Clicker, a), "Clicks: 1", "The Clicker that was clicked"); shows(render(Clicker, b), "Clicks: 0", "The other Clicker");'),
+        reactCheck('t4', 'Stars starts at 5, counts up, and reset goes back to 5', SHOWS + 'const s = []; shows(render(Stars, s), "Stars: 5", "At the start, it"); render(Stars, s).add(); render(Stars, s).add(); shows(render(Stars, s), "Stars: 7", "After two clicks, it"); render(Stars, s).reset(); shows(render(Stars, s), "Stars: 5", "After reset, it");'),
       ],
       solution: '// A small model of React (not React\'s real code).\n// Each copy of a component on the screen has its own list of slots.\nlet slots = [];\nlet next = 0;\nfunction useState(initial) {\n  const mySlots = slots;\n  const i = next;\n  next = next + 1;\n  if (i === mySlots.length) {\n    mySlots.push(initial);\n  }\n  const setValue = (value) => {\n    mySlots[i] = value;\n  };\n  return [mySlots[i], setValue];\n}\n// render(component, componentSlots) draws one copy of a component.\n// In real React, a set function asks React to render again.\n// Here, you and the tests call render yourselves.\nfunction render(component, componentSlots) {\n  slots = componentSlots;\n  next = 0;\n  return component();\n}\n\nfunction useCounter(start) {\n  const [count, setCount] = useState(start);\n  const add = () => setCount(count + 1);\n  const reset = () => setCount(start);\n  return { count: count, add: add, reset: reset };\n}\n\n// These two components use your custom hook. Do not change them.\nfunction Clicker() {\n  const counter = useCounter(0);\n  return { text: "Clicks: " + counter.count, add: counter.add, reset: counter.reset };\n}\nfunction Stars() {\n  const stars = useCounter(5);\n  return { text: "Stars: " + stars.count, add: stars.add, reset: stars.reset };\n}\n\n// Try it: one Clicker, clicked once, then drawn again.\nconst mine = [];\nrender(Clicker, mine).add();\nconsole.log(render(Clicker, mine).text);   // should print Clicks: 1\n',
       solutionAfterAttempts: 3,
@@ -300,7 +446,7 @@ const hooks: Lesson = {
 /* ================================================================== */
 
 const effects: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 60,
   objectives: [
     { id: 'o1', text: 'Explain what an effect is for, and when React runs it.' },
     { id: 'o2', text: 'Predict when an effect and its cleanup run, from its dependency array.' },
@@ -316,6 +462,7 @@ const effects: Lesson = {
     { term: 'unmount', plain: 'When a component is removed from the screen.' },
     { term: 'setInterval', plain: 'setInterval(fn, ms) calls fn again and again, every ms milliseconds. It gives back an id. clearInterval(id) stops it.', concept: 'timers' },
     { term: 'Strict Mode', plain: 'A React setting for development only. It runs some of your code twice, so mistakes show up early. It changes nothing in the finished app that users get.', concept: 'react-render' },
+    { term: 'setTimeout', plain: 'setTimeout(fn, ms) calls fn once, after ms milliseconds.', concept: 'timers' },
   ],
   sections: [
     {
@@ -345,6 +492,16 @@ const effects: Lesson = {
     },
     {
       kind: 'steps',
+      heading: 'useEffect, piece by piece',
+      steps: [
+        { title: '`useEffect(`', detail: 'A hook, so it goes at the top level of your component. It takes two things.' },
+        { title: '`() => { ... }`', detail: 'First a function: the effect itself. You do not call it. You hand it to React, and React calls it later.' },
+        { title: '`, [unread]`', detail: 'Then the [[dependency array]]: the values that matter to this effect. When one of them has changed after a render, React runs the effect again.' },
+        { title: '`);`', detail: 'The end of the call. `useEffect` gives nothing back, so you do not store it in a variable.' },
+      ],
+    },
+    {
+      kind: 'steps',
       heading: 'Three ways to write the dependency array',
       steps: [
         { title: 'No array: `useEffect(fn)`', detail: 'The effect runs after **every** render.' },
@@ -360,7 +517,45 @@ const effects: Lesson = {
     {
       kind: 'text',
       heading: 'Cleaning up',
-      body: 'An effect can give back a function: the [[cleanup function]]. React calls it to undo the effect.\n\n- Before running the effect again, React first runs the **old** cleanup.\n- When the component unmounts, React runs the cleanup one last time.\n\nWhatever your effect starts, its cleanup should stop. A timer started with [[setInterval]] needs `clearInterval`. A connection that was opened needs closing.',
+      body: 'An effect can give back a function: the [[cleanup function]]. React calls it to undo the effect.\n\n- Before running the effect again, React first runs the **old** cleanup.\n- When the component unmounts, React runs the cleanup one last time.\n\nWhatever your effect starts, its cleanup should stop.',
+    },
+    {
+      kind: 'trace',
+      heading: 'An effect and its cleanup, by hand',
+      intro: 'Plain JavaScript, no React. `connect` plays an effect: it starts something, and gives back a function that stops it. Here we do the work of React and call both ourselves.',
+      code: `function connect(room) {
+  console.log("connect " + room);
+  return () => console.log("disconnect " + room);
+}
+let cleanup = connect("music");
+cleanup();
+cleanup = connect("travel");
+cleanup();`,
+      steps: [
+        { line: 1, say: 'JavaScript learns the effect. Nothing runs yet.', vars: {} },
+        { line: 5, say: 'The first render is done, so React runs the effect for the room "music".', vars: {} },
+        { line: 2, say: 'The effect starts its job.', vars: { room: '"music"' }, out: 'connect music' },
+        { line: 5, say: 'The effect gave back a function. React keeps it for later. It remembers the room "music".', vars: { cleanup: 'a function (music)' } },
+        { line: 6, say: 'The room changes to "travel". First, React runs the old cleanup. It still says "music".', vars: { cleanup: 'a function (music)' }, out: 'disconnect music' },
+        { line: 7, say: 'Then React runs the effect again, for the new room. It keeps the new cleanup.', vars: { cleanup: 'a function (travel)' }, out: 'connect travel' },
+        { line: 8, say: 'The component is removed. React runs the last cleanup, and nothing is left open.', vars: { cleanup: 'a function (travel)' }, out: 'disconnect travel' },
+      ],
+    },
+    {
+      kind: 'code',
+      heading: 'A timer that starts and stops',
+      language: 'js',
+      code: `let ticks = 0;
+
+const id = setInterval(() => {
+  ticks = ticks + 1;
+  console.log("tick " + ticks);
+}, 1000);                       // call the function every second
+
+setTimeout(() => {
+  clearInterval(id);            // stop it, using its id
+}, 3500);                       // once, after three and a half seconds`,
+      caption: 'This prints tick 1, tick 2 and tick 3. 1000 milliseconds are one second. [[setInterval]] repeats until you stop it, and [[setTimeout]] runs only once. Without `clearInterval`, the ticks would never end.',
     },
     {
       kind: 'code',
@@ -400,7 +595,7 @@ const effects: Lesson = {
     {
       kind: 'text',
       heading: 'Strict Mode runs it twice on purpose',
-      body: 'In development, React\'s [[Strict Mode]] runs every effect an extra time when a component mounts. You see: effect, cleanup, effect.\n\nThis is a test, not a bug. If your cleanup really undoes the effect, nobody can tell the difference. If you see two connections, or a clock going twice as fast, your cleanup is missing. The extra run never happens in the finished app.',
+      body: 'In development, React\'s [[Strict Mode]] runs every effect an extra time when a component mounts. You see: effect, cleanup, effect.\n\nThis is a test, not a bug. If your cleanup really undoes the effect, the user sees no difference. If you see two connections, or a clock going twice as fast, your cleanup is missing. The extra run never happens in the finished app.',
     },
     {
       kind: 'text',
@@ -444,6 +639,78 @@ const effects: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'effects-warmup',
+      title: 'Warm-Up: Start and Stop',
+      brief: 'Three small jobs: compare a value, write an effect with its cleanup, and replace an effect that nobody needs. It is a model in plain JavaScript.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `Object.is` is true for the same value. You need the opposite: `return !Object.is(oldValue, newValue);`.',
+        'Job 2: first `room.light = "on";`. Then give back a function that switches it off.',
+        'The cleanup of job 2: `return () => { room.light = "off"; };`.',
+        'Job 3: no effect and no state, only a sum of texts: `return first + " " + last;`.',
+      ],
+      starterCode: `// 1. Give back true when the value has changed since the last render.
+//    Compare with Object.is.
+function changed(oldValue, newValue) {
+
+}
+
+// 2. An effect with a cleanup. Set room.light to "on".
+//    Then give back a function that sets room.light to "off".
+const room = { light: "off" };
+function lightEffect() {
+
+}
+
+// 3. Somebody used an effect to put a full name together. That is not needed.
+//    Work it out directly: fullName("Ada", "King") gives "Ada King".
+function fullName(first, last) {
+
+}
+
+// We play React: run the effect, then the cleanup.
+const cleanup = lightEffect();
+console.log("While the component is there:", room.light);
+if (typeof cleanup === "function") {
+  cleanup();
+}
+console.log("After it is removed:", room.light);
+`,
+      tests: [
+        reactCheck('t1', 'changed is true for a new value, and false for the same one', 'gave(changed("music", "travel"), true, "For \\"music\\" and \\"travel\\", it"); gave(changed("music", "music"), false, "For \\"music\\" twice, it");'),
+        reactCheck('t2', 'The effect switches the light on', 'room.light = "off"; lightEffect(); must(room.light === "on", "After the effect, the light is " + show(room.light) + ".");'),
+        reactCheck('t3', 'The effect gives back a cleanup that switches the light off', 'room.light = "off"; const stop = lightEffect(); must(typeof stop === "function", "The effect gave back " + show(stop) + ", not a function."); must(room.light === "on", "The light is off before the cleanup ran."); stop(); must(room.light === "off", "After the cleanup, the light is " + show(room.light) + ".");'),
+        reactCheck('t4', 'fullName puts the two names together', 'gave(fullName("Ada", "King"), "Ada King");'),
+      ],
+      solution: `function changed(oldValue, newValue) {
+  return !Object.is(oldValue, newValue);
+}
+
+const room = { light: "off" };
+function lightEffect() {
+  room.light = "on";
+  return () => {
+    room.light = "off";
+  };
+}
+
+function fullName(first, last) {
+  return first + " " + last;
+}
+
+// We play React: run the effect, then the cleanup.
+const cleanup = lightEffect();
+console.log("While the component is there:", room.light);
+if (typeof cleanup === "function") {
+  cleanup();
+}
+console.log("After it is removed:", room.light);
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'effect-runner',
       title: 'Be the Effect Runner',
       brief: 'Write the two checks React makes to decide when an effect and its cleanup run. You work with a small model, not real React.',
@@ -457,12 +724,12 @@ const effects: Lesson = {
       ],
       starterCode: '// A small model of how React decides when to run an effect.\n// It is not React\'s real code.\n\n// 1. depsChanged(oldDeps, newDeps): both are arrays of the same length.\n//    Give back true if any item is different, comparing with Object.is.\n//    Give back false if every item is the same.\nfunction depsChanged(oldDeps, newDeps) {\n  return false;\n}\n\n// 2. effectLog(renders): renders is a list of dependency arrays, one for\n//    each render, in order. After the last render, the component unmounts.\n//    Give back a list of what React does, using the words "effect" and "cleanup":\n//    - after the first render: "effect"\n//    - after a later render whose deps changed: "cleanup", then "effect"\n//    - after a later render whose deps did not change: nothing\n//    - at the end, when the component unmounts: "cleanup"\n//    (This model leaves out effects with no array, which run after every render.)\nfunction effectLog(renders) {\n  const log = [];\n  return log;\n}\n\nconsole.log(depsChanged(["music"], ["travel"]));\nconsole.log(effectLog([["music"], ["music"], ["travel"]]));\n',
       tests: [
-        { id: 't1', description: 'Arrays with the same items have not changed', assert: 'depsChanged(["music"], ["music"]) === false && depsChanged([1, "a"], [1, "a"]) === false' },
-        { id: 't2', description: 'A different item means the deps changed', assert: 'depsChanged(["music"], ["travel"]) === true && depsChanged([1, 2], [1, 3]) === true' },
-        { id: 't3', description: 'Two different objects count as changed, even when they look alike, but the same object does not', assert: '(() => { const box = { size: 1 }; return depsChanged([{ size: 1 }], [{ size: 1 }]) === true && depsChanged([box], [box]) === false; })()' },
-        { id: 't4', description: 'One render, then unmount: "effect", then "cleanup"', assert: 'effectLog([["music"]]).join(",") === "effect,cleanup"' },
-        { id: 't5', description: 'An empty array: the effect runs once, however many renders follow', assert: 'effectLog([[], [], []]).join(",") === "effect,cleanup"' },
-        { id: 't6', description: 'A changed value runs the old cleanup, then the effect again', assert: 'effectLog([["music"], ["music"], ["travel"]]).join(",") === "effect,cleanup,effect,cleanup"' },
+        reactCheck('t1', 'Arrays with the same items have not changed', 'gave(depsChanged(["music"], ["music"]), false, "For [\\"music\\"] twice, it"); gave(depsChanged([1, "a"], [1, "a"]), false, "For [1, \\"a\\"] twice, it");'),
+        reactCheck('t2', 'A different item means the deps changed', 'gave(depsChanged(["music"], ["travel"]), true, "For [\\"music\\"] and [\\"travel\\"], it"); gave(depsChanged([1, 2], [1, 3]), true, "For [1, 2] and [1, 3], it");'),
+        reactCheck('t3', 'Two different objects count as changed, even when they look alike, but the same object does not', 'const box = { size: 1 }; gave(depsChanged([{ size: 1 }], [{ size: 1 }]), true, "For two objects that look alike, it"); gave(depsChanged([box], [box]), false, "For the very same object, it");'),
+        reactCheck('t4', 'One render, then unmount: "effect", then "cleanup"', 'gave(effectLog([["music"]]), ["effect", "cleanup"], "For one render, it");'),
+        reactCheck('t5', 'An empty array: the effect runs once, however many renders follow', 'gave(effectLog([[], [], []]), ["effect", "cleanup"], "For three renders with [], it");'),
+        reactCheck('t6', 'A changed value runs the old cleanup, then the effect again', 'gave(effectLog([["music"], ["music"], ["travel"]]), ["effect", "cleanup", "effect", "cleanup"], "For music, music, travel, it");'),
       ],
       solution: '// A small model of how React decides when to run an effect.\n// It is not React\'s real code.\n\nfunction depsChanged(oldDeps, newDeps) {\n  for (let i = 0; i < newDeps.length; i++) {\n    if (!Object.is(oldDeps[i], newDeps[i])) {\n      return true;\n    }\n  }\n  return false;\n}\n\nfunction effectLog(renders) {\n  const log = [];\n  for (let i = 0; i < renders.length; i++) {\n    if (i === 0) {\n      log.push("effect");\n    } else if (depsChanged(renders[i - 1], renders[i])) {\n      log.push("cleanup");\n      log.push("effect");\n    }\n  }\n  log.push("cleanup");\n  return log;\n}\n\nconsole.log(depsChanged(["music"], ["travel"]));\nconsole.log(effectLog([["music"], ["music"], ["travel"]]));\n',
       solutionAfterAttempts: 3,
@@ -488,14 +755,14 @@ const effects: Lesson = {
       evidence: [
         { label: 'Counter readings', content: 'Panel closed at 35 ms: seconds = 3\nChecked again at 100 ms: seconds = 10\nExpected at 100 ms: still 3' },
       ],
-      buggyCode: '// A small model of React running one effect (not React\'s real code).\n// mount() runs the effect, and keeps the cleanup function it gives back.\n// unmount() calls that cleanup, if there is one.\nlet cleanup;\nfunction mount(effect) {\n  cleanup = effect();\n}\nfunction unmount() {\n  if (typeof cleanup === "function") {\n    cleanup();\n  }\n}\n\n// The clock\'s effect: add one to seconds every 10 ms.\nlet seconds = 0;\nfunction clockEffect() {\n  setInterval(() => {\n    seconds = seconds + 1;\n  }, 10);\n}\n\n// The user opens the clock, then closes it after 35 ms.\nmount(clockEffect);\nlet atUnmount;\nlet later;\nsetTimeout(() => {\n  unmount();\n  atUnmount = seconds;\n}, 35);\nsetTimeout(() => {\n  later = seconds;\n}, 100);\n',
+      buggyCode: '// A small model of React running one effect (not React\'s real code).\n// mount() runs the effect, and keeps the cleanup function it gives back.\n// unmount() calls that cleanup, if there is one.\nlet cleanup;\nfunction mount(effect) {\n  cleanup = effect();\n}\nfunction unmount() {\n  if (typeof cleanup === "function") {\n    cleanup();\n  }\n}\n\n// The clock\'s effect: add one to seconds every 10 ms.\nlet seconds = 0;\nfunction clockEffect() {\n  setInterval(() => {\n    seconds = seconds + 1;\n  }, 10);\n}\n\n// The user opens the clock, then closes it after 35 ms.\n// setTimeout(fn, 35) calls fn once, after 35 ms.\nmount(clockEffect);\nlet atUnmount;\nlet later;\nsetTimeout(() => {\n  unmount();\n  atUnmount = seconds;\n}, 35);\nsetTimeout(() => {\n  later = seconds;\n}, 100);\n',
       tests: [
-        { id: 't1', description: 'The effect gives back a cleanup function', assert: 'typeof cleanup === "function"' },
-        { id: 't2', description: 'The clock counted while it was open', assert: 'atUnmount > 0' },
-        { id: 't3', description: 'After unmount, the clock stops counting', assert: 'later === atUnmount' },
+        reactCheck('t1', 'The effect gives back a cleanup function', 'must(typeof cleanup === "function", "The effect gave back " + show(cleanup) + ", not a function.");'),
+        reactCheck('t2', 'The clock counted while it was open', 'must(atUnmount > 0, "When the clock was closed, seconds was " + show(atUnmount) + ".");'),
+        reactCheck('t3', 'After unmount, the clock stops counting', 'must(later === atUnmount, "When the clock was closed, seconds was " + show(atUnmount) + ". A moment later, it was " + show(later) + ".");'),
       ],
       rootCause: 'The effect started a timer with `setInterval`, but gave nothing back. So `unmount` had no cleanup to call, and the timer ran forever.\n\nThe fix keeps the id that `setInterval` gives back, and returns a cleanup function that calls `clearInterval(id)`. Whatever an effect starts, its cleanup must stop.',
-      solution: '// A small model of React running one effect (not React\'s real code).\n// mount() runs the effect, and keeps the cleanup function it gives back.\n// unmount() calls that cleanup, if there is one.\nlet cleanup;\nfunction mount(effect) {\n  cleanup = effect();\n}\nfunction unmount() {\n  if (typeof cleanup === "function") {\n    cleanup();\n  }\n}\n\n// The clock\'s effect: add one to seconds every 10 ms.\nlet seconds = 0;\nfunction clockEffect() {\n  const id = setInterval(() => {\n    seconds = seconds + 1;\n  }, 10);\n  return () => clearInterval(id);   // the cleanup stops the timer\n}\n\n// The user opens the clock, then closes it after 35 ms.\nmount(clockEffect);\nlet atUnmount;\nlet later;\nsetTimeout(() => {\n  unmount();\n  atUnmount = seconds;\n}, 35);\nsetTimeout(() => {\n  later = seconds;\n}, 100);\n',
+      solution: '// A small model of React running one effect (not React\'s real code).\n// mount() runs the effect, and keeps the cleanup function it gives back.\n// unmount() calls that cleanup, if there is one.\nlet cleanup;\nfunction mount(effect) {\n  cleanup = effect();\n}\nfunction unmount() {\n  if (typeof cleanup === "function") {\n    cleanup();\n  }\n}\n\n// The clock\'s effect: add one to seconds every 10 ms.\nlet seconds = 0;\nfunction clockEffect() {\n  const id = setInterval(() => {\n    seconds = seconds + 1;\n  }, 10);\n  return () => clearInterval(id);   // the cleanup stops the timer\n}\n\n// The user opens the clock, then closes it after 35 ms.\n// setTimeout(fn, 35) calls fn once, after 35 ms.\nmount(clockEffect);\nlet atUnmount;\nlet later;\nsetTimeout(() => {\n  unmount();\n  atUnmount = seconds;\n}, 35);\nsetTimeout(() => {\n  later = seconds;\n}, 100);\n',
       solutionAfterAttempts: 3,
     },
     {
@@ -597,7 +864,7 @@ const effects: Lesson = {
 /* ================================================================== */
 
 const refs: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Choose between a ref and state for a value, from whether the screen shows it.' },
     { id: 'o2', text: 'Predict that changing ref.current does not make the component render again.' },
@@ -608,6 +875,7 @@ const refs: Lesson = {
     { term: 'ref', plain: 'A box that React keeps for your component between renders. You read and change what is inside through its current property.', concept: 'react-refs' },
     { term: 'useRef', plain: 'The hook that gives you a ref. useRef(0) gives a box whose current starts at 0.', concept: 'react-refs' },
     { term: 'setInterval', plain: 'setInterval(fn, ms) calls fn again and again, every ms milliseconds. It gives back an id. clearInterval(id) stops it.', concept: 'timers' },
+    { term: 'setTimeout', plain: 'setTimeout(fn, ms) calls fn once, after ms milliseconds.', concept: 'timers' },
     { term: 'focus', plain: 'An element method that puts the typing cursor in a field, so the user can type straight away.' },
     { term: 'forwardRef', plain: 'An older React function that lets your component pass a ref on to an element inside it. Since React 19 you rarely need it.', concept: 'forward-ref' },
   ],
@@ -629,6 +897,15 @@ const refs: Lesson = {
       kind: 'text',
       heading: 'A box that survives renders',
       body: 'Ordinary variables in a component start fresh on every render. State survives between renders, but every change makes React render again.\n\nSometimes you need a value that survives renders, but that the screen does **not** show. For that, React has [[useRef]]. It gives you a [[ref]]: a plain object with one property, `current`.\n\nReact hands you the **same** object on every render. You can read and change `ref.current` freely. Changing it never makes React render again.',
+    },
+    {
+      kind: 'steps',
+      heading: 'One line, piece by piece: const clicks = useRef(0);',
+      steps: [
+        { title: '`useRef(0)`', detail: 'Ask React for a box that starts with 0 inside. Only the first render uses the 0. Later renders get the same box back.' },
+        { title: '`const clicks`', detail: 'Your name for the box. It is the box, not the number, so const is fine.' },
+        { title: '`clicks.current`', detail: 'What is in the box now. Read it, or give it a new value: `clicks.current = 5`.' },
+      ],
     },
     {
       kind: 'code',
@@ -665,6 +942,22 @@ const refs: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'A timer, and why it needs an id',
+      language: 'js',
+      code: `let seconds = 0;
+
+const id = setInterval(() => {
+  seconds = seconds + 1;
+  console.log(seconds);
+}, 1000);                 // call the function every second
+
+setTimeout(() => {
+  clearInterval(id);      // stop the timer that has this id
+}, 3500);                 // once, after three and a half seconds`,
+      caption: 'This prints 1, 2 and 3. [[setInterval]] repeats, and [[setTimeout]] runs once. 1000 milliseconds are one second. The id is the ticket for your timer: without it, nobody can stop it.',
+    },
+    {
+      kind: 'code',
       heading: 'A stopwatch uses both',
       language: 'jsx',
       code: 'function Stopwatch() {\n  const [seconds, setSeconds] = useState(0);   // shown on screen: state\n  const timerRef = useRef(null);               // not shown: a ref\n  function start() {\n    timerRef.current = setInterval(() => setSeconds((s) => s + 1), 1000);\n  }\n  function stop() {\n    clearInterval(timerRef.current);\n  }\n  return <p>{seconds} s <button onClick={start}>Start</button> <button onClick={stop}>Stop</button></p>;\n}',
@@ -685,7 +978,7 @@ const refs: Lesson = {
     {
       kind: 'text',
       heading: 'Three rules for refs',
-      body: '- **Do not read or change `ref.current` while rendering.** The screen would show a value React does not know about. The one allowed case: filling an empty ref the first time, such as `if (ref.current === null) { ref.current = makePlayer(); }`.\n- **Do use refs in click handlers**, and in other code that runs after the render.\n- **Since React 19, `ref` is an ordinary prop for your own components.** You can write `function MyInput({ ref }) { return <input ref={ref} />; }`. Older code wraps such components in [[forwardRef]] instead.',
+      body: '- **Do not read or change `ref.current` while rendering.** The screen would show a value React does not know about. The one allowed case: filling an empty ref the first time, such as `if (ref.current === null) { ref.current = makePlayer(); }`. Here `makePlayer` stands for anything that is slow to make.\n- **Do use refs in click handlers**, and in other code that runs after the render.\n- **Since React 19, `ref` is an ordinary prop for your own components.** You can write `function MyInput({ ref }) { return <input ref={ref} />; }`. Older code wraps such components in [[forwardRef]] instead.',
     },
     {
       kind: 'callout',
@@ -745,6 +1038,89 @@ const refs: Lesson = {
     },
     {
       kind: 'code',
+      id: 'refs-warmup',
+      title: 'Warm-Up: Use the Box',
+      brief: 'Three small jobs with refs. The refs are plain objects here, just like the ones that useRef gives you.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `clicksRef.current = clicksRef.current + 1;`.',
+        'Job 2: first ask whether the input is there: `if (inputRef.current !== null) { ... }`.',
+        'Inside that if, call the method of the element: `inputRef.current.focus();`.',
+        'Job 3: read the old value into a variable, put the new value into the box, then return the variable.',
+      ],
+      starterCode: `// 1. Add 1 to the number in the box.
+const clicksRef = { current: 0 };
+function countClick() {
+
+}
+
+// 2. Put the cursor in the input: call focus() on the element in the box.
+//    When the box holds null, there is no element yet. Then do nothing.
+const inputRef = { current: null };
+function goToSearch() {
+
+}
+
+// 3. Put value into the box, and give back what was in it before.
+function swap(ref, value) {
+
+}
+
+countClick();
+countClick();
+console.log("Clicks:", clicksRef.current);
+
+goToSearch();   // nothing is on the page yet: this must not stop the program
+
+// Now React puts the input on the page. This object plays the element.
+inputRef.current = { focus: () => console.log("The cursor is in the box") };
+goToSearch();
+
+const nameRef = { current: "Ada" };
+console.log(swap(nameRef, "Bo"), "was replaced by", nameRef.current);
+`,
+      tests: [
+        reactCheck('t1', 'Each click adds 1 to the number in the box', 'clicksRef.current = 4; countClick(); must(clicksRef.current === 5, "The box held 4. After a click, it holds " + show(clicksRef.current) + ".");'),
+        reactCheck('t2', 'goToSearch calls focus once on the element in the box', 'let calls = 0; inputRef.current = { focus: () => { calls = calls + 1; } }; goToSearch(); must(calls === 1, "focus was called " + calls + " times.");'),
+        reactCheck('t3', 'goToSearch does nothing while the box holds null', 'let calls = 0; inputRef.current = { focus: () => { calls = calls + 1; } }; goToSearch(); must(calls === 1, "With an element in the box, focus was called " + calls + " times."); inputRef.current = null; goToSearch();'),
+        reactCheck('t4', 'swap gives back the old value, and the box holds the new one', 'const ref = { current: "old" }; gave(swap(ref, "new"), "old"); must(ref.current === "new", "The box now holds " + show(ref.current) + ".");'),
+      ],
+      solution: `const clicksRef = { current: 0 };
+function countClick() {
+  clicksRef.current = clicksRef.current + 1;
+}
+
+const inputRef = { current: null };
+function goToSearch() {
+  if (inputRef.current !== null) {
+    inputRef.current.focus();
+  }
+}
+
+function swap(ref, value) {
+  const old = ref.current;
+  ref.current = value;
+  return old;
+}
+
+countClick();
+countClick();
+console.log("Clicks:", clicksRef.current);
+
+goToSearch();   // nothing is on the page yet: this must not stop the program
+
+// Now React puts the input on the page. This object plays the element.
+inputRef.current = { focus: () => console.log("The cursor is in the box") };
+goToSearch();
+
+const nameRef = { current: "Ada" };
+console.log(swap(nameRef, "Bo"), "was replaced by", nameRef.current);
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'stopwatch-lab',
       title: 'Build a Stopwatch',
       brief: 'Finish `start` and `stop` for a stopwatch that keeps its timer id in a ref. Pressing Start twice must not start two timers.',
@@ -755,15 +1131,15 @@ const refs: Lesson = {
         'Keep the id: `timerRef.current = setInterval(...)`.',
         'In stop: `clearInterval(timerRef.current);`, then `timerRef.current = null;`.',
       ],
-      starterCode: '// A stopwatch, modelled in plain JavaScript.\n// In React, timerRef would come from useRef(null), and elapsed would be state.\nconst timerRef = { current: null };\nlet elapsed = 0;\n\n// 1. start(): if timerRef.current is not null, a timer is already running,\n//    so do nothing. Otherwise start a timer with setInterval that adds 1 to\n//    elapsed every 10 ms, and keep its id in timerRef.current.\nfunction start() {\n  setInterval(() => {\n    elapsed = elapsed + 1;\n  }, 10);\n}\n\n// 2. stop(): stop the timer whose id is in timerRef.current,\n//    then set timerRef.current back to null.\nfunction stop() {\n  // your code here\n}\n\n// A test run: Start is pressed twice by accident, then Stop after 55 ms.\nstart();\nstart();\nlet atStop;\nlet later;\nsetTimeout(() => {\n  stop();\n  atStop = elapsed;\n}, 55);\nsetTimeout(() => {\n  later = elapsed;\n}, 120);\n',
+      starterCode: '// A stopwatch, modelled in plain JavaScript.\n// In React, timerRef would come from useRef(null), and elapsed would be state.\nconst timerRef = { current: null };\nlet elapsed = 0;\n\n// 1. start(): if timerRef.current is not null, a timer is already running,\n//    so do nothing. Otherwise start a timer with setInterval that adds 1 to\n//    elapsed every 10 ms, and keep its id in timerRef.current.\nfunction start() {\n  setInterval(() => {\n    elapsed = elapsed + 1;\n  }, 10);\n}\n\n// 2. stop(): stop the timer whose id is in timerRef.current,\n//    then set timerRef.current back to null.\nfunction stop() {\n  // your code here\n}\n\n// A test run: Start is pressed twice by accident, then Stop after 55 ms.\n// setTimeout(fn, 55) calls fn once, after 55 ms.\nstart();\nstart();\nlet atStop;\nlet later;\nsetTimeout(() => {\n  stop();\n  atStop = elapsed;\n}, 55);\nsetTimeout(() => {\n  later = elapsed;\n}, 120);\n',
       tests: [
-        { id: 't1', description: 'Stop really stops it: elapsed does not grow after Stop', assert: 'later === atStop' },
-        { id: 't2', description: 'The stopwatch counted while it ran', assert: 'atStop > 0' },
-        { id: 't3', description: 'Pressing Start twice does not start a second timer (at most 5 ticks in 55 ms)', assert: 'atStop <= 5' },
-        { id: 't4', description: 'After Stop, timerRef.current is null again', assert: 'timerRef.current === null' },
-        { id: 't5', description: 'Start works again after Stop, and keeps the new id in the ref', assert: '(() => { start(); const running = timerRef.current !== null; stop(); return running && timerRef.current === null; })()' },
+        reactCheck('t1', 'Stop really stops it: elapsed does not grow after Stop', 'must(later === atStop, "At Stop, elapsed was " + show(atStop) + ". A moment later, it was " + show(later) + ".");'),
+        reactCheck('t2', 'The stopwatch counted while it ran', 'must(atStop > 0, "At Stop, elapsed was " + show(atStop) + ".");'),
+        reactCheck('t3', 'Pressing Start twice does not start a second timer (at most 5 ticks in 55 ms)', 'must(atStop <= 5, "There were " + show(atStop) + " ticks, so two timers were running.");'),
+        reactCheck('t4', 'After Stop, timerRef.current is null again', 'must(timerRef.current === null, "timerRef.current still holds the id of a timer.");'),
+        reactCheck('t5', 'Start works again after Stop, and keeps the new id in the ref', 'start(); const running = timerRef.current !== null; stop(); must(running, "After a new Start, timerRef.current is still null."); must(timerRef.current === null, "After Stop, timerRef.current still holds an id.");'),
       ],
-      solution: '// A stopwatch, modelled in plain JavaScript.\n// In React, timerRef would come from useRef(null), and elapsed would be state.\nconst timerRef = { current: null };\nlet elapsed = 0;\n\nfunction start() {\n  if (timerRef.current !== null) {\n    return;                         // already running\n  }\n  timerRef.current = setInterval(() => {\n    elapsed = elapsed + 1;\n  }, 10);\n}\n\nfunction stop() {\n  clearInterval(timerRef.current);\n  timerRef.current = null;\n}\n\n// A test run: Start is pressed twice by accident, then Stop after 55 ms.\nstart();\nstart();\nlet atStop;\nlet later;\nsetTimeout(() => {\n  stop();\n  atStop = elapsed;\n}, 55);\nsetTimeout(() => {\n  later = elapsed;\n}, 120);\n',
+      solution: '// A stopwatch, modelled in plain JavaScript.\n// In React, timerRef would come from useRef(null), and elapsed would be state.\nconst timerRef = { current: null };\nlet elapsed = 0;\n\nfunction start() {\n  if (timerRef.current !== null) {\n    return;                         // already running\n  }\n  timerRef.current = setInterval(() => {\n    elapsed = elapsed + 1;\n  }, 10);\n}\n\nfunction stop() {\n  clearInterval(timerRef.current);\n  timerRef.current = null;\n}\n\n// A test run: Start is pressed twice by accident, then Stop after 55 ms.\n// setTimeout(fn, 55) calls fn once, after 55 ms.\nstart();\nstart();\nlet atStop;\nlet later;\nsetTimeout(() => {\n  stop();\n  atStop = elapsed;\n}, 55);\nsetTimeout(() => {\n  later = elapsed;\n}, 120);\n',
       solutionAfterAttempts: 3,
       timeoutMs: 3000,
     },
@@ -857,7 +1233,7 @@ const refs: Lesson = {
 /* ================================================================== */
 
 const context: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Spot prop drilling, and explain when context removes it.' },
     { id: 'o2', text: 'Create a context, provide a value, and read it with useContext.' },
@@ -915,6 +1291,22 @@ const context: Lesson = {
       caption: '`Page` and `Toolbar` no longer mention the theme. `Button` asks for it directly.',
     },
     {
+      kind: 'code',
+      heading: 'A theme that the user can switch',
+      language: 'jsx',
+      code: `function App() {
+  const [theme, setTheme] = useState("light");
+
+  return (
+    <ThemeContext value={theme}>
+      <button onClick={() => setTheme("dark")}>Dark, please</button>
+      <Page />
+    </ThemeContext>
+  );
+}`,
+      caption: 'Context only carries a value. Here the value itself is ordinary state in `App`. A click changes the state, so the provider gets a new value, and every reader below follows.',
+    },
+    {
       kind: 'sequence',
       heading: 'How Button finds its value',
       intro: 'Follow Button as it reads the theme, then watch what happens when the theme changes.',
@@ -957,6 +1349,21 @@ const context: Lesson = {
       body: 'Context is great for values that many components need: the theme, the signed-in user, the language. It is not a replacement for every prop.\n\nProps show clearly where data comes from. With context, a component quietly depends on a provider somewhere above it. When only one or two levels need a value, plain props are simpler.',
     },
     {
+      kind: 'code',
+      heading: 'For the exercise: from the last item to the first',
+      language: 'js',
+      code: `const floors = ["cellar", "kitchen", "bedroom", "attic"];
+
+for (let i = floors.length - 1; i >= 0; i--) {
+  console.log(i, floors[i]);
+}
+// 3 attic
+// 2 bedroom
+// 1 kitchen
+// 0 cellar`,
+      caption: 'The last place is the length minus one. `i--` takes one away each round, and the loop goes on while i is 0 or more. Use it when the last match is the one you want.',
+    },
+    {
       kind: 'callout',
       tone: 'warning',
       title: 'Getting the default? Check the provider',
@@ -986,6 +1393,66 @@ const context: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'context-warmup',
+      title: 'Warm-Up: The Parts of a Context',
+      brief: 'Write three small helpers for a model of context. They are the parts of the next exercise.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return { defaultValue: defaultValue };`. Without a return, the object is lost.',
+        'Job 2: compare the two with ===. The answer is already true or false: `return item.provider === context;`.',
+        'Job 3: the last place is the length minus one: `return above[above.length - 1];`.',
+      ],
+      starterCode: `// 1. Make a context: an object with one property called defaultValue.
+function createContext(defaultValue) {
+
+}
+
+// 2. A provider looks like { provider: ThemeContext, value: "dark" }.
+//    Any other component looks like { name: "Page" }.
+//    Give back true when item is a provider for this context.
+function isProviderOf(item, context) {
+
+}
+
+// 3. above lists the components above a reader, from the top of the app down.
+//    Give back the nearest one: the last item of the list.
+function nearest(above) {
+
+}
+
+const ThemeContext = createContext("light");
+console.log(ThemeContext);
+console.log(isProviderOf({ provider: ThemeContext, value: "dark" }, ThemeContext));
+console.log(nearest([{ name: "App" }, { name: "Page" }]));
+`,
+      tests: [
+        reactCheck('t1', 'A context remembers its default value', 'gave(createContext("light"), { defaultValue: "light" });'),
+        reactCheck('t2', 'isProviderOf is true for a provider of this context', 'const A = { defaultValue: 1 }; gave(isProviderOf({ provider: A, value: 5 }, A), true);'),
+        reactCheck('t3', 'It is false for another context, and for an ordinary component', 'const A = { defaultValue: 1 }; const B = { defaultValue: 1 }; gave(isProviderOf({ provider: B, value: 5 }, A), false, "For a provider of another context, it"); gave(isProviderOf({ name: "Page" }, A), false, "For an ordinary component, it");'),
+        reactCheck('t4', 'nearest gives back the last item', 'gave(nearest([{ name: "App" }, { name: "Page" }, { name: "Card" }]), { name: "Card" }, "For App, Page, Card, it");'),
+      ],
+      solution: `function createContext(defaultValue) {
+  return { defaultValue: defaultValue };
+}
+
+function isProviderOf(item, context) {
+  return item.provider === context;
+}
+
+function nearest(above) {
+  return above[above.length - 1];
+}
+
+const ThemeContext = createContext("light");
+console.log(ThemeContext);
+console.log(isProviderOf({ provider: ThemeContext, value: "dark" }, ThemeContext));
+console.log(nearest([{ name: "App" }, { name: "Page" }]));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'context-lookup',
       title: 'Find the Nearest Provider',
       brief: 'Write the lookup that useContext does: find the nearest provider above a component, or fall back to the default value. You work with a small model, not real React.',
@@ -998,11 +1465,11 @@ const context: Lesson = {
       ],
       starterCode: '// A small model of how useContext finds its value (not React\'s real code).\n\n// createContext(defaultValue) makes a context object.\nfunction createContext(defaultValue) {\n  return { defaultValue: defaultValue };\n}\n\n// above lists the components above the reader, from the top of the app down.\n// A provider looks like { provider: SomeContext, value: "dark" }.\n// Any other component looks like { name: "Page" }.\n\n// readContext(context, above):\n// 1. Give back the value of the nearest provider for this context.\n//    "Nearest" means closest to the reader: the last matching item in the list.\n// 2. Providers for other contexts do not count.\n// 3. If there is no provider for this context, give back its defaultValue.\nfunction readContext(context, above) {\n  return context.defaultValue;\n}\n\nconst ThemeContext = createContext("light");\nconst above = [{ name: "App" }, { provider: ThemeContext, value: "dark" }, { name: "Page" }];\nconsole.log(readContext(ThemeContext, above));   // should print dark\n',
       tests: [
-        { id: 't1', description: 'With no provider above, the default value comes back', assert: 'readContext(ThemeContext, [{ name: "App" }, { name: "Page" }]) === "light"' },
-        { id: 't2', description: 'With one provider above, its value comes back', assert: 'readContext(ThemeContext, [{ name: "App" }, { provider: ThemeContext, value: "dark" }, { name: "Page" }]) === "dark"' },
-        { id: 't3', description: 'With two providers above, the nearest one wins', assert: 'readContext(ThemeContext, [{ provider: ThemeContext, value: "dark" }, { name: "Sidebar" }, { provider: ThemeContext, value: "blue" }, { name: "Card" }]) === "blue"' },
-        { id: 't4', description: 'A provider for a different context is ignored', assert: '(() => { const LangContext = createContext("en"); return readContext(ThemeContext, [{ provider: LangContext, value: "fr" }]) === "light" && readContext(LangContext, [{ provider: LangContext, value: "fr" }, { provider: ThemeContext, value: "dark" }]) === "fr"; })()' },
-        { id: 't5', description: 'A component at the very top (nothing above it) gets the default', assert: 'readContext(createContext(0), []) === 0' },
+        reactCheck('t1', 'With no provider above, the default value comes back', 'gave(readContext(ThemeContext, [{ name: "App" }, { name: "Page" }]), "light");'),
+        reactCheck('t2', 'With one provider above, its value comes back', 'gave(readContext(ThemeContext, [{ name: "App" }, { provider: ThemeContext, value: "dark" }, { name: "Page" }]), "dark", "With a provider for \\"dark\\", it");'),
+        reactCheck('t3', 'With two providers above, the nearest one wins', 'gave(readContext(ThemeContext, [{ provider: ThemeContext, value: "dark" }, { name: "Sidebar" }, { provider: ThemeContext, value: "blue" }, { name: "Card" }]), "blue", "With \\"dark\\" far away and \\"blue\\" nearer, it");'),
+        reactCheck('t4', 'A provider for a different context is ignored', 'const LangContext = createContext("en"); gave(readContext(ThemeContext, [{ provider: LangContext, value: "fr" }]), "light", "With only a language provider above, the theme lookup"); gave(readContext(LangContext, [{ provider: LangContext, value: "fr" }, { provider: ThemeContext, value: "dark" }]), "fr", "With a theme provider nearer, the language lookup");'),
+        reactCheck('t5', 'A component at the very top (nothing above it) gets the default', 'gave(readContext(createContext(0), []), 0, "For an empty list and the default 0, it");'),
       ],
       solution: '// A small model of how useContext finds its value (not React\'s real code).\n\n// createContext(defaultValue) makes a context object.\nfunction createContext(defaultValue) {\n  return { defaultValue: defaultValue };\n}\n\nfunction readContext(context, above) {\n  for (let i = above.length - 1; i >= 0; i--) {   // nearest first\n    if (above[i].provider === context) {\n      return above[i].value;\n    }\n  }\n  return context.defaultValue;                    // no provider found\n}\n\nconst ThemeContext = createContext("light");\nconst above = [{ name: "App" }, { provider: ThemeContext, value: "dark" }, { name: "Page" }];\nconsole.log(readContext(ThemeContext, above));   // should print dark\n',
       solutionAfterAttempts: 3,
@@ -1096,8 +1563,11 @@ const context: Lesson = {
 /* react.composition                                                    */
 /* ================================================================== */
 
+/** For the checks of card-lab: one child of an element, when its children are an array. */
+const CHILD = 'const child = (e, place) => { isElement(e, e && e.type); const kids = e.props.children; must(Array.isArray(kids), "children is " + show(kids) + ", not an array."); must(kids[place] !== undefined, "children has " + kids.length + " items, so nothing is at place " + place + "."); return kids[place]; }; ';
+
 const composition: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Build a wrapper component that shows whatever is placed between its tags, using children.' },
     { id: 'o2', text: 'Pass ready-made elements through named props, as slots.' },
@@ -1194,7 +1664,22 @@ const composition: Lesson = {
     {
       kind: 'text',
       heading: 'Composition, not inheritance',
-      body: 'Some languages reuse code with [[inheritance]]: a `DangerButton` would be a special kind of `Button`. React does not work like that.\n\nIn React, a `DangerButton` is simply a component that **uses** `Button` with certain props: `function DangerButton({ children }) { return <Button color="red">{children}</Button>; }`. Every reuse in React is a component inside another component.',
+      body: 'Some languages reuse code with [[inheritance]]: a `DangerButton` would be a special kind of `Button`. React does not work like that.\n\nIn React, a `DangerButton` is simply a component that **uses** `Button` with certain props. Every reuse in React is a component inside another component.',
+    },
+    {
+      kind: 'code',
+      heading: 'A special button, built from the ordinary one',
+      language: 'jsx',
+      code: `function Button({ color, children }) {
+  return <button className={color}>{children}</button>;
+}
+
+function DangerButton({ children }) {
+  return <Button color="red">{children}</Button>;   // an ordinary Button, always red
+}
+
+<DangerButton>Delete</DangerButton>`,
+      caption: 'The text "Delete" travels through both components as children: first to `DangerButton`, then to `Button`. When `Button` gets a better look, `DangerButton` gets it too.',
     },
     {
       kind: 'callout',
@@ -1226,6 +1711,76 @@ const composition: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'composition-warmup',
+      title: 'Warm-Up: Wrap It',
+      brief: 'Write three tiny wrapper components. In this model, a component gives back the plain object that its JSX would become.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return { type: "div", props: { className: "frame", children: props.children } };`.',
+        'Job 2 is the same idea, but the content comes from the slot: `children: props.banner`.',
+        'Job 3: call Button with a props object of your own: `return Button({ color: "red", children: props.children });`.',
+      ],
+      starterCode: `// 1. Frame puts its children inside a div:
+//      <div className="frame">{props.children}</div>
+//    Give back { type: ..., props: { className: ..., children: ... } }
+function Frame(props) {
+
+}
+
+// 2. TopBar puts the element from its slot called banner inside a nav:
+//      <nav>{props.banner}</nav>
+function TopBar(props) {
+
+}
+
+// This one is finished: <button className={props.color}>{props.children}</button>
+function Button(props) {
+  return { type: "button", props: { className: props.color, children: props.children } };
+}
+
+// 3. DangerButton uses Button, with the color "red" and its own children:
+//      <Button color="red">{props.children}</Button>
+//    Call Button yourself here. Real React does it for you.
+function DangerButton(props) {
+
+}
+
+console.log(Frame({ children: "Hello" }));
+console.log(TopBar({ banner: { type: "b", props: { children: "My Shop" } } }));
+console.log(DangerButton({ children: "Delete" }));
+`,
+      tests: [
+        reactCheck('t1', 'Frame gives back a div with the className frame', 'const e = Frame({ children: "x" }); isElement(e, "div"); must(e.props.className === "frame", "className is " + show(e.props.className) + ".");'),
+        reactCheck('t2', 'Frame places its children, whatever they are', 'const pic = { type: "img", props: { src: "cat.png" } }; const e = Frame({ children: pic }); isElement(e, "div"); must(e.props.children === pic, "With a picture as children, the div holds " + show(e.props.children) + ".");'),
+        reactCheck('t3', 'TopBar places the element from its banner slot inside a nav', 'const logo = { type: "b", props: { children: "My Shop" } }; const e = TopBar({ banner: logo }); isElement(e, "nav"); must(e.props.children === logo, "The nav holds " + show(e.props.children) + ".");'),
+        reactCheck('t4', 'DangerButton is a red button with the same text', 'const e = DangerButton({ children: "Delete" }); isElement(e, "button"); must(e.props.className === "red", "The color is " + show(e.props.className) + "."); must(e.props.children === "Delete", "The button holds " + show(e.props.children) + ".");'),
+      ],
+      solution: `function Frame(props) {
+  return { type: "div", props: { className: "frame", children: props.children } };
+}
+
+function TopBar(props) {
+  return { type: "nav", props: { children: props.banner } };
+}
+
+// This one is finished: <button className={props.color}>{props.children}</button>
+function Button(props) {
+  return { type: "button", props: { className: props.color, children: props.children } };
+}
+
+function DangerButton(props) {
+  return Button({ color: "red", children: props.children });
+}
+
+console.log(Frame({ children: "Hello" }));
+console.log(TopBar({ banner: { type: "b", props: { children: "My Shop" } } }));
+console.log(DangerButton({ children: "Delete" }));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'card-lab',
       title: 'Build a Card and a Layout',
       brief: 'Write two wrapper components that place their children and slots in the right spots. Elements are modelled as plain objects.',
@@ -1238,11 +1793,11 @@ const composition: Lesson = {
       ],
       starterCode: '// A small model of React elements: plain objects with a type and props.\n// JSX like <h2>Hi</h2> becomes { type: "h2", props: { children: "Hi" } }.\n\n// 1. Card(props): give back a "section" element with className "card".\n//    Its children are an array of two things:\n//    first an "h2" element whose children is props.title,\n//    then props.children, exactly as it was given.\nfunction Card(props) {\n  return { type: "section", props: { className: "card", children: [] } };\n}\n\n// 2. Layout(props): give back a "div" element with className "layout".\n//    Its children are an array of three elements, in this order:\n//    - a "div" with className "banner", whose children is props.banner\n//    - a "nav", whose children is props.sidebar\n//    - a "main", whose children is props.children\nfunction Layout(props) {\n  return { type: "div", props: { className: "layout", children: [] } };\n}\n\nconst note = { type: "p", props: { children: "Buy milk" } };\nconsole.log(Card({ title: "Shopping", children: note }).props.children.length);   // should print 2\n',
       tests: [
-        { id: 't1', description: 'Card gives back a section with className "card"', assert: '(() => { const c = Card({ title: "T", children: "x" }); return c.type === "section" && c.props.className === "card"; })()' },
-        { id: 't2', description: 'The first child of a Card is an h2 showing the title', assert: '(() => { const h = Card({ title: "Shopping", children: "x" }).props.children[0]; return h.type === "h2" && h.props.children === "Shopping"; })()' },
-        { id: 't3', description: 'The second child is exactly the children that were passed in', assert: '(() => { const n = { type: "p", props: { children: "Buy milk" } }; const kids = Card({ title: "T", children: n }).props.children; return kids.length === 2 && kids[1] === n; })()' },
-        { id: 't4', description: 'Card works with any content, such as a picture', assert: '(() => { const img = { type: "img", props: { src: "cat.png" } }; return Card({ title: "Cat", children: img }).props.children[1] === img; })()' },
-        { id: 't5', description: 'Layout puts the banner, the sidebar and the main content in the right spots', assert: '(() => { const b = { type: "Logo", props: {} }; const s = { type: "Menu", props: {} }; const m = { type: "Article", props: {} }; const l = Layout({ banner: b, sidebar: s, children: m }); const k = l.props.children; return l.type === "div" && l.props.className === "layout" && k.length === 3 && k[0].type === "div" && k[0].props.className === "banner" && k[0].props.children === b && k[1].type === "nav" && k[1].props.children === s && k[2].type === "main" && k[2].props.children === m; })()' },
+        reactCheck('t1', 'Card gives back a section with className "card"', 'const c = Card({ title: "T", children: "x" }); isElement(c, "section"); must(c.props.className === "card", "className is " + show(c.props.className) + ".");'),
+        reactCheck('t2', 'The first child of a Card is an h2 showing the title', CHILD + 'const h = child(Card({ title: "Shopping", children: "x" }), 0); isElement(h, "h2"); must(h.props.children === "Shopping", "For the title \\"Shopping\\", the h2 holds " + show(h.props.children) + ".");'),
+        reactCheck('t3', 'The second child is exactly the children that were passed in', CHILD + 'const n = { type: "p", props: { children: "Buy milk" } }; const c = Card({ title: "T", children: n }); const second = child(c, 1); must(second === n, "The second child is " + show(second) + "."); must(c.props.children.length === 2, "There are " + c.props.children.length + " children.");'),
+        reactCheck('t4', 'Card works with any content, such as a picture', CHILD + 'const img = { type: "img", props: { src: "cat.png" } }; const second = child(Card({ title: "Cat", children: img }), 1); must(second === img, "With a picture as children, the second child is " + show(second) + ".");'),
+        reactCheck('t5', 'Layout puts the banner, the sidebar and the main content in the right spots', CHILD + 'const b = { type: "Logo", props: {} }; const s = { type: "Menu", props: {} }; const m = { type: "Article", props: {} }; const l = Layout({ banner: b, sidebar: s, children: m }); isElement(l, "div"); must(l.props.className === "layout", "The className of the outer div is " + show(l.props.className) + "."); const spot = (place, type, want, name) => { const e = child(l, place); must(e.type === type, "At place " + place + " the type is " + show(e.type) + ", not " + show(type) + "."); isElement(e, type); must(e.props.children === want, "The " + type + " at place " + place + " holds " + show(e.props.children) + ", not the " + name + "."); }; spot(0, "div", b, "banner"); must(l.props.children[0].props.className === "banner", "The className of the first div inside is " + show(l.props.children[0].props.className) + "."); spot(1, "nav", s, "sidebar"); spot(2, "main", m, "main content"); must(l.props.children.length === 3, "There are " + l.props.children.length + " children.");'),
       ],
       solution: '// A small model of React elements: plain objects with a type and props.\n// JSX like <h2>Hi</h2> becomes { type: "h2", props: { children: "Hi" } }.\n\nfunction Card(props) {\n  const heading = { type: "h2", props: { children: props.title } };\n  return { type: "section", props: { className: "card", children: [heading, props.children] } };\n}\n\nfunction Layout(props) {\n  return {\n    type: "div",\n    props: {\n      className: "layout",\n      children: [\n        { type: "div", props: { className: "banner", children: props.banner } },\n        { type: "nav", props: { children: props.sidebar } },\n        { type: "main", props: { children: props.children } },\n      ],\n    },\n  };\n}\n\nconst note = { type: "p", props: { children: "Buy milk" } };\nconsole.log(Card({ title: "Shopping", children: note }).props.children.length);   // should print 2\n',
       solutionAfterAttempts: 3,

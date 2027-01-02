@@ -1,4 +1,13 @@
 import type { Lesson, TopicId } from '../types';
+import { beCheck, gives } from './ops-kit';
+
+/** The zone holds exactly one record of this type, with this name and value. */
+const zoneHas = (id: string, description: string, type: string, name: string, value: string) =>
+  beCheck(id, description, `const found = zone.filter((r) => r.type === "${type}"); must(found.length > 0, "There is no record with the type ${type} yet."); must(found.length === 1, "There are " + found.length + " records with the type ${type}. One is enough."); same("The name of the ${type} record", found[0].name, "${name}"); same("The value of the ${type} record", found[0].value, "${value}");`);
+
+/** Asks the front desk of the reverse-proxy lab, then looks at the answer, `r`. */
+const routed = (id: string, description: string, request: string, body: string, list = 'rules') =>
+  beCheck(id, description, `const r = route(${request}, ${list}); must(r !== undefined && r !== null, "route gave back " + r + ". Is there a return?"); ${body}`);
 
 /**
  * Lessons for: ops.dev-vs-prod, ops.domains-dns, ops.hosting, ops.ssl, ops.reverse-proxy, ops.docker.
@@ -8,16 +17,14 @@ import type { Lesson, TopicId } from '../types';
  * checks this, and runs every trace and code lab.
  *
  * Prerequisite chains worth knowing while editing:
- * - dev-vs-prod, hosting, reverse-proxy and docker sit on env-vars and
- *   build-systems (command line, modules, functions, objects, loops). None of
- *   the web module is in these chains, so "server", "request", "HTTP",
- *   "HTTPS", "header", "port" and "database" are new words wherever they
- *   appear. Arrays are not in the chain either: only the reverse-proxy lab
- *   uses one, and defines it.
- * - domains-dns sits on web.dns only: no JavaScript, no command line, no
- *   TLS. "certificate" and "cache" are new words there.
- * - ssl sits on web.tls and domains-dns: no JavaScript, no command line, no
- *   HTTP (a new word), no headers.
+ * - dev-vs-prod, hosting and docker sit on env-vars and build-systems
+ *   (command line, modules, functions, objects, loops). None of the web
+ *   module is in these chains, so "server", "request", "HTTP", "port" and
+ *   "database" are new words there. Arrays are not in these chains either.
+ * - domains-dns sits on web.dns, ssl on web.tls and domains-dns. Both know
+ *   JavaScript up to arrays, and split from web.ip-addresses. Neither knows
+ *   the command line or HTTP.
+ * - reverse-proxy sits on hosting and web.headers, so it knows arrays and HTTP.
  */
 
 /* ================================================================== */
@@ -25,7 +32,7 @@ import type { Lesson, TopicId } from '../types';
 /* ================================================================== */
 
 const devVsProd: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Name the usual environments (development, test, staging and production) and say what each one is for.' },
     { id: 'o2', text: 'Explain what changes between development and production, and what must stay the same.' },
@@ -77,6 +84,28 @@ const devVsProd: Lesson = {
       language: 'js',
       code: '// config.js: the same file runs everywhere.\n// Only the environment variables differ.\nconst mode = process.env.NODE_ENV || "development";\nconst isProduction = mode === "production";\n\nexport const config = {\n  port: process.env.PORT || "3000",\n  databaseUrl: process.env.DATABASE_URL,\n  showErrorDetails: !isProduction,\n  logLevel: isProduction ? "info" : "debug",\n};',
       caption: 'NODE_ENV is the usual name for "which environment is this?". Many packages read it too. When it says production, they skip extra checks that only help developers.',
+    },
+    {
+      kind: 'trace',
+      heading: 'The same code in two places',
+      intro: 'Here the environment is an ordinary object, so that you can try both places at once. In a real app, `process.env` has this job.',
+      code: 'function logLevelFor(env) {\n  const mode = env.NODE_ENV || "development";\n  if (mode === "production") {\n    return "info";\n  }\n  return "debug";\n}\n\nconsole.log(logLevelFor({}));\nconsole.log(logLevelFor({ NODE_ENV: "production" }));',
+      steps: [
+        { line: 9, say: 'First your laptop. Nobody set NODE_ENV there, so the object is empty.', vars: {} },
+        { line: 2, say: 'env.NODE_ENV has no value. So || takes the text on its right.', vars: { env: '{}', mode: '"development"' } },
+        { line: 3, say: 'The mode is not production.', vars: { env: '{}', mode: '"development"' } },
+        { line: 6, say: 'Development writes down everything.', vars: { env: '{}', mode: '"development"' }, out: 'debug' },
+        { line: 10, say: 'Now the server, where NODE_ENV is set.', vars: {} },
+        { line: 2, say: 'env.NODE_ENV has a value, so || keeps it.', vars: { env: '{ NODE_ENV: "production" }', mode: '"production"' } },
+        { line: 4, say: 'The code is the same. Only the setting was different.', vars: { env: '{ NODE_ENV: "production" }', mode: '"production"' }, out: 'info' },
+      ],
+    },
+    {
+      kind: 'code',
+      heading: 'Stop early when a setting is missing',
+      language: 'js',
+      code: 'function check(env) {\n  if (!env.API_KEY) {\n    return "API_KEY is not set";\n  }\n  return "ready";\n}\n\nconsole.log(check({}));                     // API_KEY is not set\nconsole.log(check({ API_KEY: "test-1" }));  // ready',
+      caption: 'The ! means "not". A missing setting counts as false, so !env.API_KEY is true when there is no key. A good app does such a check when it starts.',
     },
     {
       kind: 'pipeline',
@@ -133,6 +162,32 @@ const devVsProd: Lesson = {
     'A missing environment variable is one of the most common reasons a new release fails to start.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'settings-per-place',
+      title: 'One Code, Three Places',
+      brief: 'Write three small functions that behave correctly on a laptop and on the live server. This is a model: `env` is an ordinary object that stands for `process.env`.',
+      difficulty: 2,
+      xp: 80,
+      hints: [
+        'Job 1 is one line: return env.NODE_ENV || "development";',
+        'Job 2: ask job 1 for the mode: if (modeOf(env) === "production") { … }. Inside, give back the friendly sentence. After the if, give back details.',
+        'Job 3: check one setting after the other. if (!env.NODE_ENV) { return "NODE_ENV is not set"; }',
+        'Do the same for DATABASE_URL. When neither if stopped the function, give back "ready".',
+      ],
+      starterCode: '// 1. Give back the value of NODE_ENV, or "development" when it is missing.\nfunction modeOf(env) {\n\n}\n\n// 2. What does a visitor see when something breaks?\n//    In production: "Sorry, something went wrong."\n//    Everywhere else: the text in details.\nfunction errorPage(env, details) {\n\n}\n\n// 3. A check before the start. Give back:\n//    "NODE_ENV is not set" when that one is missing,\n//    "DATABASE_URL is not set" when that one is missing,\n//    "ready" when both are there.\n//    Look at NODE_ENV first.\nfunction startCheck(env) {\n\n}\n\nconst laptop = { DATABASE_URL: "shop_dev" };\nconst live = { NODE_ENV: "production", DATABASE_URL: "shop" };\n\nconsole.log(modeOf(laptop));                       // development\nconsole.log(errorPage(live, "cart.js, line 12"));  // Sorry, something went wrong.\nconsole.log(startCheck(live));                     // ready\n',
+      tests: [
+        gives('t1', 'A place without NODE_ENV counts as development', [['modeOf({ DATABASE_URL: "shop_dev" })', 'development']]),
+        gives('t2', 'NODE_ENV is used when it is set', [['modeOf({ NODE_ENV: "production" })', 'production'], ['modeOf({ NODE_ENV: "test" })', 'test']]),
+        gives('t3', 'Visitors of the live app see a friendly sentence', [['errorPage({ NODE_ENV: "production" }, "pay.js, line 8")', 'Sorry, something went wrong.']]),
+        gives('t4', 'On your laptop you see the details', [['errorPage({}, "pay.js, line 8")', 'pay.js, line 8']]),
+        gives('t5', 'The check names the missing setting', [['startCheck({ DATABASE_URL: "shop" })', 'NODE_ENV is not set'], ['startCheck({ NODE_ENV: "production" })', 'DATABASE_URL is not set']]),
+        gives('t6', 'With both missing, NODE_ENV is named first', [['startCheck({})', 'NODE_ENV is not set']]),
+        gives('t7', 'With both settings, the app is ready', [['startCheck({ NODE_ENV: "production", DATABASE_URL: "shop" })', 'ready']]),
+      ],
+      solution: 'function modeOf(env) {\n  return env.NODE_ENV || "development";\n}\n\nfunction errorPage(env, details) {\n  if (modeOf(env) === "production") {\n    return "Sorry, something went wrong.";\n  }\n  return details;\n}\n\nfunction startCheck(env) {\n  if (!env.NODE_ENV) {\n    return "NODE_ENV is not set";\n  }\n  if (!env.DATABASE_URL) {\n    return "DATABASE_URL is not set";\n  }\n  return "ready";\n}\n\nconst laptop = { DATABASE_URL: "shop_dev" };\nconst live = { NODE_ENV: "production", DATABASE_URL: "shop" };\n\nconsole.log(modeOf(laptop));\nconsole.log(errorPage(live, "cart.js, line 12"));\nconsole.log(startCheck(live));\n',
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'match',
       id: 'env-match',
@@ -282,7 +337,7 @@ const devVsProd: Lesson = {
 /* ================================================================== */
 
 const domainsDns: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain the jobs of a registrar, a DNS provider and its name servers.' },
     { id: 'o2', text: 'Choose the right record type (A, AAAA, CNAME, MX, TXT, CAA or NS) for a job.' },
@@ -367,6 +422,17 @@ const domainsDns: Lesson = {
       body: 'When you change a record, nothing is sent out to the world. Resolvers keep their saved copy in their [[cache]] until its TTL runs out. Only then do they ask again and get the new answer. People call this wait [[propagation]].\n\nSo the TTL you set **before** a change decides how long the change takes. A TTL of 86400 means some visitors may see the old answer for a whole day.',
     },
     {
+      kind: 'pipeline',
+      heading: 'Why lowering the TTL at the last minute fails',
+      intro: 'The TTL is 3600 seconds: one hour. You lower it to 300 only five minutes before the move. Follow one resolver.',
+      stages: [
+        { name: '09:54', detail: 'A resolver looks up your domain. It saves the old address, with the TTL of that moment: one hour.', view: 'saved copy: old address\ngood until:  10:54' },
+        { name: '09:55', detail: 'You lower the TTL to 300. The resolver does not hear about it. Its copy still says one hour.', view: 'your record: old address, TTL 300\nsaved copy:  good until 10:54' },
+        { name: '10:00', detail: 'You change the address. The resolver still uses its copy and sends people to the old server.', view: 'your record: new address, TTL 300\nsaved copy:  old address' },
+        { name: '10:54', detail: 'The copy runs out at last. The resolver asks again and gets the new address. People were sent to the old server for 54 minutes.', view: 'saved copy: new address\ngood until:  10:59' },
+      ],
+    },
+    {
       kind: 'steps',
       heading: 'Moving a site to a new server',
       steps: [
@@ -406,6 +472,32 @@ const domainsDns: Lesson = {
     'Teams lower the TTL to a few minutes the day before a move, and raise it again once the move is done.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'new-zone',
+      title: 'Set Up a New Domain',
+      brief: 'example.com is yours. Write its records into the zone, as you would fill in the form of a DNS provider. This is a model: the zone is a list of objects.',
+      difficulty: 2,
+      xp: 80,
+      hints: [
+        'Every record looks like the first one: an object with name, type and value, all texts in quotes. Put a comma after each object.',
+        'Record 1: { name: "example.com", type: "A", value: "203.0.113.10" },',
+        'Record 2 is a CNAME. Its name is "www.example.com". Its value is the other name, "example.com".',
+        'Record 3 has the type "MX" and the value "10 mail.example.com". Record 4 has the type "TXT". Both have the name "example.com".',
+        'Job 5: copies saved just before you lowered the TTL last for the old TTL. So add the two: return loweredAt + oldTtl;',
+      ],
+      starterCode: 'const zone = [\n  { name: "example.com", type: "NS", value: "ns1.dnsco.example" },\n  // 1. example.com is at the IPv4 address 203.0.113.10.\n\n  // 2. www.example.com is another name for example.com.\n\n  // 3. Email for example.com goes to mail.example.com.\n  //    The value starts with a priority number: "10 mail.example.com".\n\n  // 4. A search site wants proof that the domain is yours.\n  //    Publish this text for example.com: search-check=k7q2\n\n];\n\n// 5. You are planning a move. At second loweredAt you lowered the TTL.\n//    Before that, the TTL was oldTtl seconds.\n//    Give back the first second at which no old, long copy is left.\nfunction safeToMoveAt(loweredAt, oldTtl) {\n\n}\n\nfor (const record of zone) {\n  console.log(record.name + "  " + record.type + "  " + record.value);\n}\nconsole.log(safeToMoveAt(1000, 3600)); // 4600\n',
+      tests: [
+        zoneHas('t1', 'An A record sends example.com to 203.0.113.10', 'A', 'example.com', '203.0.113.10'),
+        zoneHas('t2', 'A CNAME record makes www.example.com another name for example.com', 'CNAME', 'www.example.com', 'example.com'),
+        zoneHas('t3', 'An MX record sends email to mail.example.com', 'MX', 'example.com', '10 mail.example.com'),
+        zoneHas('t4', 'A TXT record holds the proof for the search site', 'TXT', 'example.com', 'search-check=k7q2'),
+        zoneHas('t5', 'The NS record is still there', 'NS', 'example.com', 'ns1.dnsco.example'),
+        gives('t6', 'A move waits until the old TTL has passed', [['safeToMoveAt(1000, 3600)', 4600], ['safeToMoveAt(0, 86400)', 86400]]),
+      ],
+      solution: 'const zone = [\n  { name: "example.com", type: "NS", value: "ns1.dnsco.example" },\n  { name: "example.com", type: "A", value: "203.0.113.10" },\n  { name: "www.example.com", type: "CNAME", value: "example.com" },\n  { name: "example.com", type: "MX", value: "10 mail.example.com" },\n  { name: "example.com", type: "TXT", value: "search-check=k7q2" },\n];\n\nfunction safeToMoveAt(loweredAt, oldTtl) {\n  return loweredAt + oldTtl;\n}\n\nfor (const record of zone) {\n  console.log(record.name + "  " + record.type + "  " + record.value);\n}\nconsole.log(safeToMoveAt(1000, 3600)); // 4600\n',
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'match',
       id: 'record-match',
@@ -561,7 +653,7 @@ const domainsDns: Lesson = {
 /* ================================================================== */
 
 const hosting: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Compare your own hardware, virtual machines, containers, platforms and serverless functions by what you look after and what the host looks after.' },
     { id: 'o2', text: 'Choose a hosting type for a given app, and explain the trade-off.' },
@@ -643,6 +735,19 @@ const hosting: Lesson = {
       body: '- **Control.** A VM lets you install anything. A platform only runs what it supports.\n- **Convenience.** A platform handles updates, restarts and addresses. On a VM, you are the one who fixes it at 3 a.m.\n- **Cost.** A small VM is cheap, but your time is not. Platforms cost more for the same machine. Serverless costs almost nothing when quiet, and can get expensive when busy.\n- **[[vendor lock-in|Lock-in]].** The more of one host\'s special features you use, the harder it is to leave.',
     },
     {
+      kind: 'trace',
+      heading: 'Quiet month, busy month',
+      intro: 'A small sum with made-up prices. A platform costs 700 cents a month, however many visitors come. A serverless function costs 2 cents for every 1,000 calls.',
+      code: 'const platformCost = 700;\n\nfunction serverlessCost(calls) {\n  return calls / 1000 * 2;\n}\n\nconsole.log(serverlessCost(10000));\nconsole.log(serverlessCost(1000000));',
+      steps: [
+        { line: 1, say: 'The platform has one fixed price.', vars: { platformCost: '700' } },
+        { line: 7, say: 'A quiet month: 10,000 calls.', vars: { platformCost: '700' } },
+        { line: 4, say: 'That is 10 times 1,000 calls, at 2 cents each. Much less than 700.', vars: { platformCost: '700', calls: '10000' }, out: '20' },
+        { line: 8, say: 'A busy month: one million calls.', vars: { platformCost: '700' } },
+        { line: 4, say: 'Now it is 1,000 times 2 cents. The platform would be cheaper.', vars: { platformCost: '700', calls: '1000000' }, out: '2000' },
+      ],
+    },
+    {
       kind: 'callout',
       tone: 'warning',
       title: 'Files saved on a platform can vanish',
@@ -670,6 +775,32 @@ const hosting: Lesson = {
     'Static hosts copy your files to computers all over the world, so pages load quickly everywhere.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'pick-a-host',
+      title: 'Write the Host\'s Rules',
+      brief: 'Turn three rules of this lesson into small functions: which host fits, when visitors reach a new version, and what is cheaper. This is a model with made-up prices.',
+      difficulty: 2,
+      xp: 80,
+      hints: [
+        'Job 1: start with the site that needs no program: if (!app.needsProgram) { return "static host"; }',
+        'Then: if (app.needsFullControl) { return "virtual machine"; }. When neither fits, give back "platform".',
+        'Job 2: only when health === "ok" do you give back newVersion. Otherwise give back oldVersion.',
+        'Job 3: const cost = calls / 1000 * 2; If cost < platformPrice, give back "serverless". Otherwise give back "platform".',
+      ],
+      starterCode: '// 1. Which host fits?\n//    No program has to run: "static host"\n//    It needs a program and full control: "virtual machine"\n//    It needs a program, but no full control: "platform"\n//    app looks like this: { needsProgram: true, needsFullControl: false }\nfunction hostFor(app) {\n\n}\n\n// 2. A new version has started, and the health check has an answer.\n//    Visitors get the new version only when the answer is "ok".\n//    Give back the version that visitors get.\nfunction versionForVisitors(oldVersion, newVersion, health) {\n\n}\n\n// 3. Which is cheaper: "serverless" or "platform"?\n//    Serverless costs 2 cents for every 1000 calls.\n//    platformPrice is the price of the platform, in cents.\n//    When both cost the same, choose "platform".\nfunction cheaper(calls, platformPrice) {\n\n}\n\nconsole.log(hostFor({ needsProgram: false, needsFullControl: false })); // static host\nconsole.log(versionForVisitors("v41", "v42", "no answer"));             // v41\nconsole.log(cheaper(10000, 700));                                       // serverless\n',
+      tests: [
+        gives('t1', 'Finished files go to a static host', [['hostFor({ needsProgram: false, needsFullControl: false })', 'static host']]),
+        gives('t2', 'Full control means a virtual machine', [['hostFor({ needsProgram: true, needsFullControl: true })', 'virtual machine']]),
+        gives('t3', 'An ordinary app goes to a platform', [['hostFor({ needsProgram: true, needsFullControl: false })', 'platform']]),
+        gives('t4', 'A healthy new version gets the visitors', [['versionForVisitors("v41", "v42", "ok")', 'v42']]),
+        gives('t5', 'A new version that fails the check gets none', [['versionForVisitors("v41", "v42", "error")', 'v41'], ['versionForVisitors("v41", "v42", "no answer")', 'v41']]),
+        gives('t6', 'Few calls are cheaper on serverless', [['cheaper(10000, 700)', 'serverless']]),
+        gives('t7', 'Many calls are cheaper on the platform, and so is a tie', [['cheaper(1000000, 700)', 'platform'], ['cheaper(350000, 700)', 'platform']]),
+      ],
+      solution: 'function hostFor(app) {\n  if (!app.needsProgram) {\n    return "static host";\n  }\n  if (app.needsFullControl) {\n    return "virtual machine";\n  }\n  return "platform";\n}\n\nfunction versionForVisitors(oldVersion, newVersion, health) {\n  if (health === "ok") {\n    return newVersion;\n  }\n  return oldVersion;\n}\n\nfunction cheaper(calls, platformPrice) {\n  const cost = calls / 1000 * 2;\n  if (cost < platformPrice) {\n    return "serverless";\n  }\n  return "platform";\n}\n\nconsole.log(hostFor({ needsProgram: false, needsFullControl: false })); // static host\nconsole.log(versionForVisitors("v41", "v42", "no answer"));             // v41\nconsole.log(cheaper(10000, 700));                                       // serverless\n',
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'match',
       id: 'host-match',
@@ -821,7 +952,7 @@ const hosting: Lesson = {
 /* ================================================================== */
 
 const ssl: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain how a certificate authority checks that you control a domain, with an HTTP-01 or a DNS-01 challenge.' },
     { id: 'o2', text: 'Put the steps of getting a certificate over ACME in order.' },
@@ -898,9 +1029,16 @@ const ssl: Lesson = {
       body: '- **The [[SAN]] list** holds every name a certificate covers. One certificate can cover example.com and www.example.com. A name missing from the list gets a warning.\n- **A [[wildcard certificate]]** for *.example.com covers www.example.com and shop.example.com. It does not cover example.com itself, or a.b.example.com.\n- **The chain.** Your certificate is signed by an [[intermediate certificate]]. A root the browser trusts signed the intermediate. Your server must send its certificate and the intermediate together. Without the intermediate, some visitors get warnings.',
     },
     {
+      kind: 'code',
+      heading: 'How a wildcard is compared',
+      language: 'js',
+      code: 'function matches(pattern, name) {\n  const a = pattern.split(".");   // "*.example.com" becomes ["*", "example", "com"]\n  const b = name.split(".");\n  if (a.length !== b.length) {\n    return false;                 // another number of parts\n  }\n  for (let i = 0; i < a.length; i++) {\n    if (a[i] !== "*" && a[i] !== b[i]) {\n      return false;               // this part is different\n    }\n  }\n  return true;\n}\n\nconsole.log(matches("*.example.com", "www.example.com"));  // true\nconsole.log(matches("*.example.com", "example.com"));      // false: 2 parts, not 3\nconsole.log(matches("*.example.com", "a.b.example.com"));  // false: 4 parts, not 3',
+      caption: 'A small model of what a browser does. Cut both names at the dots and compare part by part. The star fits any one part, but never two parts and never none.',
+    },
+    {
       kind: 'text',
       heading: 'Renew, automatically',
-      body: 'Let\'s Encrypt certificates last 90 days. Most ways of installing certbot also set up a timer that runs certbot renew twice a day. It renews each certificate well before it ends, normally when about 30 days are left. So a healthy setup renews about every 60 days, without you.\n\nLifetimes are getting shorter across the industry. In 2025, browser makers and certificate authorities agreed to cut the longest allowed lifetime step by step, down to 47 days by 2029. Renewing by hand will not keep up.\n\nStill, watch the end dates yourself. A renewal can fail quietly, for example when a new firewall rule blocks port 80.',
+      body: 'Let\'s Encrypt certificates last 90 days. Most ways of installing certbot also set up a timer that runs certbot renew twice a day. It renews each certificate well before it ends, normally when about 30 days are left. So a healthy setup renews about every 60 days, without you.\n\nLifetimes are getting shorter across the industry. In 2025, browser makers and certificate authorities agreed to cut the longest allowed lifetime step by step, down to 47 days by 2029. Let\'s Encrypt is shortening its own too, so yours may last fewer than 90 days. Renewing by hand will not keep up.\n\nStill, watch the end dates yourself. A renewal can fail quietly, for example when a new firewall rule blocks port 80.',
     },
     {
       kind: 'text',
@@ -947,6 +1085,33 @@ const ssl: Lesson = {
     'Major browsers only trust public certificates that are recorded in public logs. Teams watch those logs to spot certificates for their names that they never asked for.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'check-a-certificate',
+      title: 'Would the Browser Accept It?',
+      brief: 'Write the checks that decide whether a certificate is good, and whether it is time to renew it. This is a model: days are plain numbers, and `matches` from the lesson is ready for you.',
+      difficulty: 2,
+      xp: 80,
+      hints: [
+        'Job 1: take today away from cert.lastDay.',
+        'Job 2: use job 1: return daysLeft(cert, today) <= 30;',
+        'Job 3: loop with for (const pattern of cert.names). When matches(pattern, name) is true, give back true. The return false comes after the loop.',
+        'Job 4: first if (daysLeft(cert, today) < 0) { return "expired"; }. Then if (!covers(cert, name)) { return "wrong name"; }. At the end, return "none".',
+      ],
+      starterCode: '// Ready for you: does a name fit a pattern such as "*.example.com"?\nfunction matches(pattern, name) {\n  const a = pattern.split(".");\n  const b = name.split(".");\n  if (a.length !== b.length) {\n    return false;\n  }\n  for (let i = 0; i < a.length; i++) {\n    if (a[i] !== "*" && a[i] !== b[i]) {\n      return false;\n    }\n  }\n  return true;\n}\n\n// This certificate covers two patterns. Day 90 is its last good day.\nconst cert = { names: ["example.com", "*.example.com"], lastDay: 90 };\n\n// 1. How many days are left? On day 80, this one has 10 days left.\nfunction daysLeft(cert, today) {\n\n}\n\n// 2. Is it time to renew? Give back true when 30 days or fewer are left.\nfunction shouldRenew(cert, today) {\n\n}\n\n// 3. Does the certificate cover this name?\n//    One pattern in cert.names that matches is enough.\nfunction covers(cert, name) {\n\n}\n\n// 4. What is wrong? Look in this order:\n//    fewer than 0 days left: "expired"\n//    the name is not covered: "wrong name"\n//    otherwise: "none"\nfunction problemWith(cert, name, today) {\n\n}\n\nconsole.log(daysLeft(cert, 80));                         // 10\nconsole.log(covers(cert, "www.example.com"));            // true\nconsole.log(problemWith(cert, "a.b.example.com", 80));   // wrong name\n',
+      tests: [
+        gives('t1', 'On day 80, 10 days are left', [['daysLeft({ names: ["example.com"], lastDay: 90 }, 80)', 10]]),
+        gives('t2', 'With 31 days left it is too early to renew', [['shouldRenew({ names: ["example.com"], lastDay: 90 }, 59)', false]]),
+        gives('t3', 'With 30 days or fewer left it is time', [['shouldRenew({ names: ["example.com"], lastDay: 90 }, 60)', true], ['shouldRenew({ names: ["example.com"], lastDay: 90 }, 89)', true]]),
+        gives('t4', 'Every pattern in the list counts', [['covers({ names: ["example.com", "*.example.com"], lastDay: 90 }, "example.com")', true], ['covers({ names: ["example.com", "*.example.com"], lastDay: 90 }, "shop.example.com")', true]]),
+        gives('t5', 'A name that no pattern fits is not covered', [['covers({ names: ["example.com"], lastDay: 90 }, "www.example.com")', false]]),
+        gives('t6', 'An old certificate is expired', [['problemWith({ names: ["example.com"], lastDay: 90 }, "example.com", 91)', 'expired']]),
+        gives('t7', 'The last day still counts', [['problemWith({ names: ["example.com"], lastDay: 90 }, "example.com", 90)', 'none']]),
+        gives('t8', 'A name that is missing is the wrong name', [['problemWith({ names: ["example.com"], lastDay: 90 }, "www.example.com", 10)', 'wrong name']]),
+      ],
+      solution: 'function matches(pattern, name) {\n  const a = pattern.split(".");\n  const b = name.split(".");\n  if (a.length !== b.length) {\n    return false;\n  }\n  for (let i = 0; i < a.length; i++) {\n    if (a[i] !== "*" && a[i] !== b[i]) {\n      return false;\n    }\n  }\n  return true;\n}\n\nconst cert = { names: ["example.com", "*.example.com"], lastDay: 90 };\n\nfunction daysLeft(cert, today) {\n  return cert.lastDay - today;\n}\n\nfunction shouldRenew(cert, today) {\n  return daysLeft(cert, today) <= 30;\n}\n\nfunction covers(cert, name) {\n  for (const pattern of cert.names) {\n    if (matches(pattern, name)) {\n      return true;\n    }\n  }\n  return false;\n}\n\nfunction problemWith(cert, name, today) {\n  if (daysLeft(cert, today) < 0) {\n    return "expired";\n  }\n  if (!covers(cert, name)) {\n    return "wrong name";\n  }\n  return "none";\n}\n\nconsole.log(daysLeft(cert, 80));                         // 10\nconsole.log(covers(cert, "www.example.com"));            // true\nconsole.log(problemWith(cert, "a.b.example.com", 80));   // wrong name\n',
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'order',
       id: 'acme-order',
@@ -1102,7 +1267,7 @@ const ssl: Lesson = {
 /* ================================================================== */
 
 const reverseProxy: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Explain the jobs a reverse proxy does in front of an app: TLS, routing, files and limits.' },
     { id: 'o2', text: 'Predict which app gets a request, from its host name and the longest matching path prefix.' },
@@ -1168,6 +1333,28 @@ const reverseProxy: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'Does a path start with a prefix?',
+      language: 'js',
+      code: 'const path = "/api/orders";\n\nconsole.log(path.startsWith("/api/"));      // true\nconsole.log(path.startsWith("/cart/"));     // false\nconsole.log("/apiary".startsWith("/api/")); // false: no slash after api\nconsole.log("/api/".length);                // 5',
+      caption: 'A prefix is the first part of a text. startsWith looks at it letter by letter. length counts the characters, so it tells you which prefix is longer.',
+    },
+    {
+      kind: 'trace',
+      heading: 'The longest prefix wins',
+      intro: 'This is the choice that nginx makes, in a few lines of JavaScript. Three prefixes are tried for the path /api/orders.',
+      code: 'const path = "/api/orders";\nlet best = "";\n\nfor (const prefix of ["/", "/api/", "/cart/"]) {\n  if (path.startsWith(prefix) && prefix.length > best.length) {\n    best = prefix;\n  }\n}\n\nconsole.log(best);',
+      steps: [
+        { line: 2, say: 'Nothing has been found yet, so best is an empty text. Its length is 0.', vars: { path: '"/api/orders"', best: '""' } },
+        { line: 4, say: 'The first prefix is a single slash.', vars: { path: '"/api/orders"', best: '""', prefix: '"/"' } },
+        { line: 6, say: 'The path starts with it, and 1 is more than 0. It is the best so far.', vars: { path: '"/api/orders"', best: '"/"', prefix: '"/"' } },
+        { line: 4, say: 'The next prefix is /api/.', vars: { path: '"/api/orders"', best: '"/"', prefix: '"/api/"' } },
+        { line: 6, say: 'It fits as well, and it is longer: 5 is more than 1. So it takes over.', vars: { path: '"/api/orders"', best: '"/api/"', prefix: '"/api/"' } },
+        { line: 5, say: 'The last one, /cart/, is longer still. But the path does not start with it, so best stays.', vars: { path: '"/api/orders"', best: '"/api/"', prefix: '"/cart/"' } },
+        { line: 10, say: 'The request goes to the app behind /api/.', vars: { path: '"/api/orders"', best: '"/api/"' }, out: '/api/' },
+      ],
+    },
+    {
       kind: 'sequence',
       heading: 'One request through the proxy',
       intro: 'A visitor at 203.0.113.7 opens their notes. Then they try to upload a 50 megabyte video.',
@@ -1194,10 +1381,17 @@ const reverseProxy: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'The note grows with every proxy',
+      language: 'http',
+      code: 'X-Forwarded-For: 203.0.113.7\n\nX-Forwarded-For: 198.51.100.4, 203.0.113.7',
+      caption: 'First, a request with no such header: the proxy writes the address it sees. Second, a header was already there: the proxy keeps it, and adds the address it sees at the end.',
+    },
+    {
+      kind: 'code',
       heading: 'Telling Express about its proxy',
       language: 'js',
       code: 'const app = express();\n\n// nginx runs on this same computer, at 127.0.0.1.\napp.set("trust proxy", "loopback");\n\napp.use((req, res, next) => {\n  console.log(req.ip, req.protocol); // 203.0.113.7 https\n  next();\n});',
-      caption: 'With "loopback", [[Express]] believes forwarded headers only when the request came straight from 127.0.0.1, its own proxy. Then req.ip is the visitor\'s address, and req.protocol is "https".',
+      caption: 'app.use runs the function for every request. req is the request, and next() lets the app carry on. With "loopback", [[Express]] believes forwarded headers only when the request came straight from 127.0.0.1, its own proxy. Then req.ip is the visitor\'s address, and req.protocol is "https".',
     },
     {
       kind: 'callout',
@@ -1234,6 +1428,29 @@ const reverseProxy: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'proxy-parts',
+      title: 'Warm-up: Three Small Questions',
+      brief: 'Before you build the whole front desk, write the three small decisions it makes. You can use them as a pattern in the next exercise.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: both must be true, so join them with &&: rule.host === request.host && request.path.startsWith(rule.prefix)',
+        'Job 2: if (a.prefix.length > b.prefix.length) { return a; } and after that return b;',
+        'Job 3: if (already === "") { return ip; } and after that return already + ", " + ip;',
+      ],
+      starterCode: 'const shop = { host: "shop.example.com", prefix: "/", upstream: "127.0.0.1:3000" };\nconst api = { host: "shop.example.com", prefix: "/api/", upstream: "127.0.0.1:4000" };\n\n// 1. Does this rule fit the request? Give back true when the host is\n//    the same AND the path starts with the prefix. Otherwise false.\n//    A request looks like this: { host: "shop.example.com", path: "/api/notes" }\nfunction fits(rule, request) {\n\n}\n\n// 2. Give back the rule with the longer prefix. They are never equally long.\nfunction longer(a, b) {\n\n}\n\n// 3. Give back the new value of X-Forwarded-For.\n//    already is "" when there was no such header. Then it is just ip.\n//    Otherwise: already, then ", ", then ip.\nfunction addAddress(already, ip) {\n\n}\n\nconsole.log(fits(api, { host: "shop.example.com", path: "/cart" })); // false\nconsole.log(longer(shop, api));                                      // the api rule\nconsole.log(addAddress("", "203.0.113.7"));                          // 203.0.113.7\n',
+      tests: [
+        gives('t1', 'A rule fits when host and prefix fit', [['fits({ host: "shop.example.com", prefix: "/api/" }, { host: "shop.example.com", path: "/api/notes" })', true]]),
+        gives('t2', 'Another path or another host does not fit', [['fits({ host: "shop.example.com", prefix: "/api/" }, { host: "shop.example.com", path: "/cart" })', false], ['fits({ host: "shop.example.com", prefix: "/" }, { host: "blog.example.com", path: "/" })', false]]),
+        gives('t3', 'The longer prefix wins, whichever comes first', [['longer({ prefix: "/" }, { prefix: "/api/" })', { prefix: '/api/' }], ['longer({ prefix: "/api/" }, { prefix: "/" })', { prefix: '/api/' }]]),
+        gives('t4', 'The first address stands alone', [['addAddress("", "203.0.113.7")', '203.0.113.7']]),
+        gives('t5', 'A second address is added at the end', [['addAddress("198.51.100.4", "203.0.113.7")', '198.51.100.4, 203.0.113.7']]),
+      ],
+      solution: 'const shop = { host: "shop.example.com", prefix: "/", upstream: "127.0.0.1:3000" };\nconst api = { host: "shop.example.com", prefix: "/api/", upstream: "127.0.0.1:4000" };\n\nfunction fits(rule, request) {\n  return rule.host === request.host && request.path.startsWith(rule.prefix);\n}\n\nfunction longer(a, b) {\n  if (a.prefix.length > b.prefix.length) {\n    return a;\n  }\n  return b;\n}\n\nfunction addAddress(already, ip) {\n  if (already === "") {\n    return ip;\n  }\n  return already + ", " + ip;\n}\n\nconsole.log(fits(api, { host: "shop.example.com", path: "/cart" })); // false\nconsole.log(longer(shop, api));                                      // the api rule\nconsole.log(addAddress("", "203.0.113.7"));                          // 203.0.113.7\n',
+      solutionAfterAttempts: 2,
+    },
+    {
+      kind: 'code',
       id: 'proxy-route',
       title: 'Build the Front Desk',
       brief: 'Write route(request, rules): pick the upstream by host and longest prefix, and add the forwarded headers.',
@@ -1249,16 +1466,16 @@ const reverseProxy: Lesson = {
       solution: '// A small model of how a reverse proxy routes each request.\n// Real proxies such as nginx do much more. This is only the routing part.\nconst rules = [\n  { host: "shop.example.com", prefix: "/", upstream: "127.0.0.1:3000" },\n  { host: "shop.example.com", prefix: "/api/", upstream: "127.0.0.1:4000" },\n  { host: "shop.example.com", prefix: "/api/admin/", upstream: "127.0.0.1:5000" },\n  { host: "blog.example.com", prefix: "/", upstream: "127.0.0.1:8080" },\n];\n\nfunction route(request, rules) {\n  let best = null;\n  for (const rule of rules) {\n    const matches = rule.host === request.host && request.path.startsWith(rule.prefix);\n    if (matches && (best === null || rule.prefix.length > best.prefix.length)) {\n      best = rule;\n    }\n  }\n  if (best === null) {\n    return { status: 404 };\n  }\n  const forwardedFor = request.forwardedFor\n    ? request.forwardedFor + ", " + request.clientIp\n    : request.clientIp;\n  return { upstream: best.upstream, forwardedFor: forwardedFor, forwardedProto: "https" };\n}\n\nconsole.log(route({ host: "shop.example.com", path: "/api/notes", clientIp: "203.0.113.7" }, rules));\n',
       solutionAfterAttempts: 3,
       tests: [
-        { id: 't1', description: 'shop.example.com/cart goes to the main app on port 3000', assert: '(() => { const r = route({ host: "shop.example.com", path: "/cart", clientIp: "203.0.113.7" }, rules); return !!r && r.upstream === "127.0.0.1:3000"; })()' },
-        { id: 't2', description: '/api/notes goes to port 4000: /api/ is longer than /', assert: '(() => { const r = route({ host: "shop.example.com", path: "/api/notes", clientIp: "203.0.113.7" }, rules); return !!r && r.upstream === "127.0.0.1:4000"; })()' },
-        { id: 't3', description: '/api/admin/users goes to port 5000: the longest prefix wins', assert: '(() => { const r = route({ host: "shop.example.com", path: "/api/admin/users", clientIp: "203.0.113.7" }, rules); return !!r && r.upstream === "127.0.0.1:5000"; })()' },
-        { id: 't4', description: 'The longest prefix wins whatever order the rules are in', assert: '(() => { const backwards = [rules[3], rules[2], rules[1], rules[0]]; const r = route({ host: "shop.example.com", path: "/api/admin/users", clientIp: "203.0.113.7" }, backwards); const r2 = route({ host: "shop.example.com", path: "/api/notes", clientIp: "203.0.113.7" }, backwards); return !!r && !!r2 && r.upstream === "127.0.0.1:5000" && r2.upstream === "127.0.0.1:4000"; })()' },
-        { id: 't5', description: 'blog.example.com goes to port 8080, even for /api/ paths', assert: '(() => { const r = route({ host: "blog.example.com", path: "/api/x", clientIp: "203.0.113.7" }, rules); return !!r && r.upstream === "127.0.0.1:8080"; })()' },
-        { id: 't6', description: '/apiary is not under /api/, so it goes to port 3000', assert: '(() => { const r = route({ host: "shop.example.com", path: "/apiary", clientIp: "203.0.113.7" }, rules); return !!r && r.upstream === "127.0.0.1:3000"; })()' },
-        { id: 't7', description: 'In this model, an unknown host gets { status: 404 } (real nginx sends it to its default block)', assert: '(() => { const r = route({ host: "evil.example", path: "/", clientIp: "203.0.113.7" }, rules); return !!r && r.status === 404 && r.upstream === undefined; })()' },
-        { id: 't8', description: 'With no X-Forwarded-For yet, forwardedFor is the client\'s address', assert: '(() => { const r = route({ host: "shop.example.com", path: "/", clientIp: "203.0.113.7" }, rules); return !!r && r.forwardedFor === "203.0.113.7"; })()' },
-        { id: 't9', description: 'An existing X-Forwarded-For keeps its value, with the client\'s address added after ", "', assert: '(() => { const r = route({ host: "shop.example.com", path: "/", clientIp: "203.0.113.7", forwardedFor: "198.51.100.4" }, rules); return !!r && r.forwardedFor === "198.51.100.4, 203.0.113.7"; })()' },
-        { id: 't10', description: 'forwardedProto is "https"', assert: '(() => { const r = route({ host: "shop.example.com", path: "/", clientIp: "203.0.113.7" }, rules); return !!r && r.forwardedProto === "https"; })()' },
+        routed('t1', 'shop.example.com/cart goes to the main app on port 3000', '{ host: "shop.example.com", path: "/cart", clientIp: "203.0.113.7" }', 'same("upstream", r.upstream, "127.0.0.1:3000");'),
+        routed('t2', '/api/notes goes to port 4000: /api/ is longer than /', '{ host: "shop.example.com", path: "/api/notes", clientIp: "203.0.113.7" }', 'same("upstream", r.upstream, "127.0.0.1:4000");'),
+        routed('t3', '/api/admin/users goes to port 5000: the longest prefix wins', '{ host: "shop.example.com", path: "/api/admin/users", clientIp: "203.0.113.7" }', 'same("upstream", r.upstream, "127.0.0.1:5000");'),
+        routed('t4', 'The longest prefix wins whatever order the rules are in', '{ host: "shop.example.com", path: "/api/admin/users", clientIp: "203.0.113.7" }', 'same("upstream", r.upstream, "127.0.0.1:5000");', '[rules[3], rules[2], rules[1], rules[0]]'),
+        routed('t5', 'blog.example.com goes to port 8080, even for /api/ paths', '{ host: "blog.example.com", path: "/api/x", clientIp: "203.0.113.7" }', 'same("upstream", r.upstream, "127.0.0.1:8080");'),
+        routed('t6', '/apiary is not under /api/, so it goes to port 3000', '{ host: "shop.example.com", path: "/apiary", clientIp: "203.0.113.7" }', 'same("upstream", r.upstream, "127.0.0.1:3000");'),
+        routed('t7', 'In this model, an unknown host gets { status: 404 } (real nginx sends it to its default block)', '{ host: "evil.example", path: "/", clientIp: "203.0.113.7" }', 'same("The answer", r, { status: 404 });'),
+        routed('t8', 'With no X-Forwarded-For yet, forwardedFor is the client\'s address', '{ host: "shop.example.com", path: "/", clientIp: "203.0.113.7" }', 'same("forwardedFor", r.forwardedFor, "203.0.113.7");'),
+        routed('t9', 'An existing X-Forwarded-For keeps its value, with the client\'s address added after ", "', '{ host: "shop.example.com", path: "/", clientIp: "203.0.113.7", forwardedFor: "198.51.100.4" }', 'same("forwardedFor", r.forwardedFor, "198.51.100.4, 203.0.113.7");'),
+        routed('t10', 'forwardedProto is "https"', '{ host: "shop.example.com", path: "/", clientIp: "203.0.113.7" }', 'same("forwardedProto", r.forwardedProto, "https");'),
       ],
     },
     {
@@ -1357,7 +1574,7 @@ const reverseProxy: Lesson = {
 /* ================================================================== */
 
 const docker: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Explain the difference between an image and a container, and how a Dockerfile makes an image.' },
     { id: 'o2', text: 'Order the lines of a Dockerfile so that rebuilding after a code change is fast.' },
@@ -1405,10 +1622,27 @@ const docker: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'The smallest useful Dockerfile',
+      language: 'text',
+      code: 'FROM node:24-slim\nWORKDIR /app\nCOPY app.js .\nCMD ["node", "app.js"]',
+      caption: 'Four lines are enough for an app with one file and no packages. The file is called Dockerfile, with no ending.',
+    },
+    {
+      kind: 'steps',
+      heading: 'What the four lines say',
+      steps: [
+        { title: 'FROM node:24-slim', detail: 'Start from a ready-made image: a small Linux system with node 24 in it. The part after the colon is the version.' },
+        { title: 'WORKDIR /app', detail: 'Work in the folder /app inside the image. Docker makes it if it is not there.' },
+        { title: 'COPY app.js .', detail: 'Copy app.js from your computer into the image. The dot means "the folder we are in": /app.' },
+        { title: 'CMD ["node", "app.js"]', detail: 'The command to run when a container starts: `node app.js`. Each word stands in double quotes, with commas between them.' },
+      ],
+    },
+    {
+      kind: 'code',
       heading: 'A Dockerfile for a small app',
       language: 'text',
       code: '# Start from the official node image, slim variant\nFROM node:24-slim\nWORKDIR /app\n\n# 1. Copy only the package files, then install\nCOPY package.json package-lock.json ./\nRUN npm ci --omit=dev\n\n# 2. Then copy the rest of the code\nCOPY . .\n\nENV NODE_ENV=production\n# The node image comes with a normal user called node\nUSER node\nEXPOSE 3000\nCMD ["node", "app.js"]',
-      caption: 'FROM picks the base image. Each COPY and RUN adds a [[layer]]. EXPOSE only notes which port the app uses: it does not open it. CMD is the command the container runs when it starts.',
+      caption: 'COPY . . copies everything in your folder into the folder of the image. RUN does its work once, while the image is built. Each COPY and RUN adds a [[layer]]. EXPOSE only notes which port the app uses: it does not open it. CMD is the command the container runs when it starts.',
     },
     {
       kind: 'pipeline',
@@ -1492,6 +1726,34 @@ const docker: Lesson = {
     'With Docker Compose, a new teammate can start the app and its database with one command: docker compose up.',
   ],
   activities: [
+    {
+      kind: 'terminal',
+      id: 'first-dockerfile',
+      title: 'Warm-up: Your First Dockerfile',
+      brief: 'The hello app is one file, app.js. Write its Dockerfile, line by line. (This terminal has no docker, so the image is not built.)',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: one arrow starts the file: echo "FROM node:24-slim" > Dockerfile',
+        'Job 2: from now on use two arrows, or you lose the first line: echo "WORKDIR /app" >> Dockerfile',
+        'Job 3: echo "COPY app.js ." >> Dockerfile',
+        'Job 4 has double quotes in it, so put single quotes around it: echo \'CMD ["node", "app.js"]\' >> Dockerfile',
+        'Job 5: cat Dockerfile',
+      ],
+      filesystem: {
+        '/home/learner/': '',
+        '/home/learner/hello/': '',
+        '/home/learner/hello/app.js': 'console.log("Hello from a container!");\n',
+      },
+      startDirectory: '/home/learner/hello',
+      objectives: [
+        { id: 'w1', text: '1. Start a file called Dockerfile with the line FROM node:24-slim', check: 'fileContains', path: '/home/learner/hello/Dockerfile', needle: 'FROM node:24-slim\n' },
+        { id: 'w2', text: '2. Add a line that works in /app: WORKDIR /app', check: 'fileContains', path: '/home/learner/hello/Dockerfile', needle: 'FROM node:24-slim\nWORKDIR /app\n' },
+        { id: 'w3', text: '3. Add a line that copies app.js there: COPY app.js .', check: 'fileContains', path: '/home/learner/hello/Dockerfile', needle: 'WORKDIR /app\nCOPY app.js .\n' },
+        { id: 'w4', text: '4. Add the command that starts the app: CMD ["node", "app.js"]', check: 'fileContains', path: '/home/learner/hello/Dockerfile', needle: 'COPY app.js .\nCMD ["node", "app.js"]' },
+        { id: 'w5', text: '5. Read the whole file once more', check: 'ranCommand', command: 'cat', outputIncludes: 'CMD ["node", "app.js"]' },
+      ],
+    },
     {
       kind: 'order',
       id: 'dockerfile-order',

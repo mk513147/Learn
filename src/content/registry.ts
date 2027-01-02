@@ -59,6 +59,11 @@ import { archDistributedLessons } from './lessons/arch-distributed';
 import { realRequestsLessons } from './lessons/real-requests';
 import { realDataLessons } from './lessons/real-data';
 import { realOpsLessons } from './lessons/real-ops';
+import { devtoolsLookLessons } from './lessons/devtools-look';
+import { devtoolsErrorsLessons } from './lessons/devtools-errors';
+import { devtoolsPauseLessons } from './lessons/devtools-pause';
+import { devtoolsNetworkLessons } from './lessons/devtools-network';
+import { devtoolsExpertLessons } from './lessons/devtools-expert';
 import { quizGame } from './lessons/proj-quiz';
 import { portfolio } from './lessons/proj-portfolio';
 import { expenseTracker } from './lessons/proj-expenses';
@@ -110,6 +115,11 @@ const authoredLessons: Record<TopicId, Lesson> = {
   ...feResponsiveLessons,
   ...feDomLessons,
   ...feFormsLessons,
+  ...devtoolsLookLessons,
+  ...devtoolsErrorsLessons,
+  ...devtoolsPauseLessons,
+  ...devtoolsNetworkLessons,
+  ...devtoolsExpertLessons,
   ...toolsStartLessons,
   ...toolsWorkLessons,
   ...uiLookLessons,

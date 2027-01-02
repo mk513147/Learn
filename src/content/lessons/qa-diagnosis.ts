@@ -1,4 +1,5 @@
-import type { Lesson, TopicId } from '../types';
+import type { CodeTest, Lesson, TopicId } from '../types';
+import { beCheck } from './be-kit';
 
 /**
  * Lessons for: qa.edge-cases, qa.coverage, qa.logging, qa.debugging-systematic, qa.monitoring, qa.error-reporting.
@@ -19,6 +20,24 @@ import type { Lesson, TopicId } from '../types';
  *   "request" are new words in both. "Regression" is a new word in
  *   error-reporting. Sorting is explained where it is used.
  */
+
+/* Checks for the labs of this file. Each says in plain words what it found. */
+
+/** Each call (code) gives back exactly this value. */
+const gives = (id: string, description: string, ...pairs: [call: string, want: unknown][]): CodeTest =>
+  beCheck(id, description, pairs.map(([call, want]) => `gave(${JSON.stringify(call)}, ${call}, ${JSON.stringify(want)});`).join(' '));
+
+/** The learner's tests all pass for the correct version (code). */
+const passesFor = (id: string, description: string, version: string): CodeTest =>
+  beCheck(id, description, `const failed = runSuite(${version}); must(failed === 0, failed + " of your tests failed for the correct version. Is the expected answer in them right?");`);
+
+/** At least one of the learner's tests fails for a broken version (code). */
+const catches = (id: string, description: string, version: string, mistake: string): CodeTest =>
+  beCheck(id, description, `must(runSuite(${version}) > 0, "All your tests passed for a version that ${mistake}. Add a test that notices it.");`);
+
+/** The version hunt: names v1 to v<count>, broken from some version on, and a limit for the checks. */
+const findsBad = (id: string, description: string, count: number, firstBroken: number, limit?: number): CodeTest =>
+  beCheck(id, description, `const list = []; for (let i = 1; i <= ${count}; i++) list.push("v" + i); let used = 0; const got = firstBad(list, (name) => { used++; return list.indexOf(name) >= ${firstBroken - 1}; }); gave("For ${count} versions that are broken from v${firstBroken} on, firstBad", got, "v${firstBroken}"); ${limit === undefined ? '' : `must(used <= ${limit}, "It found the right version, but it used " + used + " checks. At most ${limit} are allowed.");`}`);
 
 /* ------------------------------------------------------------------ */
 /* The mini test kit used by the labs (it imitates Vitest and Jest)      */
@@ -51,7 +70,7 @@ function expect(actual) {
 /* ================================================================== */
 
 const edgeCases: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Split the possible inputs of a function into groups that should behave the same.' },
     { id: 'o2', text: 'Pick the values at, just below and just above a limit, and predict which one breaks.' },
@@ -126,11 +145,47 @@ const edgeCases: Lesson = {
       ],
     },
     {
+      kind: 'trace',
+      heading: 'Many, one, none',
+      intro: 'This function works out an average. Watch it with two numbers, with one, and with an empty list.',
+      code: 'function average(numbers) {\n  let sum = 0;\n  for (const n of numbers) sum = sum + n;\n  return sum / numbers.length;\n}\nconsole.log(average([4, 6]));\nconsole.log(average([7]));\nconsole.log(average([]));',
+      steps: [
+        { line: 6, say: 'Two numbers, the normal case.', vars: { numbers: '[4, 6]' } },
+        { line: 4, say: 'The sum is 10, and there are 2 numbers. 10 / 2 is 5.', vars: { numbers: '[4, 6]', sum: '10' } },
+        { line: 6, say: 'Right.', out: '5' },
+        { line: 7, say: 'One number. 7 / 1 is 7. Also right.', vars: { numbers: '[7]', sum: '7' }, out: '7' },
+        { line: 8, say: 'Now the empty list. The loop has nothing to do, so the sum stays 0.', vars: { numbers: '[]', sum: '0' } },
+        { line: 4, say: 'There are 0 numbers, so this is 0 / 0. That has no answer, and JavaScript gives NaN: "not a number".', vars: { numbers: '[]', sum: '0' } },
+        { line: 8, say: 'A page would now show "Average: NaN". The function needs a rule for the empty list, such as: give back 0.', out: 'NaN' },
+      ],
+    },
+    {
+      kind: 'code',
+      heading: 'Surprises from the checklist',
+      language: 'js',
+      code: 'console.log(0.1 + 0.2);               // 0.30000000000000004\nconsole.log(10 + 20);                 // 30: whole cents are exact\nconsole.log("".length, " ".length);   // 0 1: a space is not nothing\nconsole.log("Ada" === "ada");         // false: capital letters count',
+      caption: 'None of these is a mistake of JavaScript. But each one surprises code whose author did not think of it.',
+    },
+    {
       kind: 'code',
       heading: 'Tests that cover the groups and the limits',
       language: 'js',
       code: '// Rule: you can join from 18 to 65, both included.\ntest("a typical age can join", () => expect(isEligible(30)).toBe(true));\ntest("17 is one below the lower limit", () => expect(isEligible(17)).toBe(false));\ntest("18 is exactly the lower limit", () => expect(isEligible(18)).toBe(true));\ntest("65 is exactly the upper limit", () => expect(isEligible(65)).toBe(true));\ntest("66 is one above the upper limit", () => expect(isEligible(66)).toBe(false));',
       caption: 'One test per group, plus the values on each side of each limit. Each test name says which edge it checks.',
+    },
+    {
+      kind: 'code',
+      heading: 'One check, two versions of a function',
+      language: 'js',
+      code: 'function correct(age) {\n  return age >= 18;\n}\nfunction broken(age) {\n  return age > 18;      // refuses 18\n}\n\n// isAdult is an input, and this input is a function\nfunction checkLimit(isAdult) {\n  return isAdult(18) === true;\n}\n\nconsole.log(checkLimit(correct));   // true: the check passes\nconsole.log(checkLimit(broken));    // false: the check has caught the mistake',
+      caption: 'You can hand a function to another function, like any other value. Write its name without brackets. Inside `checkLimit` it is called `isAdult`. The lab uses this to run your tests against several versions.',
+    },
+    {
+      kind: 'code',
+      heading: 'Rounding up: how many buses?',
+      language: 'js',
+      code: '// A bus has 20 seats.\nconsole.log(50 / 20);              // 2.5\nconsole.log(Math.floor(50 / 20));  // 2: rounds down, and 10 people stay behind\nconsole.log(Math.ceil(50 / 20));   // 3: rounds up\nconsole.log(Math.ceil(40 / 20));   // 2: already a whole number, so it stays',
+      caption: '`Math.ceil` rounds up to the next whole number. Look at the last line: exactly 40 people is the edge case here. Code that always adds one more bus would send an empty one.',
     },
     {
       kind: 'callout',
@@ -159,6 +214,28 @@ const edgeCases: Lesson = {
     'Payment forms disable the "Pay" button after the first click, because people do double-click.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'pick-the-edges',
+      title: 'Warm-Up: On the Edge',
+      brief: 'List the values around two limits, repair an off-by-one, and take care of an empty list.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: one below min, min, max, one above max: `return [min - 1, min, max, max + 1];`.',
+        'Job 2: a height of exactly 120 may ride, so use `>=`.',
+        'Job 3: before the loop, write `if (numbers.length === 0) return 0;`.',
+      ],
+      starterCode: '// 1. A rule allows values from min to max, both included.\n//    Give back a list with the four values to test:\n//    one below min, min, max, one above max.\nfunction edgesOf(min, max) {\n  return [];\n}\n\n// 2. Repair this. The rule: you may ride from 120 cm, 120 included.\nfunction canRide(height) {\n  return height > 120;\n}\n\n// 3. Repair this. For an empty list it should give back 0.\nfunction average(numbers) {\n  let sum = 0;\n  for (const n of numbers) sum = sum + n;\n  return sum / numbers.length;\n}\n\n// Try it:\nconsole.log(edgesOf(18, 65));\nconsole.log(canRide(119), canRide(120), canRide(121));\nconsole.log(average([4, 6]), average([]));\n',
+      tests: [
+        gives('t1', 'edgesOf gives the four values around the limits', ['edgesOf(18, 65)', [17, 18, 65, 66]], ['edgesOf(1, 10)', [0, 1, 10, 11]]),
+        gives('t2', '119 cm is too small, 120 cm and 121 cm may ride', ['canRide(119)', false], ['canRide(120)', true], ['canRide(121)', true]),
+        gives('t3', 'The average of an empty list is 0', ['average([])', 0]),
+        gives('t4', 'The average still works for one number and for many', ['average([7])', 7], ['average([4, 6])', 5]),
+      ],
+      solution: 'function edgesOf(min, max) {\n  return [min - 1, min, max, max + 1];\n}\n\nfunction canRide(height) {\n  return height >= 120;\n}\n\nfunction average(numbers) {\n  if (numbers.length === 0) return 0;\n  let sum = 0;\n  for (const n of numbers) sum = sum + n;\n  return sum / numbers.length;\n}\n\nconsole.log(edgesOf(18, 65));\nconsole.log(canRide(119), canRide(120), canRide(121));\nconsole.log(average([4, 6]), average([]));\n',
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'code',
       id: 'eligible-tests',
@@ -198,11 +275,11 @@ function runSuite(isEligible) {
 console.log("failures for the correct version:", runSuite(correctIsEligible));
 `,
       tests: [
-        { id: 't1', description: 'Your tests pass for the correct version', assert: 'runSuite((age) => age >= 18 && age <= 65) === 0' },
-        { id: 't2', description: 'They catch a version that refuses 18 (age > 18)', assert: 'runSuite((age) => age > 18 && age <= 65) > 0' },
-        { id: 't3', description: 'They catch a version that lets in 17 (age >= 17)', assert: 'runSuite((age) => age >= 17 && age <= 65) > 0' },
-        { id: 't4', description: 'They catch a version that refuses 65 (age < 65)', assert: 'runSuite((age) => age >= 18 && age < 65) > 0' },
-        { id: 't5', description: 'They catch a version that lets in 66 (age <= 66)', assert: 'runSuite((age) => age >= 18 && age <= 66) > 0' },
+        passesFor('t1', 'Your tests pass for the correct version', '(age) => age >= 18 && age <= 65'),
+        catches('t2', 'They catch a version that refuses 18 (age > 18)', '(age) => age > 18 && age <= 65', 'refuses somebody who is exactly 18'),
+        catches('t3', 'They catch a version that lets in 17 (age >= 17)', '(age) => age >= 17 && age <= 65', 'lets in somebody who is 17'),
+        catches('t4', 'They catch a version that refuses 65 (age < 65)', '(age) => age >= 18 && age < 65', 'refuses somebody who is exactly 65'),
+        catches('t5', 'They catch a version that lets in 66 (age <= 66)', '(age) => age >= 18 && age <= 66', 'lets in somebody who is 66'),
       ],
       solution: `${TEST_KIT}
 // Rule: you can join from 18 to 65, both included.
@@ -252,11 +329,11 @@ console.log("failures for the correct version:", runSuite(correctIsEligible));
       ],
       buggyCode: '// How many pages are needed to show every item?\nfunction pagesNeeded(itemCount, perPage) {\n  return Math.floor(itemCount / perPage) + 1;\n}\n',
       tests: [
-        { id: 't1', description: '25 items at 10 per page need 3 pages', assert: 'pagesNeeded(25, 10) === 3' },
-        { id: 't2', description: 'Exactly 20 items at 10 per page need 2 pages, not 3', assert: 'pagesNeeded(20, 10) === 2' },
-        { id: 't3', description: 'Exactly 10 items fit on 1 page', assert: 'pagesNeeded(10, 10) === 1' },
-        { id: 't4', description: '1 item needs 1 page', assert: 'pagesNeeded(1, 10) === 1' },
-        { id: 't5', description: '0 items need 0 pages', assert: 'pagesNeeded(0, 10) === 0' },
+        gives('t1', '25 items at 10 per page need 3 pages', ['pagesNeeded(25, 10)', 3]),
+        gives('t2', 'Exactly 20 items at 10 per page need 2 pages, not 3', ['pagesNeeded(20, 10)', 2]),
+        gives('t3', 'Exactly 10 items fit on 1 page', ['pagesNeeded(10, 10)', 1]),
+        gives('t4', '1 item needs 1 page', ['pagesNeeded(1, 10)', 1]),
+        gives('t5', '0 items need 0 pages', ['pagesNeeded(0, 10)', 0]),
       ],
       rootCause: 'The code rounds down and then always adds one more page. That is right when the last page is partly full, as with 25 items.\n\nWhen the count is an exact multiple of the page size, such as 20 or 0, nothing is left over. The extra page is then empty. This is an off-by-one at a limit: the exact multiple.\n\nThe fix is to round **up**: `Math.ceil(itemCount / perPage)`. 25 / 10 = 2.5 rounds up to 3, and 20 / 10 = 2 stays 2.',
       solution: '// How many pages are needed to show every item?\nfunction pagesNeeded(itemCount, perPage) {\n  return Math.ceil(itemCount / perPage);\n}\n',
@@ -386,7 +463,7 @@ function runSuite(shipping) {
 `;
 
 const coverage: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Explain what line, statement, function and branch coverage each count.' },
     { id: 'o2', text: 'Predict the line and branch coverage of a small test.' },
@@ -444,6 +521,20 @@ const coverage: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'Where the percentage comes from',
+      language: 'js',
+      code: '// The part that ran, out of everything there is, times 100\nfunction percent(ran, total) {\n  return (ran / total) * 100;\n}\n\nconsole.log(percent(3, 3));   // 100: all 3 lines inside the function ran\nconsole.log(percent(1, 2));   // 50: 1 of the 2 branches ran',
+      caption: 'The test was the same in both lines. Only the thing we count is different.',
+    },
+    {
+      kind: 'code',
+      heading: 'How a tool knows what ran',
+      language: 'js',
+      code: 'const ran = {};\nfunction mark(branch) {\n  ran[branch] = true;       // note: somebody was here\n}\n\nfunction greet(isMember) {\n  if (isMember) {\n    mark("member");\n    return "Welcome back";\n  }\n  mark("guest");\n  return "Hello";\n}\n\ngreet(true);                 // our only test\nconsole.log(ran["member"]);  // true\nconsole.log(ran["guest"]);   // undefined: nobody went this way',
+      caption: 'Like the cleaner, the tool leaves a mark in every place it passes. A real tool adds such marks to a copy of your code. You never see them. In the lab, you can.',
+    },
+    {
       kind: 'text',
       heading: 'Branch coverage tells you more',
       body: 'The trace shows why branch coverage is the most useful number. Line coverage said 100%. Yet nobody ever checked what a non-member pays.\n\nWhen a report shows a missed branch, ask: "Which input would take that way?" Then write a test with that input.',
@@ -457,6 +548,13 @@ const coverage: Lesson = {
       kind: 'text',
       heading: 'Testing your tests: mutation testing',
       body: '[[mutation testing|Mutation testing]] checks that your tests really check things. A tool such as Stryker makes many small copies of your code, each with one change. Each copy is a [[mutant]]. For example, it turns `>=` into `>`, or `true` into `false`.\n\nThen it runs your tests against every mutant.\n\n- If a test fails, the mutant is **killed**. Good: your tests noticed the change.\n- If every test still passes, the mutant **survived**. Your tests would not notice that bug either.\n\nIt is slow, because it runs the tests once per mutant. Teams often run it only on their most important code.',
+    },
+    {
+      kind: 'code',
+      heading: 'One mutant, two tests',
+      language: 'js',
+      code: '// Free delivery from 50 up\nfunction original(total) {\n  return total >= 50;\n}\nfunction mutant(total) {\n  return total > 50;      // one small change\n}\n\n// Test A: an order of 80 is free\nconsole.log(original(80), mutant(80));   // true true: the mutant survives\n\n// Test B: an order of 50 is free\nconsole.log(original(50), mutant(50));   // true false: the mutant is killed',
+      caption: 'Test A cannot tell the two apart. Test B can, because it stands exactly on the limit. Both tests run the same line, so both give the same coverage.',
     },
     {
       kind: 'callout',
@@ -488,6 +586,28 @@ const coverage: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'ways-through',
+      title: 'Warm-Up: Every Way Through',
+      brief: 'Work out a percentage, choose inputs that reach each way through a function, and repair a test that checks nothing.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return (ran / total) * 100;`.',
+        'Job 2: for the 3, the age must be below 12, such as `ticketPrice(5, false)`. For the 6, use a grown-up student: `ticketPrice(30, true)`.',
+        'Job 3: compare the answer with the right price: `return price(5, false) === 3;`.',
+      ],
+      starterCode: '// 1. How many percent is ran out of total? percent(1, 2) gives 50.\nfunction percent(ran, total) {\n\n}\n\n// This function has three ways through. Leave it as it is.\nfunction ticketPrice(age, isStudent) {\n  if (age < 12) return 3;\n  if (isStudent) return 6;\n  return 9;\n}\n\n// 2. All three calls take the same way. Change the inputs of the first two.\nconst child = ticketPrice(30, false);     // should reach return 3\nconst student = ticketPrice(30, false);   // should reach return 6\nconst grownUp = ticketPrice(30, false);   // reaches return 9\n\n// 3. This test runs the code, but it passes for every answer.\n//    Give back true only if a child of 5 pays 3.\nfunction childTest(price) {\n  price(5, false);\n  return true;\n}\n\n// Try it:\nconsole.log(percent(1, 2));\nconsole.log(child, student, grownUp);\nconsole.log(childTest(ticketPrice));\n',
+      tests: [
+        gives('t1', 'percent works out the share', ['percent(1, 2)', 50], ['percent(4, 4)', 100], ['percent(0, 5)', 0]),
+        beCheck('t2', 'The three calls reach 3, 6 and 9', 'same("child", child, 3); same("student", student, 6); same("grownUp", grownUp, 9);'),
+        beCheck('t3', 'childTest passes for the real ticketPrice', 'gave("For the real ticketPrice, childTest", childTest(ticketPrice), true);'),
+        beCheck('t4', 'childTest fails for a version in which everybody pays 9', 'const got = childTest(() => 9); must(got !== true, "A child had to pay 9, and your test still passed."); gave("For a version in which everybody pays 9, childTest", got, false);'),
+      ],
+      solution: 'function percent(ran, total) {\n  return (ran / total) * 100;\n}\n\nfunction ticketPrice(age, isStudent) {\n  if (age < 12) return 3;\n  if (isStudent) return 6;\n  return 9;\n}\n\nconst child = ticketPrice(5, false);\nconst student = ticketPrice(30, true);\nconst grownUp = ticketPrice(30, false);\n\nfunction childTest(price) {\n  return price(5, false) === 3;\n}\n\nconsole.log(percent(1, 2));\nconsole.log(child, student, grownUp);\nconsole.log(childTest(ticketPrice));\n',
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'reach-branches',
       title: 'Reach Every Branch',
       brief: 'Your tests reach only some branches of `shippingCost`. Add tests until every branch is covered, and make each new test check its answer.',
@@ -514,10 +634,10 @@ console.log("failures:", runSuite(shippingCost));
 report();
 `,
       tests: [
-        { id: 't1', description: 'Your tests pass for the correct shippingCost', assert: 'runSuite(shippingCost) === 0' },
-        { id: 't2', description: 'Your tests reach all four branches', assert: '(runSuite(shippingCost), branches.every((b) => ran[b] === true))' },
-        { id: 't3', description: 'They catch a version where members pay 5', assert: 'runSuite((total, isMember) => (isMember ? 5 : total >= 50 ? 0 : 5)) > 0' },
-        { id: 't4', description: 'They catch a version where big orders pay 5', assert: 'runSuite((total, isMember) => (isMember ? 0 : 5)) > 0' },
+        passesFor('t1', 'Your tests pass for the correct shippingCost', 'shippingCost'),
+        beCheck('t2', 'Your tests reach all four branches', 'runSuite(shippingCost); const missed = branches.filter((b) => ran[b] !== true); must(missed.length === 0, "No test reached: " + missed.join(", ") + ".");'),
+        catches('t3', 'They catch a version where members pay 5', '(total, isMember) => (isMember ? 5 : total >= 50 ? 0 : 5)', 'lets members pay 5'),
+        catches('t4', 'They catch a version where big orders pay 5', '(total, isMember) => (isMember ? 0 : 5)', 'lets big orders pay 5'),
       ],
       solution: `${TEST_KIT}
 ${COVERAGE_MODEL}
@@ -622,7 +742,7 @@ report();
 /* ================================================================== */
 
 const logging: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Explain what a log is, and why it matters for programs you cannot watch.' },
     { id: 'o2', text: 'Choose the right level for a log line: debug, info, warn or error.' },
@@ -676,6 +796,13 @@ const logging: Lesson = {
       body: 'Each program has a **minimum level**. Lines below it are thrown away. Normally the minimum is info, so the many debug lines never appear.\n\nWhile you hunt a bug, you lower the minimum to debug for a while. Now the fine detail shows up. Many tools also have extra levels, such as trace below debug and fatal above error.',
     },
     {
+      kind: 'code',
+      heading: 'Giving each level a rank',
+      language: 'js',
+      code: 'const LEVELS = ["debug", "info", "warn", "error"];\n\nconsole.log(LEVELS.indexOf("debug"));   // 0: the first place in the list\nconsole.log(LEVELS.indexOf("error"));   // 3: the last place\nconsole.log(LEVELS.indexOf("info") < LEVELS.indexOf("warn"));   // true: 1 < 2\n\nconsole.log("info".toUpperCase());      // INFO',
+      caption: 'A computer cannot know that an error matters more than a warning. So we put the levels in order. `indexOf` says at which position a value stands, and positions can be compared. `toUpperCase` turns a text into capital letters.',
+    },
+    {
       kind: 'trace',
       heading: 'A tiny logger with a minimum level',
       intro: 'The minimum level is info. Watch which lines make it out.',
@@ -709,10 +836,32 @@ const logging: Lesson = {
       body: 'A [[structured log]] writes the details as named fields instead of a sentence. A common style is key=value. Another is [[JSON]], one object per line. Both let tools search, filter and count by field.\n\nA busy program does many things at once, so their lines get mixed together. A [[correlation id]] fixes that. Every line of one checkout carries the same id, such as `correlationId=c-81f2`. Search for it, and you see that checkout\'s whole story, in order.',
     },
     {
+      kind: 'trace',
+      heading: 'From an object to a structured line',
+      intro: 'The details arrive as an object. The program writes each one as key=value.',
+      code: 'const fields = { orderId: 42, totalCents: 1999 };\nlet line = "Order paid";\nfor (const key of Object.keys(fields)) {\n  line = line + " " + key + "=" + fields[key];\n}\nconsole.log(line);',
+      steps: [
+        { line: 1, say: 'Two details: which order, and how much.', vars: { fields: '{ orderId: 42, totalCents: 1999 }' } },
+        { line: 2, say: 'The line starts with the message.', vars: { line: '"Order paid"' } },
+        { line: 3, say: '`Object.keys(fields)` gives a list of the field names: ["orderId", "totalCents"]. The loop takes the first one.', vars: { line: '"Order paid"', key: '"orderId"' } },
+        { line: 4, say: '`fields[key]` looks up the field whose name is in `key`. Here that is 42.', vars: { line: '"Order paid orderId=42"', key: '"orderId"' } },
+        { line: 3, say: 'The second name.', vars: { line: '"Order paid orderId=42"', key: '"totalCents"' } },
+        { line: 4, say: 'It is added in the same way.', vars: { line: '"Order paid orderId=42 totalCents=1999"', key: '"totalCents"' } },
+        { line: 6, say: 'One line, and every detail has a name.', out: 'Order paid orderId=42 totalCents=1999' },
+      ],
+    },
+    {
       kind: 'callout',
       tone: 'warning',
       title: 'Never log secrets or personal data',
       body: 'Logs are kept for a long time, copied to other tools and read by many people. Never write passwords, card numbers or secret keys into them.\n\nKeep personal data, such as email addresses, out too. Log an id instead: `userId=7`, not `email=ada@example.com`. If you must show a card, show only its last four digits.',
+    },
+    {
+      kind: 'code',
+      heading: 'A list of names to hide',
+      language: 'js',
+      code: 'const HIDDEN = ["password", "cardNumber"];\n\nconsole.log(HIDDEN.includes("password"));   // true: hide its value\nconsole.log(HIDDEN.includes("orderId"));    // false: fine to write',
+      caption: '`includes` asks whether a value is in a list. A logger can ask this for every field before it writes the value. Then one forgetful line of code does not leak a password.',
     },
     {
       kind: 'summary',
@@ -738,6 +887,28 @@ const logging: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'first-log-line',
+      title: 'Warm-Up: Your First Log Line',
+      brief: 'Three small parts of a logger: write a line, decide whether to keep it, and hide a secret.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return level.toUpperCase() + " " + message;`.',
+        'Job 2: compare two positions: `return LEVELS.indexOf(level) >= LEVELS.indexOf("info");`.',
+        'Job 3: `if (HIDDEN.includes(key)) return "[hidden]";`. Below it: `return value;`.',
+      ],
+      starterCode: 'const LEVELS = ["debug", "info", "warn", "error"];\nconst HIDDEN = ["password", "cardNumber"];\n\n// 1. makeLine("info", "order 42 paid") gives back: INFO order 42 paid\nfunction makeLine(level, message) {\n\n}\n\n// 2. Keep info and everything more important. Throw debug away.\n//    Give back true (keep) or false. Compare positions in LEVELS.\nfunction isKept(level) {\n\n}\n\n// 3. Give back "[hidden]" if the name key is in HIDDEN.\n//    Otherwise give back the value.\nfunction safeValue(key, value) {\n\n}\n\n// Try it:\nconsole.log(makeLine("info", "order 42 paid"));\nconsole.log(isKept("debug"), isKept("error"));\nconsole.log(safeValue("orderId", 42), safeValue("password", "hunter2"));\n',
+      tests: [
+        gives('t1', 'makeLine writes the level in capitals, then the message', ['makeLine("info", "order 42 paid")', 'INFO order 42 paid'], ['makeLine("warn", "stock is low")', 'WARN stock is low']),
+        gives('t2', 'debug is thrown away; info, warn and error are kept', ['isKept("debug")', false], ['isKept("info")', true], ['isKept("warn")', true], ['isKept("error")', true]),
+        gives('t3', 'Secret values are hidden', ['safeValue("password", "hunter2")', '[hidden]'], ['safeValue("cardNumber", "4242")', '[hidden]']),
+        gives('t4', 'Other values stay as they are', ['safeValue("orderId", 42)', 42]),
+      ],
+      solution: 'const LEVELS = ["debug", "info", "warn", "error"];\nconst HIDDEN = ["password", "cardNumber"];\n\nfunction makeLine(level, message) {\n  return level.toUpperCase() + " " + message;\n}\n\nfunction isKept(level) {\n  return LEVELS.indexOf(level) >= LEVELS.indexOf("info");\n}\n\nfunction safeValue(key, value) {\n  if (HIDDEN.includes(key)) return "[hidden]";\n  return value;\n}\n\nconsole.log(makeLine("info", "order 42 paid"));\nconsole.log(isKept("debug"), isKept("error"));\nconsole.log(safeValue("orderId", 42), safeValue("password", "hunter2"));\n',
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'structured-logger',
       title: 'Build a Structured Logger',
       brief: 'Finish `log(level, message, fields)`. It must skip lines below the minimum level, write the fields as key=value, and hide secret fields.',
@@ -750,12 +921,12 @@ const logging: Lesson = {
       ],
       starterCode: 'const LEVELS = ["debug", "info", "warn", "error"];\nlet minLevel = "info";\nconst HIDDEN = ["password", "cardNumber"];\n\n// log("info", "Order paid", { orderId: 42 })\n// prints and gives back: level=info msg="Order paid" orderId=42\nfunction log(level, message, fields) {\n  // 1. If level ranks below minLevel, give back null and print nothing.\n  //    LEVELS.indexOf(level) gives the level\'s rank: debug 0 ... error 3.\n\n  let line = "level=" + level + \' msg="\' + message + \'"\';\n\n  // 2. Add " key=value" for every field, in order.\n  //    Object.keys(fields) gives an array of the field names.\n  // 3. If the key is in HIDDEN, write [hidden] instead of the value.\n\n  console.log(line);\n  return line;\n}\n\nlog("debug", "Basket checked", { items: 3 });\nlog("info", "Order paid", { orderId: 42, totalCents: 1999 });\nlog("info", "Signed in", { userId: 7, password: "hunter2" });\n',
       tests: [
-        { id: 't1', description: 'An info line has its fields as key=value', assert: 'log("info", "Order paid", { orderId: 42, totalCents: 1999 }) === \'level=info msg="Order paid" orderId=42 totalCents=1999\'' },
-        { id: 't2', description: 'A debug line is skipped and gives back null', assert: 'log("debug", "Basket checked", { items: 3 }) === null' },
-        { id: 't3', description: 'A warn line keeps its fields in order', assert: 'log("warn", "Low stock", { productId: 7, left: 2 }) === \'level=warn msg="Low stock" productId=7 left=2\'' },
-        { id: 't4', description: 'A password is written as [hidden]', assert: 'log("info", "Signed in", { userId: 7, password: "hunter2" }) === \'level=info msg="Signed in" userId=7 password=[hidden]\'' },
-        { id: 't5', description: 'A card number is written as [hidden]', assert: 'log("error", "Payment failed", { orderId: 43, cardNumber: "4242424242424242" }) === \'level=error msg="Payment failed" orderId=43 cardNumber=[hidden]\'' },
-        { id: 't6', description: 'With the minimum lowered to debug, debug lines appear', assert: '(minLevel = "debug", log("debug", "Basket checked", { items: 3 })) === \'level=debug msg="Basket checked" items=3\'' },
+        gives('t1', 'An info line has its fields as key=value', ['log("info", "Order paid", { orderId: 42, totalCents: 1999 })', 'level=info msg="Order paid" orderId=42 totalCents=1999']),
+        gives('t2', 'A debug line is skipped and gives back null', ['log("debug", "Basket checked", { items: 3 })', null]),
+        gives('t3', 'A warn line keeps its fields in order', ['log("warn", "Low stock", { productId: 7, left: 2 })', 'level=warn msg="Low stock" productId=7 left=2']),
+        gives('t4', 'A password is written as [hidden]', ['log("info", "Signed in", { userId: 7, password: "hunter2" })', 'level=info msg="Signed in" userId=7 password=[hidden]']),
+        gives('t5', 'A card number is written as [hidden]', ['log("error", "Payment failed", { orderId: 43, cardNumber: "4242424242424242" })', 'level=error msg="Payment failed" orderId=43 cardNumber=[hidden]']),
+        beCheck('t6', 'With the minimum lowered to debug, debug lines appear', 'const before = minLevel; minLevel = "debug"; const got = log("debug", "Basket checked", { items: 3 }); minLevel = before; gave("With minLevel \\"debug\\", a debug line", got, "level=debug msg=\\"Basket checked\\" items=3");'),
       ],
       solution: 'const LEVELS = ["debug", "info", "warn", "error"];\nlet minLevel = "info";\nconst HIDDEN = ["password", "cardNumber"];\n\nfunction log(level, message, fields) {\n  if (LEVELS.indexOf(level) < LEVELS.indexOf(minLevel)) {\n    return null;\n  }\n\n  let line = "level=" + level + \' msg="\' + message + \'"\';\n\n  const keys = Object.keys(fields);\n  for (let i = 0; i < keys.length; i++) {\n    const key = keys[i];\n    const value = HIDDEN.includes(key) ? "[hidden]" : fields[key];\n    line = line + " " + key + "=" + value;\n  }\n\n  console.log(line);\n  return line;\n}\n\nlog("debug", "Basket checked", { items: 3 });\nlog("info", "Order paid", { orderId: 42, totalCents: 1999 });\nlog("info", "Signed in", { userId: 7, password: "hunter2" });\n',
       solutionAfterAttempts: 3,
@@ -881,7 +1052,7 @@ const logging: Lesson = {
 const BROKEN = '[ false, false, false, false, false, true, true, true ]';
 
 const debuggingSystematic: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Put the steps of systematic debugging in order, from reproducing to proving the fix.' },
     { id: 'o2', text: 'Halve the search space by input, by code, by version and by time.' },
@@ -951,6 +1122,13 @@ const debuggingSystematic: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'A check that you hand over',
+      language: 'js',
+      code: '// Is this version broken? Here, v3 and v4 are.\nfunction isBroken(name) {\n  return name === "v3" || name === "v4";\n}\n\n// check is an input, and this input is a function\nfunction countBad(versions, check) {\n  let count = 0;\n  for (const name of versions) {\n    if (check(name)) count++;      // call the function we were given\n  }\n  return count;\n}\nconsole.log(countBad(["v1", "v2", "v3", "v4"], isBroken));   // 2\n\n// Getting the number out of a name:\nconsole.log("v73".slice(1));           // 73, still a text: all but the first character\nconsole.log(Number("v73".slice(1)) >= 50);   // true: now it is a number',
+      caption: 'You can hand a function to another function, like any other value. Write its name without brackets. The lab does this: your search gets a function `isBad`, and calls it to check one version.',
+    },
+    {
       kind: 'steps',
       heading: 'Four things you can halve',
       steps: [
@@ -959,6 +1137,13 @@ const debuggingSystematic: Lesson = {
         { title: 'The versions', detail: 'Teams keep a [[version history]]. If version 40 worked and version 80 is broken, check version 60. Version-control tools, which you meet later, can run this search for you.' },
         { title: 'The time', detail: 'In the logs, find the last line where everything was fine and the first line where it was not. The cause happened in between.' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'Halving the code with one print',
+      language: 'js',
+      code: 'function totalText(prices) {\n  let sum = 0;\n  for (const price of prices) sum = sum + price;\n\n  console.log("halfway:", sum);     // the check in the middle\n\n  const withDelivery = sum - 5;     // delivery costs 5\n  return "Total: " + withDelivery;\n}\nconsole.log(totalText([10, 20]));   // we expect Total: 35',
+      caption: 'It prints "halfway: 30" and then "Total: 25". 30 is right, so everything above the print is cleared. The bug is below it: the delivery is taken away instead of added.',
     },
     {
       kind: 'text',
@@ -1005,6 +1190,28 @@ const debuggingSystematic: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'one-halving',
+      title: 'Warm-Up: One Halving',
+      brief: 'Write the three small steps of a halving search. The next lab puts them into a loop.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: add the two, halve, round down: `return Math.floor((good + bad) / 2);`.',
+        'Job 2: if the middle is broken, it is the new bad: `if (midIsBad) return [good, mid];`. Below it: `return [mid, bad];`.',
+        'Job 3: they are neighbours when the difference is 1: `return bad - good === 1;`.',
+      ],
+      starterCode: '// good is a position that works. bad is a later position that is broken.\n\n// 1. Give back the position in the middle, rounded down.\n//    middle(0, 7) gives 3.\nfunction middle(good, bad) {\n\n}\n\n// 2. We checked the position mid. midIsBad is true or false.\n//    Give back the new pair as a list: [good, bad].\n//    Broken: mid is the new bad. It works: mid is the new good.\nfunction keepHalf(good, bad, mid, midIsBad) {\n\n}\n\n// 3. The search is over when good and bad are neighbours.\n//    Give back true or false.\nfunction isOver(good, bad) {\n\n}\n\n// Try it:\nconsole.log(middle(0, 7));\nconsole.log(keepHalf(0, 7, 3, false));\nconsole.log(isOver(4, 5), isOver(3, 7));\n',
+      tests: [
+        gives('t1', 'middle gives the middle position, rounded down', ['middle(0, 7)', 3], ['middle(3, 7)', 5], ['middle(0, 99)', 49]),
+        gives('t2', 'If the middle works, the break is later', ['keepHalf(0, 7, 3, false)', [3, 7]]),
+        gives('t3', 'If the middle is broken, the break is there or earlier', ['keepHalf(3, 7, 5, true)', [3, 5]]),
+        gives('t4', 'The search is over when the two are neighbours', ['isOver(4, 5)', true], ['isOver(3, 5)', false], ['isOver(3, 7)', false]),
+      ],
+      solution: 'function middle(good, bad) {\n  return Math.floor((good + bad) / 2);\n}\n\nfunction keepHalf(good, bad, mid, midIsBad) {\n  if (midIsBad) return [good, mid];\n  return [mid, bad];\n}\n\nfunction isOver(good, bad) {\n  return bad - good === 1;\n}\n\nconsole.log(middle(0, 7));\nconsole.log(keepHalf(0, 7, 3, false));\nconsole.log(isOver(4, 5), isOver(3, 7));\n',
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'first-bad-version',
       title: 'Find the First Broken Version',
       brief: 'Write `firstBad(versions, isBad)`. It must return the first broken version, using as few `isBad` checks as possible: at most 7 for 100 versions.',
@@ -1017,12 +1224,12 @@ const debuggingSystematic: Lesson = {
       ],
       starterCode: '// versions: names in order, such as ["v1", "v2", ..., "v100"].\n// The first version works. The last one is broken.\n// Once a version is broken, every later version is broken too.\n// isBad(name) checks one version. Each check is slow, so use as few as you can.\n//\n// 1. Give back the name of the first broken version.\n// 2. Use at most 7 checks for 100 versions: halve the search each time.\nfunction firstBad(versions, isBad) {\n  // This works, but it checks one version at a time.\n  for (let i = 1; i < versions.length; i++) {\n    if (isBad(versions[i])) return versions[i];\n  }\n}\n\n// Try it: 100 versions, and version 73 brought the bug.\nconst names = [];\nfor (let i = 1; i <= 100; i++) names.push("v" + i);\nlet checks = 0;\nconst found = firstBad(names, (name) => {\n  checks++;\n  return Number(name.slice(1)) >= 73;\n});\nconsole.log("first bad:", found, "checks:", checks);\n',
       tests: [
-        { id: 't1', description: '8 versions, broken from v6 → "v6"', assert: 'firstBad(["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"], (v) => Number(v.slice(1)) >= 6) === "v6"' },
-        { id: 't2', description: '100 versions, broken from v73 → "v73"', assert: 'firstBad(names, (v) => Number(v.slice(1)) >= 73) === "v73"' },
-        { id: 't3', description: 'Only the very last version is broken', assert: 'firstBad(names, (v) => v === "v100") === "v100"' },
-        { id: 't4', description: 'Broken right after the first version', assert: 'firstBad(names, (v) => v !== "v1") === "v2"' },
-        { id: 't5', description: 'At most 7 checks for 100 versions', assert: '(() => { let n = 0; const r = firstBad(names, (v) => { n++; return Number(v.slice(1)) >= 73; }); return r === "v73" && n <= 7; })()' },
-        { id: 't6', description: 'At most 10 checks for 1,000 versions', assert: '(() => { const vs = []; for (let i = 1; i <= 1000; i++) vs.push("v" + i); let n = 0; const r = firstBad(vs, (v) => { n++; return Number(v.slice(1)) >= 418; }); return r === "v418" && n <= 10; })()' },
+        findsBad('t1', '8 versions, broken from v6 → "v6"', 8, 6),
+        findsBad('t2', '100 versions, broken from v73 → "v73"', 100, 73),
+        findsBad('t3', 'Only the very last version is broken', 100, 100),
+        findsBad('t4', 'Broken right after the first version', 100, 2),
+        findsBad('t5', 'At most 7 checks for 100 versions', 100, 73, 7),
+        findsBad('t6', 'At most 10 checks for 1,000 versions', 1000, 418, 10),
       ],
       solution: '// versions: names in order. The first works, the last is broken.\nfunction firstBad(versions, isBad) {\n  let good = 0;                   // known to work\n  let bad = versions.length - 1;  // known to be broken\n  while (bad - good > 1) {\n    const mid = Math.floor((good + bad) / 2);\n    if (isBad(versions[mid])) {\n      bad = mid;    // the break is here or earlier\n    } else {\n      good = mid;   // the break is later\n    }\n  }\n  return versions[bad];\n}\n\nconst names = [];\nfor (let i = 1; i <= 100; i++) names.push("v" + i);\nlet checks = 0;\nconst found = firstBad(names, (name) => {\n  checks++;\n  return Number(name.slice(1)) >= 73;\n});\nconsole.log("first bad:", found, "checks:", checks);\n',
       solutionAfterAttempts: 3,
@@ -1052,10 +1259,10 @@ const debuggingSystematic: Lesson = {
       ],
       buggyCode: '// items: an array of { sku, priceCents, qty }\nfunction orderTotal(items) {\n  let total = 0;\n  for (let i = 0; i < items.length; i++) {\n    total = total + items[i].priceCents;\n  }\n  return total;\n}\n',
       tests: [
-        { id: 't1', description: 'One mug at 1200 → 1200', assert: 'orderTotal([{ sku: "MUG", priceCents: 1200, qty: 1 }]) === 1200' },
-        { id: 't2', description: '3 pens at 200 and 1 pad at 500 → 1100', assert: 'orderTotal([{ sku: "PEN", priceCents: 200, qty: 3 }, { sku: "PAD", priceCents: 500, qty: 1 }]) === 1100' },
-        { id: 't3', description: '4 cups at 250 → 1000', assert: 'orderTotal([{ sku: "CUP", priceCents: 250, qty: 4 }]) === 1000' },
-        { id: 't4', description: 'An empty order → 0', assert: 'orderTotal([]) === 0' },
+        gives('t1', 'One mug at 1200 → 1200', ['orderTotal([{ sku: "MUG", priceCents: 1200, qty: 1 }])', 1200]),
+        gives('t2', '3 pens at 200 and 1 pad at 500 → 1100', ['orderTotal([{ sku: "PEN", priceCents: 200, qty: 3 }, { sku: "PAD", priceCents: 500, qty: 1 }])', 1100]),
+        gives('t3', '4 cups at 250 → 1000', ['orderTotal([{ sku: "CUP", priceCents: 250, qty: 4 }])', 1000]),
+        gives('t4', 'An empty order → 0', ['orderTotal([])', 0]),
       ],
       rootCause: 'The total added each item\'s price once and ignored its quantity. For c-102 it added 200 + 500 = 700, but 3 pens cost 600, so the real total is 1100.\n\nThe logs showed the pattern. Every order with only single items was right, and every order with a quantity above 1 was low. That difference between a good story and a bad one led straight to the root cause.\n\nThe fix adds `priceCents * qty` for each item.',
       solution: '// items: an array of { sku, priceCents, qty }\nfunction orderTotal(items) {\n  let total = 0;\n  for (let i = 0; i < items.length; i++) {\n    total = total + items[i].priceCents * items[i].qty;\n  }\n  return total;\n}\n',
@@ -1174,7 +1381,7 @@ const debuggingSystematic: Lesson = {
 /* ================================================================== */
 
 const monitoring: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Explain what metrics, dashboards and alerts each do for a running system.' },
     { id: 'o2', text: 'Work out p50 and p95 from a list of times, and explain why they beat the average.' },
@@ -1226,6 +1433,13 @@ const monitoring: Lesson = {
       body: 'Say nine requests take about 100 ms and one takes 2,400 ms. The average is about 340 ms. It describes nobody: nine users were fast, and one waited ages.\n\nSo teams use [[percentile|percentiles]]. Sort all the times from fast to slow:\n\n- **p50** (the median): half the requests were this fast or faster.\n- **p95**: 95% were this fast or faster. 1 in 20 was slower.\n- **p99**: 99% were this fast or faster. 1 in 100 was slower.\n\np95 and p99 show the slow experiences that the average hides. A user who loads 20 pages will likely meet your p95 at least once.',
     },
     {
+      kind: 'code',
+      heading: 'Sorting numbers, and rounding up',
+      language: 'js',
+      code: 'const ms = [100, 40, 7];\n\n// sort() alone compares numbers as if they were text: "1" comes before "4"\nconsole.log(ms.slice().sort());                  // 100, 40, 7\n\n// with this small function, it compares them as numbers\nconsole.log(ms.slice().sort((a, b) => a - b));   // 7, 40, 100\n\nconsole.log(ms);                                 // 100, 40, 7: unchanged\nconsole.log(Math.ceil(9.5), Math.ceil(9));       // 10 9: rounds up',
+      caption: 'The function gets two numbers at a time. If `a - b` is below zero, a comes first. `sort` changes the list that you call it on. So we call it on a copy, which `slice()` makes. `Math.ceil` rounds up to a whole number.',
+    },
+    {
       kind: 'trace',
       heading: 'The average against the percentiles',
       intro: 'Ten request times, in milliseconds. One is slow. Watch what each number says.',
@@ -1257,9 +1471,30 @@ const monitoring: Lesson = {
       body: 'A 99.9% target leaves 0.1% that may go wrong. That is the [[error budget]].\n\n- Out of 1,000,000 requests in a month, 1,000 may fail or be slow.\n- Measured in time, 0.1% of 30 days is about 43 minutes.\n\nWhile budget is left, the team can release new features quickly. When it runs out, many teams slow down and spend time on reliability first.',
     },
     {
+      kind: 'code',
+      heading: 'How much budget is left?',
+      language: 'js',
+      code: 'const requests = 1000000;                  // in the last 30 days\nconst allowed = (requests * 0.1) / 100;    // 0.1% of them\nconsole.log(allowed);                      // 1000\n\nconst failed = 650;                        // went wrong so far\nconsole.log(allowed - failed);             // 350 left',
+      caption: 'The team may still lose 350 requests in these 30 days. Below zero, the SLO is missed.',
+    },
+    {
       kind: 'text',
       heading: 'Alerts that people trust',
       body: 'An alert tells a person to act. Too many alerts, and people learn to ignore them. Good alerts are:\n\n- **About what users feel**: "the error rate is above 2%", not "the processor is at 80%". A busy processor is fine if users are happy.\n- **Actionable**: the person who gets it can do something about it, ideally with written steps.\n- **Rare**: if it fires every day and nothing is wrong, fix or delete it.\n\nUrgent alerts **page** the person [[on-call]], waking them if needed. Less urgent ones open a **ticket** for working hours.',
+    },
+    {
+      kind: 'pipeline',
+      heading: 'One bad evening, step by step',
+      intro: 'Follow a problem from the first number to the lasting repair.',
+      stages: [
+        { name: 'The metric moves', detail: 'At 20:00, a new version goes out. Checkouts begin to fail.', view: '19:59  error rate 0.1%\n20:03  error rate 6.0%' },
+        { name: 'The alert waits a moment', detail: 'One bad minute can be chance. The rule says: above 2% for 5 minutes.', view: 'rule: above 2% for 5 minutes\n20:03  waiting...' },
+        { name: 'A person is called', detail: 'The five minutes are over. The alert wakes Ada, who is on-call.', view: '20:08  ALERT: 6% of checkouts fail' },
+        { name: 'The dashboard says where', detail: 'Ada looks at the graphs. Only the checkout is affected, and it began at 20:00.', view: 'sign-in   ok\nsearch    ok\ncheckout  6% errors, since 20:00' },
+        { name: 'The logs say what', detail: 'She reads the log lines of the checkout from 20:00 on. All of them name the same reason.', view: 'level=error msg="payment failed"\nreason=missing_currency' },
+        { name: 'First stop the harm', detail: 'She puts the old version back. The real repair can wait until morning.', view: '20:20  old version is back\n20:22  error rate 0.1%' },
+        { name: 'Then learn from it', detail: 'The next day, the team writes down what happened, and what will change.', view: 'change: a test for orders\nwithout a currency' },
+      ],
     },
     {
       kind: 'text',
@@ -1296,6 +1531,28 @@ const monitoring: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'three-gauges',
+      title: 'Warm-Up: Three Small Gauges',
+      brief: 'Work out an error rate and an error budget, then decide when to wake somebody up.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: the part that failed, out of all, times 100: `return (errors / requests) * 100;`.',
+        'Job 2: `const allowed = (requests * 0.1) / 100;`, then `return allowed - failed;`.',
+        'Job 3: both must be true: `return rate > 2 && minutes >= 5;`.',
+      ],
+      starterCode: '// 1. How many percent of the requests failed?\n//    errorRate(5, 100) gives 5. requests is never 0 here.\nfunction errorRate(errors, requests) {\n\n}\n\n// 2. The target is 99.9%, so 0.1% of the requests may fail.\n//    How many more may fail? budgetLeft(1000000, 650) gives 350.\nfunction budgetLeft(requests, failed) {\n\n}\n\n// 3. Wake somebody up if the rate is above 2,\n//    and it has been like that for at least 5 minutes.\nfunction shouldWake(rate, minutes) {\n\n}\n\n// Try it:\nconsole.log(errorRate(5, 100));\nconsole.log(budgetLeft(1000000, 650));\nconsole.log(shouldWake(6, 1), shouldWake(6, 5));\n',
+      tests: [
+        gives('t1', 'errorRate gives the share of failed requests in percent', ['errorRate(5, 100)', 5], ['errorRate(1, 4)', 25], ['errorRate(0, 50)', 0]),
+        gives('t2', 'budgetLeft says how many more may fail', ['budgetLeft(1000000, 650)', 350], ['budgetLeft(2000000, 2000)', 0]),
+        gives('t3', 'A high rate for 5 minutes wakes somebody up', ['shouldWake(6, 5)', true], ['shouldWake(3, 12)', true]),
+        gives('t4', 'One bad minute does not, and neither does a low rate', ['shouldWake(6, 1)', false], ['shouldWake(2, 30)', false]),
+      ],
+      solution: 'function errorRate(errors, requests) {\n  return (errors / requests) * 100;\n}\n\nfunction budgetLeft(requests, failed) {\n  const allowed = (requests * 0.1) / 100;\n  return allowed - failed;\n}\n\nfunction shouldWake(rate, minutes) {\n  return rate > 2 && minutes >= 5;\n}\n\nconsole.log(errorRate(5, 100));\nconsole.log(budgetLeft(1000000, 650));\nconsole.log(shouldWake(6, 1), shouldWake(6, 5));\n',
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'p95-slo',
       title: 'Did We Meet the SLO?',
       brief: 'Fix `percentile(values, p)` so it sorts numbers properly and leaves the input alone. Then write `meetsSlo(latencies, limitMs, targetPercent)`.',
@@ -1308,12 +1565,12 @@ const monitoring: Lesson = {
       ],
       starterCode: '// percentile([5, 40, 100, 7], 50) should give 7.\n// It uses the "nearest rank" method from the lesson.\nfunction percentile(values, p) {\n  // 1. This sort compares the numbers as text, so 100 comes before 40.\n  //    Give sort a compare function: (a, b) => a - b\n  // 2. sort also changes the caller\'s array. Sort a copy instead.\n  //    values.slice() makes a copy.\n  const sorted = values.sort();\n  const rank = Math.ceil((p / 100) * sorted.length);\n  return sorted[rank - 1];\n}\n\n// 3. meetsSlo([100, 200, 250, 280, 900], 300, 80) should give true:\n//    4 of the 5 requests (80%) took 300 ms or less.\n//    Give back true when at least targetPercent of the latencies are <= limitMs.\nfunction meetsSlo(latencies, limitMs, targetPercent) {\n  // your code here\n}\n\nconst times = [5, 40, 100, 7];\nconsole.log("p50:", percentile(times, 50));\nconsole.log("times after:", times);\nconsole.log("SLO met:", meetsSlo([100, 200, 250, 280, 900], 300, 80));\n',
       tests: [
-        { id: 't1', description: 'p50 of [5, 40, 100, 7] is 7, sorted as numbers', assert: 'percentile([5, 40, 100, 7], 50) === 7' },
-        { id: 't2', description: 'p95 of the numbers 1 to 100 is 95', assert: '(() => { const a = []; for (let i = 100; i >= 1; i--) a.push(i); return percentile(a, 95) === 95; })()' },
-        { id: 't3', description: 'percentile does not change the array it is given', assert: '(() => { const a = [30, 10, 20]; percentile(a, 50); return a[0] === 30 && a[1] === 10 && a[2] === 20; })()' },
-        { id: 't4', description: '4 of 5 within 300 ms meets an 80% target', assert: 'meetsSlo([100, 200, 250, 280, 900], 300, 80) === true' },
-        { id: 't5', description: '4 of 5 within 300 ms misses a 90% target', assert: 'meetsSlo([100, 200, 250, 280, 900], 300, 90) === false' },
-        { id: 't6', description: '999 fast out of 1,000 meets 99.9%, but 998 does not', assert: '(() => { const a = []; for (let i = 0; i < 1000; i++) a.push(i < 999 ? 120 : 5000); const b = a.slice(); b[0] = 5000; return meetsSlo(a, 300, 99.9) === true && meetsSlo(b, 300, 99.9) === false; })()' },
+        gives('t1', 'p50 of [5, 40, 100, 7] is 7, sorted as numbers', ['percentile([5, 40, 100, 7], 50)', 7]),
+        beCheck('t2', 'p95 of the numbers 1 to 100 is 95', 'const list = []; for (let i = 100; i >= 1; i--) list.push(i); gave("For the numbers 1 to 100, the p95", percentile(list, 95), 95);'),
+        beCheck('t3', 'percentile does not change the array it is given', 'const list = [30, 10, 20]; percentile(list, 50); must(alike(list, [30, 10, 20]), "The list was [30,10,20]. After the call it is " + show(list) + ".");'),
+        gives('t4', '4 of 5 within 300 ms meets an 80% target', ['meetsSlo([100, 200, 250, 280, 900], 300, 80)', true]),
+        gives('t5', '4 of 5 within 300 ms misses a 90% target', ['meetsSlo([100, 200, 250, 280, 900], 300, 90)', false]),
+        beCheck('t6', '999 fast out of 1,000 meets 99.9%, but 998 does not', 'const a = []; for (let i = 0; i < 1000; i++) a.push(i < 999 ? 120 : 5000); const b = a.slice(); b[0] = 5000; gave("With 999 of 1,000 fast and a target of 99.9, meetsSlo", meetsSlo(a, 300, 99.9), true); gave("With 998 of 1,000 fast and a target of 99.9, meetsSlo", meetsSlo(b, 300, 99.9), false);'),
       ],
       solution: 'function percentile(values, p) {\n  const sorted = values.slice().sort((a, b) => a - b);\n  const rank = Math.ceil((p / 100) * sorted.length);\n  return sorted[rank - 1];\n}\n\nfunction meetsSlo(latencies, limitMs, targetPercent) {\n  let good = 0;\n  for (let i = 0; i < latencies.length; i++) {\n    if (latencies[i] <= limitMs) good++;\n  }\n  return (good / latencies.length) * 100 >= targetPercent;\n}\n\nconst times = [5, 40, 100, 7];\nconsole.log("p50:", percentile(times, 50));\nconsole.log("times after:", times);\nconsole.log("SLO met:", meetsSlo([100, 200, 250, 280, 900], 300, 80));\n',
       solutionAfterAttempts: 3,
@@ -1416,7 +1673,7 @@ const ERROR_EVENTS = `const events = [
 `;
 
 const errorReporting: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Explain how errors that nobody caught get captured and sent, with useful context.' },
     { id: 'o2', text: 'Explain what a source map does, and why it is kept private.' },
@@ -1461,12 +1718,19 @@ const errorReporting: Lesson = {
       heading: 'Catching errors that nothing else caught',
       language: 'js',
       code: '// In the browser: the listener runs for any error nobody caught.\nwindow.addEventListener("error", (event) => {\n  sendReport(event.error);\n});\n\n// On a JavaScript server:\nprocess.on("uncaughtException", (error) => {\n  sendReport(error);\n  // The program may now be in a broken state, so let it stop and restart.\n});',
-      caption: '`sendReport` stands for the code that sends the report. Services such as Sentry give you this setup ready-made. Browsers also have an "unhandledrejection" event, for failures in code that finishes later, which you meet in later lessons.',
+      caption: '`window` is the open page in the browser, and `process` is the running program on a server. `sendReport` stands for the code that sends the report. Services such as Sentry give you this setup ready-made. Browsers also have an "unhandledrejection" event, for failures in code that finishes later, which you meet in later lessons.',
     },
     {
       kind: 'text',
       heading: 'Context: what the report needs',
       body: 'An error message alone is rarely enough. A useful report also carries:\n\n- **the stack trace**: which functions were running, newest first;\n- **the [[release]]**: which version of the app, such as 2.4.1;\n- **who**: a user **id** only, never a name, email or password;\n- **where**: the page, or the [[request]] and its correlation id;\n- **[[breadcrumbs|breadcrumbs]]**: the clicks, pages and log lines just before the error;\n- **the browser** and system it ran on.',
+    },
+    {
+      kind: 'code',
+      heading: 'Building a report',
+      language: 'js',
+      code: 'function buildReport(error, release, userId) {\n  return {\n    type: error.name,          // such as TypeError\n    message: error.message,\n    release: release,\n    userId: userId,            // an id, never a name or an email\n  };\n}\n\ntry {\n  const basket = undefined;\n  basket.price;                // this goes wrong\n} catch (error) {\n  const report = buildReport(error, "2.4.1", 7);\n  console.log(report.type);      // TypeError\n  console.log(report.release);   // 2.4.1\n}',
+      caption: 'Every error holds a `name` and a `message`. The rest is added by your app, because the error itself knows nothing about users or versions.',
     },
     {
       kind: 'text',
@@ -1519,6 +1783,13 @@ const errorReporting: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'Three tools for groups',
+      language: 'js',
+      code: 'const groups = [{ name: "cart", count: 2 }];\n\n// find: the first item that fits, or undefined\nconst group = groups.find((g) => g.name === "cart");\ngroup.count++;                         // this is the object in the list, not a copy\nconsole.log(groups[0].count);          // 3\nconsole.log(groups.find((g) => g.name === "orders"));   // undefined: a new group is needed\n\n// includes: is this user counted already?\nconst userIds = [7, 8];\nconsole.log(userIds.includes(7));      // true: do not add 7 again\n\n// sort with b - a: the biggest count first\ngroups.push({ name: "orders", count: 9 });\ngroups.sort((a, b) => b.count - a.count);\nconsole.log(groups[0].name);           // orders',
+      caption: 'In the last lesson, `a - b` put the smallest first. The other way round, `b - a` puts the biggest first. The lab needs all three tools.',
+    },
+    {
       kind: 'steps',
       heading: 'Triage: which issue first?',
       steps: [
@@ -1528,6 +1799,13 @@ const errorReporting: Lesson = {
         { title: 'How often, and growing?', detail: 'An issue that doubles every hour needs attention now.' },
         { title: 'Then close the loop', detail: 'Assign it, fix it, and mark it "resolved in" the release that holds the fix. If it comes back after that, the service flags it as a regression.' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'Cleaning a report',
+      language: 'js',
+      code: 'const SECRET = ["password", "cardNumber", "email"];\n\nfunction scrub(report) {\n  for (const key of SECRET) {\n    if (report[key] !== undefined) {\n      report[key] = "[removed]";\n    }\n  }\n  return report;\n}\n\nconst clean = scrub({ page: "/checkout", userId: 7, cardNumber: "4242" });\nconsole.log(clean.cardNumber);   // [removed]\nconsole.log(clean.userId);       // 7',
+      caption: 'The function goes through the names that must never leave, and replaces each value it finds. It runs in the browser, before the report is sent.',
     },
     {
       kind: 'callout',
@@ -1557,6 +1835,28 @@ const errorReporting: Lesson = {
     'Teams often get an alert when a new issue appears in the hour after a release, so they can roll it back quickly.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'one-good-report',
+      title: 'Warm-Up: One Good Report',
+      brief: 'Build a report, take the secrets out of it, and work out what groups it with others.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return { message: error.message, release: release, userId: userId };`.',
+        'Job 2: add one more line of the same kind: `report.cardNumber = "[removed]";`.',
+        'Job 3: the first stack line is `event.stack[0]`. Complete: `return event.type + " | " + event.stack[0];`.',
+      ],
+      starterCode: '// 1. Give back a report: an object with message (from the error),\n//    release and userId.\nfunction buildReport(error, release, userId) {\n\n}\n\n// 2. This cleans the password only. Clean the cardNumber in the same way.\nfunction scrub(report) {\n  report.password = "[removed]";\n  return report;\n}\n\n// 3. Give back the type, then " | ", then the FIRST line of the stack.\n//    event.stack is a list of texts.\nfunction fingerprint(event) {\n\n}\n\n// Try it:\nconsole.log(buildReport(new Error("Order 41 not found"), "2.4.1", 7));\nconsole.log(scrub({ page: "/pay", password: "hunter2", cardNumber: "4242" }));\nconsole.log(fingerprint({ type: "Error", stack: ["at loadOrder (orders.js:30)", "at showOrder (page.js:8)"] }));\n',
+      tests: [
+        beCheck('t1', 'The report holds the message, the release and the user id', 'gave("buildReport", buildReport(new Error("Order 41 not found"), "2.4.1", 7), { message: "Order 41 not found", release: "2.4.1", userId: 7 });'),
+        beCheck('t2', 'scrub removes the password and the card number', 'const got = scrub({ page: "/pay", password: "hunter2", cardNumber: "4242" }); must(got, "scrub gave back " + show(got) + ". Is there a return?"); must(got.cardNumber !== "4242", "The card number would still be sent: " + show(got) + "."); same("The password", got.password, "[removed]"); same("The cardNumber", got.cardNumber, "[removed]");'),
+        beCheck('t3', 'scrub leaves the page as it is', 'const got = scrub({ page: "/pay", password: "hunter2", cardNumber: "4242" }); same("The page", got.page, "/pay");'),
+        beCheck('t4', 'The fingerprint is the type and the first stack line', 'gave("fingerprint", fingerprint({ type: "Error", stack: ["at loadOrder (orders.js:30)", "at showOrder (page.js:8)"] }), "Error | at loadOrder (orders.js:30)");'),
+      ],
+      solution: 'function buildReport(error, release, userId) {\n  return { message: error.message, release: release, userId: userId };\n}\n\nfunction scrub(report) {\n  report.password = "[removed]";\n  report.cardNumber = "[removed]";\n  return report;\n}\n\nfunction fingerprint(event) {\n  return event.type + " | " + event.stack[0];\n}\n\nconsole.log(buildReport(new Error("Order 41 not found"), "2.4.1", 7));\nconsole.log(scrub({ page: "/pay", password: "hunter2", cardNumber: "4242" }));\nconsole.log(fingerprint({ type: "Error", stack: ["at loadOrder (orders.js:30)", "at showOrder (page.js:8)"] }));\n',
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'code',
       id: 'group-errors',
@@ -1594,13 +1894,13 @@ for (let i = 0; i < issues.length; i++) {
 }
 `,
       tests: [
-        { id: 't1', description: 'The fingerprint is the type and the first stack line', assert: 'fingerprint(events[2]) === "Error | at loadOrder (orders.js:30:11)"' },
-        { id: 't2', description: '"Order 41" and "Order 52" get the same fingerprint', assert: 'fingerprint(events[2]) === fingerprint(events[4])' },
-        { id: 't3', description: 'Six events make three issues', assert: 'groupErrors(events).length === 3' },
-        { id: 't4', description: 'The biggest issue comes first: the TypeError, with 3 events', assert: '(() => { const g = groupErrors(events)[0]; return g.fingerprint === "TypeError | at cartTotal (cart.js:12:18)" && g.count === 3; })()' },
-        { id: 't5', description: 'Users are counted once each: user 7 hit the TypeError twice, so 2 users', assert: 'groupErrors(events)[0].users === 2' },
-        { id: 't6', description: 'Issues are sorted by count: 3, then 2, then 1', assert: '(() => { const g = groupErrors(events); return g[0].count === 3 && g[1].count === 2 && g[2].count === 1 && g[1].users === 2 && g[2].users === 1; })()' },
-        { id: 't7', description: 'No events make no issues', assert: 'groupErrors([]).length === 0' },
+        gives('t1', 'The fingerprint is the type and the first stack line', ['fingerprint(events[2])', 'Error | at loadOrder (orders.js:30:11)']),
+        beCheck('t2', '"Order 41" and "Order 52" get the same fingerprint', 'const a = fingerprint(events[2]); const b = fingerprint(events[4]); must(a === b, "The two fingerprints are " + show(a) + " and " + show(b) + ".");'),
+        beCheck('t3', 'Six events make three issues', 'const g = groupErrors(events); must(Array.isArray(g), "groupErrors gave back " + show(g) + ", not a list."); same("The number of issues", g.length, 3);'),
+        beCheck('t4', 'The biggest issue comes first: the TypeError, with 3 events', 'const g = groupErrors(events)[0]; must(g, "There are no issues in the list yet."); same("The fingerprint of the first issue", g.fingerprint, "TypeError | at cartTotal (cart.js:12:18)"); same("Its count", g.count, 3);'),
+        beCheck('t5', 'Users are counted once each: user 7 hit the TypeError twice, so 2 users', 'const g = groupErrors(events)[0]; must(g, "There are no issues in the list yet."); same("users of the first issue", g.users, 2);'),
+        beCheck('t6', 'Issues are sorted by count: 3, then 2, then 1', 'const g = groupErrors(events); same("The list of counts", g.map((x) => x.count), [3, 2, 1]); same("The list of users", g.map((x) => x.users), [2, 2, 1]);'),
+        beCheck('t7', 'No events make no issues', 'gave("For an empty list, groupErrors", groupErrors([]), []);'),
       ],
       solution: `${ERROR_EVENTS}
 function fingerprint(event) {

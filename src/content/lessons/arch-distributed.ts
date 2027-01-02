@@ -1,4 +1,5 @@
-import type { Lesson, TopicId } from '../types';
+import type { CodeTest, Lesson, TopicId } from '../types';
+import { beCheck } from './be-kit';
 
 /**
  * Lessons for: arch.fault-tolerance, arch.event-driven, arch.distributed, arch.consistency, arch.trade-offs.
@@ -21,12 +22,26 @@ import type { Lesson, TopicId } from '../types';
  *   caching or event-driven words.
  */
 
+/* Checks for the labs of this file. Each says in plain words what it found. */
+
+/** Each call (code) gives back exactly this value. */
+const gives = (id: string, description: string, ...pairs: [call: string, want: unknown][]): CodeTest =>
+  beCheck(id, description, pairs.map(([call, want]) => `gave(${JSON.stringify(call)}, ${call}, ${JSON.stringify(want)});`).join(' '));
+
+/** The circuit breaker: set(state, failures, openedAt), the services up and down, and ends(state, failures). */
+const breakerCheck = (id: string, description: string, body: string): CodeTest =>
+  beCheck(id, description, `let calls = 0; const up = () => { calls = calls + 1; return true; }; const down = () => { calls = calls + 1; return false; }; const set = (state, failures, openedAt) => { breaker.state = state; breaker.failures = failures; breaker.openedAt = openedAt; }; const ends = (state, failures) => { same("The state", breaker.state, state); if (failures !== undefined) same("The number of failures", breaker.failures, failures); }; ${body}`);
+
+/** fetchStock with a service that answers by the number of the try. A service that is down works after 1000 tries, so that an endless loop stops. */
+const stockCheck = (id: string, description: string, body: string): CodeTest =>
+  beCheck(id, description, `const run = (service, chance = 1) => { const waits = []; let calls = 0; const r = fetchStock(() => { calls = calls + 1; return service(calls); }, (ms) => waits.push(ms), () => chance); must(r !== null && typeof r === "object", "fetchStock gave back " + show(r) + ". It should be an object with ok and tries."); return { r, waits, calls }; }; const down = (n) => n > 1000; const waited = (waits, want) => { const got = waits.slice(0, 6).join(", "); must(got === want, "The waits are: " + (got || "none at all") + ". They should be: " + want + "."); }; ${body}`);
+
 /* ================================================================== */
 /* arch.fault-tolerance                                                 */
 /* ================================================================== */
 
 const faultTolerance: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain why every network call needs a timeout, and what happens without one.' },
     { id: 'o2', text: 'Predict the waits of a retry loop with exponential backoff, and say when a retry is safe.' },
@@ -73,6 +88,17 @@ const faultTolerance: Lesson = {
       body: 'A [[timeout]] is a time limit on a call. Many network clients wait a very long time by default, and some never give up at all.\n\nPicture a product page that calls a slow reviews service with no timeout. Each visitor\'s request waits. New visitors arrive and wait too. Soon the server has no room left, and even pages that never needed reviews stop loading.\n\nChoose the limit from how long the call normally takes. If it usually answers in 50 ms, a limit of a second or two is plenty.',
     },
     {
+      kind: 'pipeline',
+      heading: 'How a server fills up with waiting requests',
+      intro: 'This server can hold 100 requests at once: it has 100 places. Every second, 20 visitors open a product page.',
+      stages: [
+        { name: 'All is well', detail: 'The reviews service answers in 50 ms. Each request is done almost at once, and its place is free again.', view: 'places in use:    1 of 100' },
+        { name: 'Reviews hang', detail: 'The reviews service stops answering. Nobody set a time limit, so every request waits. Each second adds 20 more.', view: 'after 1 second:  20 of 100\nafter 3 seconds: 60 of 100' },
+        { name: 'Full', detail: 'After 5 seconds, every place is taken by a request that only waits. A visitor opens the contact page, which needs no reviews. There is no place for it either.', view: 'after 5 seconds: 100 of 100\ncontact page → no free place' },
+        { name: 'With a limit of 1 second', detail: 'Now each request gives up on the reviews after 1 second and shows the page without them. Places become free as fast as they fill up.', view: 'places in use:   20 of 100\ncontact page → answered' },
+      ],
+    },
+    {
       kind: 'text',
       heading: 'Rule 2: retry carefully',
       body: 'Many failures are [[transient failure|transient]]: a busy moment, or one lost packet. Trying again often works. But retries have rules:\n\n- **Only retry what is safe to repeat.** GET, PUT and DELETE are [[idempotency|idempotent]]: twice has the same effect as once. A POST that charges a card may charge it twice.\n- **Wait longer each time.** With [[exponential backoff]], the wait doubles after each failure, up to a cap.\n- **Add [[jitter]].** Make each wait partly random, so a thousand clients that failed together do not all come back together.\n- **Stop.** Give up after a few tries, such as 3 or 4, and report the failure.',
@@ -102,6 +128,24 @@ const faultTolerance: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'A cap, and a little luck',
+      language: 'js',
+      code: `// The cap: Math.min gives back the smaller of two numbers
+console.log(Math.min(800, 1000));    // 800: still below the cap
+console.log(Math.min(1600, 1000));   // 1000: the cap wins
+
+// Jitter: Math.random() gives a number from 0 up to, but never quite, 1
+const backoff = 400;
+const wait = Math.random() * backoff;
+console.log(wait < 400);             // true: somewhere between 0 and 400
+
+// Handy for showing a list: join makes one text out of it
+const waits = [100, 200, 400];
+console.log(waits.join(" "));        // 100 200 400`,
+      caption: 'Without a cap, the tenth wait would be 51 seconds. Jitter gives every caller a different wait, because everybody draws a different random number.',
+    },
+    {
       kind: 'text',
       heading: 'When retries make things worse',
       body: 'Retries multiply. Say a page calls service A, A calls B, and B calls C. Each one tries up to 3 times. If C is down, one click causes 3 × 3 × 3 = 27 calls to C.\n\nMultiply that by every visitor, and you get a [[retry storm]]. C was struggling. Now it gets far more calls than usual, and cannot recover.\n\nTwo habits help. Retry in one place only, usually the layer closest to the caller. And give each caller a [[retry budget]]: retries may only add a small share of extra calls, such as 10%.',
@@ -118,15 +162,44 @@ const faultTolerance: Lesson = {
       stages: [
         { name: 'Closed', detail: 'Everything is fine. Calls go through, and each success resets the failure count to 0.', view: 'state: closed\nfailures in a row: 0\ncall → stock service → ok' },
         { name: 'Failures add up', detail: 'The stock service starts failing. The breaker still lets calls through, but counts each failure.', view: 'state: closed\nfailures in a row: 3  ← limit reached' },
-        { name: 'Open', detail: 'The breaker opens. For 30 seconds every call fails at once, in microseconds, and the stock service gets a rest.', view: 'state: open (until second 30)\ncall → rejected at once\nstock service: not called' },
+        { name: 'Open', detail: 'The breaker opens. For 30 seconds every call fails at once, without any waiting, and the stock service gets a rest.', view: 'state: open (until second 30)\ncall → rejected at once\nstock service: not called' },
         { name: 'Half-open', detail: 'The 30 seconds are up. One trial call is let through to test the service.', view: 'state: half-open\ntrial call → stock service → ?' },
         { name: 'Closed again', detail: 'The trial worked, so the breaker closes and the count starts again at 0. Had it failed, the breaker would open for another 30 seconds.', view: 'state: closed\nfailures in a row: 0' },
       ],
     },
     {
+      kind: 'code',
+      heading: 'Is the rest over?',
+      language: 'js',
+      code: `// The breaker remembers three things. It opened at second 100.
+const breaker = { state: "open", failures: 3, openedAt: 100 };
+
+// How many seconds have passed since then? Is that fewer than 30?
+console.log(110 - breaker.openedAt < 30);   // true: only 10 seconds, keep resting
+console.log(129 - breaker.openedAt < 30);   // true: 29 seconds, still resting
+console.log(130 - breaker.openedAt < 30);   // false: time for one trial call`,
+      caption: 'Nobody has to wake the breaker up. It does this sum each time a call arrives. The first call after the rest becomes the trial.',
+    },
+    {
       kind: 'text',
       heading: 'Rule 4: contain the damage, and carry on',
       body: '- **[[bulkhead|Bulkheads]].** Ships are split into sealed sections, so one leak cannot sink them. Give each dependency its own limited pool of connections. When the reviews service hangs, it fills its own pool, and checkout still has room.\n- **[[graceful degradation|Graceful degradation]].** When a part fails, show what you can. A shop page can show the product without its reviews. A news page can show an older saved copy of the headlines, with a note.\n- **[[load shedding|Load shedding]].** When a server is overloaded, it can answer some requests at once with 503 Service Unavailable. Serving 80% of visitors well beats serving everyone badly.',
+    },
+    {
+      kind: 'code',
+      heading: 'A page that carries on with less',
+      language: 'js',
+      code: `// reviews is a list, or null when the reviews service gave no answer in time
+function reviewBox(reviews) {
+  if (reviews === null) {
+    return "Reviews are not available right now.";
+  }
+  return reviews.length + " reviews";
+}
+
+console.log(reviewBox(["Great mug", "Too small"]));   // 2 reviews
+console.log(reviewBox(null));                         // Reviews are not available right now.`,
+      caption: 'This second answer is called a fallback: what you show when the real thing is missing. The price and the "Buy" button are still on the page.',
     },
     {
       kind: 'callout',
@@ -158,6 +231,81 @@ const faultTolerance: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'careful-caller',
+      title: 'Warm-Up: The Careful Caller',
+      brief: 'Four small functions. Each one answers a question that a careful caller asks.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: double it first, then take the smaller number: `return Math.min(wait * 2, cap);`.',
+        'Job 2: only one of the four methods is not safe to repeat: `return method !== "POST";`.',
+        'Job 3: start with `if (recommendations === null) { return "Popular: mug, lamp"; }`.',
+        'Job 4: work out how many seconds have passed, and compare: `return now - openedAt < 30;`.',
+      ],
+      starterCode: `// 1. The next wait is twice as long, but never longer than the cap.
+function nextWait(wait, cap) {
+  return wait;
+}
+
+// 2. Is this method safe to repeat? Give back true for "GET", "PUT"
+//    and "DELETE", and false for "POST".
+function safeToRepeat(method) {
+  return true;
+}
+
+// 3. recommendations is a text, or null when that service is down.
+//    For null, give back the fallback: "Popular: mug, lamp"
+function recommendationBox(recommendations) {
+  return recommendations;
+}
+
+// 4. A circuit breaker opened at second openedAt, and rests for 30 seconds.
+//    Is it still resting at second now? Give back true or false.
+function stillResting(openedAt, now) {
+  return false;
+}
+
+// Try it:
+console.log(nextWait(100, 1000), nextWait(800, 1000));
+console.log(safeToRepeat("GET"), safeToRepeat("POST"));
+console.log(recommendationBox(null));
+console.log(stillResting(100, 110), stillResting(100, 130));
+`,
+      tests: [
+        gives('t1', 'The next wait is twice as long', ['nextWait(100, 1000)', 200], ['nextWait(400, 1000)', 800]),
+        gives('t2', 'The next wait never goes above the cap', ['nextWait(800, 1000)', 1000], ['nextWait(1000, 1000)', 1000]),
+        gives('t3', 'GET, PUT and DELETE are safe to repeat, and POST is not', ['safeToRepeat("GET")', true], ['safeToRepeat("PUT")', true], ['safeToRepeat("DELETE")', true], ['safeToRepeat("POST")', false]),
+        gives('t4', 'When the service is down, the box shows the fallback', ['recommendationBox(null)', 'Popular: mug, lamp'], ['recommendationBox("For you: teapot")', 'For you: teapot']),
+        gives('t5', 'The breaker rests for 30 seconds, and not one second more', ['stillResting(100, 110)', true], ['stillResting(100, 129)', true], ['stillResting(100, 130)', false]),
+      ],
+      solution: `function nextWait(wait, cap) {
+  return Math.min(wait * 2, cap);
+}
+
+function safeToRepeat(method) {
+  return method !== "POST";
+}
+
+function recommendationBox(recommendations) {
+  if (recommendations === null) {
+    return "Popular: mug, lamp";
+  }
+  return recommendations;
+}
+
+function stillResting(openedAt, now) {
+  return now - openedAt < 30;
+}
+
+console.log(nextWait(100, 1000), nextWait(800, 1000));
+console.log(safeToRepeat("GET"), safeToRepeat("POST"));
+console.log(recommendationBox(null));
+console.log(stillResting(100, 110), stillResting(100, 130));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'breaker-lab',
       title: 'Build a Circuit Breaker',
       brief: 'Finish `callThrough`, so the breaker opens after 3 failures in a row, rejects calls for 30 seconds, then lets one trial call through.',
@@ -171,13 +319,13 @@ const faultTolerance: Lesson = {
       ],
       starterCode: '// A small model of a circuit breaker. Real breakers wrap network calls.\n// Here a "service" is a function that gives back true (it worked) or false (it failed).\n// The time is passed in as a number of seconds, so the tests can control the clock.\nconst FAILURE_LIMIT = 3;  // failures in a row that open the breaker\nconst OPEN_SECONDS = 30;  // how long it stays open before a trial call\n\nconst breaker = { state: "closed", failures: 0, openedAt: 0 };\n\n// callThrough(now, service) gives back "ok", "failed" or "rejected".\n// 1. If the state is "open" and fewer than OPEN_SECONDS have passed since\n//    openedAt, give back "rejected" WITHOUT calling service.\n// 2. If the state is "open" and the wait is over, set it to "half-open".\n// 3. Call service(). If it gives back true: state "closed", failures 0,\n//    and give back "ok".\n// 4. If it gives back false: add 1 to failures. If the state is "half-open",\n//    or failures has reached FAILURE_LIMIT, set the state to "open" and\n//    openedAt to now. Give back "failed".\nfunction callThrough(now, service) {\n  const worked = service();\n  if (worked) {\n    return "ok";\n  }\n  return "failed";\n}\n\n// Try it out. These services count how often they are called.\nlet downCalls = 0;\nfunction downService() {\n  downCalls = downCalls + 1;\n  return false;\n}\nconsole.log(callThrough(0, downService), callThrough(1, downService), callThrough(2, downService));\nconsole.log("state:", breaker.state, "calls:", downCalls);\nconsole.log(callThrough(5, downService), "calls:", downCalls);\n',
       tests: [
-        { id: 't1', description: 'A working service gives back "ok" and the breaker stays closed', assert: '(() => { breaker.state = "closed"; breaker.failures = 0; const r = callThrough(100, () => true); return r === "ok" && breaker.state === "closed" && breaker.failures === 0; })()' },
-        { id: 't2', description: 'Three failures in a row open the breaker', assert: '(() => { breaker.state = "closed"; breaker.failures = 0; callThrough(100, () => false); callThrough(101, () => false); const r = callThrough(102, () => false); return r === "failed" && breaker.state === "open" && breaker.openedAt === 102; })()' },
-        { id: 't3', description: 'Two failures are not enough to open it', assert: '(() => { breaker.state = "closed"; breaker.failures = 0; callThrough(100, () => false); callThrough(101, () => false); return breaker.state === "closed" && breaker.failures === 2; })()' },
-        { id: 't4', description: 'While open, calls are rejected without calling the service', assert: '(() => { breaker.state = "open"; breaker.failures = 3; breaker.openedAt = 100; let calls = 0; const r = callThrough(110, () => { calls = calls + 1; return true; }); return r === "rejected" && calls === 0 && breaker.state === "open"; })()' },
-        { id: 't5', description: 'After 30 seconds, a trial call that works closes the breaker', assert: '(() => { breaker.state = "open"; breaker.failures = 3; breaker.openedAt = 100; let calls = 0; const r = callThrough(130, () => { calls = calls + 1; return true; }); return r === "ok" && calls === 1 && breaker.state === "closed" && breaker.failures === 0; })()' },
-        { id: 't6', description: 'A trial call that fails opens the breaker again, with a new openedAt', assert: '(() => { breaker.state = "open"; breaker.failures = 3; breaker.openedAt = 100; const r = callThrough(140, () => false); return r === "failed" && breaker.state === "open" && breaker.openedAt === 140; })()' },
-        { id: 't7', description: 'A success in between resets the count of failures in a row', assert: '(() => { breaker.state = "closed"; breaker.failures = 0; callThrough(100, () => false); callThrough(101, () => false); callThrough(102, () => true); callThrough(103, () => false); callThrough(104, () => false); return breaker.state === "closed" && breaker.failures === 2; })()' },
+        breakerCheck('t1', 'A working service gives back "ok" and the breaker stays closed', 'set("closed", 0, 0); gave("A call to a working service", callThrough(100, up), "ok"); ends("closed", 0);'),
+        breakerCheck('t2', 'Three failures in a row open the breaker', 'set("closed", 0, 0); callThrough(100, down); callThrough(101, down); gave("The third call, to a service that is down,", callThrough(102, down), "failed"); must(breaker.state === "open", "After 3 failures in a row, the state is " + show(breaker.state) + ". It should be \\"open\\"."); same("The breaker opened at second 102, but openedAt", breaker.openedAt, 102);'),
+        breakerCheck('t3', 'Two failures are not enough to open it', 'set("closed", 0, 0); callThrough(100, down); callThrough(101, down); ends("closed", 2);'),
+        breakerCheck('t4', 'While open, calls are rejected without calling the service', 'set("open", 3, 100); const got = callThrough(110, up); must(calls === 0, "The breaker was open for only 10 seconds, but the service was called."); gave("A call after 10 seconds", got, "rejected"); ends("open");'),
+        breakerCheck('t5', 'After 30 seconds, a trial call that works closes the breaker', 'set("open", 3, 100); const got = callThrough(130, up); must(calls === 1, "The trial call should reach the service once. It was called " + calls + " times."); gave("The trial call", got, "ok"); ends("closed", 0);'),
+        breakerCheck('t6', 'A trial call that fails opens the breaker again, with a new openedAt', 'set("open", 3, 100); gave("The trial call", callThrough(140, down), "failed"); ends("open"); same("The trial failed at second 140, but openedAt", breaker.openedAt, 140);'),
+        breakerCheck('t7', 'A success in between resets the count of failures in a row', 'set("closed", 0, 0); callThrough(100, down); callThrough(101, down); callThrough(102, up); callThrough(103, down); callThrough(104, down); ends("closed", 2);'),
       ],
       solution: '// A small model of a circuit breaker. Real breakers wrap network calls.\n// Here a "service" is a function that gives back true (it worked) or false (it failed).\n// The time is passed in as a number of seconds, so the tests can control the clock.\nconst FAILURE_LIMIT = 3;  // failures in a row that open the breaker\nconst OPEN_SECONDS = 30;  // how long it stays open before a trial call\n\nconst breaker = { state: "closed", failures: 0, openedAt: 0 };\n\nfunction callThrough(now, service) {\n  // 1. Open, and still cooling down: fail at once\n  if (breaker.state === "open" && now - breaker.openedAt < OPEN_SECONDS) {\n    return "rejected";\n  }\n  // 2. Open, but the wait is over: this call is the trial\n  if (breaker.state === "open") {\n    breaker.state = "half-open";\n  }\n  // 3. Make the call\n  const worked = service();\n  if (worked) {\n    breaker.state = "closed";\n    breaker.failures = 0;\n    return "ok";\n  }\n  // 4. It failed\n  breaker.failures = breaker.failures + 1;\n  if (breaker.state === "half-open" || breaker.failures >= FAILURE_LIMIT) {\n    breaker.state = "open";\n    breaker.openedAt = now;\n  }\n  return "failed";\n}\n\n// Try it out. These services count how often they are called.\nlet downCalls = 0;\nfunction downService() {\n  downCalls = downCalls + 1;\n  return false;\n}\nconsole.log(callThrough(0, downService), callThrough(1, downService), callThrough(2, downService));\nconsole.log("state:", breaker.state, "calls:", downCalls);\nconsole.log(callThrough(5, downService), "calls:", downCalls);\n',
       solutionAfterAttempts: 3,
@@ -208,11 +356,11 @@ const faultTolerance: Lesson = {
       ],
       buggyCode: '// A model of the shop\'s stock lookup.\n// callService() gives back true or false; wait(ms) records a pause;\n// random() gives a number from 0 up to 1.\nconst MAX_TRIES = 4;\nconst BASE_MS = 100;\nconst CAP_MS = 1000;\n\nfunction fetchStock(callService, wait, random) {\n  let tries = 0;\n  while (tries < 10000) {\n    tries = tries + 1;\n    if (callService()) {\n      return { ok: true, tries: tries };\n    }\n    // try again straight away\n  }\n  return { ok: false, tries: tries };\n}\n',
       tests: [
-        { id: 't1', description: 'A service that works at once: 1 try, no waits', assert: '(() => { const waits = []; const r = fetchStock(() => true, (ms) => waits.push(ms), () => 1); return r.ok === true && r.tries === 1 && waits.length === 0; })()' },
-        { id: 't2', description: 'A service that is down: gives up after 4 tries, with ok false', assert: '(() => { let calls = 0; const r = fetchStock(() => { calls = calls + 1; return calls > 1000; }, () => {}, () => 1); return r.ok === false && r.tries === 4 && calls === 4; })()' },
-        { id: 't3', description: 'The waits between 4 failed tries double: 100, 200, 400 ms', assert: '(() => { const waits = []; fetchStock(() => false, (ms) => waits.push(ms), () => 1); return waits.join(",") === "100,200,400"; })()' },
-        { id: 't4', description: 'Jitter: each wait is random() times the backoff', assert: '(() => { const waits = []; fetchStock(() => false, (ms) => waits.push(ms), () => 0.5); return waits.join(",") === "50,100,200"; })()' },
-        { id: 't5', description: 'Fails twice, then works: 3 tries and 2 waits', assert: '(() => { let calls = 0; const waits = []; const r = fetchStock(() => { calls = calls + 1; return calls === 3; }, (ms) => waits.push(ms), () => 1); return r.ok === true && r.tries === 3 && waits.join(",") === "100,200"; })()' },
+        stockCheck('t1', 'A service that works at once: 1 try, no waits', 'const { r, waits } = run(() => true); same("ok", r.ok, true); same("tries", r.tries, 1); must(waits.length === 0, "It waited, although the first try worked.");'),
+        stockCheck('t2', 'A service that is down: gives up after 4 tries, with ok false', 'const { r, calls } = run(down); must(calls <= 4, "The service is down, and it was called " + calls + " times. It should be 4."); same("The number of calls", calls, 4); same("ok", r.ok, false); same("tries", r.tries, 4);'),
+        stockCheck('t3', 'The waits between 4 failed tries double: 100, 200, 400 ms', 'waited(run(down).waits, "100, 200, 400");'),
+        stockCheck('t4', 'Jitter: each wait is random() times the backoff', 'waited(run(down, 0.5).waits, "50, 100, 200");'),
+        stockCheck('t5', 'Fails twice, then works: 3 tries and 2 waits', 'const { r, waits } = run((n) => n === 3); same("ok", r.ok, true); same("tries", r.tries, 3); waited(waits, "100, 200");'),
       ],
       rootCause: 'The loop had **no limit, no wait and no jitter**. When the stock service paused, every shop server called it again within a millisecond, thousands of times a second. That flood kept the service from recovering, so a 2-second blip became a 9-minute outage.\n\nThe fix stops after 4 tries and waits between them. The wait doubles from 100 ms and never goes above 1000 ms. Multiplying by `random()` spreads the servers\' retries out, so they do not all arrive together.',
       solution: '// A model of the shop\'s stock lookup.\n// callService() gives back true or false; wait(ms) records a pause;\n// random() gives a number from 0 up to 1.\nconst MAX_TRIES = 4;\nconst BASE_MS = 100;\nconst CAP_MS = 1000;\n\nfunction fetchStock(callService, wait, random) {\n  let backoff = BASE_MS;\n  for (let tries = 1; tries <= MAX_TRIES; tries++) {\n    if (callService()) {\n      return { ok: true, tries: tries };\n    }\n    if (tries < MAX_TRIES) {\n      wait(random() * backoff);                 // jitter: a random part of the backoff\n      backoff = Math.min(backoff * 2, CAP_MS);  // double, up to the cap\n    }\n  }\n  return { ok: false, tries: MAX_TRIES };\n}\n',
@@ -302,7 +450,7 @@ const faultTolerance: Lesson = {
 /* ================================================================== */
 
 const eventDriven: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Tell an event from a command, and name events as facts in the past tense.' },
     { id: 'o2', text: 'Explain how publishing an event lets new subscribers react without changing the producer.' },
@@ -345,6 +493,18 @@ const eventDriven: Lesson = {
       body: 'There are two kinds of message, and their names tell them apart.\n\n- A **[[command]]** asks one receiver to do something: `ReserveStock`, `SendEmail`. The sender knows who should act, and cares that it happens.\n- An **[[event]]** states a fact that is already true: `OrderPlaced`, `PaymentFailed`. It is named in the past tense. It cannot be refused, because it already happened.\n\nIn an **[[event-driven architecture]]**, parts of a system talk mainly through events. The [[producer]] [[publish|publishes]] an event and carries on. It does not know who listens.',
     },
     {
+      kind: 'code',
+      heading: 'Without events: the order code must know everybody',
+      language: 'js',
+      code: `function placeOrder(order) {
+  saveOrder(order);
+  reserveStock(order);        // the stock team
+  sendConfirmation(order);    // the email team
+  addLoyaltyPoints(order);    // the marketing team
+}`,
+      caption: 'This works. But each new wish of another team changes this function. And if the emails are slow, or break, placing an order is slow, or breaks.',
+    },
+    {
       kind: 'text',
       heading: 'Many subscribers, one producer',
       body: 'An **[[event bus]]** sits between producers and subscribers. Often it is a message broker, such as the ones you met with queues.\n\nThere is one big difference from a job queue. In a job queue, one worker takes each job. With events, **every** [[subscriber]] gets its own copy.\n\nThis gives you [[loose coupling]]. Want to add loyalty points when an order is placed? Add a new subscriber. The order code does not change at all.',
@@ -378,9 +538,47 @@ const eventDriven: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'Inside a bus: one list for each type',
+      language: 'js',
+      code: `const readers = {};                          // magazine → list of its readers
+
+// Ada wants the garden magazine. It has no list yet, so make one first.
+if (!readers["garden"]) {
+  readers["garden"] = [];
+}
+readers["garden"].push("Ada");
+console.log(readers["garden"].length);       // 1
+
+// Nobody reads the car magazine, so there is no list. || [] gives an empty one instead.
+const list = readers["cars"] || [];
+console.log(list.length);                    // 0: a loop over it does nothing`,
+      caption: 'An event bus keeps such an object. The names are event types, and the lists hold functions instead of readers. To publish an event, the bus finds the list for its type and calls each function in it.',
+    },
+    {
+      kind: 'code',
+      heading: 'One subscriber fails, the others still run',
+      language: 'js',
+      code: `const subscribers = [
+  () => { throw new Error("the stock list is missing"); },
+  () => { console.log("email sent"); },
+];
+
+for (const fn of subscribers) {
+  try {
+    fn();                                    // call this subscriber
+  } catch (error) {
+    console.log("failed:", error.message);   // note it, and go on with the next one
+  }
+}
+// failed: the stock list is missing
+// email sent`,
+      caption: 'The `try` stands inside the loop, around one call. If it stood around the whole loop, the first error would end the loop, and no email would be sent.',
+    },
+    {
       kind: 'text',
       heading: 'Three ways to use events',
-      body: '- **[[event notification|Event notification]].** The event is small: "order 42 was placed". A subscriber that needs more asks the order code for the details. Simple, but it adds calls back to the producer.\n- **[[event-carried state transfer|Event-carried state transfer]].** The event carries everything: the items, the prices, the address. Subscribers keep their own copy, so they never need to ask. Their copy may be a little behind, though.\n- **[[event sourcing|Event sourcing]].** The events themselves are the record. The events themselves are the main record. Any "current balance" is worked out by replaying every event in order, and can always be rebuilt that way. Real systems usually also keep a saved copy of the result, so they do not replay everything on each read. You get a full history, but the design is harder to change.',
+      body: '- **[[event notification|Event notification]].** The event is small: "order 42 was placed". A subscriber that needs more asks the order code for the details. Simple, but it adds calls back to the producer.\n- **[[event-carried state transfer|Event-carried state transfer]].** The event carries everything: the items, the prices, the address. Subscribers keep their own copy, so they never need to ask. Their copy may be a little behind, though.\n- **[[event sourcing|Event sourcing]].** The events themselves are the main record. Any "current balance" is worked out by replaying every event in order, and can always be rebuilt that way. Real systems usually also keep a saved copy of the result, so they do not replay everything on each read. You get a full history, but the design is harder to change.',
     },
     {
       kind: 'trace',
@@ -403,8 +601,44 @@ const eventDriven: Lesson = {
     },
     {
       kind: 'text',
-      heading: 'The hard parts',
-      body: '- **Delays.** Subscribers react a moment later. Just after checkout, the order exists but the loyalty points may not yet. This is [[eventual consistency]]. Your pages must allow for it.\n- **Duplicates.** Brokers usually deliver at least once, so an event can arrive twice. Every subscriber must be [[idempotency|idempotent]]: remember the ids it has handled, and skip repeats.\n- **Order.** Events can arrive out of order. Some brokers keep order only for events with the same key, such as one order id. A number that counts up in each event helps subscribers spot old news.\n- **Changing shapes.** Each event has a [[schema]]. Many subscribers depend on it, so add new fields rather than renaming or removing old ones. For a big change, publish a new version alongside the old one.\n- **Following the flow.** No single function shows what happens after an order. Put the event id in every record you write, so you can trace one event through every subscriber.\n- **Lost events.** Saving the order and publishing the event are two separate steps. A crash between them loses the event. Teams store the event together with the change, then let a worker publish it.',
+      heading: 'Hard parts: late, twice, out of order',
+      body: 'Events travel, and things happen on the way.\n\n- **Delays.** Subscribers react a moment later. Just after checkout, the order exists but the loyalty points may not yet. This is [[eventual consistency]]. Your pages must allow for it.\n- **Duplicates.** Brokers usually deliver at least once, so an event can arrive twice. Every subscriber must be [[idempotency|idempotent]]: remember the ids it has handled, and skip repeats.\n- **Order.** Events can arrive out of order. Some brokers keep order only for events with the same key, such as one order id. A number that counts up in each event helps subscribers spot old news.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Watch a subscriber skip a repeat',
+      intro: 'The bus delivers event e-7 twice. `handled` is the subscriber\'s notebook: it holds the ids of the events it has dealt with.',
+      code: `const handled = {};
+let points = 0;
+function addPoints(event) {
+  if (handled[event.id]) {
+    console.log("skip", event.id);
+    return;
+  }
+  handled[event.id] = true;
+  points = points + 10;
+  console.log("points:", points);
+}
+addPoints({ id: "e-7" });
+addPoints({ id: "e-7" });`,
+      steps: [
+        { line: 1, say: 'The notebook is empty.', vars: { handled: '{}' } },
+        { line: 2, say: 'The customer has no points yet.', vars: { handled: '{}', points: '0' } },
+        { line: 12, say: 'Event e-7 arrives for the first time.', vars: { handled: '{}', points: '0' } },
+        { line: 4, say: 'Is e-7 in the notebook? No, so go on.', vars: { handled: '{}', points: '0' } },
+        { line: 8, say: 'Write e-7 down.', vars: { handled: '{ "e-7": true }', points: '0' } },
+        { line: 9, say: 'Do the work: 10 points.', vars: { handled: '{ "e-7": true }', points: '10' } },
+        { line: 10, say: 'The customer has 10 points.', vars: { handled: '{ "e-7": true }', points: '10' }, out: 'points: 10' },
+        { line: 13, say: 'The same event arrives again.', vars: { handled: '{ "e-7": true }', points: '10' } },
+        { line: 4, say: 'Is e-7 in the notebook? Yes.', vars: { handled: '{ "e-7": true }', points: '10' } },
+        { line: 5, say: 'Say so, and change nothing. The points stay at 10.', vars: { handled: '{ "e-7": true }', points: '10' }, out: 'skip e-7' },
+        { line: 6, say: '`return` leaves the function before any work is done.', vars: { handled: '{ "e-7": true }', points: '10' } },
+      ],
+    },
+    {
+      kind: 'text',
+      heading: 'Hard parts: keeping it working for years',
+      body: '- **Changing shapes.** Each event has a [[schema]]. Many subscribers depend on it, so add new fields rather than renaming or removing old ones. For a big change, publish a new version alongside the old one.\n- **Following the flow.** No single function shows what happens after an order. Put the event id in every record you write, so you can trace one event through every subscriber.\n- **Lost events.** Saving the order and publishing the event are two separate steps. A crash between them loses the event. Teams store the event together with the change, then let a worker publish it.',
     },
     {
       kind: 'callout',
@@ -436,6 +670,75 @@ const eventDriven: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'first-events',
+      title: 'Warm-Up: Your First Event',
+      brief: 'Three small jobs: make an event, find its subscribers, and skip a repeat.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: fill in the two missing parts: `type: "OrderPlaced"` and `data: { orderId: orderId }`.',
+        'Job 2: `return lists[type] || [];` gives the list, or an empty one if there is none.',
+        'Job 3: first `if (handled[event.id]) { return "skipped"; }`. Then `handled[event.id] = true;`.',
+      ],
+      starterCode: `// 1. Give back an event that says: this order was placed.
+//    Its type is "OrderPlaced" (a fact, in the past tense).
+//    Its data is an object with the orderId.
+function orderPlaced(id, orderId) {
+  return { id: id, type: "", data: {} };
+}
+
+// 2. lists holds one list of subscribers for each event type.
+//    Give back the list for this type, or an empty list if there is none.
+function subscribersFor(lists, type) {
+  return lists[type];
+}
+
+// 3. handled holds the ids of the events we have dealt with.
+//    Known id: give back "skipped".
+//    New id: set handled[event.id] to true, and give back "done".
+function handleOnce(handled, event) {
+  return "done";
+}
+
+// Try it:
+console.log(orderPlaced("e-1", 42));
+const lists = { OrderPlaced: ["stock", "email"] };
+console.log(subscribersFor(lists, "OrderPlaced"), subscribersFor(lists, "UserJoined"));
+const notes = {};
+console.log(handleOnce(notes, { id: "e-1" }), handleOnce(notes, { id: "e-1" }));
+`,
+      tests: [
+        beCheck('t1', 'orderPlaced gives back an event with an id, a type in the past tense and its data', 'gave("orderPlaced(\\"e-9\\", 7)", orderPlaced("e-9", 7), { id: "e-9", type: "OrderPlaced", data: { orderId: 7 } });'),
+        gives('t2', 'subscribersFor finds the list for a type', ['subscribersFor({ OrderPlaced: ["stock"] }, "OrderPlaced")', ['stock']]),
+        gives('t3', 'subscribersFor gives an empty list when nobody subscribed', ['subscribersFor({ OrderPlaced: ["stock"] }, "UserJoined")', []]),
+        beCheck('t4', 'A new event is done, and the same event again is skipped', 'const h = {}; gave("The first time, handleOnce", handleOnce(h, { id: "e-5" }), "done"); gave("The second time, handleOnce", handleOnce(h, { id: "e-5" }), "skipped"); gave("For another event, handleOnce", handleOnce(h, { id: "e-6" }), "done");'),
+      ],
+      solution: `function orderPlaced(id, orderId) {
+  return { id: id, type: "OrderPlaced", data: { orderId: orderId } };
+}
+
+function subscribersFor(lists, type) {
+  return lists[type] || [];
+}
+
+function handleOnce(handled, event) {
+  if (handled[event.id]) {
+    return "skipped";
+  }
+  handled[event.id] = true;
+  return "done";
+}
+
+console.log(orderPlaced("e-1", 42));
+const lists = { OrderPlaced: ["stock", "email"] };
+console.log(subscribersFor(lists, "OrderPlaced"), subscribersFor(lists, "UserJoined"));
+const notes = {};
+console.log(handleOnce(notes, { id: "e-1" }), handleOnce(notes, { id: "e-1" }));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'event-bus-lab',
       title: 'Build a Tiny Event Bus',
       brief: 'Write `subscribe` and `publish` for a small event bus, and make `reserveStock` ignore an event it has already handled.',
@@ -449,12 +752,12 @@ const eventDriven: Lesson = {
       ],
       starterCode: '// A small model of an event bus. A real one is often a message broker,\n// a separate program that delivers events over the network.\nconst subscribers = {};  // event type → array of subscriber functions\n\n// 1. subscribe(type, fn): add fn to the list for this type.\n//    Make the list first if this type has none yet.\nfunction subscribe(type, fn) {\n  // your code here\n}\n\n// 2. publish(event): call every subscriber for event.type, giving it the event.\n//    If one subscriber fails, still call the others.\n//    Give back how many subscribers were called (0 if there are none).\nfunction publish(event) {\n  // your code here\n}\n\n// 3. Make reserveStock idempotent, like sendConfirmation below:\n//    an event whose id it has already handled must change nothing.\nconst stock = { mug: 10, lamp: 4 };\nconst handled = {};  // ids of events reserveStock has handled\nfunction reserveStock(event) {\n  stock[event.data.item] = stock[event.data.item] - event.data.qty;\n}\n\n// This subscriber is already idempotent.\nconst emails = [];\nconst sent = {};     // ids of events sendConfirmation has handled\nfunction sendConfirmation(event) {\n  if (sent[event.id]) {\n    return;          // seen it before: do nothing\n  }\n  sent[event.id] = true;\n  emails.push("Order " + event.data.orderId + " confirmed");\n}\n\n// These lines check your work. Leave them as they are.\nsubscribe("OrderPlaced", reserveStock);\nsubscribe("OrderPlaced", sendConfirmation);\nconst first = { id: "e-1", type: "OrderPlaced", data: { orderId: 41, item: "mug", qty: 2 } };\nconst calledFirst = publish(first);\npublish(first);  // the broker delivers the same event again\nconsole.log("called:", calledFirst, "| mugs left:", stock.mug, "| emails:", emails.length);\n',
       tests: [
-        { id: 't1', description: 'Publishing OrderPlaced calls both subscribers, and publish gives back 2', assert: 'calledFirst === 2' },
-        { id: 't2', description: 'The same event delivered twice reserves the mugs only once: 8 left', assert: 'stock.mug === 8' },
-        { id: 't3', description: 'The repeat sends no second email', assert: 'emails.length === 1' },
-        { id: 't4', description: 'An event type nobody subscribed to gives back 0', assert: 'publish({ id: "e-x", type: "NobodyListens", data: {} }) === 0' },
-        { id: 't5', description: 'A new event with a new id is handled: one lamp reserved', assert: '(() => { publish({ id: "e-2", type: "OrderPlaced", data: { orderId: 42, item: "lamp", qty: 1 } }); return stock.lamp === 3 && emails.length === 2; })()' },
-        { id: 't6', description: 'One failing subscriber does not stop the others', assert: '(() => { let ran = false; subscribe("Broken", () => { throw new Error("boom"); }); subscribe("Broken", () => { ran = true; }); let count = -1; try { count = publish({ id: "e-3", type: "Broken", data: {} }); } catch (error) { return false; } return ran === true && count === 2; })()' },
+        beCheck('t1', 'Publishing OrderPlaced calls both subscribers, and publish gives back 2', 'gave("The first publish", calledFirst, 2);'),
+        beCheck('t2', 'The same event delivered twice reserves the mugs only once: 8 left', 'must(stock.mug !== 10, "There are still 10 mugs, so reserveStock was never called."); must(stock.mug !== 6, "There are 6 mugs left. The repeat reserved 2 more."); same("The number of mugs", stock.mug, 8);'),
+        beCheck('t3', 'The repeat sends no second email', 'must(emails.length !== 0, "No email was sent at all. Does publish call every subscriber?"); same("The number of emails", emails.length, 1);'),
+        beCheck('t4', 'An event type nobody subscribed to gives back 0', 'gave("publish, for an event that nobody listens to,", publish({ id: "e-x", type: "NobodyListens", data: {} }), 0);'),
+        beCheck('t5', 'A new event with a new id is handled: one lamp reserved', 'publish({ id: "e-2", type: "OrderPlaced", data: { orderId: 42, item: "lamp", qty: 1 } }); same("The number of lamps", stock.lamp, 3); same("The number of emails", emails.length, 2);'),
+        beCheck('t6', 'One failing subscriber does not stop the others', 'let ran = false; subscribe("Broken", () => { throw new Error("boom"); }); subscribe("Broken", () => { ran = true; }); let count; try { count = publish({ id: "e-3", type: "Broken", data: {} }); } catch (e) { must(false, "The error of one subscriber came out of publish, so the next one was never called."); } must(ran, "The first subscriber failed, and the second one was never called."); gave("publish, with one failing subscriber of two,", count, 2);'),
       ],
       solution: '// A small model of an event bus. A real one is often a message broker,\n// a separate program that delivers events over the network.\nconst subscribers = {};  // event type → array of subscriber functions\n\nfunction subscribe(type, fn) {\n  if (!subscribers[type]) {\n    subscribers[type] = [];\n  }\n  subscribers[type].push(fn);\n}\n\nfunction publish(event) {\n  const list = subscribers[event.type] || [];\n  for (const fn of list) {\n    try {\n      fn(event);\n    } catch (error) {\n      console.log("A subscriber failed:", error.message);\n    }\n  }\n  return list.length;\n}\n\nconst stock = { mug: 10, lamp: 4 };\nconst handled = {};  // ids of events reserveStock has handled\nfunction reserveStock(event) {\n  if (handled[event.id]) {\n    return;          // seen it before: do nothing\n  }\n  handled[event.id] = true;\n  stock[event.data.item] = stock[event.data.item] - event.data.qty;\n}\n\n// This subscriber is already idempotent.\nconst emails = [];\nconst sent = {};     // ids of events sendConfirmation has handled\nfunction sendConfirmation(event) {\n  if (sent[event.id]) {\n    return;          // seen it before: do nothing\n  }\n  sent[event.id] = true;\n  emails.push("Order " + event.data.orderId + " confirmed");\n}\n\n// These lines check your work. Leave them as they are.\nsubscribe("OrderPlaced", reserveStock);\nsubscribe("OrderPlaced", sendConfirmation);\nconst first = { id: "e-1", type: "OrderPlaced", data: { orderId: 41, item: "mug", qty: 2 } };\nconst calledFirst = publish(first);\npublish(first);  // the broker delivers the same event again\nconsole.log("called:", calledFirst, "| mugs left:", stock.mug, "| emails:", emails.length);\n',
       solutionAfterAttempts: 3,
@@ -543,7 +846,7 @@ const eventDriven: Lesson = {
 /* ================================================================== */
 
 const distributed: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Name the false beliefs about networks that break distributed systems.' },
     { id: 'o2', text: 'Explain why a call that times out has an unknown outcome, and how to retry it safely.' },
@@ -590,7 +893,7 @@ const distributed: Lesson = {
     {
       kind: 'text',
       heading: 'Eight false beliefs',
-      body: 'In the 1990s, engineers at Sun Microsystems wrote down the **[[fallacies of distributed computing]]**. They are beliefs that feel true but are not:\n\n1. The network is reliable.\n2. [[latency|Latency]] is zero.\n3. Bandwidth is infinite.\n4. The network is secure.\n5. The layout of the network never changes.\n6. There is one person in charge of it.\n7. Sending data costs nothing.\n8. Every part of the network is the same.\n\nThe first two cause the most bugs. A loop that makes 500 network calls, one per item, can take seconds, not microseconds. And any one of those calls can fail.',
+      body: 'In the 1990s, engineers at Sun Microsystems wrote down the **[[fallacies of distributed computing]]**. They are beliefs that feel true but are not:\n\n1. The network is reliable.\n2. [[latency|Latency]] is zero.\n3. Any amount of data fits through at once.\n4. The network is secure.\n5. The layout of the network never changes.\n6. There is one person in charge of it.\n7. Sending data costs nothing.\n8. Every part of the network is the same.\n\nThe first two cause the most bugs. A loop that makes 500 network calls, one per item, can take many seconds. The same loop inside one program is done before you notice. And any one of those calls can fail.',
     },
     {
       kind: 'text',
@@ -616,9 +919,48 @@ const distributed: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'The other side remembers the id',
+      language: 'js',
+      code: `const results = {};        // id → the answer we gave for it
+let charged = 0;           // all the money taken so far
+
+function charge(id, pounds) {
+  if (results[id]) {
+    return results[id];    // seen before: the earlier answer, and no new charge
+  }
+  charged = charged + pounds;
+  results[id] = "charged £" + pounds;
+  return results[id];
+}
+
+console.log(charge("pay-77", 20));   // charged £20
+console.log(charge("pay-77", 20));   // charged £20: the retry gets the same answer
+console.log(charged);                // 20, not 40`,
+      caption: 'A small model of the payments service. The caller cannot see a difference between the first answer and the repeat. That is the point: it can retry without fear.',
+    },
+    {
       kind: 'text',
       heading: 'Clocks cannot be trusted',
       body: 'Every node has its own clock, and no two agree exactly. A clock runs a little fast or slow: that is **[[clock drift]]**. [[NTP]] keeps clocks close to the right time, but its corrections can make a clock jump, even backwards.\n\nSo [[timestamp|timestamps]] from different nodes can lie about order. Node A sends a message at 10:00:00.120 by its clock. Node B receives it at 10:00:00.080 by its own. The answer seems to arrive before the question was sent.\n\nThe rule: **do not order events from different machines by their timestamps.** For "which came first", use counters instead.',
+    },
+    {
+      kind: 'code',
+      heading: 'Two tools for the next part',
+      language: 'js',
+      code: `// Math.max gives back the larger of two numbers
+console.log(Math.max(1, 5));         // 5
+
+// sort needs a function that compares two items, x and y.
+// A result below 0 puts x first. A result above 0 puts y first.
+const clocks = [7, 2, 5];
+const sorted = clocks.slice().sort((x, y) => x - y);
+console.log(sorted);                 // 2, 5, 7
+console.log(clocks);                 // still 7, 2, 5
+
+// Texts can be compared too, in the order of the alphabet
+console.log("A" < "B");              // true`,
+      caption: '`sort` changes the list it works on. `slice()` makes a copy first, so the original stays as it was. For 7 and 2, `x - y` is 5. That is above 0, so 2 goes first.',
     },
     {
       kind: 'text',
@@ -650,6 +992,18 @@ const distributed: Lesson = {
       body: 'Sometimes the network breaks so that some nodes cannot reach others, while every node keeps running. That is a **[[network partition]]**. Each side may think the other side has died.\n\nNow imagine both sides pick a [[leader]] and accept changes. When the network heals, there are two different versions of the truth. This is **[[split brain]]**, and untangling it can be very hard.\n\n**[[consensus|Consensus]]** algorithms such as [[Raft]] and Paxos prevent it. Their key rule: a decision needs a majority of all the nodes. With 5 nodes split into 3 and 2, only the side with 3 can choose a leader. The side with 2 waits.\n\nYou will rarely write these algorithms yourself. Tools such as etcd use Raft, and other software relies on them.',
     },
     {
+      kind: 'pipeline',
+      heading: 'Five nodes, cut in two',
+      intro: 'Nodes A to E work as a group, and A is the leader. A majority of 5 is at least 3. Watch a cable break.',
+      stages: [
+        { name: 'All together', detail: 'Every change goes to the leader, A. It counts when at least 3 of the 5 nodes have stored it.', view: '[ A* B C D E ]\n  * = leader' },
+        { name: 'The cut', detail: 'A and B can no longer reach C, D and E. All five still run. Each side only sees that the others are silent.', view: '[ A* B ]   ✂   [ C D E ]' },
+        { name: 'The side with 2', detail: 'A still believes it is the leader. But it can only reach 2 nodes, so no change is accepted here.', view: '[ A* B ]\nnew change → stored by 2 of 5 → refused' },
+        { name: 'The side with 3', detail: 'C, D and E hear nothing from a leader. They vote, and C gets 3 votes of 5. That is a majority, so C leads.', view: '[ C* D E ]\nnew change → stored by 3 of 5 → accepted' },
+        { name: 'Healed', detail: 'The cable works again. A learns that there is a newer leader, steps down and copies what it missed. Nothing clashes.', view: '[ A B C* D E ]' },
+      ],
+    },
+    {
       kind: 'callout',
       tone: 'warning',
       title: 'A timeout means "I do not know"',
@@ -679,6 +1033,78 @@ const distributed: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'no-answer-warmup',
+      title: 'Warm-Up: No Answer, No Panic',
+      brief: 'Three small jobs about lost answers, majorities and counters.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: before the charge, add `if (results[id]) { return results[id]; }`.',
+        'Job 2: a majority is more than half: `return groupSize > allNodes / 2;`.',
+        'Job 3: take the larger of the two with `Math.max(mine, theirs)`, and add 1.',
+      ],
+      starterCode: `const results = {};   // id → the answer we gave for it
+let charged = 0;      // all the money taken so far
+
+// 1. Repair this. A known id must get its earlier answer back,
+//    and must not be charged again.
+function charge(id, pounds) {
+  charged = charged + pounds;
+  results[id] = "charged " + pounds;
+  return results[id];
+}
+
+// 2. The network is cut. May a group of this size choose a leader?
+//    Only if it has MORE than half of all nodes. Give back true or false.
+function mayChooseLeader(groupSize, allNodes) {
+  return true;
+}
+
+// 3. A node with the counter mine gets a message with the counter theirs.
+//    Give back its new counter: the larger of the two, plus 1.
+function afterReceiving(mine, theirs) {
+  return mine;
+}
+
+// Try it:
+console.log(charge("pay-1", 20), "|", charge("pay-1", 20), "| in total:", charged);
+console.log(mayChooseLeader(3, 5), mayChooseLeader(2, 5));
+console.log(afterReceiving(1, 5));
+`,
+      tests: [
+        beCheck('t1', 'The same id twice: two equal answers, and the money is taken once', 'const before = charged; const a = charge("check-1", 30); const b = charge("check-1", 30); gave("The retry", b, a); must(charged - before === 30, "A charge of 30 was sent twice with the same id, and " + (charged - before) + " was taken.");'),
+        beCheck('t2', 'Two different ids are two charges', 'const before = charged; charge("check-2", 5); charge("check-3", 5); same("The money taken for two charges of 5", charged - before, 10);'),
+        gives('t3', 'Only a group with more than half of all nodes may choose a leader', ['mayChooseLeader(3, 5)', true], ['mayChooseLeader(2, 5)', false], ['mayChooseLeader(2, 4)', false]),
+        gives('t4', 'After receiving, the counter is the larger one plus 1', ['afterReceiving(1, 5)', 6], ['afterReceiving(9, 2)', 10]),
+      ],
+      solution: `const results = {};   // id → the answer we gave for it
+let charged = 0;      // all the money taken so far
+
+function charge(id, pounds) {
+  if (results[id]) {
+    return results[id];
+  }
+  charged = charged + pounds;
+  results[id] = "charged " + pounds;
+  return results[id];
+}
+
+function mayChooseLeader(groupSize, allNodes) {
+  return groupSize > allNodes / 2;
+}
+
+function afterReceiving(mine, theirs) {
+  return Math.max(mine, theirs) + 1;
+}
+
+console.log(charge("pay-1", 20), "|", charge("pay-1", 20), "| in total:", charged);
+console.log(mayChooseLeader(3, 5), mayChooseLeader(2, 5));
+console.log(afterReceiving(1, 5));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'lamport-lab',
       title: 'Build a Lamport Clock',
       brief: 'Write the four Lamport clock functions, then sort what happened on two nodes into an order that respects cause and effect.',
@@ -692,12 +1118,12 @@ const distributed: Lesson = {
       ],
       starterCode: '// A small model of Lamport clocks. Each node is a plain object.\n// Real nodes are separate machines; here they live in one program.\nconst a = { name: "A", clock: 0 };\nconst b = { name: "B", clock: 0 };\n\n// 1. localEvent(node): something happens on this node.\n//    Add 1 to node.clock and give back the new value.\nfunction localEvent(node) {\n  // your code here\n}\n\n// 2. send(node, text): sending is an event too. Add 1 to node.clock,\n//    then give back a message: { from: node.name, text: text, clock: node.clock }\nfunction send(node, text) {\n  // your code here\n}\n\n// 3. receive(node, message): set node.clock to the larger of node.clock\n//    and message.clock, plus 1. Give back the new value.\nfunction receive(node, message) {\n  // your code here\n}\n\n// 4. sortByClock(records): each record is { node, clock, text }.\n//    Give back a NEW array, sorted by clock, smallest first.\n//    When two clocks are equal, put the smaller node name first ("A" before "B").\n//    Do not change the original array.\nfunction sortByClock(records) {\n  // your code here\n}\n\n// Try it out\nconst m = send(a, "Is the parcel ready?");\nconsole.log(m);\nconsole.log("B receives at", receive(b, m));\n',
       tests: [
-        { id: 't1', description: 'localEvent adds 1 and gives back the new value', assert: '(() => { const n = { name: "N", clock: 3 }; return localEvent(n) === 4 && n.clock === 4; })()' },
-        { id: 't2', description: 'send adds 1 and the message carries the new counter', assert: '(() => { const n = { name: "N", clock: 2 }; const msg = send(n, "hi"); return n.clock === 3 && msg.clock === 3 && msg.from === "N" && msg.text === "hi"; })()' },
-        { id: 't3', description: 'receive jumps ahead of a bigger counter: 1 receiving 5 becomes 6', assert: '(() => { const n = { name: "N", clock: 1 }; return receive(n, { from: "X", text: "", clock: 5 }) === 6 && n.clock === 6; })()' },
-        { id: 't4', description: 'receive keeps counting up from its own bigger counter: 9 receiving 2 becomes 10', assert: '(() => { const n = { name: "N", clock: 9 }; return receive(n, { from: "X", text: "", clock: 2 }) === 10; })()' },
-        { id: 't5', description: 'sortByClock puts the smallest clock first, and breaks ties by node name', assert: '(() => { const r = sortByClock([{ node: "B", clock: 3, text: "z" }, { node: "A", clock: 5, text: "y" }, { node: "A", clock: 3, text: "x" }]); return r.map((x) => x.text).join("") === "xzy"; })()' },
-        { id: 't6', description: 'sortByClock does not change the original array', assert: '(() => { const list = [{ node: "B", clock: 2, text: "q" }, { node: "A", clock: 1, text: "p" }]; sortByClock(list); return list[0].text === "q"; })()' },
+        beCheck('t1', 'localEvent adds 1 and gives back the new value', 'const n = { name: "N", clock: 3 }; gave("localEvent, for a node at 3,", localEvent(n), 4); same("The clock of the node", n.clock, 4);'),
+        beCheck('t2', 'send adds 1 and the message carries the new counter', 'const n = { name: "N", clock: 2 }; gave("send, for node N at 2,", send(n, "hi"), { from: "N", text: "hi", clock: 3 }); same("The clock of the node", n.clock, 3);'),
+        beCheck('t3', 'receive jumps ahead of a bigger counter: 1 receiving 5 becomes 6', 'const n = { name: "N", clock: 1 }; gave("receive, for a node at 1 and a message with 5,", receive(n, { from: "X", text: "", clock: 5 }), 6); same("The clock of the node", n.clock, 6);'),
+        beCheck('t4', 'receive keeps counting up from its own bigger counter: 9 receiving 2 becomes 10', 'const n = { name: "N", clock: 9 }; gave("receive, for a node at 9 and a message with 2,", receive(n, { from: "X", text: "", clock: 2 }), 10);'),
+        beCheck('t5', 'sortByClock puts the smallest clock first, and breaks ties by node name', 'const r = sortByClock([{ node: "B", clock: 3, text: "z" }, { node: "A", clock: 5, text: "y" }, { node: "A", clock: 3, text: "x" }]); must(Array.isArray(r), "sortByClock gave back " + show(r) + ". It should be a list."); const got = r.map((x) => x.node + x.clock).join(", "); must(got === "A3, B3, A5", "The order is: " + got + ". It should be: A3, B3, A5.");'),
+        beCheck('t6', 'sortByClock does not change the original array', 'const list = [{ node: "B", clock: 2, text: "q" }, { node: "A", clock: 1, text: "p" }]; const r = sortByClock(list); must(r !== undefined, "sortByClock gave back undefined. Is there a return?"); must(list[0].text === "q", "The original list was sorted too. Make a copy with slice() first.");'),
       ],
       solution: '// A small model of Lamport clocks. Each node is a plain object.\n// Real nodes are separate machines; here they live in one program.\nconst a = { name: "A", clock: 0 };\nconst b = { name: "B", clock: 0 };\n\nfunction localEvent(node) {\n  node.clock = node.clock + 1;\n  return node.clock;\n}\n\nfunction send(node, text) {\n  node.clock = node.clock + 1;\n  return { from: node.name, text: text, clock: node.clock };\n}\n\nfunction receive(node, message) {\n  node.clock = Math.max(node.clock, message.clock) + 1;\n  return node.clock;\n}\n\nfunction sortByClock(records) {\n  return records.slice().sort((x, y) => {\n    if (x.clock !== y.clock) {\n      return x.clock - y.clock;\n    }\n    if (x.node < y.node) {\n      return -1;\n    }\n    return 1;\n  });\n}\n\n// Try it out\nconst m = send(a, "Is the parcel ready?");\nconsole.log(m);\nconsole.log("B receives at", receive(b, m));\n',
       solutionAfterAttempts: 3,
@@ -785,7 +1211,7 @@ const distributed: Lesson = {
 /* ================================================================== */
 
 const consistency: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Explain strong, eventual, read-your-writes, monotonic and causal consistency with everyday examples.' },
     { id: 'o2', text: 'State what the CAP theorem really says about a network partition, and what PACELC adds.' },
@@ -836,6 +1262,18 @@ const consistency: Lesson = {
       body: '- **[[strong consistency|Strong consistency]]**. Once a write finishes, every later read sees it, whichever copy answers. Its precise name is [[linearizable]]. It needs the copies to coordinate, which costs time.\n- **[[causal consistency|Causal consistency]]**. Changes that caused each other appear in that order to everyone. A reply never shows up before its question. Unrelated changes may appear in any order.\n- **[[read-your-writes|Read-your-writes]]**. You always see your own changes. Others may see them a little later.\n- **[[monotonic reads|Monotonic reads]]**. Once you have seen a value, you never see an older one. A comment count never jumps from 12 back to 10.\n- **[[eventual consistency|Eventual consistency]]**. If writes stop, every copy ends up the same. Until then, any read may be out of date. It is fast and keeps answering, but promises nothing about when.',
     },
     {
+      kind: 'pipeline',
+      heading: 'The five promises in pictures',
+      intro: 'A video site keeps its data in several copies. Each picture shows what its promise rules out, or allows.',
+      stages: [
+        { name: 'Strong', detail: 'Ada buys the last ticket. From then on, nobody anywhere can still see it as free.', view: 'Ada buys seat 12   ✓ finished\nBo looks          → taken\nCy looks          → taken' },
+        { name: 'Causal', detail: 'Bo answers Ada\'s comment. Whoever sees the answer also sees the comment it belongs to.', view: 'Ada: "Which song is this?"\nBo:  "Yellow, by Coldplay"\n\nnever: the answer alone' },
+        { name: 'Read-your-writes', detail: 'Ada writes a comment and sees it at once. Bo may have to wait a moment.', view: 'Ada looks → her new comment\nBo looks  → not there yet   (allowed)' },
+        { name: 'Monotonic reads', detail: 'Bo saw 12 comments. He reloads, and a slower copy answers. He must not go back in time.', view: 'Bo looks   → 12 comments\nBo reloads → 12 or more\n\nnever: 10' },
+        { name: 'Eventual', detail: 'The view counts differ from copy to copy. When nobody watches for a while, they all become equal.', view: 'copy 1: 1,204 views\ncopy 2: 1,198 views\n... a little later\nboth:   1,204 views' },
+      ],
+    },
+    {
       kind: 'trace',
       heading: 'Watch replication lag hide your own change',
       intro: 'A small model: the main copy changes at once, but the replica only catches up when the change is copied.',
@@ -854,9 +1292,45 @@ const consistency: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'One way to keep read-your-writes',
+      language: 'js',
+      code: `// secondsSinceSave: how long ago did THIS user save something?
+function whichCopy(secondsSinceSave) {
+  if (secondsSinceSave < 10) {
+    return "main";        // a fresh change: the replica may not have it yet
+  }
+  return "replica";       // otherwise share the work
+}
+
+console.log(whichCopy(2));     // main
+console.log(whichCopy(600));   // replica`,
+      caption: 'Only people who have just saved something use the main copy. Everybody else reads from the replicas. The 10 seconds are a guess: longer than the usual lag.',
+    },
+    {
       kind: 'text',
       heading: 'What the CAP theorem really says',
       body: 'The **[[CAP theorem]]** is about copies of data during a [[network partition]]. When some copies cannot reach the others, each request faces a choice:\n\n- **Consistency**: refuse to answer, or wait, rather than risk giving out old data.\n- **Availability**: answer anyway, with the data this copy has, even if it is out of date.\n\nWhen there is no partition, you can have both. So CAP is not "pick any two of three". Partitions will happen; CAP tells you what you give up when one does. Also, its C means linearizable. That is not the C in ACID.\n\n**[[PACELC]]** adds the everyday case. Even with a healthy network, waiting for copies to agree takes time. So you also trade low latency against consistency.',
+    },
+    {
+      kind: 'code',
+      heading: 'The same cut, two answers',
+      language: 'js',
+      code: `// This copy has lost contact with the others. Its data may be old.
+function readBalance(copy, cutOff) {
+  if (cutOff) {
+    return "Sorry, please try again later";   // consistency: no answer beats a wrong one
+  }
+  return copy.balance;
+}
+function readLikes(copy) {
+  return copy.likes;                          // availability: an old number harms nobody
+}
+
+const copy = { balance: 80, likes: 311 };
+console.log(readBalance(copy, true));   // Sorry, please try again later
+console.log(readLikes(copy));           // 311`,
+      caption: 'The choice is made for each kind of data. Nothing forces a whole app to choose one side.',
     },
     {
       kind: 'text',
@@ -883,6 +1357,27 @@ const consistency: Lesson = {
         { from: 'saga', to: 'pay', label: 'undo 2: refund £20', note: 'Compensate, newest step first. A refund is a new action, not a rollback.' },
         { from: 'saga', to: 'stock', label: 'undo 1: release 2 mugs', note: 'Then undo step 1. The order is marked cancelled, and the customer is told.' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'Undo newest first',
+      language: 'js',
+      code: `// Each step brings its own undo. Both are functions.
+const steps = [
+  { name: "book hotel", undo: () => console.log("hotel cancelled") },
+  { name: "book flight", undo: () => console.log("flight cancelled") },
+];
+
+// Start at the last position, and count down to 0
+for (let i = steps.length - 1; i >= 0; i--) {
+  console.log("undo:", steps[i].name);
+  steps[i].undo();
+}
+// undo: book flight
+// flight cancelled
+// undo: book hotel
+// hotel cancelled`,
+      caption: 'Two steps have the positions 0 and 1, so the last one is `steps.length - 1`. `i--` takes 1 away from i after each turn. The newest step goes first because it may build on the older ones.',
     },
     {
       kind: 'text',
@@ -931,6 +1426,80 @@ const consistency: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'fresh-enough',
+      title: 'Warm-Up: Fresh Enough?',
+      brief: 'Three small jobs: choose a copy, turn a list of steps around, and fill an outbox. Plain objects and lists play the database.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `if (secondsSinceSave < 10) { return "main"; }`. Below it: `return "replica";`.',
+        'Job 2: start the loop with `let i = done.length - 1`, go on while `i >= 0`, and count down with `i--`. Push `done[i]` each time.',
+        'Job 3: one more line in the function: `db.outbox.push({ type: "OrderPlaced", orderId: order.id });`.',
+      ],
+      starterCode: `// 1. A user who saved something less than 10 seconds ago must read
+//    from "main". Everybody else reads from "replica".
+function whichCopy(secondsSinceSave) {
+  return "replica";
+}
+
+// 2. done holds the names of the finished steps, oldest first.
+//    Give back a new list with the same names, NEWEST first.
+function undoOrder(done) {
+  const order = [];
+  // your loop here
+  return order;
+}
+
+// 3. Save the order AND its event. The event goes into db.outbox:
+//    { type: "OrderPlaced", orderId: order.id }
+//    (A real database would do both in one transaction.)
+function placeOrder(db, order) {
+  db.orders.push(order);
+}
+
+// Try it:
+console.log(whichCopy(2), whichCopy(600));
+console.log(undoOrder(["reserve stock", "charge card"]));
+const db = { orders: [], outbox: [] };
+placeOrder(db, { id: 42, item: "mug" });
+console.log(db);
+`,
+      tests: [
+        gives('t1', 'Somebody who has just saved reads from the main copy', ['whichCopy(0)', 'main'], ['whichCopy(9)', 'main']),
+        gives('t2', 'Everybody else reads from a replica', ['whichCopy(10)', 'replica'], ['whichCopy(600)', 'replica']),
+        gives('t3', 'The steps come back newest first', ['undoOrder(["a", "b", "c"])', ['c', 'b', 'a']], ['undoOrder([])', []]),
+        beCheck('t4', 'An order and its event are saved together', 'const d = { orders: [], outbox: [] }; placeOrder(d, { id: 7, item: "lamp" }); same("The number of saved orders", d.orders.length, 1); must(d.outbox.length > 0, "The order was saved, but the outbox is empty. Nobody would hear about the order."); same("The outbox", d.outbox, [{ type: "OrderPlaced", orderId: 7 }]);'),
+      ],
+      solution: `function whichCopy(secondsSinceSave) {
+  if (secondsSinceSave < 10) {
+    return "main";
+  }
+  return "replica";
+}
+
+function undoOrder(done) {
+  const order = [];
+  for (let i = done.length - 1; i >= 0; i--) {
+    order.push(done[i]);
+  }
+  return order;
+}
+
+function placeOrder(db, order) {
+  db.orders.push(order);
+  db.outbox.push({ type: "OrderPlaced", orderId: order.id });
+}
+
+console.log(whichCopy(2), whichCopy(600));
+console.log(undoOrder(["reserve stock", "charge card"]));
+const db = { orders: [], outbox: [] };
+placeOrder(db, { id: 42, item: "mug" });
+console.log(db);
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'saga-lab',
       title: 'Undo a Failed Order',
       brief: 'Finish `runSaga`, so that when a step fails, every step that already finished is undone, newest first.',
@@ -944,12 +1513,12 @@ const consistency: Lesson = {
       ],
       starterCode: '// A small model of a saga. In real life, each step is a local transaction\n// in a different service, called over the network.\n// A step is { name, run, undo }: run() gives back true (it worked) or false.\n\n// runSaga(steps) gives back { ok, done, undone }.\n// 1. Run the steps in order. Push the name of each step that works onto done.\n// 2. If a step fails, do NOT run the later steps. Instead, call undo() on every\n//    step in done, NEWEST FIRST, pushing each name onto undone.\n//    The failed step itself is not undone: it never happened.\n// 3. Give back { ok: true or false, done: done, undone: undone }.\nfunction runSaga(steps) {\n  const done = [];\n  const undone = [];\n  for (const step of steps) {\n    if (step.run()) {\n      done.push(step.name);\n    } else {\n      return { ok: false, done: done, undone: undone };\n    }\n  }\n  return { ok: true, done: done, undone: undone };\n}\n\n// These lines check your work. Leave them as they are.\nconst shop = { mugs: 10, balance: 100, courierBooked: false };\nconst orderSteps = [\n  { name: "reserve stock", run: () => { shop.mugs = shop.mugs - 2; return true; }, undo: () => { shop.mugs = shop.mugs + 2; } },\n  { name: "charge card", run: () => { shop.balance = shop.balance - 20; return true; }, undo: () => { shop.balance = shop.balance + 20; } },\n  { name: "book courier", run: () => false, undo: () => { shop.courierBooked = false; } },\n];\nconst result = runSaga(orderSteps);\nconsole.log(result);\nconsole.log("mugs:", shop.mugs, "balance:", shop.balance);\n',
       tests: [
-        { id: 't1', description: 'A failed courier step makes the saga give back ok: false', assert: 'result.ok === false' },
-        { id: 't2', description: 'The two finished steps are undone, newest first', assert: 'result.undone.join(" / ") === "charge card / reserve stock"' },
-        { id: 't3', description: 'After undoing, the mugs and the money are back where they started', assert: 'shop.mugs === 10 && shop.balance === 100' },
-        { id: 't4', description: 'done lists only the steps that worked', assert: 'result.done.join(" / ") === "reserve stock / charge card"' },
-        { id: 't5', description: 'When every step works: ok is true and nothing is undone', assert: '(() => { const r = runSaga([{ name: "a", run: () => true, undo: () => {} }, { name: "b", run: () => true, undo: () => {} }]); return r.ok === true && r.undone.length === 0 && r.done.length === 2; })()' },
-        { id: 't6', description: 'When the first step fails, nothing is undone and later steps never run', assert: '(() => { let laterRan = false; const r = runSaga([{ name: "a", run: () => false, undo: () => {} }, { name: "b", run: () => { laterRan = true; return true; }, undo: () => {} }]); return r.ok === false && r.undone.length === 0 && laterRan === false; })()' },
+        beCheck('t1', 'A failed courier step makes the saga give back ok: false', 'must(result !== undefined, "runSaga gave back undefined. Is there a return?"); same("ok", result.ok, false);'),
+        beCheck('t2', 'The two finished steps are undone, newest first', 'must(result.undone.length > 0, "Nothing was undone. The stock is still reserved and the card still charged."); same("The list undone", result.undone, ["charge card", "reserve stock"]);'),
+        beCheck('t3', 'After undoing, the mugs and the money are back where they started', 'same("The number of mugs", shop.mugs, 10); same("The balance", shop.balance, 100);'),
+        beCheck('t4', 'done lists only the steps that worked', 'same("The list done", result.done, ["reserve stock", "charge card"]);'),
+        beCheck('t5', 'When every step works: ok is true and nothing is undone', 'const r = runSaga([{ name: "a", run: () => true, undo: () => {} }, { name: "b", run: () => true, undo: () => {} }]); gave("runSaga, with two steps that work,", r, { ok: true, done: ["a", "b"], undone: [] });'),
+        beCheck('t6', 'When the first step fails, nothing is undone and later steps never run', 'let laterRan = false; const r = runSaga([{ name: "a", run: () => false, undo: () => {} }, { name: "b", run: () => { laterRan = true; return true; }, undo: () => {} }]); must(!laterRan, "Step a failed, but step b was still run."); gave("runSaga, with a first step that fails,", r, { ok: false, done: [], undone: [] });'),
       ],
       solution: '// A small model of a saga. In real life, each step is a local transaction\n// in a different service, called over the network.\n// A step is { name, run, undo }: run() gives back true (it worked) or false.\nfunction runSaga(steps) {\n  const done = [];\n  const undone = [];\n  for (const step of steps) {\n    if (step.run()) {\n      done.push(step.name);\n    } else {\n      // Compensate: undo the finished steps, newest first\n      for (let i = done.length - 1; i >= 0; i--) {\n        steps[i].undo();\n        undone.push(steps[i].name);\n      }\n      return { ok: false, done: done, undone: undone };\n    }\n  }\n  return { ok: true, done: done, undone: undone };\n}\n\n// These lines check your work. Leave them as they are.\nconst shop = { mugs: 10, balance: 100, courierBooked: false };\nconst orderSteps = [\n  { name: "reserve stock", run: () => { shop.mugs = shop.mugs - 2; return true; }, undo: () => { shop.mugs = shop.mugs + 2; } },\n  { name: "charge card", run: () => { shop.balance = shop.balance - 20; return true; }, undo: () => { shop.balance = shop.balance + 20; } },\n  { name: "book courier", run: () => false, undo: () => { shop.courierBooked = false; } },\n];\nconst result = runSaga(orderSteps);\nconsole.log(result);\nconsole.log("mugs:", shop.mugs, "balance:", shop.balance);\n',
       solutionAfterAttempts: 3,
@@ -1066,7 +1635,7 @@ const consistency: Lesson = {
 /* ================================================================== */
 
 const tradeOffs: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Explain why no architecture is best, naming the trade-off behind each common choice.' },
     { id: 'o2', text: 'Turn "it depends" into a decision by writing down constraints with numbers.' },
@@ -1078,6 +1647,7 @@ const tradeOffs: Lesson = {
     { term: 'quality attribute', plain: 'A property a system should have, beyond what it does: how available, fast, easy to change, secure or cheap it is.' },
     { term: 'constraint', plain: 'A fact you cannot change for this decision, such as the size of the team, the budget or a deadline.' },
     { term: 'deploy', plain: 'To put a new version of your code onto the servers that real users reach.', concept: 'deployment' },
+    { term: 'CPU', plain: 'The part of a computer that does the computing. When it is fully busy, everything on that machine gets slower.' },
     { term: 'build or buy', plain: 'The choice between writing a part yourself and paying for a ready-made product or service that does it.' },
     { term: 'Architecture Decision Record', plain: 'A short document that records one design decision: the situation, the choice, the options turned down and the expected results. Often shortened to ADR.', concept: 'adr' },
     { term: 'two-way door', plain: 'A decision that is cheap to undo, so you can make it quickly and change your mind later.', concept: 'adr' },
@@ -1100,12 +1670,60 @@ const tradeOffs: Lesson = {
     {
       kind: 'text',
       heading: 'There is no best architecture',
-      body: 'Every lesson in this module has ended the same way: each choice buys something and costs something. That is a **[[trade-off]]**. Here are the big ones:\n\n- **Consistency or availability and speed.** During a partition, copies either refuse or answer with old data. The rest of the time, agreement costs latency.\n- **Simplicity or flexibility.** A monolith is simple to build, test and [[deploy]]. Microservices let teams work and scale apart, but every call can now fail.\n- **Cost or resilience.** Each extra "nine" of availability needs more copies, more zones and more people on call to keep them working.\n- **[[build or buy|Build or buy]].** Writing your own gives control. Buying saves time, but you depend on someone else.\n- **The team you have.** Ten services need people who can run ten services. A small team pays a high price for that.',
+      body: 'You have met many designs in this module. Each of them buys something, and costs something else. That is a **[[trade-off]]**. Here are the big ones:\n\n- **Consistency or availability and speed.** During a partition, copies either refuse or answer with old data. The rest of the time, agreement costs latency.\n- **Simplicity or flexibility.** A monolith is simple to build, test and [[deploy]]. Microservices let teams work and scale apart, but every call can now fail.\n- **Cost or resilience.** Each extra "nine" of availability needs more copies, more zones and more people on call to keep them working.\n- **[[build or buy|Build or buy]].** Writing your own gives control. Buying saves time, but you depend on someone else.\n- **The team you have.** Ten services need people who can run ten services. A small team pays a high price for that.',
     },
     {
       kind: 'text',
       heading: 'Make "it depends" concrete',
-      body: '"It depends" is the honest first answer. The job is to say what it depends on.\n\nStart with the **[[quality attribute|quality attributes]]** that matter most here: availability, performance, ease of change, security and cost. You cannot top every list, so rank them.\n\nThen write the **[[constraint|constraints]]** down, with numbers: "4 developers. 2,000 users, 20 requests a second at peak. Launch in 3 months. An hour of downtime costs about £500."\n\nNumbers end most arguments. Nobody needs a cluster across three zones for 20 requests a second.',
+      body: '"It depends" is the honest first answer. The job is to say what it depends on.\n\nStart with the **[[quality attribute|quality attributes]]** that matter most here: availability, performance, ease of change, security and cost. You cannot top every list, so rank them.\n\nThen write the **[[constraint|constraints]]** down, with numbers: "4 developers. 2,000 users, 20 requests a second at peak. Launch in 3 months. An hour of downtime costs about £500."\n\nNumbers end most arguments. Nobody needs servers in three zones for 20 requests a second.',
+    },
+    {
+      kind: 'code',
+      heading: 'Let a small sum decide',
+      language: 'js',
+      code: `// Last year the only server failed twice, for 3 hours each time.
+const hoursDown = 2 * 3;
+const costPerHour = 500;                 // pounds lost in an hour of downtime
+const yearlyLoss = hoursDown * costPerHour;
+console.log(yearlyLoss);                 // 3000
+
+// A second server and a load balancer cost 120 pounds a month.
+const yearlyPrice = 120 * 12;
+console.log(yearlyPrice);                // 1440
+
+console.log(yearlyPrice < yearlyLoss);   // true: the spare copy pays for itself`,
+      caption: 'The numbers are rough, and that is fine. Now try an hour of downtime that costs only 50 pounds. The loss is 300 pounds a year, and the same spare copy is no longer worth it.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Take the simplest option that fits',
+      intro: 'The options are listed from simple to complicated. The app must handle 300 requests a second. Watch the loop stop at the first option that can.',
+      code: `const options = [
+  { name: "one server", handles: 100 },
+  { name: "two copies", handles: 400 },
+  { name: "ten services", handles: 5000 },
+];
+const needed = 300;
+let choice = "none of them";
+for (const option of options) {
+  if (option.handles >= needed) {
+    choice = option.name;
+    break;
+  }
+}
+console.log(choice);`,
+      steps: [
+        { line: 1, say: 'Three options, the simplest first.', vars: { options: '3 options' } },
+        { line: 6, say: 'The constraint, as a number: 300 requests a second.', vars: { options: '3 options', needed: '300' } },
+        { line: 7, say: 'Nothing is chosen yet.', vars: { options: '3 options', needed: '300', choice: '"none of them"' } },
+        { line: 8, say: 'Look at the first option.', vars: { needed: '300', choice: '"none of them"', option: 'one server, 100' } },
+        { line: 9, say: 'Is 100 at least 300? No. One server is too small.', vars: { needed: '300', choice: '"none of them"', option: 'one server, 100' } },
+        { line: 8, say: 'The next option.', vars: { needed: '300', choice: '"none of them"', option: 'two copies, 400' } },
+        { line: 9, say: 'Is 400 at least 300? Yes.', vars: { needed: '300', choice: '"none of them"', option: 'two copies, 400' } },
+        { line: 10, say: 'Take it.', vars: { needed: '300', choice: '"two copies"', option: 'two copies, 400' } },
+        { line: 11, say: '`break` ends the loop. Ten services could do it too, but nobody has to run more than needed.', vars: { needed: '300', choice: '"two copies"', option: 'two copies, 400' } },
+        { line: 14, say: 'The simplest design that meets the numbers wins.', vars: { needed: '300', choice: '"two copies"' }, out: 'two copies' },
+      ],
     },
     {
       kind: 'steps',
@@ -1175,6 +1793,105 @@ const tradeOffs: Lesson = {
     'Teams often buy email sending and card payments, and spend their own effort on what makes their product special.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'numbers-decide',
+      title: 'Let the Numbers Decide',
+      brief: 'Write four small functions that help a team to decide: two sums, a choice, and a check for decision records.',
+      difficulty: 2,
+      xp: 80,
+      hints: [
+        'Job 1: multiply the two: `return hoursDown * costPerHour;`.',
+        'Job 2: a month\'s price times 12 is a year\'s price: `return monthlyPrice * 12 < loss;`.',
+        'Job 3: loop over options. Inside: `if (option.handles >= needed && option.price <= budget) { return option.name; }`. After the loop: `return "none";`.',
+        'Job 4: loop over PARTS. `adr[part]` is the text of that part. `if (!adr[part]) { missing.push(part); }`.',
+      ],
+      starterCode: `// 1. What does downtime cost in a year? Hours down times the cost of one hour.
+function yearlyLoss(hoursDown, costPerHour) {
+  return 0;
+}
+
+// 2. A fix has a price for each month. Is a whole year of it (12 months)
+//    cheaper than the loss of a year? Give back true or false.
+function worthIt(monthlyPrice, loss) {
+  return false;
+}
+
+// 3. options are listed from simple to complicated.
+//    Each one is { name, handles, price }. Give back the name of the FIRST
+//    option that handles at least needed, and costs at most budget.
+//    If none fits, give back "none".
+function simplestThatFits(options, needed, budget) {
+  return "none";
+}
+
+// 4. A decision record needs all four parts. Give back a list with the
+//    names of the parts that are missing, or that are an empty text.
+const PARTS = ["context", "decision", "alternatives", "consequences"];
+function missingParts(adr) {
+  const missing = [];
+  // your loop here
+  return missing;
+}
+
+// Try it with the shop Plantly:
+console.log("loss:", yearlyLoss(6, 500), "worth it:", worthIt(120, yearlyLoss(6, 500)));
+const options = [
+  { name: "one server", handles: 100, price: 40 },
+  { name: "two copies", handles: 400, price: 120 },
+  { name: "ten services", handles: 5000, price: 2000 },
+];
+console.log(simplestThatFits(options, 300, 200));
+console.log(missingParts({ context: "Month-end reports slow every page.", decision: "Use a queue." }));
+`,
+      tests: [
+        gives('t1', 'yearlyLoss multiplies the hours by the cost of one hour', ['yearlyLoss(6, 500)', 3000], ['yearlyLoss(0, 500)', 0]),
+        gives('t2', 'A fix is worth it when a whole year of it costs less than the loss', ['worthIt(120, 3000)', true], ['worthIt(120, 300)', false], ['worthIt(250, 1000)', false]),
+        beCheck('t3', 'simplestThatFits takes the first option that is big enough', 'const list = [{ name: "small", handles: 100, price: 40 }, { name: "medium", handles: 400, price: 120 }, { name: "huge", handles: 5000, price: 2000 }]; gave("For 300 requests a second and 9000 pounds, simplestThatFits", simplestThatFits(list, 300, 9000), "medium"); gave("For 100 requests a second, simplestThatFits", simplestThatFits(list, 100, 9000), "small");'),
+        beCheck('t4', 'An option over the budget is no choice, and "none" means that nothing fits', 'const list = [{ name: "small", handles: 100, price: 40 }, { name: "gold", handles: 400, price: 900 }, { name: "silver", handles: 400, price: 200 }]; gave("With a budget of 200, simplestThatFits", simplestThatFits(list, 300, 200), "silver"); gave("With a budget of 50, simplestThatFits", simplestThatFits(list, 300, 50), "none");'),
+        beCheck('t5', 'missingParts names every part that is missing or empty', 'gave("For a record with only a decision, missingParts", missingParts({ decision: "Use a queue." }), ["context", "alternatives", "consequences"]); gave("For a record with an empty context, missingParts", missingParts({ context: "", decision: "d", alternatives: "a", consequences: "c" }), ["context"]);'),
+        beCheck('t6', 'A complete record has no missing parts', 'gave("For a complete record, missingParts", missingParts({ context: "c", decision: "d", alternatives: "a", consequences: "c" }), []);'),
+      ],
+      solution: `function yearlyLoss(hoursDown, costPerHour) {
+  return hoursDown * costPerHour;
+}
+
+function worthIt(monthlyPrice, loss) {
+  return monthlyPrice * 12 < loss;
+}
+
+function simplestThatFits(options, needed, budget) {
+  for (const option of options) {
+    if (option.handles >= needed && option.price <= budget) {
+      return option.name;
+    }
+  }
+  return "none";
+}
+
+const PARTS = ["context", "decision", "alternatives", "consequences"];
+function missingParts(adr) {
+  const missing = [];
+  for (const part of PARTS) {
+    if (!adr[part]) {
+      missing.push(part);
+    }
+  }
+  return missing;
+}
+
+// Try it with the shop Plantly:
+console.log("loss:", yearlyLoss(6, 500), "worth it:", worthIt(120, yearlyLoss(6, 500)));
+const options = [
+  { name: "one server", handles: 100, price: 40 },
+  { name: "two copies", handles: 400, price: 120 },
+  { name: "ten services", handles: 5000, price: 2000 },
+];
+console.log(simplestThatFits(options, 300, 200));
+console.log(missingParts({ context: "Month-end reports slow every page.", decision: "Use a queue." }));
+`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'order',
       id: 'adr-order',

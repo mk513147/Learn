@@ -1,4 +1,5 @@
 import type { Lesson, TopicId } from '../types';
+import { beCheck as dbCheck } from './be-kit';
 
 /**
  * Lessons for: db.relational, db.sql-basics, db.postgres, db.design, db.relationships, db.normalisation.
@@ -25,7 +26,7 @@ import type { Lesson, TopicId } from '../types';
 /* ================================================================== */
 
 const relational: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Explain why an app keeps its data in a database instead of a plain file.' },
     { id: 'o2', text: 'Name the table, rows, columns and id in a small example.' },
@@ -70,14 +71,14 @@ const relational: Lesson = {
     {
       kind: 'text',
       heading: 'Tables, rows and columns',
-      body: 'A [[relational database]] keeps data in [[table|tables]]. A table is like one sheet of a spreadsheet, with fixed columns.\n\n- Each [[column]] has a name and a type. Every value in a number column must be a number.\n- Each [[row]] is one record, such as one customer.\n- Each row has an [[id]]. No other row in that table has the same id, so the id points at exactly one row.',
+      body: 'A [[relational database]] keeps data in [[table|tables]]. A table is like one sheet of a spreadsheet, with fixed columns.\n\n- Every row of a table has the same [[column|columns]]. Each column has a name and holds one kind of value. In a number column, every value must be a number.\n- Each [[row]] is one record, such as one customer.\n- Each row has an [[id]]. No other row in that table has the same id, so the id points at exactly one row.',
     },
     {
       kind: 'code',
       heading: 'Two small tables',
       language: 'text',
       code: 'customers\nid | name  | city\n---+-------+---------\n 1 | Ada   | London\n 2 | Grace | New York\n 3 | Ada   | Leeds\n\norders\nid | customer_id | item     | total\n---+-------------+----------+------\n10 | 2           | Keyboard | 45\n11 | 1           | Mouse    | 20\n12 | 2           | Monitor  | 180',
-      caption: 'Order 12 belongs to customer 2, who is Grace. The orders table does not copy her name or city. It stores her id.',
+      caption: 'The line under the column names is only there to make the picture readable. Look at order 12. Its customer_id is 2, and customer 2 is Grace. The orders table does not copy her name or city. It stores her id.',
     },
     {
       kind: 'text',
@@ -94,7 +95,41 @@ const relational: Lesson = {
     {
       kind: 'text',
       heading: 'Finding rows',
-      body: 'To follow a link, you look up the row with the matching id. Arrays have a method for that: `find`.\n\n`find` works like `filter`. It calls your function for each item. But it gives back only the **first** item where your function returns `true`. If no item matches, it gives back `undefined`.',
+      body: 'To follow a link, you look up the row with the matching id. You could write a loop that looks at each row and stops at the right one. You know every part of that loop already.\n\nArrays have a method that does the same work: `find`. It calls your small function for each item, just as `filter` does. But it gives back only the **first** item where your function returns `true`. If no item matches, it gives back `undefined`.',
+    },
+    {
+      kind: 'code',
+      heading: 'The long way, then find',
+      language: 'js',
+      code: `const customers = [
+  { id: 1, name: "Ada" },
+  { id: 2, name: "Grace" },
+];
+
+// The long way: a loop that stops at the right row.
+function findCustomer(id) {
+  for (const c of customers) {
+    if (c.id === id) {
+      return c;
+    }
+  }
+}
+console.log(findCustomer(2));   // { id: 2, name: "Grace" }
+
+// The short way: find does that loop for you.
+const grace = customers.find((c) => c.id === 2);
+console.log(grace);             // { id: 2, name: "Grace" }
+console.log(grace.name);        // Grace
+
+// No customer has id 99.
+console.log(customers.find((c) => c.id === 99));   // undefined`,
+      caption: 'Read `(c) => c.id === 2` as a question about one row: "is your id 2?". `find` asks each row in turn, and stops at the first yes.',
+    },
+    {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'One row, or a list of rows?',
+      body: 'Use `find` when you expect one row, such as the customer with id 2. You get the row itself.\n\nUse `filter` when there may be several, such as all orders of customer 2. You always get an array, even when it holds one row or none.',
     },
     {
       kind: 'trace',
@@ -175,6 +210,56 @@ const relational: Lesson = {
     },
     {
       kind: 'code',
+      id: 'first-lookups',
+      title: 'Your First Lookups',
+      brief: 'Ask a small table four questions. Each answer is one line of code. The table is a model: an array with one object per row.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: you want one row, so use `find`. `const alan = members.find((m) => m.id === 2);`.',
+        'Job 2: `alan` is a row, so a dot reads one of its columns: `const alanCity = alan.city;`.',
+        'Job 3: you want several rows, so use `filter`. `const fromLeeds = members.filter((m) => m.city === "Leeds");`.',
+        'Job 4: read the member_id of the loan, then look for the member with that id. `const borrower = members.find((m) => m.id === loan.member_id);`.',
+      ],
+      starterCode: `const members = [
+  { id: 1, name: "Ada", city: "Leeds" },
+  { id: 2, name: "Alan", city: "York" },
+  { id: 3, name: "Grace", city: "Leeds" },
+];
+const loan = { id: 70, member_id: 3, book: "Dune" };
+
+// 1. Make a const called alan: the row of members whose id is 2.
+
+// 2. Make a const called alanCity: the city in that row.
+
+// 3. Make a const called fromLeeds: an array with every member from Leeds.
+
+// 4. Who borrowed Dune? Make a const called borrower: the row of members
+//    that the loan points at. Use loan.member_id.
+
+`,
+      tests: [
+        dbCheck('t1', 'alan is the row with id 2', 'must(typeof alan !== "undefined", "There is no alan yet."); must(!Array.isArray(alan), "alan is an array. find gives back the row itself."); same("alan", alan, { id: 2, name: "Alan", city: "York" });'),
+        dbCheck('t2', 'alanCity is "York"', 'must(typeof alanCity !== "undefined", "There is no alanCity yet."); same("alanCity", alanCity, "York");'),
+        dbCheck('t3', 'fromLeeds holds Ada and Grace', 'must(typeof fromLeeds !== "undefined", "There is no fromLeeds yet."); must(Array.isArray(fromLeeds), "fromLeeds is " + show(fromLeeds) + ". It should be an array. filter gives you one."); same("The list of names in fromLeeds", fromLeeds.map((m) => m.name), ["Ada", "Grace"]);'),
+        dbCheck('t4', 'borrower is the member the loan points at: Grace', 'must(typeof borrower !== "undefined", "There is no borrower yet."); must(!Array.isArray(borrower), "borrower is an array. find gives back the row itself."); same("borrower", borrower, { id: 3, name: "Grace", city: "Leeds" });'),
+      ],
+      solution: `const members = [
+  { id: 1, name: "Ada", city: "Leeds" },
+  { id: 2, name: "Alan", city: "York" },
+  { id: 3, name: "Grace", city: "Leeds" },
+];
+const loan = { id: 70, member_id: 3, book: "Dune" };
+
+const alan = members.find((m) => m.id === 2);
+const alanCity = alan.city;
+const fromLeeds = members.filter((m) => m.city === "Leeds");
+const borrower = members.find((m) => m.id === loan.member_id);
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'relational-lab',
       title: 'Follow the Links',
       brief: 'Two tables are modelled as arrays of row objects. Write three functions that find rows by id and follow the link from customers to their orders.',
@@ -183,19 +268,20 @@ const relational: Lesson = {
       hints: [
         'findById: `rows.find((row) => row.id === id)` gives back the matching row, or undefined.',
         'ordersFor: `filter` keeps the orders whose customer_id equals customerId.',
-        'totalSpent: take the result of ordersFor, then add up the totals with `reduce`, starting from 0.',
+        'totalSpent: first get the orders with `ordersFor(customerId)`. Then add up their totals, in a loop that starts from 0 or with `reduce`.',
+        'With `reduce`, the whole body is `return ordersFor(customerId).reduce((sum, o) => sum + o.total, 0);`.',
       ],
-      starterCode: '// A small model of two tables. Each table is an array of row objects.\nconst customers = [\n  { id: 1, name: "Ada", city: "London" },\n  { id: 2, name: "Grace", city: "New York" },\n  { id: 3, name: "Ada", city: "Leeds" },\n];\nconst orders = [\n  { id: 10, customer_id: 2, item: "Keyboard", total: 45 },\n  { id: 11, customer_id: 1, item: "Mouse", total: 20 },\n  { id: 12, customer_id: 2, item: "Monitor", total: 180 },\n];\n\n// 1. findById(rows, id): give back the row whose id is id.\n//    Give back undefined if no row has that id.\n//    It must work for any table, not just customers.\nfunction findById(rows, id) {\n  // your code here\n}\n\n// 2. ordersFor(customerId): a NEW array with every order\n//    whose customer_id is customerId. Do not change orders.\nfunction ordersFor(customerId) {\n  // your code here\n}\n\n// 3. totalSpent(customerId): the totals of that customer\'s\n//    orders, added up. A customer with no orders has spent 0.\nfunction totalSpent(customerId) {\n  // your code here\n}\n\nconsole.log(findById(customers, 3)); // the Ada who lives in Leeds\nconsole.log(ordersFor(2).length);    // should print 2\nconsole.log(totalSpent(2));          // should print 225\n',
+      starterCode: '// A small model of two tables. Each table is an array of row objects.\nconst customers = [\n  { id: 1, name: "Ada", city: "London" },\n  { id: 2, name: "Grace", city: "New York" },\n  { id: 3, name: "Ada", city: "Leeds" },\n];\nconst orders = [\n  { id: 10, customer_id: 2, item: "Keyboard", total: 45 },\n  { id: 11, customer_id: 1, item: "Mouse", total: 20 },\n  { id: 12, customer_id: 2, item: "Monitor", total: 180 },\n];\n\n// 1. findById(rows, id): give back the row whose id is id.\n//    Give back undefined if no row has that id.\n//    It must work for any table, not just customers.\nfunction findById(rows, id) {\n  // your code here\n}\n\n// 2. ordersFor(customerId): a NEW array with every order\n//    whose customer_id is customerId. Do not change orders.\nfunction ordersFor(customerId) {\n  // your code here\n}\n\n// 3. totalSpent(customerId): the totals of that customer\'s\n//    orders, added up. A customer with no orders has spent 0.\nfunction totalSpent(customerId) {\n  // your code here\n}\n\nconsole.log(findById(customers, 3)); // the Ada who lives in Leeds\nconsole.log(ordersFor(2));           // orders 10 and 12\nconsole.log(totalSpent(2));          // should print 225\n',
       tests: [
-        { id: 't1', description: 'findById(customers, 3) finds the Ada who lives in Leeds', assert: 'findById(customers, 3) !== undefined && findById(customers, 3).city === "Leeds"' },
-        { id: 't2', description: 'findById works on the orders table too: order 11 is the mouse', assert: 'findById(orders, 11) !== undefined && findById(orders, 11).item === "Mouse"' },
-        { id: 't3', description: 'findById gives back undefined for an id nobody has', assert: 'findById(customers, 99) === undefined' },
-        { id: 't4', description: 'ordersFor(2) gives orders 10 and 12, in that order', assert: 'Array.isArray(ordersFor(2)) && ordersFor(2).length === 2 && ordersFor(2)[0].id === 10 && ordersFor(2)[1].id === 12' },
-        { id: 't5', description: 'ordersFor(3) gives an empty array: the Leeds Ada has no orders', assert: 'Array.isArray(ordersFor(3)) && ordersFor(3).length === 0' },
-        { id: 't6', description: 'totalSpent adds up the right orders: 225 for Grace, 20 for customer 1, 0 for customer 3', assert: 'totalSpent(2) === 225 && totalSpent(1) === 20 && totalSpent(3) === 0' },
-        { id: 't7', description: 'The orders table still has all 3 rows', assert: 'orders.length === 3' },
+        dbCheck('t1', 'findById(customers, 3) finds the Ada who lives in Leeds', 'gave("findById(customers, 3)", findById(customers, 3), { id: 3, name: "Ada", city: "Leeds" });'),
+        dbCheck('t2', 'findById works on the orders table too: order 11 is the mouse', 'gave("findById(orders, 11)", findById(orders, 11), { id: 11, customer_id: 1, item: "Mouse", total: 20 });'),
+        dbCheck('t3', 'findById gives back undefined for an id nobody has', 'gave("findById(customers, 99)", findById(customers, 99), undefined);'),
+        dbCheck('t4', 'ordersFor(2) gives orders 10 and 12, in that order', 'const got = ordersFor(2); must(Array.isArray(got), "ordersFor(2) gave back " + show(got) + ". It should be an array."); same("The list of order ids", got.map((o) => o.id), [10, 12]);'),
+        dbCheck('t5', 'ordersFor(3) gives an empty array: the Leeds Ada has no orders', 'gave("ordersFor(3)", ordersFor(3), []);'),
+        dbCheck('t6', 'totalSpent adds up the right orders: 225 for Grace, 20 for customer 1, 0 for customer 3', 'gave("totalSpent(2)", totalSpent(2), 225); gave("totalSpent(1)", totalSpent(1), 20); gave("totalSpent(3)", totalSpent(3), 0);'),
+        dbCheck('t7', 'The orders table still has all 3 rows', 'same("The number of orders", orders.length, 3);'),
       ],
-      solution: '// A small model of two tables. Each table is an array of row objects.\nconst customers = [\n  { id: 1, name: "Ada", city: "London" },\n  { id: 2, name: "Grace", city: "New York" },\n  { id: 3, name: "Ada", city: "Leeds" },\n];\nconst orders = [\n  { id: 10, customer_id: 2, item: "Keyboard", total: 45 },\n  { id: 11, customer_id: 1, item: "Mouse", total: 20 },\n  { id: 12, customer_id: 2, item: "Monitor", total: 180 },\n];\n\nfunction findById(rows, id) {\n  return rows.find((row) => row.id === id);\n}\n\nfunction ordersFor(customerId) {\n  return orders.filter((o) => o.customer_id === customerId);\n}\n\nfunction totalSpent(customerId) {\n  return ordersFor(customerId).reduce((sum, o) => sum + o.total, 0);\n}\n\nconsole.log(findById(customers, 3));\nconsole.log(ordersFor(2).length);\nconsole.log(totalSpent(2));\n',
+      solution: '// A small model of two tables. Each table is an array of row objects.\nconst customers = [\n  { id: 1, name: "Ada", city: "London" },\n  { id: 2, name: "Grace", city: "New York" },\n  { id: 3, name: "Ada", city: "Leeds" },\n];\nconst orders = [\n  { id: 10, customer_id: 2, item: "Keyboard", total: 45 },\n  { id: 11, customer_id: 1, item: "Mouse", total: 20 },\n  { id: 12, customer_id: 2, item: "Monitor", total: 180 },\n];\n\nfunction findById(rows, id) {\n  return rows.find((row) => row.id === id);\n}\n\nfunction ordersFor(customerId) {\n  return orders.filter((o) => o.customer_id === customerId);\n}\n\nfunction totalSpent(customerId) {\n  return ordersFor(customerId).reduce((sum, o) => sum + o.total, 0);\n}\n\nconsole.log(findById(customers, 3));\nconsole.log(ordersFor(2));\nconsole.log(totalSpent(2));\n',
       solutionAfterAttempts: 3,
     },
     {
@@ -278,7 +364,7 @@ const relational: Lesson = {
 /* ================================================================== */
 
 const sqlBasics: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 65,
   objectives: [
     { id: 'o1', text: 'Predict which rows a SELECT with WHERE, ORDER BY and LIMIT gives back.' },
     { id: 'o2', text: 'Add, change and remove rows with INSERT, UPDATE and DELETE.' },
@@ -311,7 +397,7 @@ const sqlBasics: Lesson = {
     {
       kind: 'text',
       heading: 'Say what you want, not how to find it',
-      body: 'In JavaScript you write each step: loop, check, collect. In [[SQL]] you only describe the answer you want. The database works out the fastest way to find it.\n\nA few rules of the language:\n\n- Each [[statement]] ends with a semicolon.\n- Words such as SELECT and WHERE are usually written in capitals. That is a habit: SQL ignores the case of these words.\n- Text values go in **single** quotes: \'Le Guin\'. Numbers need no quotes.\n- Text after `--` is a comment, for people only.',
+      body: 'In JavaScript you write each step: loop, check, collect. In [[SQL]] you only describe the answer you want. The database looks for a fast way to find it.\n\nA few rules of the language:\n\n- Each [[statement]] ends with a semicolon.\n- Words such as SELECT and WHERE are usually written in capitals. That is a habit: SQL ignores the case of these words.\n- Text values go in **single** quotes: \'Le Guin\'. Numbers need no quotes.\n- Text after `--` is a comment, for people only.',
     },
     {
       kind: 'code',
@@ -322,10 +408,31 @@ const sqlBasics: Lesson = {
     },
     {
       kind: 'code',
-      heading: 'Asking a question with SELECT',
+      heading: 'The shortest question: show me everything',
+      language: 'sql',
+      code: 'SELECT *\nFROM books;',
+      caption: 'FROM says which table to look in. SELECT says which columns to show, and the star means "all of them". The answer is the whole table above.',
+    },
+    {
+      kind: 'code',
+      heading: 'Only some columns',
+      language: 'sql',
+      code: 'SELECT title, year\nFROM books;\n\n-- title                     | year\n-- The Hobbit                | 1937\n-- A Wizard of Earthsea      | 1968\n-- The Dispossessed          | 1974\n-- Dune                      | 1965\n-- The Left Hand of Darkness | 1969\n-- Mort                      | 1987',
+      caption: 'Name the columns you want, with commas between them. You still get every row, but each row is narrower.',
+    },
+    {
+      kind: 'code',
+      heading: 'Only some rows',
+      language: 'sql',
+      code: 'SELECT title, year\nFROM books\nWHERE year < 1966;\n\n-- title      | year\n-- The Hobbit | 1937\n-- Dune       | 1965',
+      caption: 'WHERE is a test for each row. Rows that pass are in the answer, and the others are left out. The table itself does not change: SELECT only looks.',
+    },
+    {
+      kind: 'code',
+      heading: 'All the parts together',
       language: 'sql',
       code: 'SELECT title, year          -- which columns to show\nFROM books                  -- which table to look in\nWHERE author = \'Le Guin\'    -- which rows to keep\nORDER BY year DESC          -- newest first\nLIMIT 2;                    -- at most two rows',
-      caption: 'The answer is two rows: The Dispossessed (1974) and The Left Hand of Darkness (1969). Write SELECT * to get every column.',
+      caption: 'ORDER BY sorts the answer, and LIMIT cuts it short. The answer is two rows: The Dispossessed (1974) and The Left Hand of Darkness (1969). Always write the parts in this order.',
     },
     {
       kind: 'pipeline',
@@ -351,6 +458,13 @@ const sqlBasics: Lesson = {
       body: 'WHERE takes a condition, much like an `if` in JavaScript. The symbols are a little different:\n\n- `=` means "equals". SQL uses one equals sign, not three.\n- `<>` means "not equal". Most databases also accept `!=`.\n- `<`, `>`, `<=` and `>=` work as you expect.\n- AND, OR and NOT join conditions. AND is worked out before OR, so add brackets when you mix them.\n- `author IN (\'Le Guin\', \'Tolkien\')` means "one of these values".\n- `title LIKE \'The %\'` matches a pattern. `%` stands for any run of characters, even none. `_` stands for exactly one character.',
     },
     {
+      kind: 'code',
+      heading: 'Conditions, and the books they find',
+      language: 'sql',
+      code: 'WHERE author <> \'Le Guin\'\n-- The Hobbit, Dune, Mort\n\nWHERE author = \'Le Guin\' AND year < 1970\n-- A Wizard of Earthsea, The Left Hand of Darkness\n\nWHERE author IN (\'Tolkien\', \'Herbert\')\n-- The Hobbit, Dune\n\nWHERE title LIKE \'D%\'\n-- Dune\n\nWHERE (author = \'Tolkien\' OR author = \'Herbert\') AND year > 1950\n-- Dune',
+      caption: 'Each line is only the WHERE part of a query. Look at the last one. Without the brackets, AND would go first, and The Hobbit would be in the answer too.',
+    },
+    {
       kind: 'trace',
       heading: 'The same question, in JavaScript',
       intro: 'A database does this work for you. Here is a small JavaScript model of `WHERE author = \'Le Guin\' ORDER BY year DESC LIMIT 1`, then picking the title. The model picks the column last, because it still needs the year to sort.',
@@ -358,7 +472,7 @@ const sqlBasics: Lesson = {
       steps: [
         { line: 1, say: 'The table: an array with one object per row.', vars: { books: '[ Earthsea 1968, Dune 1965, The Dispossessed 1974 ]' } },
         { line: 6, say: 'WHERE: `filter` keeps the rows whose author is Le Guin. Dune is left out.', vars: { books: '[ Earthsea 1968, Dune 1965, The Dispossessed 1974 ]', found: '[ Earthsea 1968, The Dispossessed 1974 ]' } },
-        { line: 7, say: 'ORDER BY year DESC: `sort` uses the function to compare two rows. `b.year - a.year` puts bigger years first.', vars: { books: '[ Earthsea 1968, Dune 1965, The Dispossessed 1974 ]', found: '[ The Dispossessed 1974, Earthsea 1968 ]' } },
+        { line: 7, say: 'ORDER BY year DESC: `sort` hands your function two rows at a time, `a` and `b`. An answer above 0 means "b goes first". `b.year - a.year` is above 0 when b is newer, so newer books go first.', vars: { books: '[ Earthsea 1968, Dune 1965, The Dispossessed 1974 ]', found: '[ The Dispossessed 1974, Earthsea 1968 ]' } },
         { line: 8, say: 'LIMIT 1: `slice(0, 1)` copies the items from index 0 up to, but not including, index 1.', vars: { books: '[ Earthsea 1968, Dune 1965, The Dispossessed 1974 ]', found: '[ The Dispossessed 1974, Earthsea 1968 ]', top: '[ The Dispossessed 1974 ]' } },
         { line: 9, say: 'SELECT title: `map` keeps only the title of each row.', vars: { books: '[ Earthsea 1968, Dune 1965, The Dispossessed 1974 ]', found: '[ The Dispossessed 1974, Earthsea 1968 ]', top: '[ The Dispossessed 1974 ]', titles: '[ "The Dispossessed" ]' } },
         { line: 10, say: 'Print the answer: one title.', vars: { books: '[ Earthsea 1968, Dune 1965, The Dispossessed 1974 ]', found: '[ The Dispossessed 1974, Earthsea 1968 ]', top: '[ The Dispossessed 1974 ]', titles: '[ "The Dispossessed" ]' }, out: '[ "The Dispossessed" ]' },
@@ -384,6 +498,11 @@ const sqlBasics: Lesson = {
     },
     {
       kind: 'text',
+      heading: 'From loop to WHERE: what a change really does',
+      body: 'An UPDATE is a loop inside the database. It goes through the rows, asks the WHERE question of each one, and changes the rows that say yes. In JavaScript, `UPDATE books SET price = 10 WHERE id = 6` would look like this:\n\n`for (const b of books) { if (b.id === 6) { b.price = 10; } }`\n\nTake the `if` away, and every book gets the new price. That is what a missing WHERE does.',
+    },
+    {
+      kind: 'text',
       heading: 'Counting and adding up',
       body: 'An [[aggregate function]] turns many rows into one value:\n\n- `COUNT(*)` counts rows.\n- `SUM(price)` adds up a column. `AVG(price)` gives the average.\n- `MIN(year)` and `MAX(year)` give the smallest and the biggest value.\n\nSUM, AVG and COUNT(price) skip NULL values. So for the books above, `AVG(price)` is 50 divided by 5, which is 10. Mort is not counted.\n\nGROUP BY splits the rows into groups first, then gives one answer per group.',
     },
@@ -393,6 +512,72 @@ const sqlBasics: Lesson = {
       language: 'sql',
       code: 'SELECT author, COUNT(*) AS how_many\nFROM books\nGROUP BY author;\n\n-- author    | how_many\n-- Tolkien   | 1\n-- Le Guin   | 3\n-- Herbert   | 1\n-- Pratchett | 1',
       caption: 'Each author becomes one row. AS gives the new column a name. Add ORDER BY if you need the rows in a certain order.',
+    },
+    {
+      kind: 'pipeline',
+      heading: 'How GROUP BY makes one row per author',
+      intro: 'Follow the query above, with one more column: the newest year of each author.',
+      stages: [
+        { name: 'FROM books', detail: 'Start with every row. Only the two columns we need are drawn here.', view: 'Tolkien    1937\nLe Guin    1968\nLe Guin    1974\nHerbert    1965\nLe Guin    1969\nPratchett  1987' },
+        { name: 'GROUP BY author', detail: 'Put rows with the same author on one pile. There are four piles.', view: 'Tolkien    [1937]\nLe Guin    [1968, 1974, 1969]\nHerbert    [1965]\nPratchett  [1987]' },
+        { name: 'SELECT author, COUNT(*), MAX(year)', detail: 'Boil each pile down to one row: how many rows it holds, and its biggest year.', view: 'author    | count | max\nTolkien   | 1     | 1937\nLe Guin   | 3     | 1974\nHerbert   | 1     | 1965\nPratchett | 1     | 1987' },
+      ],
+    },
+    {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'With GROUP BY, what may you SELECT?',
+      body: 'Each pile becomes one row. So you can ask for the column you grouped by, or for something worked out from the whole pile, such as `COUNT(*)`.\n\nYou cannot ask for `title` here. Le Guin has three titles, and the database does not know which one you mean. Most databases refuse the query.',
+    },
+    {
+      kind: 'code',
+      heading: 'For the exercise: a column name kept in a variable',
+      language: 'js',
+      code: `const book = { title: "Dune", year: 1965 };
+
+console.log(book.year);      // 1965: a dot, when you know the name
+
+const column = "year";
+console.log(book[column]);   // 1965: square brackets read the name from the variable
+console.log(book.column);    // undefined: this looks for a property called "column"`,
+      caption: 'A query can sort by any column, so the code that sorts cannot know the name in advance. It gets the name as text. `book[column]` means "the property whose name is in column".',
+    },
+    {
+      kind: 'code',
+      heading: 'For the exercise: a function inside an object',
+      language: 'js',
+      code: `// An object can hold a function, just like a number or a text.
+const options = { limit: 2, where: (b) => b.year > 1970 };
+
+console.log(options.where({ year: 1974 }));   // true
+console.log(options.where({ year: 1965 }));   // false
+console.log(options.orderBy);                 // undefined: nobody asked for an order`,
+      caption: 'This object describes a query. `where` holds the test for one row. Call it with a dot and round brackets. A part that was left out is `undefined`.',
+    },
+    {
+      kind: 'code',
+      heading: 'For the exercise: sort a copy, by any column',
+      language: 'js',
+      code: `const books = [
+  { title: "Mort", year: 1987 },
+  { title: "Dune", year: 1965 },
+];
+const column = "title";
+
+const copy = books.slice();   // slice() with nothing in the brackets copies the whole array
+copy.sort((a, b) => {
+  if (a[column] < b[column]) {
+    return -1;                // below 0: a goes first
+  }
+  if (a[column] > b[column]) {
+    return 1;                 // above 0: b goes first
+  }
+  return 0;                   // equal: leave them as they are
+});
+
+console.log(copy[0].title);    // Dune
+console.log(books[0].title);   // Mort: the table itself did not change`,
+      caption: 'You cannot subtract texts, so `a.title - b.title` does not work. But `<` and `>` can compare texts as well as numbers: "Dune" < "Mort" is true, because D comes before M.',
     },
     {
       kind: 'summary',
@@ -418,6 +603,79 @@ const sqlBasics: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'sql-in-javascript',
+      title: 'Be the Database',
+      brief: 'Six SQL statements arrive at a small model of a database. For each one, write the line or the loop of JavaScript that does the same.',
+      difficulty: 1,
+      xp: 60,
+      hints: [
+        'Job 1: WHERE keeps rows, so use `filter`: `const old = books.filter((b) => b.year < 1966);`.',
+        'Job 2: SELECT title keeps one column, so use `map`: `const titles = books.map((b) => b.title);`.',
+        'Job 3: filter first, then count with length: `const howMany = books.filter((b) => b.author === "Le Guin").length;`.',
+        'Job 4: INSERT adds a row. `books.push({ id: 5, title: "Small Gods", author: "Pratchett", year: 1992, price: 9 });`.',
+        'Job 5: loop over the books. Inside, `if (b.id === 4) { b.price = 13; }`.',
+        'Job 6: DELETE removes the rows that match, so keep all the others: `books = books.filter((b) => b.id !== 1);`.',
+      ],
+      starterCode: `let books = [
+  { id: 1, title: "The Hobbit", author: "Tolkien", year: 1937, price: 9 },
+  { id: 2, title: "A Wizard of Earthsea", author: "Le Guin", year: 1968, price: 8 },
+  { id: 3, title: "The Dispossessed", author: "Le Guin", year: 1974, price: 11 },
+  { id: 4, title: "Dune", author: "Herbert", year: 1965, price: 12 },
+];
+
+// 1. SELECT * FROM books WHERE year < 1966;
+//    Keep the answer in a const called old.
+
+// 2. SELECT title FROM books;
+//    Keep the answer in a const called titles: an array of texts.
+
+// 3. SELECT COUNT(*) FROM books WHERE author = 'Le Guin';
+//    Keep the answer in a const called howMany: a number.
+
+// 4. INSERT INTO books (id, title, author, year, price)
+//    VALUES (5, 'Small Gods', 'Pratchett', 1992, 9);
+
+// 5. UPDATE books SET price = 13 WHERE id = 4;
+
+// 6. DELETE FROM books WHERE id = 1;
+
+console.log(books.length);   // 4 at the start, and 4 again at the end: one in, one out
+`,
+      tests: [
+        dbCheck('t1', 'old holds the two books from before 1966', 'must(typeof old !== "undefined", "There is no old yet."); must(Array.isArray(old), "old is " + show(old) + ". It should be an array."); same("The list of titles in old", old.map((b) => b.title), ["The Hobbit", "Dune"]);'),
+        dbCheck('t2', 'titles holds the four titles', 'must(typeof titles !== "undefined", "There is no titles yet."); same("titles", titles, ["The Hobbit", "A Wizard of Earthsea", "The Dispossessed", "Dune"]);'),
+        dbCheck('t3', 'howMany is 2', 'must(typeof howMany !== "undefined", "There is no howMany yet."); same("howMany", howMany, 2);'),
+        dbCheck('t4', 'Small Gods is in the table', 'const b = books.find((x) => x.title === "Small Gods"); must(b !== undefined, "No row has the title Small Gods."); same("The new row", b, { id: 5, title: "Small Gods", author: "Pratchett", year: 1992, price: 9 });'),
+        dbCheck('t5', 'Dune costs 13, and no other price changed', 'const b = books.find((x) => x.id === 4); must(b !== undefined, "Dune is gone. An UPDATE removes nothing."); same("The price of Dune", b.price, 13); const c = books.find((x) => x.id === 2); must(c !== undefined, "A Wizard of Earthsea is gone."); same("The price of A Wizard of Earthsea", c.price, 8);'),
+        dbCheck('t6', 'The Hobbit is gone, and only The Hobbit', 'must(books.find((x) => x.id === 1) === undefined, "The Hobbit is still in the table."); must([2, 3, 4].every((id) => books.find((x) => x.id === id) !== undefined), "Too many rows are gone. Only the row with id 1 should go.");'),
+      ],
+      solution: `let books = [
+  { id: 1, title: "The Hobbit", author: "Tolkien", year: 1937, price: 9 },
+  { id: 2, title: "A Wizard of Earthsea", author: "Le Guin", year: 1968, price: 8 },
+  { id: 3, title: "The Dispossessed", author: "Le Guin", year: 1974, price: 11 },
+  { id: 4, title: "Dune", author: "Herbert", year: 1965, price: 12 },
+];
+
+const old = books.filter((b) => b.year < 1966);
+const titles = books.map((b) => b.title);
+const howMany = books.filter((b) => b.author === "Le Guin").length;
+
+books.push({ id: 5, title: "Small Gods", author: "Pratchett", year: 1992, price: 9 });
+
+for (const b of books) {
+  if (b.id === 4) {
+    b.price = 13;
+  }
+}
+
+books = books.filter((b) => b.id !== 1);
+
+console.log(books.length);
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'sql-select-lab',
       title: 'Build a Tiny SELECT',
       brief: 'Write `select(rows, options)`: a small JavaScript model of WHERE, ORDER BY and LIMIT. It gives back a new array and never changes the table.',
@@ -426,18 +684,18 @@ const sqlBasics: Lesson = {
       hints: [
         'Start with a copy: `let result = rows.slice();`. Now you can sort it without changing rows.',
         'WHERE: if `options.where` is there, write `result = result.filter((row) => options.where(row));`.',
-        'ORDER BY: inside sort, compare `a[column]` with `b[column]`. Give back -1 if a comes first, 1 if b comes first, and 0 if they are equal.',
+        'ORDER BY: if `options.orderBy` is there, put it in a const called column. Then sort result with the comparing function from the lesson: -1 if a comes first, 1 if b comes first, 0 if they are equal.',
         'LIMIT: if `options.limit` is not undefined, write `result = result.slice(0, options.limit);`.',
       ],
       starterCode: 'const books = [\n  { id: 1, title: "The Hobbit", author: "Tolkien", year: 1937, price: 9 },\n  { id: 2, title: "A Wizard of Earthsea", author: "Le Guin", year: 1968, price: 8 },\n  { id: 3, title: "The Dispossessed", author: "Le Guin", year: 1974, price: 11 },\n  { id: 4, title: "Dune", author: "Herbert", year: 1965, price: 12 },\n  { id: 5, title: "The Left Hand of Darkness", author: "Le Guin", year: 1969, price: 10 },\n];\n\n// select(rows, options): a small model of WHERE, ORDER BY and LIMIT.\n// options is an object. Each of its properties may be missing:\n//   where:   a function that gets one row and returns true to keep it\n//   orderBy: a column name, such as "year". Sort smallest first.\n//   limit:   the most rows to give back\n// Give back a NEW array. Never change rows itself.\n// Tip: row[column] reads the property whose name is stored in column.\nfunction select(rows, options) {\n  // 1. Keep the rows that pass options.where (all rows if there is no where).\n  // 2. If there is an orderBy, sort by that column, smallest first.\n  // 3. If there is a limit, keep only that many rows from the start.\n  return rows;\n}\n\nconst leGuin = select(books, { where: (b) => b.author === "Le Guin", orderBy: "year", limit: 2 });\nconsole.log(leGuin.map((b) => b.title)); // should print the 1968 and 1969 books\n',
       tests: [
-        { id: 't1', description: 'where keeps only the rows that pass: 3 books by Le Guin', assert: 'select(books, { where: (b) => b.author === "Le Guin" }).length === 3' },
-        { id: 't2', description: 'orderBy "year" sorts oldest first: ids 1, 4, 2, 5, 3', assert: 'select(books, { orderBy: "year" }).map((b) => b.id).join() === "1,4,2,5,3"' },
-        { id: 't3', description: 'orderBy works on text too: "title" gives ids 2, 4, 3, 1, 5', assert: 'select(books, { orderBy: "title" }).map((b) => b.id).join() === "2,4,3,1,5"' },
-        { id: 't4', description: 'limit keeps only the first rows: the two cheapest books are 2 and 1', assert: 'select(books, { orderBy: "price", limit: 2 }).map((b) => b.id).join() === "2,1"' },
-        { id: 't5', description: 'All three together: the two oldest Le Guin books are 2 and 5', assert: 'select(books, { where: (b) => b.author === "Le Guin", orderBy: "year", limit: 2 }).map((b) => b.id).join() === "2,5"' },
-        { id: 't6', description: 'With no options, every row comes back in a new array', assert: '(() => { const all = select(books, {}); return all !== books && all.length === 5; })()' },
-        { id: 't7', description: 'The books table itself is never changed or re-ordered', assert: '(() => { select(books, { orderBy: "year" }); return books.length === 5 && books.map((b) => b.id).join() === "1,2,3,4,5"; })()' },
+        dbCheck('t1', 'where keeps only the rows that pass: 3 books by Le Guin', 'const got = select(books, { where: (b) => b.author === "Le Guin" }); must(Array.isArray(got), "select gave back " + show(got) + ". It should be an array."); same("The list of ids", got.map((b) => b.id), [2, 3, 5]);'),
+        dbCheck('t2', 'orderBy "year" sorts oldest first: ids 1, 4, 2, 5, 3', 'same("The list of ids", select(books, { orderBy: "year" }).map((b) => b.id), [1, 4, 2, 5, 3]);'),
+        dbCheck('t3', 'orderBy works on text too: "title" gives ids 2, 4, 3, 1, 5', 'same("The list of ids", select(books, { orderBy: "title" }).map((b) => b.id), [2, 4, 3, 1, 5]);'),
+        dbCheck('t4', 'limit keeps only the first rows: the two cheapest books are 2 and 1', 'same("The list of ids", select(books, { orderBy: "price", limit: 2 }).map((b) => b.id), [2, 1]);'),
+        dbCheck('t5', 'All three together: the two oldest Le Guin books are 2 and 5', 'same("The list of ids", select(books, { where: (b) => b.author === "Le Guin", orderBy: "year", limit: 2 }).map((b) => b.id), [2, 5]);'),
+        dbCheck('t6', 'With no options, every row comes back in a new array', 'const all = select(books, {}); must(all !== books, "select gave back the table itself, not a copy. Start with rows.slice()."); same("The number of rows", all.length, 5);'),
+        dbCheck('t7', 'The books table itself is never changed or re-ordered', 'select(books, { orderBy: "year" }); same("The list of ids in books", books.map((b) => b.id), [1, 2, 3, 4, 5]);'),
       ],
       solution: 'const books = [\n  { id: 1, title: "The Hobbit", author: "Tolkien", year: 1937, price: 9 },\n  { id: 2, title: "A Wizard of Earthsea", author: "Le Guin", year: 1968, price: 8 },\n  { id: 3, title: "The Dispossessed", author: "Le Guin", year: 1974, price: 11 },\n  { id: 4, title: "Dune", author: "Herbert", year: 1965, price: 12 },\n  { id: 5, title: "The Left Hand of Darkness", author: "Le Guin", year: 1969, price: 10 },\n];\n\nfunction select(rows, options) {\n  let result = rows.slice();\n  if (options.where) {\n    result = result.filter((row) => options.where(row));\n  }\n  if (options.orderBy) {\n    const column = options.orderBy;\n    result.sort((a, b) => {\n      if (a[column] < b[column]) {\n        return -1;\n      }\n      if (a[column] > b[column]) {\n        return 1;\n      }\n      return 0;\n    });\n  }\n  if (options.limit !== undefined) {\n    result = result.slice(0, options.limit);\n  }\n  return result;\n}\n\nconst leGuin = select(books, { where: (b) => b.author === "Le Guin", orderBy: "year", limit: 2 });\nconsole.log(leGuin.map((b) => b.title));\n',
       solutionAfterAttempts: 3,
@@ -539,7 +797,7 @@ const sqlBasics: Lesson = {
 /* ================================================================== */
 
 const postgres: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain how an app talks to a PostgreSQL server, and read each part of a connection string.' },
     { id: 'o2', text: 'Use psql to list databases and tables, describe a table, run a query and quit.' },
@@ -612,7 +870,7 @@ const postgres: Lesson = {
     {
       kind: 'text',
       heading: 'psql: talking to the server yourself',
-      body: '[[psql]] is PostgreSQL\'s own client for the [[terminal]]. You start it with a connection string. If the string has no password, psql asks you for one.\n\npsql then shows a prompt such as `notebook=>`. Type SQL, end it with a semicolon and press Enter.\n\nCommands that start with a backslash belong to psql itself. They are not SQL, and they need no semicolon.',
+      body: '[[psql]] is PostgreSQL\'s own client for the [[terminal]]. You start it with a connection string. If the string has no password, psql asks you for one.\n\npsql then shows a prompt such as `notebook=>`. Type SQL, end it with a semicolon and press Enter.\n\nIf you sign in as a superuser, it ends in `#` instead of `>`. That is a sign to be careful.\n\nCommands that start with a backslash belong to psql itself. They are not SQL, and they need no semicolon.',
     },
     {
       kind: 'code',
@@ -655,15 +913,32 @@ const postgres: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'Making a small table',
+      language: 'sql',
+      code: 'CREATE TABLE visits (\n  page       text,\n  visitors   integer,\n  is_public  boolean\n);',
+      caption: 'CREATE TABLE makes a new, empty table called visits. Between the brackets, each line names one column and then its type. Commas go between the lines, and there is none after the last one.',
+    },
+    {
+      kind: 'code',
       heading: 'A table with sensible types',
       language: 'sql',
       code: 'CREATE TABLE notes (\n  id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  title      text,\n  body       text,\n  pinned     boolean DEFAULT false,\n  created_at timestamptz DEFAULT now()\n);',
-      caption: 'CREATE TABLE makes a new table: each line names a column and its type. GENERATED ALWAYS AS IDENTITY makes PostgreSQL fill in 1, 2, 3 and so on. Older code uses serial for the same job. DEFAULT gives a value when an INSERT leaves the column out, and now() is the current moment.',
+      caption: 'The same shape again: a name, then a type. Some lines say a little more after the type. The next list explains those words.',
+    },
+    {
+      kind: 'steps',
+      heading: 'The words after the type',
+      steps: [
+        { title: 'GENERATED ALWAYS AS IDENTITY', detail: 'PostgreSQL fills in this column itself: 1, 2, 3 and so on. You leave it out of your INSERT. Older code uses the type serial for the same job.' },
+        { title: 'PRIMARY KEY', detail: 'The [[primary key]]. This column says which row is which, so every row has a value here and no two rows share one.' },
+        { title: 'DEFAULT false', detail: 'When an INSERT leaves this column out, it gets the value false.' },
+        { title: 'DEFAULT now()', detail: 'now() is the current moment. So each note remembers when it was added, and nobody has to type it.' },
+      ],
     },
     {
       kind: 'text',
       heading: 'Getting values back with RETURNING',
-      body: 'After an INSERT, the app often needs the new row\'s id. You could ask again with a SELECT. [[RETURNING]] is simpler: it sends back the values in the same answer. It also works with UPDATE.\n\n[[primary key|PRIMARY KEY]] in the table above marks `id` as the column that identifies each row. Every row must have one, and no two rows may share it.',
+      body: 'After an INSERT, the app often needs the new row\'s id. You could ask again with a SELECT. [[RETURNING]] is simpler: it sends back the values in the same answer. It also works with UPDATE.',
     },
     {
       kind: 'code',
@@ -682,7 +957,22 @@ const postgres: Lesson = {
       heading: 'A role for one app',
       language: 'sql',
       code: '-- Run once, signed in as an administrator:\nCREATE ROLE notes_app LOGIN PASSWORD \'pick-a-long-random-one\';\nCREATE DATABASE notebook;\n\n-- Then, connected to the notebook database:\nGRANT SELECT, INSERT, UPDATE ON notes TO notes_app;',
-      caption: 'LOGIN lets the role sign in. GRANT gives it rights on one table: read, add and change notes. It cannot remove notes or drop tables.',
+      caption: 'LOGIN lets the role sign in. GRANT gives it rights on one table: read, add and change notes. It may not remove notes. It may not drop the table either, which means removing the whole table with everything in it.',
+    },
+    {
+      kind: 'trace',
+      heading: 'How the server decides what you may do',
+      intro: 'A small model in JavaScript. A role is an object with a list of its rights. The server looks in that list before it does anything.',
+      code: 'const notesApp = { name: "notes_app", rights: ["SELECT", "INSERT", "UPDATE"] };\nfunction ask(role, command) {\n  if (role.rights.includes(command)) {\n    return "done";\n  }\n  return "permission denied";\n}\nconsole.log(ask(notesApp, "INSERT"));\nconsole.log(ask(notesApp, "DROP TABLE"));',
+      steps: [
+        { line: 1, say: 'The role of the app, with the three rights that GRANT gave it.', vars: { notesApp: '{ name: "notes_app", rights: [ 3 rights ] }' } },
+        { line: 8, say: 'The app wants to add a row. The server calls `ask` with this role and the command.', vars: { notesApp: '{ name: "notes_app", rights: [ 3 rights ] }' } },
+        { line: 3, say: 'Is "INSERT" in the list of rights? Yes.', vars: { notesApp: '{ name: "notes_app", rights: [ 3 rights ] }', command: '"INSERT"' } },
+        { line: 4, say: 'So the server does the work.', vars: { notesApp: '{ name: "notes_app", rights: [ 3 rights ] }', command: '"INSERT"' }, out: 'done' },
+        { line: 9, say: 'Now a bug in the app tries to drop a whole table.', vars: { notesApp: '{ name: "notes_app", rights: [ 3 rights ] }' } },
+        { line: 3, say: 'Is "DROP TABLE" in the list? No, so line 4 is skipped.', vars: { notesApp: '{ name: "notes_app", rights: [ 3 rights ] }', command: '"DROP TABLE"' } },
+        { line: 6, say: 'The server refuses, and the table is safe. A superuser would have been allowed to do it.', vars: { notesApp: '{ name: "notes_app", rights: [ 3 rights ] }', command: '"DROP TABLE"' }, out: 'permission denied' },
+      ],
     },
     {
       kind: 'summary',
@@ -757,6 +1047,100 @@ const postgres: Lesson = {
         { before: 'describe', after: 'query', reason: 'Knowing the columns helps you write the query.' },
         { before: 'query', after: 'quit', reason: 'Quitting ends psql, so it comes last.' },
       ],
+    },
+    {
+      kind: 'code',
+      id: 'postgres-model-lab',
+      title: 'Play the Database Server',
+      brief: 'Write four small parts of a model in JavaScript: an address, a sum of money, a check of rights and an INSERT with RETURNING. The real server follows the same rules.',
+      difficulty: 2,
+      xp: 90,
+      hints: [
+        'Job 1: glue the pieces together with `+`. Start with `return "postgres://" + role + "@" + computer`, and go on with ":" , the port, "/" and the database.',
+        'Job 2: start a total at 0 and loop over the prices: `total = total + price;`. At the end, `return total / 100;`.',
+        'Job 3: a superuser may do everything: `if (role.isSuperuser) { return true; }`. After that, `return role.rights.includes(command);`.',
+        'Job 4: make the row with `const row = { id: table.nextId, title: title, pinned: false };`. Push it into table.rows.',
+        'Job 4, the rest: `table.nextId = table.nextId + 1;` and then `return row.id;`.',
+      ],
+      starterCode: `// 1. Build a connection string without a password, such as
+//    postgres://notes_app@localhost:5432/notebook
+function connectionString(role, computer, port, database) {
+  // your code here
+}
+
+// 2. Prices are kept in whole cents, such as [1999, 501].
+//    Add them up in cents, and only then divide by 100: 25
+function totalInEuros(pricesInCents) {
+  // your code here
+}
+
+// 3. May this role run this command? Give back true or false.
+//    A superuser may do anything. Others need the command in role.rights.
+function mayRun(role, command) {
+  // your code here
+}
+
+// 4. INSERT INTO notes (title) VALUES (...) RETURNING id;
+//    Add a row { id, title, pinned } to table.rows.
+//    The id is table.nextId, and pinned gets its DEFAULT: false.
+//    Add 1 to table.nextId, and give back the id of the new row.
+function insertNote(table, title) {
+  // your code here
+}
+
+const app = { name: "notes_app", isSuperuser: false, rights: ["SELECT", "INSERT"] };
+const boss = { name: "postgres", isSuperuser: true, rights: [] };
+const notes = { nextId: 42, rows: [] };
+
+console.log(connectionString("notes_app", "localhost", 5432, "notebook"));
+console.log(totalInEuros([1999, 501]));
+console.log(mayRun(app, "DROP TABLE"), mayRun(boss, "DROP TABLE"));   // false true
+console.log(insertNote(notes, "Shopping"));                   // 42
+`,
+      tests: [
+        dbCheck('t1', 'connectionString puts every part in its place', 'gave("connectionString(\\"notes_app\\", \\"localhost\\", 5432, \\"notebook\\")", connectionString("notes_app", "localhost", 5432, "notebook"), "postgres://notes_app@localhost:5432/notebook"); gave("connectionString(\\"shop_app\\", \\"db.example.com\\", 6543, \\"shop\\")", connectionString("shop_app", "db.example.com", 6543, "shop"), "postgres://shop_app@db.example.com:6543/shop");'),
+        dbCheck('t2', 'totalInEuros is exact', 'gave("totalInEuros([1999, 501])", totalInEuros([1999, 501]), 25); gave("totalInEuros([10, 20])", totalInEuros([10, 20]), 0.3); gave("totalInEuros([])", totalInEuros([]), 0);'),
+        dbCheck('t3', 'An ordinary role may do only what is in its rights', 'const r = { name: "shop_app", isSuperuser: false, rights: ["SELECT"] }; gave("For a role with only SELECT, mayRun(role, \\"SELECT\\")", mayRun(r, "SELECT"), true); gave("For a role with only SELECT, mayRun(role, \\"INSERT\\")", mayRun(r, "INSERT"), false);'),
+        dbCheck('t4', 'A superuser may do anything', 'gave("For a superuser, mayRun(role, \\"DROP TABLE\\")", mayRun({ name: "root", isSuperuser: true, rights: [] }, "DROP TABLE"), true);'),
+        dbCheck('t5', 'insertNote gives back the new id, and the next note gets the next id', 'const t = { nextId: 7, rows: [] }; gave("The first insertNote", insertNote(t, "A"), 7); gave("The second insertNote", insertNote(t, "B"), 8);'),
+        dbCheck('t6', 'insertNote stores the whole row', 'const t = { nextId: 7, rows: [] }; insertNote(t, "A"); must(t.rows.length === 1, "After one insertNote, the table has " + t.rows.length + " rows."); same("The stored row", t.rows[0], { id: 7, title: "A", pinned: false });'),
+      ],
+      solution: `function connectionString(role, computer, port, database) {
+  return "postgres://" + role + "@" + computer + ":" + port + "/" + database;
+}
+
+function totalInEuros(pricesInCents) {
+  let total = 0;
+  for (const price of pricesInCents) {
+    total = total + price;
+  }
+  return total / 100;
+}
+
+function mayRun(role, command) {
+  if (role.isSuperuser) {
+    return true;
+  }
+  return role.rights.includes(command);
+}
+
+function insertNote(table, title) {
+  const row = { id: table.nextId, title: title, pinned: false };
+  table.rows.push(row);
+  table.nextId = table.nextId + 1;
+  return row.id;
+}
+
+const app = { name: "notes_app", isSuperuser: false, rights: ["SELECT", "INSERT"] };
+const boss = { name: "postgres", isSuperuser: true, rights: [] };
+const notes = { nextId: 42, rows: [] };
+
+console.log(connectionString("notes_app", "localhost", 5432, "notebook"));
+console.log(totalInEuros([1999, 501]));
+console.log(mayRun(app, "DROP TABLE"), mayRun(boss, "DROP TABLE"));
+console.log(insertNote(notes, "Shopping"));
+`,
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'quiz',
@@ -850,7 +1234,7 @@ const postgres: Lesson = {
 /* ================================================================== */
 
 const design: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Choose a type and the right rules (NOT NULL, UNIQUE, CHECK, DEFAULT) for each column.' },
     { id: 'o2', text: 'Predict which INSERT a table\'s rules refuse, and why.' },
@@ -897,10 +1281,17 @@ const design: Lesson = {
     },
     {
       kind: 'code',
-      heading: 'A table with rules',
+      heading: 'A table with names and types only',
       language: 'sql',
-      code: 'CREATE TABLE products (\n  id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  sku         text NOT NULL UNIQUE,     -- a shop code, such as MUG-01\n  name        text NOT NULL,\n  price_cents integer NOT NULL CHECK (price_cents >= 0),\n  in_stock    boolean NOT NULL DEFAULT true,\n  created_at  timestamptz NOT NULL DEFAULT now()\n);',
-      caption: 'CREATE TABLE makes the table. Each line gives a column\'s name, its type, then its rules. GENERATED ALWAYS AS IDENTITY makes the database fill in the ids 1, 2, 3 and so on. now() is the current moment.',
+      code: 'CREATE TABLE products (\n  sku         text,        -- a shop code, such as MUG-01\n  name        text,\n  price_cents integer\n);\n\n-- The database accepts all of these:\nINSERT INTO products (sku, name, price_cents) VALUES (\'MUG-01\', \'Blue mug\', 800);\nINSERT INTO products (sku, name, price_cents) VALUES (\'MUG-01\', \'Red mug\', -5);\nINSERT INTO products (sku) VALUES (\'MUG-02\');',
+      caption: 'CREATE TABLE makes a table. Each line gives the name of a column, then its type. The types stop a price of "banana". But look at what gets in: the same code twice, a price below zero, and a product without a name.',
+    },
+    {
+      kind: 'code',
+      heading: 'The same table, with rules',
+      language: 'sql',
+      code: 'CREATE TABLE products (\n  id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  sku         text NOT NULL UNIQUE,\n  name        text NOT NULL,\n  price_cents integer NOT NULL CHECK (price_cents >= 0),\n  in_stock    boolean NOT NULL DEFAULT true,\n  created_at  timestamptz NOT NULL DEFAULT now()\n);',
+      caption: 'The rules come after the type, and a column can have several. The first line is the id of each row: GENERATED ALWAYS AS IDENTITY makes the database fill in 1, 2, 3 and so on. PRIMARY KEY is explained below.',
     },
     {
       kind: 'steps',
@@ -939,7 +1330,14 @@ const design: Lesson = {
     {
       kind: 'text',
       heading: 'Keys made of two columns',
-      body: 'Sometimes one column is not enough. On an order, line 1, line 2 and line 3 belong to order 10. Order 11 also has a line 1.\n\nA [[multi-column key]] uses two columns together, such as PRIMARY KEY (order_id, line_number). Each pair must be unique: (10, 1) and (11, 1) are both fine. You will use these when you link tables.',
+      body: 'Sometimes one column is not enough. On an order, line 1, line 2 and line 3 belong to order 10. Order 11 also has a line 1.\n\nA [[multi-column key]] uses two columns together. Neither column has to be unique by itself, but each pair does. You will use these when you link tables.',
+    },
+    {
+      kind: 'code',
+      heading: 'A key made of a pair',
+      language: 'sql',
+      code: 'CREATE TABLE order_lines (\n  order_id    bigint NOT NULL,\n  line_number integer NOT NULL,\n  item        text NOT NULL,\n  PRIMARY KEY (order_id, line_number)\n);\n\n-- order_id | line_number | item\n--       10 |           1 | Mug\n--       10 |           2 | Lamp\n--       11 |           1 | Mug     fine: the pair (11, 1) is new\n--       10 |           2 | Desk    refused: (10, 2) is taken',
+      caption: 'This rule is about two columns, so it gets a line of its own at the end.',
     },
     {
       kind: 'text',
@@ -981,13 +1379,92 @@ const design: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'one-rule-at-a-time',
+      title: 'One Rule at a Time',
+      brief: 'Write the four everyday rules as four tiny functions. This is a model of the questions a database asks about each new value.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: a value is there when it is not null: `return value !== null;`.',
+        'Job 2: first let null pass: `if (price === null) { return true; }`. Then `return price >= 0;`.',
+        'Job 3: look for a row with this sku: `rows.find((r) => r.sku === sku)`. It gives `undefined` when nobody has it.',
+        'Job 3, the whole line: `return rows.find((r) => r.sku === sku) === undefined;`.',
+        'Job 4: `if (value === undefined) { return true; }`, and after it `return value;`.',
+      ],
+      starterCode: `// 1. NOT NULL: give back true if value is anything but null.
+function passesNotNull(value) {
+  // your code here
+}
+
+// 2. CHECK (price >= 0): give back true if price is 0 or more.
+//    Remember: null passes too. A CHECK refuses only what is false.
+function passesCheck(price) {
+  // your code here
+}
+
+// 3. UNIQUE: give back true if no row in rows has this sku yet.
+function passesUnique(rows, sku) {
+  // your code here
+}
+
+// 4. DEFAULT true: if value is undefined (left out of the INSERT),
+//    give back true. Otherwise give back the value itself.
+function withDefaultTrue(value) {
+  // your code here
+}
+
+const rows = [{ sku: "MUG-01" }, { sku: "LAMP-1" }];
+console.log(passesNotNull("Blue mug"), passesNotNull(null));          // true false
+console.log(passesCheck(0), passesCheck(-5), passesCheck(null));      // true false true
+console.log(passesUnique(rows, "MUG-02"), passesUnique(rows, "MUG-01")); // true false
+console.log(withDefaultTrue(undefined), withDefaultTrue(false));      // true false
+`,
+      tests: [
+        dbCheck('t1', 'passesNotNull refuses only null', 'gave("passesNotNull(\\"Mug\\")", passesNotNull("Mug"), true); gave("passesNotNull(null)", passesNotNull(null), false); gave("passesNotNull(0)", passesNotNull(0), true);'),
+        dbCheck('t2', 'passesCheck accepts 0 and 800, and refuses -5', 'gave("passesCheck(0)", passesCheck(0), true); gave("passesCheck(800)", passesCheck(800), true); gave("passesCheck(-5)", passesCheck(-5), false);'),
+        dbCheck('t3', 'passesCheck lets null pass', 'gave("passesCheck(null)", passesCheck(null), true);'),
+        dbCheck('t4', 'passesUnique is true only for a new sku', 'const two = [{ sku: "A" }, { sku: "B" }]; gave("With rows A and B, passesUnique(rows, \\"C\\")", passesUnique(two, "C"), true); gave("With rows A and B, passesUnique(rows, \\"B\\")", passesUnique(two, "B"), false);'),
+        dbCheck('t5', 'withDefaultTrue fills in a value only when it was left out', 'gave("withDefaultTrue(undefined)", withDefaultTrue(undefined), true); gave("withDefaultTrue(false)", withDefaultTrue(false), false); gave("withDefaultTrue(null)", withDefaultTrue(null), null);'),
+      ],
+      solution: `function passesNotNull(value) {
+  return value !== null;
+}
+
+function passesCheck(price) {
+  if (price === null) {
+    return true;
+  }
+  return price >= 0;
+}
+
+function passesUnique(rows, sku) {
+  return rows.find((r) => r.sku === sku) === undefined;
+}
+
+function withDefaultTrue(value) {
+  if (value === undefined) {
+    return true;
+  }
+  return value;
+}
+
+const rows = [{ sku: "MUG-01" }, { sku: "LAMP-1" }];
+console.log(passesNotNull("Blue mug"), passesNotNull(null));
+console.log(passesCheck(0), passesCheck(-5), passesCheck(null));
+console.log(passesUnique(rows, "MUG-02"), passesUnique(rows, "MUG-01"));
+console.log(withDefaultTrue(undefined), withDefaultTrue(false));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'design-lab',
       title: 'Be the Database',
       brief: 'A table is modelled as an object with its column rules and its rows. Write `insertRow(table, row)` so it fills in defaults and refuses any row that breaks NOT NULL, CHECK or UNIQUE.',
       difficulty: 3,
       xp: 160,
       hints: [
-        'Inside the loop, `row[column.name]` reads the value for that column. A value is missing if it is undefined or null.',
+        'Inside the loop, `row[column.name]` reads the value for that column: square brackets, because the name is kept in a variable. A value is missing if it is undefined or null.',
         'DEFAULT first: if the row leaves the column out (`row[column.name] === undefined`) and `column.defaultValue` is not undefined, set `row[column.name] = column.defaultValue`. A null that was given stays null, as in SQL.',
         'CHECK only refuses a value that is there and makes the check give false: `!isMissing(value) && !column.check(value)`.',
         'UNIQUE: use `table.rows.find((r) => r[column.name] === value)`. If it finds a row, the value is taken.',
@@ -995,14 +1472,14 @@ const design: Lesson = {
       ],
       starterCode: '// A small model of a table: its column rules, and its rows.\n// Each column can have: notNull (true), unique (true),\n// check (a function that returns true for good values) and defaultValue.\nfunction makeProducts() {\n  return {\n    columns: [\n      { name: "sku", notNull: true, unique: true },\n      { name: "name", notNull: true },\n      { name: "price_cents", notNull: true, check: (v) => v >= 0 },\n      { name: "discount_cents", check: (v) => v >= 0 },\n      { name: "in_stock", defaultValue: true },\n    ],\n    rows: [],\n  };\n}\n\n// A value is missing if it is undefined or null.\nfunction isMissing(value) {\n  return value === undefined || value === null;\n}\n\n// insertRow(table, row) gives back "ok", or a refusal such as\n// "refused: name not null", "refused: price_cents check"\n// or "refused: sku unique". A refused row must NOT be stored.\nfunction insertRow(table, row) {\n  for (const column of table.columns) {\n    // 1. DEFAULT: if the row leaves the column out (undefined) and the\n    //    column has a defaultValue, put the defaultValue into the row.\n    // 2. NOT NULL: if notNull is true and the value is missing,\n    //    return "refused: " + column.name + " not null".\n    // 3. CHECK: if there is a check and the value is there but the\n    //    check gives false, return "refused: " + column.name + " check".\n    // 4. UNIQUE: if unique is true and another row already has this\n    //    value, return "refused: " + column.name + " unique".\n  }\n  table.rows.push(row);\n  return "ok";\n}\n\nconst products = makeProducts();\nconsole.log(insertRow(products, { sku: "MUG-01", name: "Blue mug", price_cents: 800 })); // ok\nconsole.log(insertRow(products, { sku: "MUG-02", name: "Red mug", price_cents: -5 }));  // refused: price_cents check\n',
       tests: [
-        { id: 't1', description: 'A good row gives "ok" and is stored', assert: '(() => { const t = makeProducts(); return insertRow(t, { sku: "MUG-01", name: "Blue mug", price_cents: 800 }) === "ok" && t.rows.length === 1; })()' },
-        { id: 't2', description: 'A missing name is refused with "refused: name not null", and nothing is stored', assert: '(() => { const t = makeProducts(); return insertRow(t, { sku: "MUG-01", price_cents: 800 }) === "refused: name not null" && t.rows.length === 0; })()' },
-        { id: 't3', description: 'A name of null counts as missing too', assert: '(() => { const t = makeProducts(); return insertRow(t, { sku: "MUG-01", name: null, price_cents: 800 }) === "refused: name not null"; })()' },
-        { id: 't4', description: 'A negative price is refused with "refused: price_cents check"', assert: '(() => { const t = makeProducts(); return insertRow(t, { sku: "MUG-01", name: "Blue mug", price_cents: -5 }) === "refused: price_cents check" && t.rows.length === 0; })()' },
-        { id: 't5', description: 'A second row with the same sku is refused with "refused: sku unique"', assert: '(() => { const t = makeProducts(); insertRow(t, { sku: "MUG-01", name: "Blue mug", price_cents: 800 }); return insertRow(t, { sku: "MUG-01", name: "Other mug", price_cents: 900 }) === "refused: sku unique" && t.rows.length === 1; })()' },
-        { id: 't6', description: 'A missing discount passes its CHECK, like NULL in SQL, but -1 is refused', assert: '(() => { const t = makeProducts(); return insertRow(t, { sku: "MUG-01", name: "Blue mug", price_cents: 800 }) === "ok" && insertRow(t, { sku: "MUG-02", name: "Red mug", price_cents: 800, discount_cents: -1 }) === "refused: discount_cents check"; })()' },
-        { id: 't7', description: 'A missing in_stock gets the default true, but a given false is kept', assert: '(() => { const t = makeProducts(); insertRow(t, { sku: "A", name: "a", price_cents: 1 }); insertRow(t, { sku: "B", name: "b", price_cents: 1, in_stock: false }); return t.rows.length === 2 && t.rows[0].in_stock === true && t.rows[1].in_stock === false; })()' },
-        { id: 't8', description: 'A given null in_stock stays null: DEFAULT only fills a column the row leaves out', assert: '(() => { const t = makeProducts(); insertRow(t, { sku: "A", name: "a", price_cents: 1, in_stock: null }); return t.rows.length === 1 && t.rows[0].in_stock === null; })()' },
+        dbCheck('t1', 'A good row gives "ok" and is stored', 'const t = makeProducts(); gave("insertRow with a good row", insertRow(t, { sku: "MUG-01", name: "Blue mug", price_cents: 800 }), "ok"); same("The number of stored rows", t.rows.length, 1);'),
+        dbCheck('t2', 'A missing name is refused with "refused: name not null", and nothing is stored', 'const t = makeProducts(); gave("insertRow without a name", insertRow(t, { sku: "MUG-01", price_cents: 800 }), "refused: name not null"); same("The number of stored rows", t.rows.length, 0);'),
+        dbCheck('t3', 'A name of null counts as missing too', 'const t = makeProducts(); gave("insertRow with name: null", insertRow(t, { sku: "MUG-01", name: null, price_cents: 800 }), "refused: name not null");'),
+        dbCheck('t4', 'A negative price is refused with "refused: price_cents check"', 'const t = makeProducts(); gave("insertRow with price_cents: -5", insertRow(t, { sku: "MUG-01", name: "Blue mug", price_cents: -5 }), "refused: price_cents check"); same("The number of stored rows", t.rows.length, 0);'),
+        dbCheck('t5', 'A second row with the same sku is refused with "refused: sku unique"', 'const t = makeProducts(); insertRow(t, { sku: "MUG-01", name: "Blue mug", price_cents: 800 }); gave("insertRow with a sku that is taken", insertRow(t, { sku: "MUG-01", name: "Other mug", price_cents: 900 }), "refused: sku unique"); same("The number of stored rows", t.rows.length, 1);'),
+        dbCheck('t6', 'A missing discount passes its CHECK, like NULL in SQL, but -1 is refused', 'const t = makeProducts(); gave("insertRow without a discount", insertRow(t, { sku: "MUG-01", name: "Blue mug", price_cents: 800 }), "ok"); gave("insertRow with discount_cents: -1", insertRow(t, { sku: "MUG-02", name: "Red mug", price_cents: 800, discount_cents: -1 }), "refused: discount_cents check");'),
+        dbCheck('t7', 'A missing in_stock gets the default true, but a given false is kept', 'const t = makeProducts(); insertRow(t, { sku: "A", name: "a", price_cents: 1 }); insertRow(t, { sku: "B", name: "b", price_cents: 1, in_stock: false }); same("The number of stored rows", t.rows.length, 2); same("in_stock of the row that left it out", t.rows[0].in_stock, true); same("in_stock of the row that said false", t.rows[1].in_stock, false);'),
+        dbCheck('t8', 'A given null in_stock stays null: DEFAULT only fills a column the row leaves out', 'const t = makeProducts(); insertRow(t, { sku: "A", name: "a", price_cents: 1, in_stock: null }); same("The number of stored rows", t.rows.length, 1); same("in_stock of the row that said null", t.rows[0].in_stock, null);'),
       ],
       solution: 'function makeProducts() {\n  return {\n    columns: [\n      { name: "sku", notNull: true, unique: true },\n      { name: "name", notNull: true },\n      { name: "price_cents", notNull: true, check: (v) => v >= 0 },\n      { name: "discount_cents", check: (v) => v >= 0 },\n      { name: "in_stock", defaultValue: true },\n    ],\n    rows: [],\n  };\n}\n\nfunction isMissing(value) {\n  return value === undefined || value === null;\n}\n\nfunction insertRow(table, row) {\n  for (const column of table.columns) {\n    if (row[column.name] === undefined && column.defaultValue !== undefined) {\n      row[column.name] = column.defaultValue;\n    }\n    const value = row[column.name];\n    if (column.notNull && isMissing(value)) {\n      return "refused: " + column.name + " not null";\n    }\n    if (column.check && !isMissing(value) && !column.check(value)) {\n      return "refused: " + column.name + " check";\n    }\n    if (column.unique && !isMissing(value)) {\n      const taken = table.rows.find((r) => r[column.name] === value);\n      if (taken !== undefined) {\n        return "refused: " + column.name + " unique";\n      }\n    }\n  }\n  table.rows.push(row);\n  return "ok";\n}\n\nconst products = makeProducts();\nconsole.log(insertRow(products, { sku: "MUG-01", name: "Blue mug", price_cents: 800 }));\nconsole.log(insertRow(products, { sku: "MUG-02", name: "Red mug", price_cents: -5 }));\n',
       solutionAfterAttempts: 3,
@@ -1031,10 +1508,10 @@ const design: Lesson = {
       ],
       buggyCode: '// Users use their email address as the primary key.\n// Orders point at a user by storing that email.\nconst users = [\n  { email: "ada@old.example", name: "Ada" },\n  { email: "alan@example.com", name: "Alan" },\n];\nconst orders = [\n  { id: 1, user_email: "ada@old.example", item: "Lamp" },\n  { id: 2, user_email: "ada@old.example", item: "Desk" },\n  { id: 3, user_email: "alan@example.com", item: "Chair" },\n];\n\nfunction findUser(email) {\n  return users.find((u) => u.email === email);\n}\n\nfunction changeEmail(oldEmail, newEmail) {\n  const user = findUser(oldEmail);\n  user.email = newEmail;\n}\n\nfunction ordersOf(email) {\n  const user = findUser(email);\n  return orders.filter((o) => o.user_email === user.email);\n}\n',
       tests: [
-        { id: 't1', description: 'After Ada changes her email, her 2 orders are still found', assert: '(() => { changeEmail("ada@old.example", "ada@new.example"); return ordersOf("ada@new.example").length === 2; })()' },
-        { id: 't2', description: 'Alan still has his 1 order, the chair', assert: 'ordersOf("alan@example.com").length === 1 && ordersOf("alan@example.com")[0].item === "Chair"' },
-        { id: 't3', description: 'Every user has a number id, and no two users share one', assert: 'users.every((u) => typeof u.id === "number") && users[0].id !== users[1].id' },
-        { id: 't4', description: 'Orders point at users by user_id, not by email', assert: 'orders.every((o) => typeof o.user_id === "number" && o.user_email === undefined)' },
+        dbCheck('t1', 'After Ada changes her email, her 2 orders are still found', 'const own = users[0].email; if (own === "ada@old.example") changeEmail("ada@old.example", "ada@new.example"); same("The number of orders found for ada@new.example", ordersOf("ada@new.example").length, 2);'),
+        dbCheck('t2', 'Alan still has his 1 order, the chair', 'same("The list of items Alan ordered", ordersOf("alan@example.com").map((o) => o.item), ["Chair"]);'),
+        dbCheck('t3', 'Every user has a number id, and no two users share one', 'users.forEach((u) => must(typeof u.id === "number", "The id of " + u.name + " is " + show(u.id) + ". It should be a number.")); must(users[0].id !== users[1].id, "Ada and Alan share the id " + users[0].id + ".");'),
+        dbCheck('t4', 'Orders point at users by user_id, not by email', 'orders.forEach((o) => { must(typeof o.user_id === "number", "The user_id of order " + o.id + " is " + show(o.user_id) + ". It should be a number."); must(o.user_email === undefined, "Order " + o.id + " still has a user_email."); });'),
       ],
       rootCause: 'The email address was used as the **primary key**, and orders stored it to point at their user. Changing the email changed the key, but the orders still held the old one. The link broke, so the history page found nothing.\n\nThe fix is a **surrogate key**: a number id that has no meaning and never changes. Orders store user_id, so the email can change freely. In a real table, the email column would also get UNIQUE.',
       solution: '// Users get a surrogate key: a number id that never changes.\n// Orders point at a user by storing that id.\nconst users = [\n  { id: 1, email: "ada@old.example", name: "Ada" },\n  { id: 2, email: "alan@example.com", name: "Alan" },\n];\nconst orders = [\n  { id: 1, user_id: 1, item: "Lamp" },\n  { id: 2, user_id: 1, item: "Desk" },\n  { id: 3, user_id: 2, item: "Chair" },\n];\n\nfunction findUser(email) {\n  return users.find((u) => u.email === email);\n}\n\nfunction changeEmail(oldEmail, newEmail) {\n  const user = findUser(oldEmail);\n  user.email = newEmail;\n}\n\nfunction ordersOf(email) {\n  const user = findUser(email);\n  return orders.filter((o) => o.user_id === user.id);\n}\n',
@@ -1132,7 +1609,7 @@ const design: Lesson = {
 /* ================================================================== */
 
 const relationships: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 60,
   objectives: [
     { id: 'o1', text: 'Add a foreign key, and predict which INSERT the database refuses.' },
     { id: 'o2', text: 'Tell one-to-many, many-to-many and one-to-one apart, and put the keys in the right place.' },
@@ -1197,7 +1674,37 @@ const relationships: Lesson = {
       heading: 'A join table for notes and tags',
       language: 'sql',
       code: 'CREATE TABLE tags (\n  id   bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  name text NOT NULL UNIQUE\n);\n\nCREATE TABLE note_tags (\n  note_id bigint NOT NULL REFERENCES notes (id) ON DELETE CASCADE,\n  tag_id  bigint NOT NULL REFERENCES tags (id) ON DELETE CASCADE,\n  PRIMARY KEY (note_id, tag_id)\n);\n\n-- note 10 has tags 3 and 5:\nINSERT INTO note_tags (note_id, tag_id) VALUES (10, 3), (10, 5);',
-      caption: 'The primary key uses both columns, so the same pair cannot be stored twice. This replaces a column like tags = \'red,blue\'.',
+      caption: 'The INSERT at the end adds two rows at once: two pairs, with a comma between them. The primary key uses both columns, so the same pair cannot be stored twice. This replaces a column like tags = \'red,blue\'.',
+    },
+    {
+      kind: 'code',
+      heading: 'The three tables, with rows in them',
+      language: 'text',
+      code: 'notes                 note_tags             tags\nid | title            note_id | tag_id      id | name\n---+---------         --------+-------      ---+-------\n10 | Recipes          10      | 3            3 | food\n11 | Trip             10      | 5            5 | family\n                      11      | 5',
+      caption: 'Read note_tags row by row: note 10 has tag 3, note 10 has tag 5, note 11 has tag 5. So Recipes has two tags, and the tag family is on two notes.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Which tags does note 10 have?',
+      intro: 'The answer takes two steps. First find the pairs of this note. Then look up the name of each tag. Here is a model in JavaScript, with the rows from above.',
+      code: 'const tags = [{ id: 3, name: "food" }, { id: 5, name: "family" }];\nconst noteTags = [\n  { note_id: 10, tag_id: 3 },\n  { note_id: 10, tag_id: 5 },\n  { note_id: 11, tag_id: 5 },\n];\nconst pairs = noteTags.filter((p) => p.note_id === 10);\nfor (const pair of pairs) {\n  const tag = tags.find((t) => t.id === pair.tag_id);\n  console.log(tag.name);\n}',
+      steps: [
+        { line: 1, say: 'The tags table: two rows.', vars: { tags: '[ food (3), family (5) ]' } },
+        { line: 2, say: 'The join table: three pairs of ids, and no names at all.', vars: { tags: '[ food (3), family (5) ]', noteTags: '[ 10-3, 10-5, 11-5 ]' } },
+        { line: 7, say: 'Step one: keep the pairs of note 10. Two are left.', vars: { tags: '[ food (3), family (5) ]', noteTags: '[ 10-3, 10-5, 11-5 ]', pairs: '[ 10-3, 10-5 ]' } },
+        { line: 8, say: 'Step two: go through those pairs. The first one points at tag 3.', vars: { tags: '[ food (3), family (5) ]', noteTags: '[ 10-3, 10-5, 11-5 ]', pairs: '[ 10-3, 10-5 ]', pair: '{ note_id: 10, tag_id: 3 }' } },
+        { line: 9, say: 'Follow the foreign key: find the tag with id 3.', vars: { tags: '[ food (3), family (5) ]', noteTags: '[ 10-3, 10-5, 11-5 ]', pairs: '[ 10-3, 10-5 ]', pair: '{ note_id: 10, tag_id: 3 }', tag: '{ id: 3, name: "food" }' } },
+        { line: 10, say: 'Print its name.', vars: { tags: '[ food (3), family (5) ]', noteTags: '[ 10-3, 10-5, 11-5 ]', pairs: '[ 10-3, 10-5 ]', pair: '{ note_id: 10, tag_id: 3 }', tag: '{ id: 3, name: "food" }' }, out: 'food' },
+        { line: 9, say: 'The second pair points at tag 5.', vars: { tags: '[ food (3), family (5) ]', noteTags: '[ 10-3, 10-5, 11-5 ]', pairs: '[ 10-3, 10-5 ]', pair: '{ note_id: 10, tag_id: 5 }', tag: '{ id: 5, name: "family" }' } },
+        { line: 10, say: 'Print its name. No pairs are left, so note 10 has two tags.', vars: { tags: '[ food (3), family (5) ]', noteTags: '[ 10-3, 10-5, 11-5 ]', pairs: '[ 10-3, 10-5 ]', pair: '{ note_id: 10, tag_id: 5 }', tag: '{ id: 5, name: "family" }' }, out: 'family' },
+      ],
+    },
+    {
+      kind: 'code',
+      heading: 'One-to-one: one column does two jobs',
+      language: 'sql',
+      code: 'CREATE TABLE settings (\n  user_id   bigint PRIMARY KEY REFERENCES users (id),\n  dark_mode boolean NOT NULL DEFAULT false\n);',
+      caption: 'user_id is a foreign key, so it points at a real user. It is the primary key too, so it can hold each user only once. Together that means: at most one settings row per user.',
     },
     {
       kind: 'code',
@@ -1297,6 +1804,97 @@ const relationships: Lesson = {
     },
     {
       kind: 'code',
+      id: 'follow-the-keys',
+      title: 'Follow the Keys',
+      brief: 'Four tables are modelled as arrays. Follow their foreign keys: from a user to their notes, from a note to its author, and through a join table to its tags.',
+      difficulty: 2,
+      xp: 70,
+      hints: [
+        'notesOf: one user has many notes, so use `filter`: `return notes.filter((n) => n.author_id === userId);`.',
+        'authorName: a note has one author, so use `find`. `const author = users.find((u) => u.id === note.author_id);`. Then give back `author.name`.',
+        'tagNames, step one: `const pairs = noteTags.filter((p) => p.note_id === noteId);`.',
+        'tagNames, step two: start with `const names = [];` and loop over the pairs. Find the tag as in the lesson, then `names.push(tag.name);`.',
+      ],
+      starterCode: `const users = [{ id: 1, name: "Ada" }, { id: 2, name: "Grace" }];
+const notes = [
+  { id: 10, author_id: 1, title: "Recipes" },
+  { id: 11, author_id: 2, title: "Trip" },
+  { id: 12, author_id: 1, title: "Ideas" },
+];
+const tags = [{ id: 3, name: "food" }, { id: 5, name: "family" }];
+const noteTags = [
+  { note_id: 10, tag_id: 3 },
+  { note_id: 10, tag_id: 5 },
+  { note_id: 11, tag_id: 5 },
+];
+
+// 1. One-to-many: give back an array of all notes by this user.
+function notesOf(userId) {
+  // your code here
+}
+
+// 2. The other way: give back the name of the author of this note.
+//    note is a row, such as { id: 10, author_id: 1, title: "Recipes" }.
+function authorName(note) {
+  // your code here
+}
+
+// 3. Many-to-many: give back an array with the names of the tags of this note.
+//    First find its pairs in noteTags. Then look up each tag.
+function tagNames(noteId) {
+  // your code here
+}
+
+console.log(notesOf(1));            // Recipes and Ideas
+console.log(authorName(notes[1]));  // Grace
+console.log(tagNames(10));          // [ "food", "family" ]
+`,
+      tests: [
+        dbCheck('t1', 'notesOf finds every note of a user', 'const got = notesOf(1); must(Array.isArray(got), "notesOf(1) gave back " + show(got) + ". It should be an array."); same("The list of titles by user 1", got.map((n) => n.title), ["Recipes", "Ideas"]);'),
+        dbCheck('t2', 'authorName follows author_id to the user', 'gave("authorName(notes[1])", authorName(notes[1]), "Grace"); gave("authorName(notes[2])", authorName(notes[2]), "Ada");'),
+        dbCheck('t3', 'tagNames goes through the join table', 'gave("tagNames(10)", tagNames(10), ["food", "family"]); gave("tagNames(11)", tagNames(11), ["family"]);'),
+        dbCheck('t4', 'A note without tags gives an empty array', 'gave("tagNames(12)", tagNames(12), []);'),
+      ],
+      solution: `const users = [{ id: 1, name: "Ada" }, { id: 2, name: "Grace" }];
+const notes = [
+  { id: 10, author_id: 1, title: "Recipes" },
+  { id: 11, author_id: 2, title: "Trip" },
+  { id: 12, author_id: 1, title: "Ideas" },
+];
+const tags = [{ id: 3, name: "food" }, { id: 5, name: "family" }];
+const noteTags = [
+  { note_id: 10, tag_id: 3 },
+  { note_id: 10, tag_id: 5 },
+  { note_id: 11, tag_id: 5 },
+];
+
+function notesOf(userId) {
+  return notes.filter((n) => n.author_id === userId);
+}
+
+function authorName(note) {
+  const author = users.find((u) => u.id === note.author_id);
+  return author.name;
+}
+
+function tagNames(noteId) {
+  const names = [];
+  const pairs = noteTags.filter((p) => p.note_id === noteId);
+  for (const pair of pairs) {
+    const tag = tags.find((t) => t.id === pair.tag_id);
+    names.push(tag.name);
+  }
+  return names;
+}
+
+console.log(notesOf(1));
+console.log(authorName(notes[1]));
+console.log(tagNames(10));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'foreign-key-lab',
       title: 'Guard the Links',
       brief: 'Model a foreign key from notes to users. Refuse notes by authors who do not exist, and make deleteUser follow the RESTRICT, CASCADE and SET NULL rules.',
@@ -1311,12 +1909,12 @@ const relationships: Lesson = {
       ],
       starterCode: '// A small model of two tables. notes.author_id is a foreign key to users.id.\nlet users = [];\nlet notes = [];\n\n// reset() puts the tables back to how they started. The tests use it.\nfunction reset() {\n  users = [\n    { id: 1, name: "Ada" },\n    { id: 2, name: "Grace" },\n  ];\n  notes = [\n    { id: 10, author_id: 1, title: "Plan" },\n    { id: 11, author_id: 1, title: "Ideas" },\n    { id: 12, author_id: 2, title: "Bugs" },\n  ];\n}\nreset();\n\n// 1. addNote(note): store the note and return "ok", but only if a user\n//    with id note.author_id exists. Otherwise store nothing and\n//    return "refused".\nfunction addNote(note) {\n  notes.push(note);\n  return "ok";\n}\n\n// 2. deleteUser(id, rule): rule is "restrict", "cascade" or "set null".\n//    - "restrict": if any note has this author, change nothing and\n//      return "refused".\n//    - "cascade": delete the user\'s notes too.\n//    - "set null": keep the user\'s notes, with author_id set to null.\n//    Unless refused, remove the user and return "ok".\nfunction deleteUser(id, rule) {\n  users = users.filter((u) => u.id !== id);\n  return "ok";\n}\n\nconsole.log(addNote({ id: 20, author_id: 99, title: "Ghost" })); // should print refused\nreset();\nconsole.log(deleteUser(1, "restrict")); // should print refused\n',
       tests: [
-        { id: 't1', description: 'A note by an existing author is stored and gives "ok"', assert: '(() => { reset(); return addNote({ id: 20, author_id: 2, title: "Fix" }) === "ok" && notes.length === 4; })()' },
-        { id: 't2', description: 'A note by author 99, who does not exist, is refused and not stored', assert: '(() => { reset(); return addNote({ id: 20, author_id: 99, title: "Ghost" }) === "refused" && notes.length === 3; })()' },
-        { id: 't3', description: 'RESTRICT refuses to delete Ada, who has notes, and changes nothing', assert: '(() => { reset(); return deleteUser(1, "restrict") === "refused" && users.length === 2 && notes.length === 3; })()' },
-        { id: 't4', description: 'RESTRICT lets you delete a user who has no notes', assert: '(() => { reset(); users.push({ id: 3, name: "Alan" }); return deleteUser(3, "restrict") === "ok" && users.length === 2; })()' },
-        { id: 't5', description: 'CASCADE deletes Ada and both her notes, and keeps Grace\'s note', assert: '(() => { reset(); return deleteUser(1, "cascade") === "ok" && users.length === 1 && notes.length === 1 && notes[0].id === 12; })()' },
-        { id: 't6', description: 'SET NULL deletes Ada but keeps her notes, with author_id set to null', assert: '(() => { reset(); return deleteUser(1, "set null") === "ok" && users.length === 1 && notes.length === 3 && notes[0].author_id === null && notes[1].author_id === null && notes[2].author_id === 2; })()' },
+        dbCheck('t1', 'A note by an existing author is stored and gives "ok"', 'reset(); gave("addNote with author 2", addNote({ id: 20, author_id: 2, title: "Fix" }), "ok"); same("The number of notes", notes.length, 4);'),
+        dbCheck('t2', 'A note by author 99, who does not exist, is refused and not stored', 'reset(); gave("addNote with author 99", addNote({ id: 20, author_id: 99, title: "Ghost" }), "refused"); same("The number of notes", notes.length, 3);'),
+        dbCheck('t3', 'RESTRICT refuses to delete Ada, who has notes, and changes nothing', 'reset(); gave("deleteUser(1, \\"restrict\\")", deleteUser(1, "restrict"), "refused"); same("The number of users", users.length, 2); same("The number of notes", notes.length, 3);'),
+        dbCheck('t4', 'RESTRICT lets you delete a user who has no notes', 'reset(); users.push({ id: 3, name: "Alan" }); gave("deleteUser(3, \\"restrict\\")", deleteUser(3, "restrict"), "ok"); same("The list of users", users.map((u) => u.name), ["Ada", "Grace"]);'),
+        dbCheck('t5', 'CASCADE deletes Ada and both her notes, and keeps Grace\'s note', 'reset(); gave("deleteUser(1, \\"cascade\\")", deleteUser(1, "cascade"), "ok"); same("The list of users", users.map((u) => u.name), ["Grace"]); same("The list of note ids", notes.map((n) => n.id), [12]);'),
+        dbCheck('t6', 'SET NULL deletes Ada but keeps her notes, with author_id set to null', 'reset(); gave("deleteUser(1, \\"set null\\")", deleteUser(1, "set null"), "ok"); same("The list of users", users.map((u) => u.name), ["Grace"]); same("The list of author_ids", notes.map((n) => n.author_id), [null, null, 2]);'),
       ],
       solution: '// A small model of two tables. notes.author_id is a foreign key to users.id.\nlet users = [];\nlet notes = [];\n\nfunction reset() {\n  users = [\n    { id: 1, name: "Ada" },\n    { id: 2, name: "Grace" },\n  ];\n  notes = [\n    { id: 10, author_id: 1, title: "Plan" },\n    { id: 11, author_id: 1, title: "Ideas" },\n    { id: 12, author_id: 2, title: "Bugs" },\n  ];\n}\nreset();\n\nfunction addNote(note) {\n  const author = users.find((u) => u.id === note.author_id);\n  if (author === undefined) {\n    return "refused";\n  }\n  notes.push(note);\n  return "ok";\n}\n\nfunction deleteUser(id, rule) {\n  const theirNotes = notes.filter((n) => n.author_id === id);\n  if (rule === "restrict" && theirNotes.length > 0) {\n    return "refused";\n  }\n  if (rule === "cascade") {\n    notes = notes.filter((n) => n.author_id !== id);\n  }\n  if (rule === "set null") {\n    for (const n of theirNotes) {\n      n.author_id = null;\n    }\n  }\n  users = users.filter((u) => u.id !== id);\n  return "ok";\n}\n\nconsole.log(addNote({ id: 20, author_id: 99, title: "Ghost" }));\nreset();\nconsole.log(deleteUser(1, "restrict"));\n',
       solutionAfterAttempts: 3,
@@ -1413,7 +2011,7 @@ const relationships: Lesson = {
 /* ================================================================== */
 
 const normalisation: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Spot update, insert and delete anomalies in a table that repeats facts.' },
     { id: 'o2', text: 'Explain first, second and third normal form in plain words.' },
@@ -1484,6 +2082,21 @@ const normalisation: Lesson = {
       body: 'The [[normal form|normal forms]] are a checklist, numbered 1, 2 and 3. Each one includes the rules before it.\n\n- **[[first normal form|First normal form]] (1NF):** every cell holds one value. No lists in a cell, such as "Mug, Lamp". No repeated columns, such as product1, product2, product3. Every row can be found by its key.\n- **[[second normal form|Second normal form]] (2NF):** every column depends on the **whole** key. This matters when the key has two columns.\n- **[[third normal form|Third normal form]] (3NF):** no column depends on another column that is not the key.\n\nA famous way to remember it: every column must depend on "the key, the whole key, and nothing but the key".',
     },
     {
+      kind: 'text',
+      heading: 'What does "depends on" mean?',
+      body: 'Ask this question about a column: **what do I need to know to be sure of this value?**\n\nTake the wide sheet. Order 1001 has two rows, so order_id alone does not pick out one row. You need order_id and product together. That pair is the key.\n\nNow ask the question for each other column. If half of the key is enough, the column breaks the second rule. If a column outside the key is enough, it breaks the third.',
+    },
+    {
+      kind: 'steps',
+      heading: 'The question, asked of four columns',
+      steps: [
+        { title: 'qty', detail: 'How many mugs are in order 1001? You need the order **and** the product. That is the whole key, so qty is in the right table.' },
+        { title: 'price', detail: 'What does a mug cost? You only need the product. That is half of the key, so this breaks 2NF.' },
+        { title: 'customer', detail: 'Who placed order 1001? You only need the order. That is the other half, so this breaks 2NF too.' },
+        { title: 'email', detail: 'Which email belongs to Ada? You only need the customer, and customer is not in the key. In a table with one row per order, this breaks 3NF.' },
+      ],
+    },
+    {
       kind: 'pipeline',
       heading: 'Splitting the sheet, one rule at a time',
       intro: 'Start from an even messier version of the shop\'s sheet, and apply each rule in turn. Some columns are left out of the pictures to keep them narrow.',
@@ -1510,6 +2123,25 @@ const normalisation: Lesson = {
       tone: 'warning',
       title: 'Every copy must be kept in step, forever',
       body: 'Copying a customer\'s email into each order feels convenient. But every copy needs updating whenever the email changes, by every program, forever. Store the fact once, and link to it.',
+    },
+    {
+      kind: 'code',
+      heading: 'For the exercise: find it, or make it',
+      language: 'js',
+      code: `const cities = [];
+
+for (const name of ["Leeds", "York", "Leeds"]) {
+  let city = cities.find((c) => c.name === name);
+  if (city === undefined) {                       // first time we see it
+    city = { id: cities.length + 1, name: name };
+    cities.push(city);
+  }
+  console.log(name + " has id " + city.id);
+}
+// Leeds has id 1
+// York has id 2
+// Leeds has id 1`,
+      caption: 'This is how repeated facts become one row each. Look first. Only make a new row when there is none. The list grows by one each time, so `cities.length + 1` gives the ids 1, 2, 3.',
     },
     {
       kind: 'summary',
@@ -1561,6 +2193,94 @@ const normalisation: Lesson = {
     },
     {
       kind: 'code',
+      id: 'living-with-copies',
+      title: 'Living with Copies',
+      brief: 'See what repeated facts cost. Count the copies, change every one of them, and rebuild a stored count from the truth.',
+      difficulty: 1,
+      xp: 60,
+      hints: [
+        'copiesOf: keep the rows with this customer, and count them: `return rows.filter((r) => r.customer === customer).length;`.',
+        'moveCustomer: loop over the rows. When `r.customer === customer`, set `r.city = newCity;`.',
+        'recount: the comments are the truth. `post.comment_count = comments.filter((c) => c.post_id === post.id).length;`.',
+      ],
+      starterCode: `const orders = [
+  { id: 1001, customer: "Ada", city: "Leeds" },
+  { id: 1002, customer: "Grace", city: "Bath" },
+  { id: 1003, customer: "Ada", city: "Leeds" },
+];
+const post = { id: 7, title: "Hello", comment_count: 5 };
+const comments = [
+  { id: 1, post_id: 7 },
+  { id: 2, post_id: 8 },
+  { id: 3, post_id: 7 },
+];
+
+// 1. In how many rows is this customer's city stored? Give back the number.
+function copiesOf(rows, customer) {
+  // your code here
+}
+
+// 2. The customer moves. Change the city in EVERY row of this customer.
+function moveCustomer(rows, customer, newCity) {
+  // your code here
+}
+
+// 3. post.comment_count is a copy, and it is wrong. Count the comments
+//    whose post_id is post.id, and store that number in post.comment_count.
+function recount(post, comments) {
+  // your code here
+}
+
+console.log(copiesOf(orders, "Ada"));     // 2
+moveCustomer(orders, "Ada", "York");
+console.log(orders[0].city, orders[2].city);   // York York
+recount(post, comments);
+console.log(post.comment_count);          // 2
+`,
+      tests: [
+        dbCheck('t1', 'copiesOf counts the rows of one customer', 'const r = [{ customer: "Kim", city: "A" }, { customer: "Lee", city: "B" }, { customer: "Kim", city: "A" }, { customer: "Kim", city: "A" }]; gave("With three rows for Kim, copiesOf(rows, \\"Kim\\")", copiesOf(r, "Kim"), 3); gave("With no row for Ann, copiesOf(rows, \\"Ann\\")", copiesOf(r, "Ann"), 0);'),
+        dbCheck('t2', 'moveCustomer changes every copy', 'const r = [{ customer: "Kim", city: "A" }, { customer: "Lee", city: "B" }, { customer: "Kim", city: "A" }]; moveCustomer(r, "Kim", "C"); same("After Kim moves to C, the city in the first row", r[0].city, "C"); same("The city in the last row, which is also Kim\'s,", r[2].city, "C");'),
+        dbCheck('t3', 'moveCustomer leaves other customers alone', 'const r = [{ customer: "Kim", city: "A" }, { customer: "Lee", city: "B" }]; moveCustomer(r, "Kim", "C"); same("The city of Lee, who did not move,", r[1].city, "B"); same("The city of Kim", r[0].city, "C");'),
+        dbCheck('t4', 'recount rebuilds comment_count from the comments', 'const p = { id: 1, comment_count: 99 }; recount(p, [{ id: 1, post_id: 1 }, { id: 2, post_id: 2 }, { id: 3, post_id: 1 }, { id: 4, post_id: 1 }]); same("For a post with 3 comments, comment_count", p.comment_count, 3);'),
+      ],
+      solution: `const orders = [
+  { id: 1001, customer: "Ada", city: "Leeds" },
+  { id: 1002, customer: "Grace", city: "Bath" },
+  { id: 1003, customer: "Ada", city: "Leeds" },
+];
+const post = { id: 7, title: "Hello", comment_count: 5 };
+const comments = [
+  { id: 1, post_id: 7 },
+  { id: 2, post_id: 8 },
+  { id: 3, post_id: 7 },
+];
+
+function copiesOf(rows, customer) {
+  return rows.filter((r) => r.customer === customer).length;
+}
+
+function moveCustomer(rows, customer, newCity) {
+  for (const r of rows) {
+    if (r.customer === customer) {
+      r.city = newCity;
+    }
+  }
+}
+
+function recount(post, comments) {
+  post.comment_count = comments.filter((c) => c.post_id === post.id).length;
+}
+
+console.log(copiesOf(orders, "Ada"));
+moveCustomer(orders, "Ada", "York");
+console.log(orders[0].city, orders[2].city);
+recount(post, comments);
+console.log(post.comment_count);
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'split-lab',
       title: 'Split the Sheet',
       brief: 'A shop\'s orders arrive as one wide sheet that repeats customer details. Write `split(rows)` to turn it into a customers table and an orders table, with each customer stored once.',
@@ -1574,12 +2294,12 @@ const normalisation: Lesson = {
       ],
       starterCode: '// One wide sheet: each row repeats the customer\'s email and name.\nconst sheet = [\n  { order_id: 1001, email: "ada@example.com", name: "Ada", item: "Mug" },\n  { order_id: 1002, email: "grace@example.com", name: "Grace", item: "Lamp" },\n  { order_id: 1003, email: "ada@example.com", name: "Ada", item: "Desk" },\n  { order_id: 1004, email: "alan@example.com", name: "Alan", item: "Mug" },\n];\n\n// split(rows) gives back an object with two tables:\n//   customers: one row per email, as { id, email, name }.\n//              ids are 1, 2, 3, ... in the order each email first appears.\n//   orders:    one row per order, as { id, customer_id, item }.\n//              id is the order_id. No email or name in here!\n// Do not change the rows you are given.\nfunction split(rows) {\n  // your code here\n  return { customers: [], orders: [] };\n}\n\nconst tables = split(sheet);\nconsole.log(tables.customers.length); // should print 3\nconsole.log(tables.orders.length);    // should print 4\n',
       tests: [
-        { id: 't1', description: 'Each customer is stored once: 3 customers from 4 orders', assert: 'split(sheet).customers.length === 3' },
-        { id: 't2', description: 'Customers get ids 1, 2, 3 in first-seen order: Ada, Grace, Alan', assert: '(() => { const c = split(sheet).customers; return c.length === 3 && c[0].id === 1 && c[0].name === "Ada" && c[1].id === 2 && c[1].email === "grace@example.com" && c[2].id === 3 && c[2].name === "Alan"; })()' },
-        { id: 't3', description: 'There are 4 orders, each with id, customer_id and item, and no copied email or name', assert: '(() => { const o = split(sheet).orders; return o.length === 4 && o.every((x) => typeof x.id === "number" && typeof x.customer_id === "number" && typeof x.item === "string" && x.email === undefined && x.name === undefined); })()' },
-        { id: 't4', description: 'Order 1003 (the desk) points at Ada, customer 1', assert: '(() => { const o = split(sheet).orders.find((x) => x.id === 1003); return o !== undefined && o.customer_id === 1 && o.item === "Desk"; })()' },
-        { id: 't5', description: 'An empty sheet gives two empty tables', assert: '(() => { const t = split([]); return t.customers.length === 0 && t.orders.length === 0; })()' },
-        { id: 't6', description: 'The sheet itself is not changed', assert: '(() => { split(sheet); return sheet.length === 4 && sheet[0].email === "ada@example.com" && sheet[0].customer_id === undefined; })()' },
+        dbCheck('t1', 'Each customer is stored once: 3 customers from 4 orders', 'same("The number of customers", split(sheet).customers.length, 3);'),
+        dbCheck('t2', 'Customers get ids 1, 2, 3 in first-seen order: Ada, Grace, Alan', 'same("customers", split(sheet).customers, [{ id: 1, email: "ada@example.com", name: "Ada" }, { id: 2, email: "grace@example.com", name: "Grace" }, { id: 3, email: "alan@example.com", name: "Alan" }]);'),
+        dbCheck('t3', 'There are 4 orders, each with id, customer_id and item, and no copied email or name', 'const o = split(sheet).orders; same("The number of orders", o.length, 4); o.forEach((x) => { must(x.email === undefined && x.name === undefined, "This order still holds a copy of the customer: " + show(x)); must(typeof x.id === "number" && typeof x.customer_id === "number" && typeof x.item === "string", "An order is " + show(x) + ". It needs an id, a customer_id and an item."); });'),
+        dbCheck('t4', 'Order 1003 (the desk) points at Ada, customer 1', 'const o = split(sheet).orders.find((x) => x.id === 1003); must(o !== undefined, "There is no order with id 1003."); same("The customer_id of order 1003", o.customer_id, 1); same("The item of order 1003", o.item, "Desk");'),
+        dbCheck('t5', 'An empty sheet gives two empty tables', 'gave("split([])", split([]), { customers: [], orders: [] });'),
+        dbCheck('t6', 'The sheet itself is not changed', 'split(sheet); same("The number of rows in the sheet", sheet.length, 4); same("The first row of the sheet", sheet[0], { order_id: 1001, email: "ada@example.com", name: "Ada", item: "Mug" });'),
       ],
       solution: '// One wide sheet: each row repeats the customer\'s email and name.\nconst sheet = [\n  { order_id: 1001, email: "ada@example.com", name: "Ada", item: "Mug" },\n  { order_id: 1002, email: "grace@example.com", name: "Grace", item: "Lamp" },\n  { order_id: 1003, email: "ada@example.com", name: "Ada", item: "Desk" },\n  { order_id: 1004, email: "alan@example.com", name: "Alan", item: "Mug" },\n];\n\nfunction split(rows) {\n  const customers = [];\n  const orders = [];\n  for (const row of rows) {\n    let customer = customers.find((c) => c.email === row.email);\n    if (customer === undefined) {\n      customer = { id: customers.length + 1, email: row.email, name: row.name };\n      customers.push(customer);\n    }\n    orders.push({ id: row.order_id, customer_id: customer.id, item: row.item });\n  }\n  return { customers: customers, orders: orders };\n}\n\nconst tables = split(sheet);\nconsole.log(tables.customers.length);\nconsole.log(tables.orders.length);\n',
       solutionAfterAttempts: 3,

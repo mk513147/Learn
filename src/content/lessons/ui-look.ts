@@ -1,4 +1,5 @@
 import type { Lesson, TopicId } from '../types';
+import { check, fail } from './proj-kit';
 
 /** Lessons for: ui.good-design, ui.users, ui.hierarchy, ui.spacing, ui.typography, ui.colour. */
 
@@ -7,7 +8,7 @@ import type { Lesson, TopicId } from '../types';
 /* ================================================================== */
 
 const goodDesign: Lesson = {
-  estimatedMinutes: 25,
+  estimatedMinutes: 35,
   objectives: [
     { id: 'o1', text: 'Explain why design is about how a thing works for people, not only how it looks.' },
     { id: 'o2', text: 'Judge a screen with four questions: can people find it, understand it, do it, and know it worked?' },
@@ -59,6 +60,13 @@ const goodDesign: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'Put the answer first',
+      language: 'html',
+      code: '<!-- Before: the answer comes last -->\n<h1>Splash into Wonder</h1>\n<p>Welcome to a world of water.</p>\n<p>Open today until 9pm</p>\n\n<!-- After: the answer comes first -->\n<h1>Hill Street Pool</h1>\n<p><strong>Open today until 9pm</strong></p>',
+      caption: 'The browser draws the page from top to bottom, so people see what you write first. `<strong>` makes the answer bold. The welcome text answered no question, so it is gone.',
+    },
+    {
       kind: 'steps',
       heading: 'Four questions to ask about any screen',
       steps: [
@@ -84,7 +92,7 @@ const goodDesign: Lesson = {
       kind: 'code',
       heading: 'Words are design too',
       language: 'html',
-      code: '<!-- What happens if I press this? -->\n<button>Submit</button>\n\n<!-- Now I know -->\n<button>Book a place</button>\n\n<!-- Where does this go? -->\n<a href="prices.html">Click here</a>\n\n<!-- Now I know -->\n<a href="prices.html">See all prices</a>',
+      code: '<!-- What happens if I press this? -->\n<button>Submit</button>\n\n<!-- Now I know -->\n<button>Book a place</button>\n\n<!-- Where does this go? -->\n<a href="prices.html">Click here</a>\n\n<!-- Now I know -->\n<a href="prices.html">See all prices</a>\n\n<!-- I pressed the button. Did it work? -->\n<p>OK</p>\n\n<!-- Now I know -->\n<p>You are booked for Tuesday, 6pm.</p>',
       caption: 'The `<button>` element makes a button. Nothing about the colours has changed here. Better words alone make the page easier to use.',
     },
     {
@@ -140,6 +148,69 @@ const goodDesign: Lesson = {
         { id: 'c-do', label: 'Can they do it?', targetId: 'steps', wrongFeedback: 'This question is about how much work the task takes, and how easy it is to recover from a slip.' },
         { id: 'c-know', label: 'Do they know it worked?', targetId: 'silent', wrongFeedback: 'This question is about what the screen tells you afterwards.' },
       ],
+    },
+    {
+      kind: 'page',
+      id: 'pool-page-repair',
+      title: 'Repair the Pool Page',
+      brief: 'People cannot find the opening times, and the words do not help them. Follow the six steps in the file. The message of step 4 is always visible here, so that you can work on it.',
+      difficulty: 1,
+      xp: 60,
+      hints: [
+        'In steps 1, 3, 4 and 5 you only change the words between two tags. The tags stay as they are.',
+        'For step 2, delete the whole line, from `<p class="welcome">` to `</p>`.',
+        'For step 4, name the class and the day, such as "You are booked for the beginner class on Tuesday, 6pm."',
+        'For step 6, cut the whole line with "Open today until 9pm". Paste it right below the line with `</h1>`.',
+      ],
+      starter: {
+        html: `<!-- 1. Say what this page is about. Change the heading to:
+        Hill Street Pool -->
+<h1>Splash into Wonder</h1>
+
+<!-- 2. This sentence helps nobody. Take it out. -->
+<p class="welcome">Welcome to a world of water, where every wave tells a story.</p>
+
+<h2>Beginner class</h2>
+<p>Tuesday, 6pm. 8 places left.</p>
+
+<!-- 3. Say what the button does: Book a place -->
+<button>Submit</button>
+
+<!-- 4. People see this message after they press the button.
+        Say what they booked, and for which day. -->
+<p class="after">OK</p>
+
+<!-- 5. Say where the link goes: See all prices -->
+<p><a href="https://example.com/prices">Click here</a></p>
+
+<!-- 6. Most people come for this line.
+        Move it up, right below the big heading. -->
+<p class="hours"><strong>Open today until 9pm</strong></p>
+`,
+      },
+      solution: {
+        html: `<h1>Hill Street Pool</h1>
+<p class="hours"><strong>Open today until 9pm</strong></p>
+
+<h2>Beginner class</h2>
+<p>Tuesday, 6pm. 8 places left.</p>
+
+<button>Book a place</button>
+
+<p class="after">You are booked for the beginner class on Tuesday, 6pm.</p>
+
+<p><a href="https://example.com/prices">See all prices</a></p>
+`,
+      },
+      tests: [
+        check('heading', 'The heading says "Hill Street Pool"', `${fail('$t.count("h1") !== 1', '"The page needs one h1 heading. It has " + $t.count("h1") + "."')} ${fail('!/hill street pool/i.test($t.text("h1"))', '"The heading says: " + $t.text("h1")')}`),
+        check('clutter', 'The welcome sentence is gone', fail('/every wave tells/i.test($t.text("body"))', '"The sentence about the waves is still on the page."')),
+        check('button', 'The button says "Book a place"', `${fail('$t.count("button") !== 1', '"The page needs one button. It has " + $t.count("button") + "."')} ${fail('!/book a place/i.test($t.text("button"))', '"The button says: " + $t.text("button")')}`),
+        check('message', 'The message says what was booked, and for which day', `${fail('$t.count(".after") !== 1', '"The paragraph with the class after is missing."')} ${fail('!/book|class|place/i.test($t.text(".after"))', '"It does not say what was booked. The message is: " + $t.text(".after")')} ${fail('!/tuesday/i.test($t.text(".after"))', '"It does not name the day. The message is: " + $t.text(".after")')}`),
+        check('link', 'The link says "See all prices"', `${fail('$t.count("a") !== 1', '"The page needs one link. It has " + $t.count("a") + "."')} ${fail('!/see all prices/i.test($t.text("a"))', '"The link says: " + $t.text("a")')}`),
+        check('first', 'The opening time comes right below the heading', `const h = $t.q("h1"); const next = h && h.nextElementSibling; ${fail('!next', '"There is nothing below the h1 heading."')} ${fail('!/open today until 9pm/i.test(next.textContent)', '"Right below the heading is: " + next.textContent.trim()')}`),
+      ],
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'quiz',
@@ -230,7 +301,7 @@ const goodDesign: Lesson = {
 /* ================================================================== */
 
 const users: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Describe who a screen is for, what they want to finish, and where they will use it.' },
     { id: 'o2', text: 'Ask questions about what people really did, not about what they might do.' },
@@ -327,6 +398,13 @@ const users: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'The same screen in HTML',
+      language: 'html',
+      code: '<h1>Beginner classes</h1>\n<ul>\n  <li>Tuesday, 6pm: <strong>3 places left</strong></li>\n  <li>Thursday, 7pm: full</li>\n</ul>\n<button>Book a place</button>',
+      caption: 'Maya\'s question is "Are there any places left?" Every line of the list answers it. The history of the pool is left out on purpose, because no need asks for it.',
+    },
+    {
       kind: 'callout',
       tone: 'warning',
       title: 'Look after what people tell you',
@@ -375,6 +453,73 @@ const users: Lesson = {
         { before: 'patterns', after: 'need', reason: 'Look at everything you heard first. Then write the need that matters most.' },
         { before: 'need', after: 'screen', reason: 'The need tells you what must be on the screen, and what can be left out.' },
       ],
+    },
+    {
+      kind: 'page',
+      id: 'market-page',
+      title: 'From a Need to a Page',
+      brief: 'You talked to five people who shop at a Saturday market. Write down the need they share, then give the page what it is missing.',
+      difficulty: 2,
+      xp: 70,
+      hints: [
+        'For step 1, ask two things. What did Omar not know before he left home? What did that cost him?',
+        'One good need is: "People who cycle to the market need to know which stalls are there, so that they do not make the trip for nothing."',
+        'For step 4, write the answer inside each `<li>`, after the name: `<li>Bread: here</li>`.',
+        'For step 5, add `<p>Open from 8am to 1pm</p>` on a new line after `</ul>`.',
+      ],
+      starter: {
+        html: `<!-- Your notes from the talks:
+       Omar: "Last Saturday I cycled there for bread,
+              but the baker had stayed at home."
+       Four of the five people had lost a trip like this.
+
+     1. Finish the need. Write your own words over both gaps:
+        what must people know, and why? -->
+<p class="need">People who cycle to the market need to ____, so that ____.</p>
+
+<!-- 2. Make the heading the question that people have:
+        Who is at the market this Saturday? -->
+<h1>Welcome!</h1>
+
+<!-- 3. No need asks for this. Take it out. -->
+<p class="history">The mayor opened the market in 1902. He loved cheese.</p>
+
+<!-- 4. Answer the question on each line:
+        Bread: here
+        Fish: not this week
+        Vegetables: here -->
+<ul>
+  <li>Bread</li>
+  <li>Fish</li>
+  <li>Vegetables</li>
+</ul>
+
+<!-- 5. People also need to know when to come.
+        Add a paragraph here: Open from 8am to 1pm -->
+`,
+      },
+      solution: {
+        html: `<p class="need">People who cycle to the market need to know which stalls are there, so that they do not make the trip for nothing.</p>
+
+<h1>Who is at the market this Saturday?</h1>
+
+<ul>
+  <li>Bread: here</li>
+  <li>Fish: not this week</li>
+  <li>Vegetables: here</li>
+</ul>
+
+<p>Open from 8am to 1pm</p>
+`,
+      },
+      tests: [
+        check('need', 'The need says what people must know, and why', `const need = $t.text(".need"); ${fail('need === ""', '"The paragraph with the class need is missing."')} ${fail('need.includes("__")', '"There is still a gap in the need."')} const parts = need.split(/so that/i); ${fail('parts.length !== 2 || !/need to/i.test(parts[0])', '"Keep the words need to and so that in the sentence."')} ${fail('parts[0].split(/need to/i)[1].trim().length < 8', '"Say more about what people need to do or know."')} ${fail('parts[1].trim().length < 8', '"Say more after the words so that: why does it matter?"')}`),
+        check('heading', 'The heading asks who is at the market this Saturday', fail('!/who is at the market this saturday/i.test($t.text("h1"))', '"The heading says: " + ($t.text("h1") || "nothing")')),
+        check('history', 'The history is gone', fail('/1902|cheese/i.test($t.text("body"))', '"The history of the market is still on the page."')),
+        check('answers', 'Each line says whether the stall is there', `const lines = $t.all("li").map((li) => li.textContent.trim()); ${fail('lines.length !== 3', '"The list needs three lines. It has " + lines.length + "."')} for (const [name, want] of [["Bread", "here"], ["Fish", "not this week"], ["Vegetables", "here"]]) { const line = lines.find((l) => l.toLowerCase().startsWith(name.toLowerCase())); ${fail('!line', '"No line begins with " + name + "."')} ${fail('!line.toLowerCase().includes(want)', '"This line gives no answer yet, or the wrong one: " + line')} }`),
+        check('times', 'A paragraph below the list says when the market is open', `const list = $t.q("ul"); let p = list && list.nextElementSibling; while (p && p.tagName !== "P") p = p.nextElementSibling; ${fail('!p', '"There is no paragraph below the list yet."')} ${fail('!/8 ?am/i.test(p.textContent) || !/1 ?pm/i.test(p.textContent)', '"The paragraph below the list says: " + p.textContent.trim()')}`),
+      ],
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'quiz',
@@ -527,6 +672,13 @@ const hierarchy: Lesson = {
         { label: 'Colour', css: '.note { color: #6b7280; }', note: 'Here nothing got louder. The note got quieter, and that makes the price stand out.' },
         { label: 'Size and colour', css: '.price { font-size: 28px; }\n.note { color: #6b7280; }', note: 'Two tools working together. The order is now very clear.' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'The same tools in CSS',
+      language: 'css',
+      code: '.price {\n  font-size: 28px;         /* size */\n  font-weight: bold;       /* weight */\n}\n\n.note {\n  color: rgb(75, 85, 99);  /* colour: a quiet grey */\n}\n\n.buy {\n  color: white;                        /* the words */\n  background-color: rgb(29, 78, 216);  /* behind them: blue */\n}',
+      caption: '`rgb(...)` mixes a colour from red, green and blue. Each number goes from 0 to 255. The fourth tool, place, needs no CSS here: what you write first in the HTML comes first on the page.',
     },
     {
       kind: 'callout',
@@ -735,7 +887,7 @@ const spacing: Lesson = {
       title: 'Space on a page is like people at a party',
       intro: 'You walk into a room full of strangers. Nobody wears a sign, yet you can see at once who came with whom.',
       pairs: [
-        { icon: '👨‍👩‍👧', everyday: 'Three people standing close together', idea: '[[proximity|Proximity]]: things that are close look like one group' },
+        { icon: '👥', everyday: 'Three people standing close together', idea: '[[proximity|Proximity]]: things that are close look like one group' },
         { icon: '↔', everyday: 'The empty floor between two groups', idea: '[[white space|White space]]: it shows where one group ends' },
         { icon: '🧍', everyday: 'Someone standing halfway between two groups', idea: 'A heading that floats: does it belong to the text above or below?' },
         { icon: '📏', everyday: 'People lined up neatly for a photo', idea: '[[alignment|Alignment]]: a straight edge makes a page look calm' },
@@ -770,7 +922,7 @@ const spacing: Lesson = {
       heading: 'One scale, used everywhere',
       language: 'css',
       code: '.list {\n  display: flex;\n  flex-direction: column;\n  gap: 24px;          /* between cards: the biggest space */\n}\n\n.card {\n  padding: 16px;      /* between the card\'s edge and its text */\n}\n\n.card h2 {\n  margin: 0 0 8px;    /* between a heading and its text */\n}\n\n.card p {\n  margin: 0 0 4px;    /* between lines that belong together */\n}',
-      caption: 'Read the numbers from the bottom up: 4, 8, 16, 24. The closer two things belong together, the smaller the space between them.',
+      caption: 'Read the numbers from the bottom up: 4, 8, 16, 24. The closer two things belong together, the smaller the space between them. A margin with three numbers, such as `0 0 8px`, means: top, then left and right, then bottom.',
     },
     {
       kind: 'pipeline',
@@ -787,7 +939,7 @@ const spacing: Lesson = {
     {
       kind: 'text',
       heading: 'Line things up',
-      body: 'Good [[alignment]] gives your eyes a straight line to follow. When every line starts at the same [[shared edge]], people can run down it quickly.\n\nUse as few edges as you can. Text that starts on the left is easiest to follow, because each new line begins in the same place. Centred text is fine for a short title. It is hard work for a list or a long paragraph.\n\nBeware of "almost". Something 3px out of line looks like an accident. Line it up exactly, or move it clearly away.',
+      body: 'Good [[alignment]] gives your eyes a straight line to follow. When every line starts at the same [[shared edge]], people can run down it quickly.\n\nUse as few edges as you can. Text that starts on the left is easiest to follow, because each new line begins in the same place. Centred text is fine for a short title. It is hard work for a list or a long paragraph.\n\nIn CSS, `text-align` chooses this: `left`, `center` or `right`. A `margin-left` on one line only would push it off the shared edge.\n\nBeware of "almost". Something 3px out of line looks like an accident. Line it up exactly, or move it clearly away.',
     },
     {
       kind: 'preview',
@@ -970,7 +1122,7 @@ const typography: Lesson = {
         { icon: '↕', everyday: 'Enough room between the stones', idea: '[[line height|Line height]]: space between the lines' },
         { icon: '🛑', everyday: 'A bench every so often, so you can rest', idea: '[[line length|Line length]]: short enough to find your way back' },
         { icon: '🥾', everyday: 'The same kind of path all the way', idea: 'One or two [[font|fonts]], used in the same way on every page' },
-        { icon: '🪧', everyday: 'Signs you can see from far away', idea: 'Headings that are clearly bigger than the text' },
+        { icon: '🚏', everyday: 'Signs you can see from far away', idea: 'Headings that are clearly bigger than the text' },
       ],
       limits: 'Everyone on a path sees the same stones. On the web, readers can change the text size and the fonts, so your page must cope with that.',
     },
@@ -987,7 +1139,7 @@ const typography: Lesson = {
     {
       kind: 'text',
       heading: 'Line length: not too wide',
-      body: 'At the end of a line, your eyes jump back to the start of the next one. If the line is very long, that jump is hard, and you may land on the wrong line.\n\nA good [[line length]] is about **45 to 75 characters**, counting the spaces. This is a well-known rule of thumb, not a law.\n\nThe [[ch]] unit helps. `max-width: 60ch` stops the text at about the width of 60 zeros. Most letters are a little narrower than a 0, so a line holds slightly more than 60 of them.',
+      body: 'At the end of a line, your eyes jump back to the start of the next one. If the line is very long, that jump is hard, and you may land on the wrong line.\n\nA good [[line length]] is about **45 to 75 characters**, counting the spaces. This is a well-known rule of thumb, not a law.\n\nIn CSS, `max-width` says how wide a box may become. On a small screen the box can be narrower, but it never grows wider than that.\n\nThe [[ch]] unit fits this job well. `max-width: 60ch` stops the text at about the width of 60 zeros. Most letters are a little narrower than a 0, so a line holds slightly more than 60 of them.',
     },
     {
       kind: 'preview',
@@ -1044,7 +1196,7 @@ const typography: Lesson = {
       kind: 'callout',
       tone: 'tip',
       title: 'Left edge straight, right edge loose',
-      body: 'Keep long text lined up on the left, for languages read from left to right. Centred paragraphs make every line start in a new place. `text-align: justify` makes both edges straight, but it can leave ugly holes between the words.',
+      body: 'Keep long text lined up on the left, for languages read from left to right. In CSS, that is `text-align: left`. Centred paragraphs make every line start in a new place. `text-align: justify` makes both edges straight, but it can leave ugly holes between the words.',
     },
     {
       kind: 'summary',
@@ -1189,7 +1341,7 @@ const typography: Lesson = {
 /* ================================================================== */
 
 const colour: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Build a small palette in which every colour has a job.' },
     { id: 'o2', text: 'Say what contrast ratio normal and large text need, and check a pair of colours.' },
@@ -1250,7 +1402,17 @@ const colour: Lesson = {
     {
       kind: 'text',
       heading: 'It is about the pair',
-      body: 'A colour is never "readable" on its own. What counts is the pair: the text and what is behind it.\n\nYellow is the classic trap. White text on the yellow `#facc15` has a ratio of only **1.53 to 1**. Dark grey `#1f2937` on the same yellow has **9.59 to 1**.\n\nYou do not need to do the maths. In your browser\'s developer tools, the colour picker shows the ratio of the text you inspect. Many free websites do it too.',
+      body: 'A colour is never "readable" on its own. What counts is the pair: the text and what is behind it.\n\nYellow is the classic trap. White text on the yellow `#facc15` has a ratio of only **1.53 to 1**. Dark grey `#1f2937` on the same yellow has **9.59 to 1**.\n\nYou do not need to do the maths. Your browser does it for you, and many free websites do it too.',
+    },
+    {
+      kind: 'steps',
+      heading: 'Let the browser measure it',
+      steps: [
+        { title: 'Inspect the text', detail: 'In Chrome or Edge, right-click some words on a page and choose **Inspect**.' },
+        { title: 'Find the colour', detail: 'The Styles panel lists the rules for this text. Look for the line that starts with `color:`.' },
+        { title: 'Open the colour picker', detail: 'Click the small coloured square beside the value.' },
+        { title: 'Read the ratio', detail: 'The picker shows the words "Contrast ratio" and a number. A tick means that the pair passes.' },
+      ],
     },
     {
       kind: 'preview',
@@ -1345,8 +1507,8 @@ const colour: Lesson = {
         { id: 'intro', description: 'The intro uses the darker grey, with a ratio of 7.56 to 1', render: { check: 'style', selector: '.intro', property: 'color', equals: 'rgb(75, 85, 99)' } },
         { id: 'book-back', description: 'The button has the blue accent as its background', render: { check: 'style', selector: '.book', property: 'background-color', equals: 'rgb(29, 78, 216)' } },
         { id: 'book-text', description: 'The words on the button are still white, now with a ratio of 6.7 to 1', render: { check: 'style', selector: '.book', property: 'color', equals: 'rgb(255, 255, 255)' } },
-        { id: 'open-word', description: 'Both green dots also say "Places left"', assert: '$t.count(".open") === 2 && $t.all(".open").every((e) => /places left/i.test(e.textContent))' },
-        { id: 'full-word', description: 'The red dot also says "Full"', assert: '$t.count(".full") === 1 && /full/i.test($t.text(".full"))' },
+        check('open-word', 'Both green dots also say "Places left"', `${fail('$t.count(".open") !== 2', '"The page needs two spans with the class open. It has " + $t.count(".open") + "."')} $t.all(".open").forEach((e, i) => { ${fail('!/places left/i.test(e.textContent)', '"Green dot " + (i + 1) + " says only: " + e.textContent.trim()')} });`),
+        check('full-word', 'The red dot also says "Full"', `${fail('$t.count(".full") !== 1', '"The page needs one span with the class full. It has " + $t.count(".full") + "."')} ${fail('!/full/i.test($t.text(".full"))', '"The red dot says only: " + $t.text(".full")')}`),
         { id: 'colours-stay', description: 'The green and red are still there to help', render: { check: 'style', selector: '.full', property: 'color', equals: 'rgb(185, 28, 28)' } },
         { id: 'no-inline', description: 'The HTML has no style attributes or style elements', assert: '$t.count("[style], style") === 0' },
       ],

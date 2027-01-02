@@ -1,4 +1,5 @@
 import type { Lesson, TopicId } from '../types';
+import { check, fail } from './proj-kit';
 
 /**
  * HTML, CSS & Frontend Fundamentals: fe.semantic-html, fe.accessibility.
@@ -14,14 +15,25 @@ import type { Lesson, TopicId } from '../types';
  */
 
 /** True when no heading skips a level on the way down: h1, then h2, then h3. */
-const HEADINGS_IN_ORDER = '(() => { const levels = $t.all("h1, h2, h3, h4, h5, h6").map((h) => Number(h.tagName[1])); return levels.length > 0 && levels[0] === 1 && levels.every((l, i) => i === 0 || l <= levels[i - 1] + 1); })()';
+const HEADINGS_IN_ORDER = [
+  'const heads = $t.all("h1, h2, h3, h4, h5, h6"); const levels = heads.map((h) => Number(h.tagName[1]));',
+  fail('levels.length === 0', '"There are no headings on the page."'),
+  fail('levels[0] !== 1', '"The first heading is an h" + levels[0] + ". It should be the h1."'),
+  'const jump = levels.findIndex((l, i) => i > 0 && l > levels[i - 1] + 1);',
+  fail('jump > 0', '"An h" + levels[jump] + " (" + heads[jump].textContent.trim() + ") comes after an h" + levels[jump - 1] + ". That skips a level."'),
+].join(' ');
+
+/** Words on a control that must be a real button. */
+const realButton = (words: string) =>
+  fail(`$t.all("div").some((d) => d.textContent.trim() === "${words}")`, `"${words} is still a div."`)
+  + fail(`!$t.all("button").some((b) => b.textContent.trim() === "${words}")`, `"There is no button with the word ${words}."`);
 
 /* ================================================================== */
 /* fe.semantic-html                                                     */
 /* ================================================================== */
 
 const semanticHtml: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Choose the element that says what a part of the page is, not just how it looks.' },
     { id: 'o2', text: 'Mark out a page with header, nav, main, article, aside and footer.' },
@@ -31,9 +43,11 @@ const semanticHtml: Lesson = {
   newTerms: [
     { term: 'semantic HTML', plain: 'HTML where each element says what its part of the page is: a menu, an article, a button.', concept: 'semantic-html' },
     { term: 'div', plain: 'A plain box with no meaning of its own. Useful for grouping things, but it tells nobody what is inside.' },
+    { term: 'span', plain: 'Like a div, but for a few words inside a line of text. It has no meaning of its own either.' },
     { term: 'header', plain: 'The `<header>` element: the top part of a page, with its name or logo. Not the same as a heading.', concept: 'headers' },
     { term: 'landmark', plain: 'A big named region of a page, such as the menu or the main content, that people can jump straight to.', concept: 'semantic-html' },
     { term: 'heading level', plain: 'How important a heading is: `<h1>` is the page title, `<h2>` starts a section, `<h3>` a part of that section.' },
+    { term: 'Tab key', plain: 'The key at the left of the keyboard with two arrows on it. In a browser it moves you to the next link or button.' },
     { term: 'screen reader', plain: 'A program that reads a page aloud, for people who cannot see the screen. It uses the page\'s elements to explain it.', concept: 'accessibility' },
   ],
   sections: [
@@ -61,12 +75,25 @@ const semanticHtml: Lesson = {
       heading: 'The same page, twice',
       language: 'html',
       code: '<!-- Before: only divs -->\n<div class="top">Hill Walks</div>\n<div class="menu">...</div>\n<div class="content">...</div>\n\n<!-- After: every part has a name -->\n<header>Hill Walks</header>\n<nav>...</nav>\n<main>...</main>',
-      caption: 'Both versions can look the same. Only the second one tells the browser which part is the menu and which is the main content.',
+      caption: 'The three dots stand for more HTML. Only the names of the elements changed, in the start tag and in the end tag. Both versions can look the same. Only the second one tells the browser which part is the menu.',
+    },
+    {
+      kind: 'steps',
+      heading: 'Which element for which part?',
+      steps: [
+        { title: '`<header>`', detail: 'The top of the page: its name, its logo.' },
+        { title: '`<nav>`', detail: 'The menu. The name is short for navigation, which means finding your way.' },
+        { title: '`<main>`', detail: 'The part this page is really about. A page has only one.' },
+        { title: '`<article>`', detail: 'One piece that makes sense on its own, such as a news story or a recipe.' },
+        { title: '`<section>`', detail: 'One part of something bigger, with its own heading, such as "Opening times" on a shop page.' },
+        { title: '`<aside>`', detail: 'Something extra beside the main content, such as the weather next to a story.' },
+        { title: '`<footer>`', detail: 'The bottom of the page: who made it, contact details.' },
+      ],
     },
     {
       kind: 'preview',
       heading: 'The parts of a page',
-      intro: 'This page uses semantic elements. Choose "Name the parts" to see each one marked out.',
+      intro: 'This page uses semantic elements. Choose "Name the parts" to see each one marked out. The links have the address `#`, which stands for "no real page yet".',
       html: '<header><h1>Hill Walks</h1></header>\n<nav><a href="#">Home</a> · <a href="#">Routes</a> · <a href="#">Maps</a></nav>\n<main>\n  <article>\n    <h2>The Ridge Path</h2>\n    <p>A short walk with a long view.</p>\n  </article>\n  <aside><h2>Weather</h2><p>Dry and bright.</p></aside>\n</main>\n<footer>Made by the walking club</footer>',
       css: 'body { font-family: system-ui, sans-serif; margin: 10px 14px; }\nh1 { margin: 0; font-size: 1.4em; }\nh2 { font-size: 1.05em; margin: 0 0 4px; }\np { margin: 0; }\nheader, nav, main, article, aside, footer { margin: 6px 0; }',
       variants: [
@@ -89,16 +116,23 @@ const semanticHtml: Lesson = {
       intro: 'Step through how someone who cannot see the screen gets around a semantic page.',
       stages: [
         { name: 'Arrive', detail: 'The [[screen reader]] reads the page title from the `<title>` tag, so you know where you are.', view: '🔊 "Hill Walks: The Ridge Path"' },
-        { name: 'List the landmarks', detail: 'One key press lists every [[landmark]]. Each one comes from a semantic element.', view: 'banner      (header)\nnavigation  (nav)\nmain        (main)\ncontent info (footer)' },
+        { name: 'List the landmarks', detail: 'A key press lists every [[landmark]]. Each one comes from a semantic element. The screen reader has its own words for some: it calls the header "banner".', view: 'banner      (header)\nnavigation  (nav)\nmain        (main)\ncontent info (footer)' },
         { name: 'Jump to main', detail: 'You skip the menu and go straight to the main content, like glancing at the middle of a newspaper.', view: '→ main\n  The Ridge Path…' },
         { name: 'List the headings', detail: 'Another key press lists the headings, indented by level. It works like a table of contents.', view: 'h1 Hill Walks\n  h2 The Ridge Path\n  h2 Weather' },
-        { name: 'Press a button', detail: 'A real `<button>` is announced as "button". You can reach it with Tab and press it with Enter.', view: '🔊 "Subscribe, button"' },
+        { name: 'Press a button', detail: 'A real `<button>` is announced as "button". You can reach it with the [[Tab key]] and press it with Enter.', view: '🔊 "Subscribe, button"' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'An outline in HTML',
+      language: 'html',
+      code: '<h1>Hill Walks</h1>\n  <h2>The Ridge Path</h2>\n    <h3>What to bring</h3>\n    <h3>How to get there</h3>\n  <h2>The Lake Path</h2>',
+      caption: 'The two h3 headings belong to The Ridge Path. Then an h2 starts the next section. The spaces at the start of the lines are only there to show the levels.',
     },
     {
       kind: 'text',
       heading: 'Buttons, links and divs',
-      body: 'Pick the element by what it does:\n\n- A **link** `<a href>` takes you to another page or place.\n- A **button** `<button>` does something on this page: send, open, close.\n- A **div** does nothing. It only groups things.\n\nA div styled to look like a button is a trap. You cannot reach it with the Tab key, Enter does not press it, and screen readers do not call it a button.',
+      body: 'Pick the element by what it does:\n\n- A **link** `<a href>` takes you to another page or place.\n- A **button** `<button>` does something on this page: send, open, close.\n- A **div** does nothing. It only groups things. A [[span]] does the same for a few words in a line.\n\nA div styled to look like a button is a trap. You cannot reach it with the Tab key, Enter does not press it, and screen readers do not call it a button.',
     },
     {
       kind: 'callout',
@@ -157,9 +191,36 @@ const semanticHtml: Lesson = {
     },
     {
       kind: 'page',
+      id: 'rename-the-boxes',
+      title: 'Rename the Boxes',
+      brief: 'The page of a small tea shop is built from divs. Give five boxes a better name. Each job changes one element: its start tag and its end tag.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'For job 1, `<div>` becomes `<header>` and `</div>` becomes `</header>`. Leave the h1 inside it alone.',
+        'Job 2 works the same way with `<nav>`, and job 3 with `<main>`. The end tag of job 3 is near the bottom, after the button.',
+        'For job 4, the line becomes `<h2>Green tea</h2>`. For job 5, it becomes `<button>Order</button>`.',
+      ],
+      starter: {
+        html: '<!-- 1. The top of the page: make this div a header. -->\n<div>\n  <h1>Tea Corner</h1>\n</div>\n\n<!-- 2. The menu: make this div a nav. -->\n<div>\n  <a href="#">Home</a>\n  <a href="#">Teas</a>\n</div>\n\n<!-- 3. What the page is about: make this div a main. -->\n<div>\n  <!-- 4. An h4 after an h1 skips two levels. Make it an h2. -->\n  <h4>Green tea</h4>\n  <p>Light and fresh.</p>\n\n  <!-- 5. People press this: make it a real button. -->\n  <div>Order</div>\n\n<!-- This is the end tag of job 3. -->\n</div>\n',
+      },
+      solution: {
+        html: '<header>\n  <h1>Tea Corner</h1>\n</header>\n\n<nav>\n  <a href="#">Home</a>\n  <a href="#">Teas</a>\n</nav>\n\n<main>\n  <h2>Green tea</h2>\n  <p>Light and fresh.</p>\n\n  <button>Order</button>\n</main>\n',
+      },
+      tests: [
+        check('header', 'The name of the shop sits in a <header>', fail('$t.count("header") === 0', '"There is no header on the page yet."') + fail('$t.text("header") !== "Tea Corner"', '"The header holds: " + $t.text("header").slice(0, 60) + ". Is its end tag </header>?"')),
+        check('nav', 'The two links sit in a <nav>', fail('$t.count("nav") === 0', '"There is no nav on the page yet."') + fail('$t.count("nav a") !== 2 || $t.count("nav p") > 0', '"The nav should hold the two links and nothing else. Is its end tag </nav>?"')),
+        check('main', 'The tea and the button sit in one <main>', fail('$t.count("main") !== 1', '"The page has " + $t.count("main") + " main elements."') + fail('!$t.text("main").includes("Light and fresh.") || !$t.text("main").includes("Order")', '"The main holds: " + $t.text("main").slice(0, 60)')),
+        check('heading', 'Green tea is a heading of level 2 (h2)', fail('$t.text("h2") !== "Green tea"', '$t.count("h2") === 0 ? "There is no h2 on the page yet." : "The h2 holds: " + $t.text("h2").slice(0, 60)')),
+        check('button', 'Order is a real <button>', realButton('Order')),
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'page',
       id: 'semantic-page',
       title: 'Give the Page Its Parts',
-      brief: 'This page is built only from divs. Replace them with semantic elements, fix the headings, and turn the fake button into a real one.',
+      brief: 'This page is built only from divs. Replace them with semantic elements, fix the headings, and turn the fake button into a real one. The file styles.css only holds the colours: leave it as it is.',
       difficulty: 2,
       xp: 150,
       hints: [
@@ -176,13 +237,13 @@ const semanticHtml: Lesson = {
         css: 'body { font-family: system-ui, sans-serif; margin: 0; }\n.site-top { background: #2b2d42; color: white; padding: 12px 16px; }\n.site-name, h1 { margin: 0; font-weight: bold; }\n.menu { padding: 8px 16px; background: #edf2f4; }\n.menu a { margin-right: 12px; }\n.content { padding: 8px 16px; }\n.side { border-left: 4px solid #8d99ae; padding-left: 10px; }\n.subscribe { display: inline-block; background: #ef233c; color: white; padding: 6px 12px; border: 0; border-radius: 6px; font: inherit; }\n.bottom { padding: 12px 16px; color: #555; }\n',
       },
       tests: [
-        { id: 'header', description: 'A <header> at the top holds the site name as the page\'s only h1', assert: '$t.count("header h1") === 1 && $t.count("h1") === 1 && $t.text("header h1") === "Hill Walks"' },
-        { id: 'nav', description: 'The menu links sit inside a <nav>', assert: '$t.count("nav a") >= 3' },
-        { id: 'main', description: 'There is exactly one <main>, and the post inside it is an <article>', assert: '$t.count("main") === 1 && $t.count("main article") === 1 && $t.text("main article h2") === "The Ridge Path"' },
-        { id: 'aside', description: 'The weather box is an <aside>', assert: '$t.count("aside") === 1 && $t.text("aside").includes("Weather")' },
-        { id: 'footer', description: 'The small print at the bottom is a <footer>', assert: '$t.count("footer") === 1 && $t.text("footer").includes("walking club")' },
-        { id: 'order', description: 'Headings go down one level at a time: h1, then h2', assert: HEADINGS_IN_ORDER },
-        { id: 'button', description: 'Subscribe is a real <button>, not a div', assert: '$t.all("button").some((b) => b.textContent.trim() === "Subscribe") && !$t.all("div").some((d) => d.textContent.trim() === "Subscribe")' },
+        check('header', 'A <header> at the top holds the site name as the page\'s only h1', fail('$t.count("header") === 0', '"There is no header on the page yet."') + fail('$t.count("h1") !== 1', '"The page has " + $t.count("h1") + " h1 headings. The site name should be the only one."') + fail('$t.text("header h1") !== "Hill Walks"', '"The h1 is not the site name inside the header. It holds: " + $t.text("h1")')),
+        check('nav', 'The menu links sit inside a <nav>', fail('$t.count("nav") === 0', '"There is no nav on the page yet."') + fail('$t.count("nav a") < 3', '"The nav holds " + $t.count("nav a") + " links."')),
+        check('main', 'There is exactly one <main>, and the post inside it is an <article> with an h2', fail('$t.count("main") !== 1', '"The page has " + $t.count("main") + " main elements."') + fail('$t.count("main article") !== 1', '"The main holds " + $t.count("main article") + " article elements."') + fail('$t.text("main article h2") !== "The Ridge Path"', '"The article should start with the h2 The Ridge Path."')),
+        check('aside', 'The weather box is an <aside>', fail('$t.count("aside") !== 1', '"The page has " + $t.count("aside") + " aside elements."') + fail('!$t.text("aside").includes("Weather")', '"The aside does not hold the weather."')),
+        check('footer', 'The small print at the bottom is a <footer>', fail('$t.count("footer") !== 1', '"The page has " + $t.count("footer") + " footer elements."') + fail('!$t.text("footer").includes("walking club")', '"The footer does not hold the last line of the page."')),
+        check('order', 'Headings go down one level at a time: h1, then h2', HEADINGS_IN_ORDER),
+        check('button', 'Subscribe is a real <button>, not a div', realButton('Subscribe')),
         { id: 'big', description: 'The site name is drawn as a main heading, at full size', render: { check: 'style', selector: 'header h1', property: 'font-size', equals: '32px' } },
       ],
       solutionAfterAttempts: 3,
@@ -276,7 +337,7 @@ const semanticHtml: Lesson = {
 /* ================================================================== */
 
 const accessibility: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Explain who accessibility helps, and how people use the web without a mouse or without sight.' },
     { id: 'o2', text: 'Give every picture alt text and every form field a label.' },
@@ -287,10 +348,13 @@ const accessibility: Lesson = {
   newTerms: [
     { term: 'accessibility', plain: 'Making a page work for everyone, including people who use a keyboard, a screen reader or zoom.', concept: 'accessibility' },
     { term: 'screen reader', plain: 'A program that reads the page aloud, for people who cannot see the screen.', concept: 'accessibility' },
-    { term: 'keyboard focus', plain: 'The one element that is ready for the keyboard right now. Tab moves focus to the next link, button or field.' },
+    { term: 'keyboard focus', plain: 'The one element that is ready for the keyboard right now. Tab moves focus to the next link, button or field. The browser draws an outline around it.' },
     { term: 'form field', plain: 'A place to type or choose something, such as `<input>` for a short line of text.' },
+    { term: 'id', plain: 'An attribute that gives one element a name of its own, such as `id="email"`. No other element on the page may have the same one.' },
+    { term: 'placeholder', plain: 'Pale example text inside an empty field. It disappears as soon as you type.' },
     { term: 'label', plain: 'The `<label>` element: the visible name of a form field, tied to it so screen readers read them together.' },
     { term: 'accessible name', plain: 'What a screen reader calls an element: a button\'s text, a picture\'s alt text, a field\'s label.' },
+    { term: 'role', plain: 'What kind of thing an element is: a button, a link, a heading. A screen reader says it after the name.' },
     { term: 'ARIA', plain: 'Extra attributes, such as aria-label, that give a screen reader information HTML cannot. Use them only when no element fits.', concept: 'accessibility' },
     { term: 'contrast', plain: 'How different the text colour is from the background. Faint grey on white has low contrast and is hard to read.' },
     { term: 'WCAG', plain: 'The Web Content Accessibility Guidelines: the rule book most countries and companies use to check a site.', concept: 'accessibility' },
@@ -326,7 +390,7 @@ const accessibility: Lesson = {
       steps: [
         { from: 'person', to: 'page', label: 'Tab', note: 'Ana presses Tab. [[keyboard focus|Keyboard focus]] moves to the next link, button or field.' },
         { from: 'page', to: 'reader', label: '<button>Join</button>', note: 'Focus lands on a real button. The page tells the screen reader its name and what it is.' },
-        { from: 'reader', to: 'person', label: '"Join, button"', note: 'The screen reader says the button\'s [[accessible name]] and its role. Ana knows she can press it.', tone: 'good' },
+        { from: 'reader', to: 'person', label: '"Join, button"', note: 'The screen reader says the button\'s [[accessible name]] and its [[role]]. Ana knows she can press it.', tone: 'good' },
         { from: 'person', to: 'page', label: 'Enter', note: 'Ana presses Enter, and the button does its job.', tone: 'good' },
         { from: 'person', to: 'page', label: 'Tab', note: 'Now try a page where "Join" is a `<div>` styled to look like a button.' },
         { from: 'page', to: 'reader', label: '(skipped)', note: 'Focus jumps straight past the div. It is just a box, so it is not in the Tab order.', tone: 'bad' },
@@ -335,8 +399,13 @@ const accessibility: Lesson = {
     },
     {
       kind: 'text',
-      heading: 'Four habits that fix most problems',
-      body: '- **Alt text on pictures.** Describe what the picture shows. A purely decorative picture gets `alt=""`, so screen readers skip it.\n- **A label for every field.** Tie a `<label>` to its field. Placeholder text inside the box is not enough: it disappears as you type.\n- **Real buttons and links.** They work with Tab, Enter and screen readers for free.\n- **Link text that makes sense alone.** Screen reader users often list all the links. Ten links called "click here" tell them nothing.',
+      heading: 'Five habits that fix most problems',
+      body: '- **Alt text on pictures.** Describe what the picture shows. A purely decorative picture gets `alt=""`, so screen readers skip it.\n- **A label for every field.** Tie a `<label>` to its field. A [[placeholder]] inside the box is not enough: it disappears as you type.\n- **Real buttons and links.** They work with Tab, Enter and screen readers for free.\n- **Link text that makes sense alone.** Screen reader users often list all the links. Ten links called "click here" tell them nothing.\n- **The language of the page.** Write `<html lang="en">` for English. A screen reader then uses the right voice, instead of reading English as if it were French.',
+    },
+    {
+      kind: 'text',
+      heading: 'How a label is tied to its field',
+      body: 'A [[form field]] is made with `<input>`. It is an empty element, so it has no end tag.\n\nGive the field an [[id]], a name of its own. Then write the same name in the **for** attribute of the [[label]]. Now the two belong together.\n\nThe `type` attribute says what people type in the field. With `type="email"`, a phone shows a keyboard with the @ sign.',
     },
     {
       kind: 'code',
@@ -346,6 +415,18 @@ const accessibility: Lesson = {
       caption: 'Clicking a label also puts the cursor in its field, which helps people with shaky hands. The `aria-label` gives the ✕ button a name a screen reader can say.',
     },
     {
+      kind: 'text',
+      heading: 'Text that people can read',
+      body: 'Two things make text hard to read: small letters and faint colours. Normal text in a browser is 16 pixels high, written `16px`. Try not to go below that for text people need.\n\n[[contrast|Contrast]] is measured as a number. Text in the same colour as its background scores 1 to 1, so nobody can see it. Black on white scores 21 to 1, the most there is. Normal text needs at least 4.5 to 1.',
+    },
+    {
+      kind: 'code',
+      heading: 'Where sizes and colours are written',
+      language: 'css',
+      code: '.note {\n  color: #c8c8c8;    /* light grey letters */\n  font-size: 13px;   /* small letters */\n}',
+      caption: 'This is CSS, from the file styles.css. You learn it in its own topic, so for now you only change values. `.note` means every element with `class="note"`. `#c8c8c8` is a code for a light grey, and `#333333` is a dark grey.',
+    },
+    {
       kind: 'preview',
       heading: 'Can you read this?',
       intro: 'Text needs strong [[contrast]] with its background. Try each version.',
@@ -353,7 +434,7 @@ const accessibility: Lesson = {
       css: 'body { font-family: system-ui, sans-serif; margin: 12px 16px; }\nh2 { margin: 0 0 6px; }',
       variants: [
         { label: 'Faint grey', css: '.note { color: #c8c8c8; font-size: 13px; }', note: 'Light grey on white, and small: many people cannot read this at all. It fails the [[WCAG]] contrast rule.' },
-        { label: 'Dark and larger', css: '.note { color: #3d3d3d; font-size: 17px; }', note: 'Dark grey on white, at a comfortable size. This easily passes the rule: a contrast of at least 4.5 to 1 for normal text.' },
+        { label: 'Dark and larger', css: '.note { color: #3d3d3d; font-size: 17px; }', note: 'Dark grey on white, at a comfortable size. Its contrast is about 10 to 1, far above the 4.5 to 1 that the rule asks for.' },
       ],
     },
     {
@@ -365,7 +446,7 @@ const accessibility: Lesson = {
       kind: 'callout',
       tone: 'tip',
       title: 'Test it yourself in two minutes',
-      body: 'Put the mouse away and press **Tab** through the page. Can you reach and use everything? Can you always see where focus is?\n\nThen zoom to 200% with **Ctrl and +**. Is everything still readable, with nothing cut off?',
+      body: 'Put the mouse away and press **Tab** through the page. Can you reach and use everything? Can you always see where focus is?\n\nThen zoom to 200% with **Ctrl and +** (on a Mac, **Command and +**). Is everything still readable, with nothing cut off?',
     },
     {
       kind: 'summary',
@@ -417,6 +498,36 @@ const accessibility: Lesson = {
     },
     {
       kind: 'page',
+      id: 'a11y-warm-up',
+      title: 'Five Small Repairs',
+      brief: 'The page of a choir has five problems, one in each job. Jobs 1 to 4 are in index.html. Job 5 is in styles.css, where you change one value.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'For job 1, write a few words between the quotes: `alt="The choir singing in a church"`.',
+        'For job 2, the **for** of the label must be the same word as the `id` of the field: `<label for="phone">`.',
+        'For job 3, change both tags: `<button>Sign up</button>`. For job 4, the start tag becomes `<button aria-label="Search">`.',
+        'For job 5, open styles.css and write `#333333` instead of `#cccccc`.',
+      ],
+      starter: {
+        html: '<h1>Town Choir</h1>\n\n<!-- 1. Describe the picture between the quotes of alt.\n        It shows the choir singing in a church. -->\n<img src="choir.jpg" alt="">\n\n<!-- 2. Tie the label to the field: write the id of the field\n        between the quotes of for. -->\n<label for="">Phone number</label>\n<input id="phone">\n\n<!-- 3. Make this div a real button. -->\n<div>Sign up</div>\n\n<!-- 4. This button shows only a picture of a magnifying glass.\n        Add aria-label="Search" to its start tag. -->\n<button>🔍</button>\n\n<!-- 5. This text is too faint. Repair it in styles.css. -->\n<p class="note">We sing every Tuesday at seven.</p>\n',
+        css: 'body {\n  font-family: system-ui, sans-serif;\n}\n\n/* 5. Make the letters dark grey: change #cccccc to #333333. */\n.note {\n  color: #cccccc;\n}\n',
+      },
+      solution: {
+        html: '<h1>Town Choir</h1>\n\n<img src="choir.jpg" alt="The choir singing in a church">\n\n<label for="phone">Phone number</label>\n<input id="phone">\n\n<button>Sign up</button>\n\n<button aria-label="Search">🔍</button>\n\n<p class="note">We sing every Tuesday at seven.</p>\n',
+        css: 'body {\n  font-family: system-ui, sans-serif;\n}\n\n.note {\n  color: #333333;\n}\n',
+      },
+      tests: [
+        check('alt', 'The picture has alt text of at least two words', fail('$t.count("img") === 0', '"The picture is gone. Press Reset to get it back."') + fail('($t.attr("img", "alt") || "").trim().split(/\\s+/).length < 2', '"The alt text is: \\"" + ($t.attr("img", "alt") || "") + "\\""')),
+        check('label', 'The label is tied to the phone field', fail('!$t.q("input") || !$t.q("label")', '"The label or the field is gone. Press Reset to get it back."') + fail('$t.q("input").labels.length === 0', '"The label has for=\\"" + ($t.attr("label", "for") || "") + "\\", but the field has id=\\"" + ($t.attr("input", "id") || "") + "\\"."')),
+        check('button', 'Sign up is a real <button>', realButton('Sign up')),
+        check('name', 'The search button has a name that a screen reader can say', 'const icon = $t.all("button").find((b) => b.textContent.includes("🔍"));' + fail('!icon', '"The button with the magnifying glass is gone. Press Reset to get it back."') + fail('(icon.getAttribute("aria-label") || "").trim() === ""', '"The search button has no aria-label yet."')),
+        { id: 'contrast', description: 'The note stands out from the white page: a contrast of at least 4.5 to 1', render: { check: 'contrast', selector: '.note', min: 4.5 } },
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'page',
       id: 'a11y-page',
       title: 'Fix the Sign-up Page',
       brief: 'This sign-up page looks fine with a mouse, but many people cannot use it. Fix every problem the checks list.',
@@ -437,14 +548,14 @@ const accessibility: Lesson = {
         css: 'body { font-family: system-ui, sans-serif; margin: 16px; }\nlabel, input { display: block; margin: 4px 0; }\ninput { padding: 6px; }\n.join { display: inline-block; margin-top: 10px; background: #2b6cb0; color: white; padding: 8px 16px; border: 0; border-radius: 6px; font: inherit; }\n.close { float: right; }\n.small-print { font-size: 16px; color: #555; }\n',
       },
       tests: [
-        { id: 'lang', description: 'The <html> tag says which language the page is in', assert: '($t.q("html").getAttribute("lang") || "").trim() !== ""' },
-        { id: 'alt', description: 'The logo has alt text that describes it', assert: '$t.all("img").every((i) => i.hasAttribute("alt")) && ($t.attr("img.logo", "alt") || "").trim().split(/\\s+/).length >= 2' },
-        { id: 'labels', description: 'Every form field has a label tied to it', assert: '$t.count("input") >= 2 && $t.all("input").every((i) => i.labels.length > 0 && i.labels[0].textContent.trim() !== "")' },
-        { id: 'join', description: 'Join is a real <button>, so Tab and Enter reach it', assert: '$t.all("button").some((b) => b.textContent.trim() === "Join") && !$t.all("div").some((d) => d.textContent.trim() === "Join")' },
-        { id: 'close', description: 'The ✕ button has a name a screen reader can say', assert: '!!$t.q("button.close") && ($t.attr("button.close", "aria-label") || "").trim() !== ""' },
-        { id: 'order', description: 'Headings go down one level at a time: h1, then h2', assert: HEADINGS_IN_ORDER },
-        { id: 'links', description: 'Every link says where it goes (no "click here")', assert: '$t.all("a").every((a) => !/^(click here|here|read more|more)$/i.test(a.textContent.trim()))' },
-        { id: 'size', description: 'The small print is large enough to read: 16px or more', render: { check: 'style', selector: '.small-print', property: 'font-size', equals: ['16px', '17px', '18px', '19px', '20px', '21px', '22px', '24px'] } },
+        check('lang', 'The <html> tag says which language the page is in', fail('($t.q("html").getAttribute("lang") || "").trim() === ""', '"The html tag has no lang attribute yet."')),
+        check('alt', 'The logo has alt text of at least two words', fail('!$t.q("img.logo")', '"The logo is gone. Press Reset to get it back."') + fail('$t.attr("img.logo", "alt") === null', '"The logo has no alt attribute yet."') + fail('$t.attr("img.logo", "alt").trim().split(/\\s+/).length < 2', '"The alt text of the logo is: \\"" + $t.attr("img.logo", "alt") + "\\""') + fail('!$t.all("img").every((i) => i.hasAttribute("alt"))', '"One picture has no alt attribute."')),
+        check('labels', 'Every form field has a label tied to it', fail('$t.count("input") < 2', '"The page should have two fields, but it has " + $t.count("input") + "."') + 'const bare = $t.all("input").find((i) => i.labels.length === 0 || i.labels[0].textContent.trim() === "");' + fail('bare', '"The field with id=\\"" + bare.id + "\\" has no label with words in it."')),
+        check('join', 'Join is a real <button>, so Tab and Enter reach it', realButton('Join')),
+        check('close', 'The ✕ button has a name a screen reader can say', fail('!$t.q("button.close")', '"The ✕ button is gone. Press Reset to get it back."') + fail('($t.attr("button.close", "aria-label") || "").trim() === ""', '"The ✕ button has no aria-label yet."')),
+        check('order', 'Headings go down one level at a time: h1, then h2', HEADINGS_IN_ORDER),
+        check('links', 'Every link says where it goes (no "click here")', 'const vague = $t.all("a").find((a) => /^(click here|here|read more|more)?$/i.test(a.textContent.trim()));' + fail('$t.count("a") === 0', '"The link to the club rules is gone."') + fail('vague', '"A link says only: \\"" + vague.textContent.trim() + "\\""')),
+        { id: 'size', description: 'The small print is large enough to read: 16px or more', render: { check: 'number', selector: '.small-print', property: 'font-size', min: 16 } },
       ],
       solutionAfterAttempts: 3,
     },

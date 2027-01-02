@@ -1,4 +1,5 @@
-import type { Lesson, TopicId } from '../types';
+import type { CodeTest, Lesson, TopicId } from '../types';
+import { beCheck } from './be-kit';
 
 /**
  * Lessons for: real.duplicate-submissions, real.network-interruptions, real.slow-apis, real.retry-logic, real.invalid-tokens, real.permission-violations, real.stale-data.
@@ -11,6 +12,16 @@ import type { Lesson, TopicId } from '../types';
  * starts from a realistic incident, and its main practice is a debug activity
  * whose evidence is the exact output of the buggy code.
  */
+
+/* Checks for the labs of this file. Each says in plain words what it found. */
+
+/** Each call (code) gives back exactly this value. */
+const gives = (id: string, description: string, ...pairs: [call: string, want: unknown][]): CodeTest =>
+  beCheck(id, description, pairs.map(([call, want]) => `gave(${JSON.stringify(call)}, ${call}, ${JSON.stringify(want)});`).join(' '));
+
+/** placeOrder: order(user, key, cart, total) sends one request, made() counts the new orders, status(who, answer, want). */
+const orderCheck = (id: string, description: string, body: string): CodeTest =>
+  beCheck(id, description, `const before = orders.length; const made = (what, want) => same("The number of new orders for " + what, orders.length - before, want); const order = (userId, key, cartId = "c-1", total = 100) => placeOrder({ userId, headers: key === undefined ? {} : { "idempotency-key": key }, body: { cartId, total } }); const status = (who, got, want) => { must(got !== undefined && got !== null, who + " got no answer. Is there a return?"); same("The status for " + who, got.status, want); }; ${body}`);
 
 /* ================================================================== */
 /* real.duplicate-submissions                                           */
@@ -30,7 +41,7 @@ console.log("orders created:", orders.length);
 `;
 
 const duplicateSubmissions: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Name four ways one click can reach the server as two requests.' },
     { id: 'o2', text: 'Explain how an idempotency key lets the server spot a repeat and send back the first answer.' },
@@ -128,6 +139,28 @@ const duplicateSubmissions: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'One store, many users',
+      language: 'js',
+      code: `const saved = {};
+
+// Keys are kept per user, so put the user id in front of the key
+const storeKey = 7 + ":" + "k-7f3a";
+console.log(storeKey);                 // 7:k-7f3a
+
+// Save and look up under the SAME name
+saved[storeKey] = { cartId: "c-88", orderId: 501 };
+console.log(saved["7:k-7f3a"].orderId);   // 501
+console.log(saved["k-7f3a"]);             // undefined: nothing was saved under this name
+console.log(saved["12:k-7f3a"]);          // undefined: user 12 has no such key`,
+      caption: 'A lookup under a slightly different name does not fail. It gives `undefined`, which looks just like "never seen before".',
+    },
+    {
+      kind: 'text',
+      heading: 'Two strange requests',
+      body: 'A careful server also has an answer for requests that do not fit:\n\n- **No key at all.** The server could not spot a repeat later. So it refuses the order with 400 Bad Request, and says that the header is missing.\n- **A known key with a different order.** The key says "I am a repeat", but the cart or the total has changed. Something is wrong in the client. Answer 422, and create nothing.\n\nFor the second case, the server must save more than its answer. It also keeps the cart and the total, to compare them when the key comes back.',
+    },
+    {
       kind: 'steps',
       heading: 'Defence in layers',
       steps: [
@@ -141,6 +174,22 @@ const duplicateSubmissions: Lesson = {
       kind: 'text',
       heading: 'Two copies at the same moment',
       body: 'A double click can send two requests only milliseconds apart. Both may look up the key before either has saved it. Both see "new key", and both do the work.\n\nSo a careful server records the key as "in progress" **before** it starts the work, in a way that only one request can win. A request that finds a key still in progress gets an answer such as 409 Conflict, and the client tries again a moment later. The [[unique constraint]] is the backstop if this ever goes wrong.',
+    },
+    {
+      kind: 'code',
+      heading: 'The client: one key for all tries',
+      language: 'js',
+      code: `// The checkout opens: make one key for this purchase.
+// randomUUID is built into browsers. It gives a new random id each time.
+const key = crypto.randomUUID();
+
+function sendOrder(cart) {
+  return postOrder(cart, { "Idempotency-Key": key });
+}
+
+// The first try, and every retry, call sendOrder(cart).
+// The key was made outside the function, so it never changes.`,
+      caption: '`postOrder` stands for your own function that sends the POST with these headers. The next purchase opens a new checkout, and that makes a new key.',
     },
     {
       kind: 'callout',
@@ -170,6 +219,81 @@ const duplicateSubmissions: Lesson = {
     'A draft internet standard describes the Idempotency-Key header, so different services can treat keys the same way.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'key-store-warmup',
+      title: 'Warm-Up: The Book of Slips',
+      brief: 'Three small jobs with a tiny key store. You build the healthy version of what the bug hunt after this has broken.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: join the two with a colon between them: `return userId + ":" + key;`.',
+        'Job 2: before the new order is made, add `if (saved[name] !== undefined) { return saved[name]; }`.',
+        'Job 3: `if (key === undefined) { return 400; }`. Below it: `return 201;`.',
+      ],
+      starterCode: `const saved = {};      // name → order number
+let nextOrder = 501;
+
+// 1. Give back the name for the store: the user id, a colon, the key.
+//    nameFor(7, "k-1") is "7:k-1".
+function nameFor(userId, key) {
+  return key;
+}
+
+// 2. Repair this. If this name was seen before, give back the saved
+//    order number, and make no new order.
+function placeOrder(name) {
+  saved[name] = nextOrder;
+  nextOrder = nextOrder + 1;
+  return saved[name];
+}
+
+// 3. key is the key of a request, or undefined if it has none.
+//    Give back the status: 400 without a key, 201 with one.
+function statusFor(key) {
+  return 201;
+}
+
+// Try it:
+console.log(nameFor(7, "k-1"));
+console.log(placeOrder("7:k-1"), placeOrder("7:k-1"), placeOrder("7:k-2"));
+console.log(statusFor("k-1"), statusFor(undefined));
+`,
+      tests: [
+        gives('t1', 'The name holds the user id and the key', ['nameFor(7, "k-1")', '7:k-1'], ['nameFor(12, "abc")', '12:abc']),
+        beCheck('t2', 'The same name twice gives the same order', 'const a = placeOrder("check:1"); const b = placeOrder("check:1"); must(a !== undefined, "placeOrder gave back undefined. Is there a return?"); must(a === b, "The first request got order " + a + ", and the repeat got order " + b + "."); '),
+        beCheck('t3', 'Another name gives another order', 'const a = placeOrder("check:2"); const b = placeOrder("check:3"); must(a !== b, "Two different purchases both got order " + a + ".");'),
+        gives('t4', 'A request without a key gets 400', ['statusFor(undefined)', 400], ['statusFor("k-1")', 201]),
+      ],
+      solution: `const saved = {};      // name → order number
+let nextOrder = 501;
+
+function nameFor(userId, key) {
+  return userId + ":" + key;
+}
+
+function placeOrder(name) {
+  if (saved[name] !== undefined) {
+    return saved[name];
+  }
+  saved[name] = nextOrder;
+  nextOrder = nextOrder + 1;
+  return saved[name];
+}
+
+function statusFor(key) {
+  if (key === undefined) {
+    return 400;
+  }
+  return 201;
+}
+
+console.log(nameFor(7, "k-1"));
+console.log(placeOrder("7:k-1"), placeOrder("7:k-1"), placeOrder("7:k-2"));
+console.log(statusFor("k-1"), statusFor(undefined));
+`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'debug',
       id: 'fix-double-orders',
@@ -223,12 +347,12 @@ function placeOrder(req) {
 }
 ${DUP_HARNESS}`,
       tests: [
-        { id: 't1', description: 'The same key twice from one user makes one order, and both answers name it', assert: '(() => { const before = orders.length; const a = placeOrder({ userId: 3, headers: { "idempotency-key": "t1-key" }, body: { cartId: "c-1", total: 100 } }); const b = placeOrder({ userId: 3, headers: { "idempotency-key": "t1-key" }, body: { cartId: "c-1", total: 100 } }); return orders.length === before + 1 && a.status === 201 && b.status === 201 && a.body.orderId === b.body.orderId; })()' },
-        { id: 't2', description: 'Two different keys make two orders', assert: '(() => { const before = orders.length; placeOrder({ userId: 3, headers: { "idempotency-key": "t2-a" }, body: { cartId: "c-2", total: 100 } }); placeOrder({ userId: 3, headers: { "idempotency-key": "t2-b" }, body: { cartId: "c-3", total: 100 } }); return orders.length === before + 2; })()' },
-        { id: 't3', description: 'Two users who send the same key each get their own order', assert: '(() => { const a = placeOrder({ userId: 21, headers: { "idempotency-key": "same" }, body: { cartId: "c-4", total: 100 } }); const b = placeOrder({ userId: 22, headers: { "idempotency-key": "same" }, body: { cartId: "c-4", total: 100 } }); return a.status === 201 && b.status === 201 && a.body.orderId !== b.body.orderId; })()' },
-        { id: 't4', description: 'A request with no key gets 400, and no order is made', assert: '(() => { const before = orders.length; const r = placeOrder({ userId: 12, headers: {}, body: { cartId: "c-5", total: 100 } }); return r.status === 400 && orders.length === before; })()' },
-        { id: 't5', description: 'A known key sent with a different total gets 422, and no order is made', assert: '(() => { placeOrder({ userId: 4, headers: { "idempotency-key": "t5-key" }, body: { cartId: "c-6", total: 100 } }); const before = orders.length; const r = placeOrder({ userId: 4, headers: { "idempotency-key": "t5-key" }, body: { cartId: "c-6", total: 9999 } }); return r.status === 422 && orders.length === before; })()' },
-        { id: 't6', description: 'The replayed incident creates just one order', assert: 'orders.filter((o) => o.cartId === "c-88" || o.cartId === "c-91").length === 1' },
+        orderCheck('t1', 'The same key twice from one user makes one order, and both answers name it', 'const a = order(3, "t1-key"); const b = order(3, "t1-key"); made("one key sent twice", 1); status("the first request", a, 201); status("the repeat", b, 201); same("The order number in the repeat", b.body.orderId, a.body.orderId);'),
+        orderCheck('t2', 'Two different keys make two orders', 'order(3, "t2-a", "c-2"); order(3, "t2-b", "c-3"); made("two different keys", 2);'),
+        orderCheck('t3', 'Two users who send the same key each get their own order', 'const a = order(21, "same", "c-4"); const b = order(22, "same", "c-4"); status("user 21", a, 201); status("user 22", b, 201); must(a.body.orderId !== b.body.orderId, "User 22 was sent the order of user 21: " + a.body.orderId + ".");'),
+        orderCheck('t4', 'A request with no key gets 400, and no order is made', 'const got = order(12, undefined, "c-5"); made("a request with no key", 0); status("a request with no key", got, 400);'),
+        orderCheck('t5', 'A known key sent with a different total gets 422, and no order is made', 'order(4, "t5-key", "c-6"); const got = order(4, "t5-key", "c-6", 9999); made("one key, sent again with another total", 1); status("the request with the other total", got, 422);'),
+        beCheck('t6', 'The replayed incident creates just one order', 'same("The number of orders in the replay", orders.filter((o) => o.cartId === "c-88" || o.cartId === "c-91").length, 1);'),
       ],
       rootCause: 'There were two bugs.\n\n**The key was saved under the wrong name.** The lookup used `storeKey`, such as "7:k-7f3a". The save used the bare `key`, "k-7f3a". So the lookup never found anything, and every repeat made a new order.\n\n**A missing key was allowed.** Requests from the old phone app had no key. They went straight through, so its automatic retry made a second order. The fix refuses them with 400. It also saves the cart and total with each answer, so a reused key with different contents gets 422.',
       solution: `// A small model of POST /orders. A real server would keep these in a database.
@@ -384,7 +508,7 @@ setTimeout(() => {
 `;
 
 const networkInterruptions: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Explain why a fetch on a bad connection can wait for minutes, and leave a spinner turning.' },
     { id: 'o2', text: 'Add a time limit to a request, with `AbortSignal.timeout` or with `Promise.race` and a timer.' },
@@ -426,6 +550,33 @@ const networkInterruptions: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'The save that works in the office',
+      language: 'js',
+      code: `async function saveNote(text) {
+  const response = await fetch("/api/notes", { method: "POST", body: text });
+  if (response.ok) return "saved";
+  return "server-error";
+}`,
+      caption: 'On good Wi-Fi, an answer comes back and the function returns "saved". In a tunnel, the first line never finishes. Nothing after it runs: no "saved", and no error either.',
+    },
+    {
+      kind: 'code',
+      heading: 'Errors have names',
+      language: 'js',
+      code: `const error = new Error("No answer after 500 ms");
+console.log(error.name);          // Error: the usual name
+
+error.name = "TimeoutError";      // you may give it a better one
+try {
+  throw error;
+} catch (problem) {
+  console.log(problem.name);      // TimeoutError
+  console.log(problem.message);   // No answer after 500 ms
+}`,
+      caption: 'The message is for people. The name is for your code: it can compare the name, and then decide what to do. The browser names its own errors in the same way.',
+    },
+    {
+      kind: 'code',
       heading: 'A save with a time limit',
       language: 'js',
       code: 'async function saveNote(text) {\n  try {\n    const response = await fetch("/api/notes", {\n      method: "POST",\n      body: text,\n      signal: AbortSignal.timeout(10000), // give up after 10 seconds\n    });\n    if (!response.ok) return "server-error"; // an answer, but a failure\n    return "saved";\n  } catch (error) {\n    if (error.name === "TimeoutError") return "timeout"; // our limit ran out\n    if (error.name === "AbortError") return "cancelled"; // we cancelled on purpose\n    return "offline"; // no answer at all\n  }\n}',
@@ -434,7 +585,7 @@ const networkInterruptions: Lesson = {
     {
       kind: 'text',
       heading: 'Building a time limit yourself',
-      body: 'Sometimes you wait for something that takes no signal. Then you can build the limit yourself, with [[Promise.race]] and setTimeout.\n\nRace the real work against a timer that rejects after a few seconds. Whichever settles first decides the result. If the work wins, you get its value. If the timer wins, you get the timeout error.',
+      body: 'Sometimes you wait for something that takes no signal. Then you can build the limit yourself, with [[Promise.race]] and setTimeout.\n\nRace the real work against a timer that rejects after a few seconds. Whichever settles first decides the result:\n\n- If the work wins, you get its value.\n- If the timer wins, you get the timeout error.\n\nThe loser is not stopped. Its result just arrives too late, and nobody looks at it.',
     },
     {
       kind: 'trace',
@@ -520,6 +671,93 @@ const networkInterruptions: Lesson = {
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'name-the-failure',
+      title: 'Warm-Up: Name the Failure',
+      brief: 'Three small jobs: tell failures apart, decide what stays in the box, and let a race decide.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `if (error.name === "TimeoutError") { return "timeout"; }`, then the same for "AbortError" and "cancelled". The last line gives back "offline".',
+        'Job 2: `if (saved) { return ""; }`. Below it: `return text;`.',
+        'Job 3: hand both to the race, in a list: `return Promise.race([work, timer]);`.',
+      ],
+      starterCode: `// 1. What went wrong? Look at error.name.
+//    "TimeoutError" means "timeout", and "AbortError" means "cancelled".
+//    Anything else means "offline".
+function whatHappened(error) {
+  return "offline";
+}
+
+// 2. What is in the box after a save? saved is true or false.
+//    After a save that worked, the box is empty: "".
+//    After a failure, the text must still be there.
+function boxAfter(saved, text) {
+  return "";
+}
+
+// 3. work and timer are promises. Give back a promise that settles
+//    like whichever of the two settles first.
+function firstOf(work, timer) {
+  return work;
+}
+
+// Try it. Leave these lines as they are.
+function after(ms, value) {
+  return new Promise((resolve) => setTimeout(() => resolve(value), ms));
+}
+const timeout = new Error("too slow");
+timeout.name = "TimeoutError";
+console.log(whatHappened(timeout), whatHappened(new TypeError("Failed to fetch")));
+console.log("[" + boxAfter(true, "Buy milk") + "]", "[" + boxAfter(false, "Buy milk") + "]");
+let slow;
+let quick;
+firstOf(after(900, "the note"), after(100, "gave up")).then((value) => { slow = value; console.log("slow:", value); });
+firstOf(after(50, "the note"), after(100, "gave up")).then((value) => { quick = value; console.log("quick:", value); });
+`,
+      tests: [
+        beCheck('t1', 'whatHappened knows a timeout, a cancel, and being offline', 'const named = (name) => { const e = new Error("x"); e.name = name; return e; }; gave("For a TimeoutError, whatHappened", whatHappened(named("TimeoutError")), "timeout"); gave("For an AbortError, whatHappened", whatHappened(named("AbortError")), "cancelled"); gave("For a TypeError, whatHappened", whatHappened(named("TypeError")), "offline");'),
+        gives('t2', 'The box is empty after a save, and keeps the text after a failure', ['boxAfter(true, "Buy milk")', ''], ['boxAfter(false, "Buy milk")', 'Buy milk']),
+        beCheck('t3', 'When the work is slow, the timer wins', 'same("The result for the slow work", slow, "gave up");'),
+        beCheck('t4', 'When the work is quick, its value wins', 'same("The result for the quick work", quick, "the note");'),
+      ],
+      solution: `function whatHappened(error) {
+  if (error.name === "TimeoutError") {
+    return "timeout";
+  }
+  if (error.name === "AbortError") {
+    return "cancelled";
+  }
+  return "offline";
+}
+
+function boxAfter(saved, text) {
+  if (saved) {
+    return "";
+  }
+  return text;
+}
+
+function firstOf(work, timer) {
+  return Promise.race([work, timer]);
+}
+
+// Try it. Leave these lines as they are.
+function after(ms, value) {
+  return new Promise((resolve) => setTimeout(() => resolve(value), ms));
+}
+const timeout = new Error("too slow");
+timeout.name = "TimeoutError";
+console.log(whatHappened(timeout), whatHappened(new TypeError("Failed to fetch")));
+console.log("[" + boxAfter(true, "Buy milk") + "]", "[" + boxAfter(false, "Buy milk") + "]");
+let slow;
+let quick;
+firstOf(after(900, "the note"), after(100, "gave up")).then((value) => { slow = value; console.log("slow:", value); });
+firstOf(after(50, "the note"), after(100, "gave up")).then((value) => { quick = value; console.log("quick:", value); });
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'debug',
       id: 'fix-endless-spinner',
       title: 'The Endless Spinner',
@@ -565,11 +803,11 @@ async function save(fetchFn, text, screen) {
 }
 ${NET_HARNESS}`,
       tests: [
-        { id: 't1', description: 'In the tunnel, the status becomes "timeout" instead of spinning forever', assert: 'train.status === "timeout"' },
-        { id: 't2', description: 'After the timeout, the typed note is still there', assert: 'train.draft === "Call the plumber"' },
-        { id: 't3', description: 'On good Wi-Fi the note is "saved", the box is cleared, and the timer does not change it later', assert: 'home.status === "saved" && home.draft === ""' },
-        { id: 't4', description: 'A 503 shows "server-error" and keeps the note', assert: 'busy.status === "server-error" && busy.draft === "Book flights"' },
-        { id: 't5', description: 'With no network the status is "offline", and the note is kept', assert: 'plane.status === "offline" && plane.draft === "Pay rent"' },
+        beCheck('t1', 'In the tunnel, the status becomes "timeout" instead of spinning forever', 'same("The status on the train", train.status, "timeout");'),
+        beCheck('t2', 'After the timeout, the typed note is still there', 'must(train.draft !== "", "The box on the train is empty. The note is lost."); same("The text in the box on the train", train.draft, "Call the plumber");'),
+        beCheck('t3', 'On good Wi-Fi the note is "saved", the box is cleared, and the timer does not change it later', 'same("The status at home", home.status, "saved"); same("The text in the box at home", home.draft, "");'),
+        beCheck('t4', 'A 503 shows "server-error" and keeps the note', 'same("The status with the busy server", busy.status, "server-error"); same("The text in the box with the busy server", busy.draft, "Book flights");'),
+        beCheck('t5', 'With no network the status is "offline", and the note is kept', 'same("The status on the plane", plane.status, "offline"); same("The text in the box on the plane", plane.draft, "Pay rent");'),
       ],
       rootCause: 'There were two bugs.\n\n**No time limit.** The tunnel network never answers, so `await fetchFn(...)` waited forever. fetch has no timeout of its own. The fix races the request against a 500 ms timer whose error is named "TimeoutError", and shows "timeout".\n\n**The text was cleared too early.** `screen.draft = ""` ran before the request was even sent. Every failure lost the note. The fix clears it only after `response.ok` is true.',
       solution: `${NET_MODEL}
@@ -717,7 +955,7 @@ withTimeout(new Promise((resolve) => setTimeout(() => resolve("fast answer"), 50
 `;
 
 const slowApis: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Explain how one slow service can make a whole site slow.' },
     { id: 'o2', text: 'Replace a chain of awaits with `Promise.all` when the requests do not depend on each other.' },
@@ -779,8 +1017,36 @@ const slowApis: Lesson = {
     },
     {
       kind: 'trace',
+      heading: 'One after another: the times add up',
+      intro: '`request` stands in for fetch: it prints when it starts and when it answers. Here each `await` holds up the next line.',
+      code: `function request(name, ms) {
+  console.log("start " + name);
+  return new Promise((resolve) => setTimeout(() => {
+    console.log("done " + name);
+    resolve(name);
+  }, ms));
+}
+async function showPage() {
+  const product = await request("product", 300);
+  const reviews = await request("reviews", 200);
+  console.log("ready:", product, reviews);
+}
+showPage();`,
+      steps: [
+        { line: 13, say: 'The page starts loading.' },
+        { line: 2, say: 'The product request starts.', out: 'start product' },
+        { line: 9, say: 'showPage waits here. The reviews request has not even started.' },
+        { line: 4, say: 'At 300 ms, the product arrives.', out: 'done product' },
+        { line: 10, say: 'Only now does line 10 run.', vars: { product: '"product"' } },
+        { line: 2, say: 'The reviews request starts, 300 ms late.', vars: { product: '"product"' }, out: 'start reviews' },
+        { line: 4, say: 'It takes 200 ms, so the clock shows 500 ms.', vars: { product: '"product"' }, out: 'done reviews' },
+        { line: 11, say: '300 + 200 = 500 ms. Yet the reviews never needed the product.', vars: { product: '"product"', reviews: '"reviews"' }, out: 'ready: product reviews' },
+      ],
+    },
+    {
+      kind: 'trace',
       heading: 'Two requests at once',
-      intro: '`request` stands in for fetch: it prints when it starts and when it answers. Watch both start before either finishes.',
+      intro: 'The same two requests, now with `Promise.all`. Watch both start before either finishes.',
       code: 'function request(name, ms) {\n  console.log("start " + name);\n  return new Promise((resolve) => setTimeout(() => {\n    console.log("done " + name);\n    resolve(name);\n  }, ms));\n}\nasync function showPage() {\n  const both = await Promise.all([request("product", 300), request("reviews", 200)]);\n  console.log("ready:", both);\n}\nshowPage();',
       steps: [
         { line: 12, say: 'The page starts loading.' },
@@ -799,6 +1065,21 @@ const slowApis: Lesson = {
       tone: 'warning',
       title: 'Promise.all is all or nothing',
       body: 'If any one request fails, `Promise.all` rejects at once. So never put an optional request in it bare. A broken recommendations box would then break the whole product page.\n\nWrap optional parts so they cannot fail or hang: give them a time limit, and a [[fallback]] such as an empty list.',
+    },
+    {
+      kind: 'code',
+      heading: 'A limit with a fallback',
+      language: 'js',
+      code: `// This service is very slow today: it needs 1500 ms
+const tips = new Promise((resolve) => setTimeout(() => resolve(["Bulb", "Shade"]), 1500));
+
+// After 500 ms, this timer RESOLVES with a safe value. It does not reject.
+const timer = new Promise((resolve) => setTimeout(() => resolve([]), 500));
+
+Promise.race([tips, timer]).then((list) => {
+  console.log(list.length);   // 0: the timer won, so the page shows no tips
+});`,
+      caption: 'In the last lesson, the timer rejected, because a save must report its failure. An optional box is different. An empty list is a perfectly good answer, and nothing has to be caught.',
     },
     {
       kind: 'steps',
@@ -846,6 +1127,104 @@ const slowApis: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'add-or-max',
+      title: 'Warm-Up: Add Up or Overlap?',
+      brief: 'Work out two waiting times, check a time limit, and turn a small waterfall into `Promise.all`.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: one after another, so the times add up: `return a + b;`.',
+        'Job 2: together, the slower one decides. `Math.max(a, b)` gives back the larger number.',
+        'Job 3: the server must give up first: `return serverMs < browserMs;`.',
+        'Job 4: replace both lines with one: `const both = await Promise.all([getUser(), getOrders()]);`. Then `return both;`.',
+      ],
+      starterCode: `// Two requests take a and b milliseconds.
+// 1. How long do they take one after another?
+function inARow(a, b) {
+  return 0;
+}
+
+// 2. How long do they take when both start at the same time?
+function together(a, b) {
+  return 0;
+}
+
+// 3. The browser gives up after browserMs. The server gives up on its own
+//    calls after serverMs. Is the server's limit the shorter one?
+function goodLimit(serverMs, browserMs) {
+  return true;
+}
+
+// 4. Repair this waterfall: start both requests at the same time.
+//    Give back a list with both answers, the user first.
+async function loadBoth() {
+  const user = await getUser();
+  const orders = await getOrders();
+  return [user, orders];
+}
+
+// Two fake requests, and a list of what happened. Leave these lines as they are.
+const events = [];
+function fake(name, ms) {
+  events.push("start " + name);
+  return new Promise((resolve) => setTimeout(() => {
+    events.push("done " + name);
+    resolve(name);
+  }, ms));
+}
+function getUser() { return fake("user", 200); }
+function getOrders() { return fake("orders", 300); }
+
+console.log("in a row:", inARow(200, 300), "together:", together(200, 300));
+console.log(goodLimit(2000, 10000), goodLimit(30000, 10000));
+let loaded;
+loadBoth().then((both) => { loaded = both; console.log(events, both); });
+`,
+      tests: [
+        gives('t1', 'One after another, the times add up', ['inARow(200, 300)', 500], ['inARow(50, 10)', 60]),
+        gives('t2', 'Together, the slower one decides', ['together(200, 300)', 300], ['together(50, 10)', 50]),
+        gives('t3', 'The server\'s limit must be shorter than the browser\'s', ['goodLimit(2000, 10000)', true], ['goodLimit(30000, 10000)', false]),
+        beCheck('t4', 'Both requests start before the first one is done', 'must(events.length > 0, "No request was started."); must(events[1] === "start orders", "This happened: " + events.join(", ") + ". Both starts should come first.");'),
+        beCheck('t5', 'loadBoth gives back the user and the orders', 'same("What loadBoth gave back", loaded, ["user", "orders"]);'),
+      ],
+      solution: `function inARow(a, b) {
+  return a + b;
+}
+
+function together(a, b) {
+  return Math.max(a, b);
+}
+
+function goodLimit(serverMs, browserMs) {
+  return serverMs < browserMs;
+}
+
+async function loadBoth() {
+  const both = await Promise.all([getUser(), getOrders()]);
+  return both;
+}
+
+// Two fake requests, and a list of what happened. Leave these lines as they are.
+const events = [];
+function fake(name, ms) {
+  events.push("start " + name);
+  return new Promise((resolve) => setTimeout(() => {
+    events.push("done " + name);
+    resolve(name);
+  }, ms));
+}
+function getUser() { return fake("user", 200); }
+function getOrders() { return fake("orders", 300); }
+
+console.log("in a row:", inARow(200, 300), "together:", together(200, 300));
+console.log(goodLimit(2000, 10000), goodLimit(30000, 10000));
+let loaded;
+loadBoth().then((both) => { loaded = both; console.log(events, both); });
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'parallel-page',
       title: 'Load the Page in Parallel',
       brief: 'The product page loads three things one after another, and waits 1.5 seconds for optional recommendations. Write `withTimeout`, then make `loadPage` start everything at once and give up on recommendations after 500 ms.',
@@ -876,11 +1255,11 @@ async function loadPage() {
 }
 ${SLOW_HARNESS}`,
       tests: [
-        { id: 't1', description: 'The page has the product and both reviews', assert: 'page !== undefined && page.product.name === "Desk lamp" && page.reviews.length === 2' },
-        { id: 't2', description: 'Reviews and recommendations start before the product has answered: no waterfall', assert: 'events.indexOf("start reviews") < events.indexOf("done product") && events.indexOf("start recommendations") < events.indexOf("done product")' },
-        { id: 't3', description: 'Slow recommendations are replaced by the fallback, an empty list', assert: 'page !== undefined && Array.isArray(page.recommendations) && page.recommendations.length === 0' },
-        { id: 't4', description: 'The page is ready before the slow recommendations service answers', assert: 'events.indexOf("page ready") !== -1 && events.indexOf("page ready") < events.indexOf("done recommendations")' },
-        { id: 't5', description: 'withTimeout gives back the real answer when it arrives in time', assert: 'quick === "fast answer"' },
+        beCheck('t1', 'The page has the product and both reviews', 'must(page !== undefined, "loadPage did not finish, or gave back nothing."); must(page.product, "The page has no product."); same("The name of the product", page.product.name, "Desk lamp"); must(Array.isArray(page.reviews), "The reviews are " + show(page.reviews) + ". They should be a list."); same("The number of reviews", page.reviews.length, 2);'),
+        beCheck('t2', 'Reviews and recommendations start before the product has answered: no waterfall', 'for (const name of ["reviews", "recommendations"]) { const start = events.indexOf("start " + name); must(start !== -1, "The request for " + name + " never started."); must(start < events.indexOf("done product"), "The request for " + name + " only started after the product had answered."); }'),
+        beCheck('t3', 'Slow recommendations are replaced by the fallback, an empty list', 'must(page !== undefined, "loadPage did not finish, or gave back nothing."); same("The list of recommendations", page.recommendations, []);'),
+        beCheck('t4', 'The page is ready before the slow recommendations service answers', 'must(events.includes("page ready"), "The page never became ready."); must(events.indexOf("page ready") < events.indexOf("done recommendations"), "The page waited for the slow recommendations.");'),
+        beCheck('t5', 'withTimeout gives back the real answer when it arrives in time', 'same("The answer that came after 50 ms, with a limit of 500 ms,", quick, "fast answer");'),
       ],
       solution: `${SLOW_MODEL}
 function withTimeout(promise, ms, fallback) {
@@ -1149,8 +1528,16 @@ setTimeout(() => {
 }, 100);
 `;
 
+/** The replayed outage: got is { result, calls } of one replay. */
+const stormCheck = (id: string, description: string, replay: string, body: string): CodeTest =>
+  beCheck(id, description, `const got = results["${replay}"]; must(got !== undefined, "The replay \\"${replay}\\" never finished."); ${body}`);
+
+/** The retry helper: ended(name, value or error status, calls, waits) and waited(name, waits). */
+const helperCheck = (id: string, description: string, body: string): CodeTest =>
+  beCheck(id, description, `const waited = (name, want) => { const got = outcomes[name].waits.join(", "); must(got === want, "For \\"" + name + "\\", the waits were: " + (got || "none") + ". They should be: " + (want || "none") + "."); }; const ended = (name, want, calls, waits) => { const o = outcomes[name]; must(o.service.calls === calls, "For \\"" + name + "\\", fn was called " + o.service.calls + " times. It should be " + calls + "."); waited(name, waits); if (want === "ok") { must(!o.error, "For \\"" + name + "\\", retry threw: " + (o.error && o.error.message) + "."); same("The value for \\"" + name + "\\"", o.value, "ok"); } else { must(o.error !== undefined, "For \\"" + name + "\\", retry ended without throwing the error."); must(o.error.status === want, "For \\"" + name + "\\", retry threw: " + o.error.message + "."); } }; ${body}`);
+
 const retryLogic: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Decide which failures are worth retrying, and which never are.' },
     { id: 'o2', text: 'Work out the waits of exponential backoff with a cap and full jitter.' },
@@ -1195,8 +1582,39 @@ const retryLogic: Lesson = {
         { title: 'Retry: no answer at all', detail: 'The connection dropped, or no connection could be made. A moment later it may work.' },
         { title: 'Retry: 502, 503 and 504', detail: 'A server in the chain was overloaded, restarting or too slow. These are often temporary.' },
         { title: 'Retry, but later: 429', detail: 'You hit a [[rate limit]]. Wait at least as long as the Retry-After header says before trying again.' },
-        { title: 'Never retry: 400, 403, 404, 422', detail: 'The request itself is wrong, or not allowed. The same request will get the same answer every time.' },
+        { title: 'Never retry: 400, 403, 404, 422', detail: '400 and 422 say that the data you sent is wrong. 403 means "you may not do this", and 404 means "there is no such thing". The same request will get the same answer every time.' },
         { title: 'Handle 401 differently', detail: '401 means the server does not accept your sign-in. Retrying the same request will not help. You need a new token, or a fresh sign-in, first.' },
+      ],
+    },
+    {
+      kind: 'trace',
+      heading: 'A loop that knows when to stop',
+      intro: 'The list `answers` plays the server: it fails twice, then works. `includes` asks whether a list contains a value. Waiting comes later in this lesson.',
+      code: `const answers = [503, 503, 200];
+const retryable = [429, 502, 503, 504];
+for (let attempt = 0; attempt < 4; attempt++) {
+  const status = answers[attempt];
+  if (status === 200) {
+    console.log("loaded");
+    break;
+  }
+  if (!retryable.includes(status)) {
+    console.log("give up");
+    break;
+  }
+  console.log(status + ": try again");
+}`,
+      steps: [
+        { line: 1, say: 'What the server will answer, request by request.', vars: { answers: '[503, 503, 200]' } },
+        { line: 2, say: 'The short list of failures that are worth another try.', vars: { answers: '[503, 503, 200]', retryable: '[429, 502, 503, 504]' } },
+        { line: 4, say: 'Attempt 0: the server answers 503.', vars: { attempt: '0', status: '503' } },
+        { line: 9, say: 'Is 503 in the list? Yes, so do not give up.', vars: { attempt: '0', status: '503' } },
+        { line: 13, say: 'The loop goes round again.', vars: { attempt: '0', status: '503' }, out: '503: try again' },
+        { line: 4, say: 'Attempt 1: 503 once more.', vars: { attempt: '1', status: '503' } },
+        { line: 13, say: 'The same decision.', vars: { attempt: '1', status: '503' }, out: '503: try again' },
+        { line: 4, say: 'Attempt 2: the server is back.', vars: { attempt: '2', status: '200' } },
+        { line: 6, say: 'It worked.', vars: { attempt: '2', status: '200' }, out: 'loaded' },
+        { line: 7, say: '`break` leaves the loop. With a 404, line 11 would have left it after the first attempt.', vars: { attempt: '2', status: '200' } },
       ],
     },
     {
@@ -1237,6 +1655,17 @@ const retryLogic: Lesson = {
       body: 'A server may send a Retry-After header with a 503 or a 429. It holds either a number of seconds, such as `Retry-After: 30`, or a date and time.\n\nTake it as the shortest wait allowed. If your own backoff would wait less, wait the server\'s time instead.',
     },
     {
+      kind: 'code',
+      heading: 'The longer of two waits',
+      language: 'js',
+      code: `const ours = 400;              // our backoff, in ms
+const asked = 5 * 1000;        // Retry-After: 5 means 5 seconds, so 5000 ms
+
+// Math.max gives back the larger of two numbers
+console.log(Math.max(ours, asked));   // 5000`,
+      caption: 'Retry-After counts seconds, and setTimeout counts milliseconds. Turn one into the other before you compare them.',
+    },
+    {
       kind: 'sequence',
       heading: 'Retries multiply through layers',
       intro: 'One click goes through three programs. Each one makes up to 3 attempts. Watch what reaches the bottom when the stock service is down.',
@@ -1254,6 +1683,32 @@ const retryLogic: Lesson = {
         { from: 'app', to: 'shop', label: 'attempts 2 and 3', note: 'The app retries too. Each of its attempts causes 9 more. In total: 3 × 3 × 3 = 27 requests to the stock service, for one tap.', tone: 'bad' },
         { from: 'orders', to: 'stock', label: 'only this layer retries', note: 'The fix: retry in one layer only. The others pass the failure straight up. Now one tap means at most 3 requests.', tone: 'good' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'Giving up loudly: pass the error on',
+      language: 'js',
+      code: `function load() {
+  throw new Error("404: no such order");
+}
+
+function loadCarefully() {
+  try {
+    return load();
+  } catch (error) {
+    console.log("not worth a retry");
+    throw error;                // hand the same error to whoever called us
+  }
+}
+
+try {
+  loadCarefully();
+} catch (error) {
+  console.log("the page shows:", error.message);
+}
+// not worth a retry
+// the page shows: 404: no such order`,
+      caption: 'A `catch` that does nothing swallows the error. Then the page believes that all is well. `throw error` inside the catch block sends it on, so that the page can tell the person.',
     },
     {
       kind: 'text',
@@ -1289,6 +1744,69 @@ const retryLogic: Lesson = {
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'patient-caller',
+      title: 'Warm-Up: The Patient Caller',
+      brief: 'Three one-line answers: try again or not, how long at most, and who decides about the wait.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: ask the list: `return RETRYABLE.includes(status);`.',
+        'Job 2: the doubled wait is `100 * 2 ** attempt`. Keep it under the cap: `return Math.min(1000, 100 * 2 ** attempt);`.',
+        'Job 3: the longer wait wins: `return Math.max(oursMs, askedSeconds * 1000);`.',
+      ],
+      starterCode: `const RETRYABLE = [429, 502, 503, 504];
+
+// 1. Is this status code worth another try? It is if it is in the list.
+function worthRetrying(status) {
+  return true;
+}
+
+// 2. The longest wait after this attempt (0, 1, 2 ...):
+//    100 ms, doubled for each attempt, but never above 1000 ms.
+function longestWait(attempt) {
+  return 100;
+}
+
+// 3. Our own wait is oursMs milliseconds. The server asked for askedSeconds
+//    SECONDS. Give back the longer of the two, in milliseconds.
+function waitFor(oursMs, askedSeconds) {
+  return oursMs;
+}
+
+// Try it:
+console.log(worthRetrying(503), worthRetrying(404));
+console.log(longestWait(0), longestWait(1), longestWait(2), longestWait(4));
+console.log(waitFor(400, 5), waitFor(400, 0));
+`,
+      tests: [
+        gives('t1', 'Busy servers are worth a retry', ['worthRetrying(503)', true], ['worthRetrying(429)', true]),
+        gives('t2', 'Errors that will not go away are not', ['worthRetrying(404)', false], ['worthRetrying(422)', false]),
+        gives('t3', 'The longest wait doubles: 100, 200, 400, 800', ['longestWait(0)', 100], ['longestWait(1)', 200], ['longestWait(2)', 400], ['longestWait(3)', 800]),
+        gives('t4', 'It never goes above 1000', ['longestWait(4)', 1000], ['longestWait(9)', 1000]),
+        gives('t5', 'The longer of the two waits counts, in milliseconds', ['waitFor(400, 5)', 5000], ['waitFor(3000, 2)', 3000]),
+      ],
+      solution: `const RETRYABLE = [429, 502, 503, 504];
+
+function worthRetrying(status) {
+  return RETRYABLE.includes(status);
+}
+
+function longestWait(attempt) {
+  return Math.min(1000, 100 * 2 ** attempt);
+}
+
+function waitFor(oursMs, askedSeconds) {
+  return Math.max(oursMs, askedSeconds * 1000);
+}
+
+console.log(worthRetrying(503), worthRetrying(404));
+console.log(longestWait(0), longestWait(1), longestWait(2), longestWait(4));
+console.log(waitFor(400, 5), waitFor(400, 0));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'debug',
       id: 'fix-retry-storm',
       title: 'The Retry Storm',
@@ -1319,12 +1837,12 @@ const retryLogic: Lesson = {
       ],
       buggyCode: `${RETRY_MODEL}${RETRY_BUG}${RETRY_HARNESS}`,
       tests: [
-        { id: 't1', description: 'During the short outage, the orders load in the end', assert: 'results.outage !== undefined && results.outage.result === "loaded"' },
-        { id: 't2', description: 'A load sends at most 5 requests', assert: 'results.outage !== undefined && results.outage.calls.length <= 5' },
-        { id: 't3', description: 'No two requests arrive at the same moment: there is a pause between them', assert: 'results.outage !== undefined && results.outage.calls.every((t, i) => i === 0 || t > results.outage.calls[i - 1])' },
-        { id: 't4', description: 'Each pause is longer than the one before', assert: 'results.outage !== undefined && results.outage.calls.every((t, i) => i < 2 || t - results.outage.calls[i - 1] > results.outage.calls[i - 1] - results.outage.calls[i - 2])' },
-        { id: 't5', description: 'A 404 is not retried: one request, then "failed"', assert: 'results.missing !== undefined && results.missing.result === "failed" && results.missing.calls.length === 1' },
-        { id: 't6', description: 'In a long outage the app gives up after exactly 5 requests', assert: 'results["long outage"] !== undefined && results["long outage"].result === "failed" && results["long outage"].calls.length === 5' },
+        stormCheck('t1', 'During the short outage, the orders load in the end', 'outage', 'same("The result of the short outage", got.result, "loaded");'),
+        stormCheck('t2', 'A load sends at most 5 requests', 'outage', 'must(got.calls.length <= 5, "One load sent " + got.calls.length + " requests. It should be at most 5.");'),
+        stormCheck('t3', 'No two requests arrive at the same moment: there is a pause between them', 'outage', 'got.calls.forEach((t, i) => must(i === 0 || t > got.calls[i - 1], "Request " + i + " and request " + (i + 1) + " both came at " + t + " ms. Is there a wait between them?"));'),
+        stormCheck('t4', 'Each pause is longer than the one before', 'outage', 'const pauses = got.calls.slice(1).map((t, i) => t - got.calls[i]); pauses.forEach((p, i) => must(i === 0 || p > pauses[i - 1], "The pauses are " + pauses.slice(0, 6).join(", ") + " ms. Each one should be longer than the one before."));'),
+        stormCheck('t5', 'A 404 is not retried: one request, then "failed"', 'missing', 'must(got.calls.length === 1, "Order 999 does not exist, and it was asked for " + got.calls.length + " times. Once is enough."); same("The result", got.result, "failed");'),
+        stormCheck('t6', 'In a long outage the app gives up after exactly 5 requests', 'long outage', 'same("The number of requests in the long outage", got.calls.length, 5); same("The result", got.result, "failed");'),
       ],
       rootCause: 'The loop retried every failure **at once**, with no pause, up to 1000 times. Each phone sent 1000 requests in a moment. Thousands of phones did it together, so each restart was flooded before it could recover.\n\nIt also retried a **404**, which can never succeed. The fix makes at most 5 attempts, retries only 429, 502, 503 and 504, and waits with exponential backoff and full jitter between attempts.',
       solution: `${RETRY_MODEL}${RETRY_FIX}${RETRY_HARNESS}`,
@@ -1345,13 +1863,13 @@ const retryLogic: Lesson = {
       ],
       starterCode: `${RETRY_LAB_STARTER}${RETRY_LAB_HARNESS}`,
       tests: [
-        { id: 't1', description: 'When the first try works, there is one call and no waiting', assert: 'outcomes["first try"].value === "ok" && outcomes["first try"].service.calls === 1 && outcomes["first try"].waits.length === 0' },
-        { id: 't2', description: 'Two 503s, then success: 3 calls, with waits of 100 and 200 ms', assert: 'outcomes["two blips"].value === "ok" && outcomes["two blips"].service.calls === 3 && outcomes["two blips"].waits.join(",") === "100,200"' },
-        { id: 't3', description: 'A 404 is thrown at once, after one call', assert: 'outcomes["not found"].error !== undefined && outcomes["not found"].error.status === 404 && outcomes["not found"].service.calls === 1 && outcomes["not found"].waits.length === 0' },
-        { id: 't4', description: 'A service that stays down gets exactly 4 calls, then its error is thrown', assert: 'outcomes.down.error !== undefined && outcomes.down.error.status === 503 && outcomes.down.service.calls === 4 && outcomes.down.waits.join(",") === "100,200,400"' },
-        { id: 't5', description: 'Waits never go above maxMs', assert: 'outcomes.capped.waits.join(",") === "100,200,300,300"' },
-        { id: 't6', description: 'Each wait is random() times the ceiling (full jitter)', assert: 'outcomes.jitter.waits.join(",") === "50,100"' },
-        { id: 't7', description: 'A 429 with retryAfterMs 2000 waits 2000 ms, not less', assert: 'outcomes["retry after"].value === "ok" && outcomes["retry after"].waits.join(",") === "2000"' },
+        helperCheck('t1', 'When the first try works, there is one call and no waiting', 'ended("first try", "ok", 1, "");'),
+        helperCheck('t2', 'Two 503s, then success: 3 calls, with waits of 100 and 200 ms', 'ended("two blips", "ok", 3, "100, 200");'),
+        helperCheck('t3', 'A 404 is thrown at once, after one call', 'ended("not found", 404, 1, "");'),
+        helperCheck('t4', 'A service that stays down gets exactly 4 calls, then its error is thrown', 'ended("down", 503, 4, "100, 200, 400");'),
+        helperCheck('t5', 'Waits never go above maxMs', 'waited("capped", "100, 200, 300, 300");'),
+        helperCheck('t6', 'Each wait is random() times the ceiling (full jitter)', 'waited("jitter", "50, 100");'),
+        helperCheck('t7', 'A 429 with retryAfterMs 2000 waits 2000 ms, not less', 'ended("retry after", "ok", 2, "2000");'),
       ],
       solution: `${RETRY_LAB_SOLUTION}${RETRY_LAB_HARNESS}`,
       solutionAfterAttempts: 3,
@@ -1495,8 +2013,12 @@ replay("orders-1", 1767225610, old);
 replay("orders-1", 1767225620, bo);
 `;
 
+/** checkToken: token(changes to the payload, alg, signature) and says(what, token, now, answer). The window is 1000 to 2000. */
+const tokenCheck = (id: string, description: string, body: string): CodeTest =>
+  beCheck(id, description, `const token = (changes = {}, alg = "RS256", signature = "valid") => ({ header: { alg }, payload: { sub: "1", nbf: 1000, exp: 2000, jti: "a", ...changes }, signature }); const says = (what, t, now, want) => gave("For " + what + ", checkToken", checkToken(t, now), want); ${body}`);
+
 const invalidTokens: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Name five reasons a token is refused: expired, tampered, cancelled, made for another app, or malformed.' },
     { id: 'o2', text: 'Explain how server clocks that disagree can sign people out, and how a small leeway fixes it.' },
@@ -1560,6 +2082,21 @@ const invalidTokens: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'The same leeway at the start',
+      language: 'js',
+      code: `const leeway = 30;
+const nbf = 1000;                   // "not before": valid from second 1000
+
+function isTooEarly(now) {
+  return now < nbf - leeway;        // the start moves 30 seconds EARLIER
+}
+
+console.log(isTooEarly(980));       // false: 20 seconds early, a slow clock, let it in
+console.log(isTooEarly(969));       // true: 31 seconds early is more than clocks differ`,
+      caption: 'The leeway always makes the window a little wider. So it is added to the end (`exp + leeway`), and taken away from the start (`nbf - leeway`).',
+    },
+    {
       kind: 'text',
       heading: 'Never trust exp without checking it',
       body: 'The second report has a different cause. The check said, in a comment, "the login server already checked exp". But the login server only wrote exp. Nobody checks a token\'s expiry except the server receiving it.\n\nThe same goes for the cancel list. A short access token limits the harm, but a signed-out person\'s token must stop working on every server that checks the list.',
@@ -1595,6 +2132,23 @@ const invalidTokens: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'The same rules as code',
+      language: 'js',
+      code: `// repeated: was this request already sent again after a refresh?
+function nextStep(status, repeated) {
+  if (status === 403) return "show: not allowed";
+  if (status !== 401) return "use the answer";
+  if (repeated) return "sign in";       // a fresh token did not help: stop here
+  return "refresh, then repeat once";
+}
+
+console.log(nextStep(401, false));      // refresh, then repeat once
+console.log(nextStep(401, true));       // sign in
+console.log(nextStep(403, false));      // show: not allowed`,
+      caption: 'The value `repeated` is what prevents an endless loop. Each request gets one second chance, and never a third.',
+    },
+    {
       kind: 'callout',
       tone: 'warning',
       title: 'Refresh at most once per failed request',
@@ -1622,6 +2176,69 @@ const invalidTokens: Lesson = {
     'Web apps often put the refresh step in one shared function, so every request goes through the same single refresh.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'gate-checks',
+      title: 'Warm-Up: Three Questions at the Gate',
+      brief: 'Write the three checks that the bug hunt after this is missing: too late, too early and cancelled.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: the end moves later: `return now >= exp + LEEWAY;`.',
+        'Job 2: the start moves earlier: `return now < nbf - LEEWAY;`.',
+        'Job 3: ask the list whether it contains the id: `return cancelList.includes(jti);`.',
+      ],
+      starterCode: `const LEEWAY = 30;                  // seconds
+const cancelList = ["t-5501"];      // ids of tokens that were cancelled
+
+// 1. Is the token over? It is, once now has reached exp plus the leeway.
+function isExpired(exp, now) {
+  return now >= exp;
+}
+
+// 2. Is it too early for this token? It is, while now is smaller than
+//    nbf minus the leeway.
+function isTooEarly(nbf, now) {
+  return now < nbf;
+}
+
+// 3. Is the id of this token (its jti) on the cancel list?
+function isCancelled(jti) {
+  return false;
+}
+
+// Try it:
+console.log(isExpired(2000, 2010), isExpired(2000, 2030));
+console.log(isTooEarly(1000, 980), isTooEarly(1000, 700));
+console.log(isCancelled("t-7001"), isCancelled("t-5501"));
+`,
+      tests: [
+        gives('t1', 'A token is accepted up to 30 seconds after exp', ['isExpired(2000, 1500)', false], ['isExpired(2000, 2010)', false]),
+        gives('t2', 'From 30 seconds after exp, it is expired', ['isExpired(2000, 2030)', true], ['isExpired(2000, 90000)', true]),
+        gives('t3', 'A token that is 20 seconds early is accepted, and one that is 300 seconds early is not', ['isTooEarly(1000, 980)', false], ['isTooEarly(1000, 700)', true]),
+        gives('t4', 'Only ids on the list are cancelled', ['isCancelled("t-5501")', true], ['isCancelled("t-7001")', false]),
+      ],
+      solution: `const LEEWAY = 30;                  // seconds
+const cancelList = ["t-5501"];      // ids of tokens that were cancelled
+
+function isExpired(exp, now) {
+  return now >= exp + LEEWAY;
+}
+
+function isTooEarly(nbf, now) {
+  return now < nbf - LEEWAY;
+}
+
+function isCancelled(jti) {
+  return cancelList.includes(jti);
+}
+
+console.log(isExpired(2000, 2010), isExpired(2000, 2030));
+console.log(isTooEarly(1000, 980), isTooEarly(1000, 700));
+console.log(isCancelled("t-7001"), isCancelled("t-5501"));
+`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'debug',
       id: 'fix-token-check',
@@ -1657,13 +2274,13 @@ const invalidTokens: Lesson = {
       ],
       buggyCode: `${TOKEN_MODEL}${TOKEN_BUG}${TOKEN_HARNESS}`,
       tests: [
-        { id: 't1', description: 'A good token inside its time window is "ok"', assert: 'checkToken({ header: { alg: "RS256" }, payload: { sub: "1", nbf: 1000, exp: 2000, jti: "a" }, signature: "valid" }, 1500) === "ok"' },
-        { id: 't2', description: 'nbf 20 seconds in this server\'s future is "ok"; 5 minutes in the future is "not-yet-valid"', assert: 'checkToken({ header: { alg: "RS256" }, payload: { sub: "1", nbf: 1000, exp: 2000, jti: "a" }, signature: "valid" }, 980) === "ok" && checkToken({ header: { alg: "RS256" }, payload: { sub: "1", nbf: 1000, exp: 2000, jti: "a" }, signature: "valid" }, 700) === "not-yet-valid"' },
-        { id: 't3', description: 'A token that expired a day ago is "expired"', assert: 'checkToken({ header: { alg: "RS256" }, payload: { sub: "1", nbf: 1000, exp: 2000, jti: "a" }, signature: "valid" }, 90000) === "expired"' },
-        { id: 't4', description: '10 seconds after exp is still "ok"; 30 seconds after is "expired"', assert: 'checkToken({ header: { alg: "RS256" }, payload: { sub: "1", nbf: 1000, exp: 2000, jti: "a" }, signature: "valid" }, 2010) === "ok" && checkToken({ header: { alg: "RS256" }, payload: { sub: "1", nbf: 1000, exp: 2000, jti: "a" }, signature: "valid" }, 2030) === "expired"' },
-        { id: 't5', description: 'A token with no exp is "expired" (fail closed)', assert: 'checkToken({ header: { alg: "RS256" }, payload: { sub: "1", nbf: 1000, jti: "a" }, signature: "valid" }, 1500) === "expired"' },
-        { id: 't6', description: 'A token on the cancel list is "revoked"', assert: 'checkToken({ header: { alg: "RS256" }, payload: { sub: "9", nbf: 1000, exp: 2000, jti: "t-5501" }, signature: "valid" }, 1500) === "revoked"' },
-        { id: 't7', description: 'alg "none" and a bad signature are still refused', assert: 'checkToken({ header: { alg: "none" }, payload: { sub: "1", nbf: 1000, exp: 2000, jti: "a" }, signature: "" }, 1500) === "wrong-alg" && checkToken({ header: { alg: "RS256" }, payload: { sub: "1", nbf: 1000, exp: 2000, jti: "a" }, signature: "forged" }, 1500) === "bad-signature"' },
+        tokenCheck('t1', 'A good token inside its time window is "ok"', 'says("a good token", token(), 1500, "ok");'),
+        tokenCheck('t2', 'nbf 20 seconds in this server\'s future is "ok"; 5 minutes in the future is "not-yet-valid"', 'says("a token whose nbf is 20 seconds ahead", token(), 980, "ok"); says("a token whose nbf is 5 minutes ahead", token(), 700, "not-yet-valid");'),
+        tokenCheck('t3', 'A token that expired a day ago is "expired"', 'says("a token that expired a day ago", token(), 90000, "expired");'),
+        tokenCheck('t4', '10 seconds after exp is still "ok"; 30 seconds after is "expired"', 'says("a token 10 seconds after its exp", token(), 2010, "ok"); says("a token 30 seconds after its exp", token(), 2030, "expired");'),
+        tokenCheck('t5', 'A token with no exp is "expired" (fail closed)', 'says("a token with no exp", token({ exp: undefined }), 1500, "expired");'),
+        tokenCheck('t6', 'A token on the cancel list is "revoked"', 'says("a token on the cancel list", token({ jti: "t-5501" }), 1500, "revoked");'),
+        tokenCheck('t7', 'alg "none" and a bad signature are still refused', 'says("a token with the alg none", token({}, "none", ""), 1500, "wrong-alg"); says("a token with a forged signature", token({}, "RS256", "forged"), 1500, "bad-signature");'),
       ],
       rootCause: 'There were three bugs.\n\n**No leeway.** The login server\'s clock is 20 seconds ahead of orders-2. A brand-new token\'s nbf was in orders-2\'s future, so it said "not-yet-valid" and the person was signed out. orders-1 accepted the same token, which made it look random.\n\n**exp was never checked.** A comment assumed the login server checks it. It only writes it. Yesterday\'s token passed.\n\n**The cancel list was ignored.** Bo\'s token kept working after he signed out. The fix checks exp (failing closed when it is missing) and the cancel list, and allows 30 seconds either way.',
       solution: `${TOKEN_MODEL}${TOKEN_FIX}${TOKEN_HARNESS}`,
@@ -1815,8 +2432,16 @@ replay("/export/invoices?orgId=1", sam, { orgId: "1" });
 replay("/export/invoices", lee, {});
 `;
 
+/** exportInvoices: ask(user, query), and only(who, answer, rows). Rows are invoice ids, separated by spaces. */
+const exportCheck = (id: string, description: string, body: string): CodeTest =>
+  beCheck(id, description, `const ask = (orgId, query, role = "admin") => exportInvoices({ user: { id: 1, orgId, role }, query }, invoices); const only = (who, got, want) => { must(got !== undefined && got !== null, who + " got no answer. Is there a return?"); same("The status for " + who, got.status, 200); const ids = got.body.map((line) => line.split(",")[0]).join(" "); must(ids === want, who + " received: " + (ids || "nothing") + ". It should be: " + (want || "nothing") + "."); }; ${body}`);
+
+/** A list of invoices holds exactly these ids, separated by spaces. */
+const rowsCheck = (id: string, description: string, body: string): CodeTest =>
+  beCheck(id, description, `const rows = (who, got, want) => { must(Array.isArray(got), who + " gave back " + show(got) + ". It should be a list."); const ids = got.map((inv) => inv.id).join(" "); must(ids === want, who + " gave back: " + (ids || "nothing") + ". It should be: " + want + "."); }; ${body}`);
+
 const permissionViolations: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Work through a data exposure: stop it, find out what leaked and to whom, fix it, test it and tell the people affected.' },
     { id: 'o2', text: 'Name four root causes: a missing object check, a tenant id taken from the request, a shared cached answer, and a job with no user.' },
@@ -1850,13 +2475,13 @@ const permissionViolations: Lesson = {
     {
       kind: 'text',
       heading: 'The incident',
-      body: 'An invoicing app is shared by hundreds of small companies. On Tuesday, Sam, an admin at Kato Cycles, exports the invoices he marked "paid". The file holds invoices from Rivera Bakery, another customer.\n\nShe reports it at once. This is a [[data exposure]]: one tenant saw another tenant\'s private data.',
+      body: 'An invoicing app is shared by hundreds of small companies. On Tuesday, Sam, an admin at Kato Cycles, exports the invoices he marked "paid". The file holds invoices from Rivera Bakery, another customer.\n\nHe reports it at once. This is a [[data exposure]]: one tenant saw another tenant\'s private data.',
     },
     {
       kind: 'steps',
       heading: 'Working the incident',
       steps: [
-        { title: '1. Stop the leak', detail: 'Turn off the export route, or block it at the router, straight away. Fix it properly afterwards.' },
+        { title: '1. Stop the leak', detail: 'Turn off the export route straight away. Fix it properly afterwards.' },
         { title: '2. Find out what leaked', detail: 'Search the [[access log]] for every call to the export route. Which users called it, with which query strings, and since when?' },
         { title: '3. Work out the scope', detail: 'Replay each logged request against the buggy code, or a copy of it. List exactly which rows went to which users.' },
         { title: '4. Fix the cause and test it', detail: 'Fix the route, then add tests that try another tenant\'s data and expect to get none.' },
@@ -1910,10 +2535,44 @@ const permissionViolations: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'Two filters in a row',
+      language: 'js',
+      code: `const invoices = [
+  { id: "INV-101", orgId: 1, status: "paid" },
+  { id: "INV-201", orgId: 2, status: "paid" },
+  { id: "INV-202", orgId: 2, status: "open" },
+];
+
+// First filter: only organisation 2
+const mine = invoices.filter((inv) => inv.orgId === 2);
+console.log(mine.length);            // 2
+
+// Second filter, started from mine: still only organisation 2
+const good = mine.filter((inv) => inv.status === "paid");
+console.log(good.length);            // 1: INV-201
+
+// Second filter, started from the full list: everybody's paid invoices
+const leaky = invoices.filter((inv) => inv.status === "paid");
+console.log(leaky.length);           // 2: INV-101 belongs to somebody else`,
+      caption: 'The good line and the leaky line differ in one word. Both run without an error, and both give a list that looks fine.',
+    },
+    {
       kind: 'callout',
       tone: 'warning',
       title: 'A second filter must narrow the first',
       body: 'A classic slip: the route filters by tenant, then applies an extra filter, such as status. But it starts the second filter from the full list again, not from the tenant\'s rows. The tenant filter is silently lost.\n\nEvery extra filter must start from rows that are already scoped.',
+    },
+    {
+      kind: 'code',
+      heading: 'An export is a text file',
+      language: 'js',
+      code: `const inv = { id: "INV-201", customer: "Kato Cycles", amount: 1250 };
+
+// One line for each invoice, with a comma between the values
+const line = inv.id + "," + inv.customer + "," + inv.amount;
+console.log(line);   // INV-201,Kato Cycles,1250`,
+      caption: 'This simple format is called CSV, for "comma-separated values". Every spreadsheet program can open it. The export route in the next exercise makes such lines.',
     },
     {
       kind: 'summary',
@@ -1937,6 +2596,78 @@ const permissionViolations: Lesson = {
     'Security teams test each new route by signing in as one customer and asking for another customer\'s ids.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'own-floor-only',
+      title: 'Warm-Up: Your Own Floor Only',
+      brief: 'Three small jobs: show people their own rows, narrow them down, and name a cached page safely.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: compare with the user, not with a fixed number: `inv.orgId === user.orgId`.',
+        'Job 2: start from the rows that are already filtered: `return invoicesFor(user).filter((inv) => inv.status === "paid");`.',
+        'Job 3: put the organisation and the user in front: `return user.orgId + ":" + user.id + ":" + page;`.',
+      ],
+      starterCode: `const invoices = [
+  { id: "INV-101", orgId: 1, status: "paid" },
+  { id: "INV-201", orgId: 2, status: "paid" },
+  { id: "INV-202", orgId: 2, status: "open" },
+];
+
+// 1. Repair this. Give back only the invoices of the user's own organisation.
+function invoicesFor(user) {
+  return invoices.filter((inv) => inv.orgId === 1);
+}
+
+// 2. Repair this. Give back only the user's own PAID invoices.
+//    Start from invoicesFor(user), not from the full list.
+function paidInvoicesFor(user) {
+  return invoices.filter((inv) => inv.status === "paid");
+}
+
+// 3. Answers are kept in a cache under a name. Two people must never share one.
+//    Give back the organisation, the user id and the page, with colons between:
+//    "2:41:dashboard"
+function cacheKey(user, page) {
+  return page;
+}
+
+// Try it:
+const sam = { id: 41, orgId: 2 };
+console.log(invoicesFor(sam));
+console.log(paidInvoicesFor(sam));
+console.log(cacheKey(sam, "dashboard"));
+`,
+      tests: [
+        rowsCheck('t1', 'Each user gets the invoices of their own organisation', 'rows("invoicesFor, for organisation 2,", invoicesFor({ id: 41, orgId: 2 }), "INV-201 INV-202"); rows("invoicesFor, for organisation 1,", invoicesFor({ id: 17, orgId: 1 }), "INV-101");'),
+        rowsCheck('t2', 'The paid list holds only paid invoices of the same organisation', 'rows("paidInvoicesFor, for organisation 2,", paidInvoicesFor({ id: 41, orgId: 2 }), "INV-201"); rows("paidInvoicesFor, for organisation 1,", paidInvoicesFor({ id: 17, orgId: 1 }), "INV-101");'),
+        gives('t3', 'The cache key names the organisation, the user and the page', ['cacheKey({ id: 41, orgId: 2 }, "dashboard")', '2:41:dashboard'], ['cacheKey({ id: 17, orgId: 1 }, "reports")', '1:17:reports']),
+      ],
+      solution: `const invoices = [
+  { id: "INV-101", orgId: 1, status: "paid" },
+  { id: "INV-201", orgId: 2, status: "paid" },
+  { id: "INV-202", orgId: 2, status: "open" },
+];
+
+function invoicesFor(user) {
+  return invoices.filter((inv) => inv.orgId === user.orgId);
+}
+
+function paidInvoicesFor(user) {
+  return invoicesFor(user).filter((inv) => inv.status === "paid");
+}
+
+function cacheKey(user, page) {
+  return user.orgId + ":" + user.id + ":" + page;
+}
+
+const sam = { id: 41, orgId: 2 };
+console.log(invoicesFor(sam));
+console.log(paidInvoicesFor(sam));
+console.log(cacheKey(sam, "dashboard"));
+`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'debug',
       id: 'fix-export-leak',
@@ -1968,11 +2699,11 @@ const permissionViolations: Lesson = {
       ],
       buggyCode: `${EXPORT_MODEL}${EXPORT_BUG}${EXPORT_HARNESS}`,
       tests: [
-        { id: 't1', description: 'An admin at organisation 1 gets both of their own invoices', assert: '(() => { const r = exportInvoices({ user: { id: 17, orgId: 1, role: "admin" }, query: {} }, invoices); return r.status === 200 && r.body.length === 2 && r.body.every((l) => l.startsWith("INV-1")); })()' },
-        { id: 't2', description: 'Asking for ?orgId=1 from organisation 2 still gives only organisation 2\'s rows', assert: '(() => { const r = exportInvoices({ user: { id: 41, orgId: 2, role: "admin" }, query: { orgId: "1" } }, invoices); return r.status === 200 && r.body.every((l) => l.startsWith("INV-2")); })()' },
-        { id: 't3', description: '?status=paid from organisation 2 gives only its own paid invoice', assert: '(() => { const r = exportInvoices({ user: { id: 41, orgId: 2, role: "admin" }, query: { status: "paid" } }, invoices); return r.status === 200 && r.body.length === 1 && r.body[0] === "INV-201,Kato Cycles,1250"; })()' },
-        { id: 't4', description: 'A member gets 403, and nobody signed in gets 401', assert: 'exportInvoices({ user: { id: 44, orgId: 2, role: "member" }, query: {} }, invoices).status === 403 && exportInvoices({ user: null, query: {} }, invoices).status === 401' },
-        { id: 't5', description: 'An organisation with no invoices gets an empty export, whatever it asks for', assert: '(() => { const r = exportInvoices({ user: { id: 50, orgId: 3, role: "admin" }, query: { orgId: "2", status: "open" } }, invoices); return r.status === 200 && r.body.length === 0; })()' },
+        exportCheck('t1', 'An admin at organisation 1 gets both of their own invoices', 'only("The admin of organisation 1", ask(1, {}), "INV-101 INV-102");'),
+        exportCheck('t2', 'Asking for ?orgId=1 from organisation 2 still gives only organisation 2\'s rows', 'only("Organisation 2, asking for ?orgId=1,", ask(2, { orgId: "1" }), "INV-201 INV-202");'),
+        exportCheck('t3', '?status=paid from organisation 2 gives only its own paid invoice', 'const got = ask(2, { status: "paid" }); only("Organisation 2, asking for ?status=paid,", got, "INV-201"); same("The line", got.body[0], "INV-201,Kato Cycles,1250");'),
+        exportCheck('t4', 'A member gets 403, and nobody signed in gets 401', 'same("The status for a member", ask(2, {}, "member").status, 403); same("The status for nobody signed in", exportInvoices({ user: null, query: {} }, invoices).status, 401);'),
+        exportCheck('t5', 'An organisation with no invoices gets an empty export, whatever it asks for', 'only("Organisation 3, which has no invoices,", ask(3, { orgId: "2", status: "open" }), "");'),
       ],
       rootCause: 'There were two bugs.\n\n**The tenant came from the request.** `req.query.orgId` let any admin pick any organisation. Sam\'s ?orgId=1 request got all of Rivera Bakery\'s invoices.\n\n**The status filter threw the tenant filter away.** It started again from `invoices` instead of `rows`. So ?status=paid gave paid invoices from every organisation. That is how the leak was found. The fix takes the tenant from `req.user.orgId` only, and narrows `rows`.',
       solution: `${EXPORT_MODEL}${EXPORT_FIX}${EXPORT_HARNESS}`,
@@ -2139,7 +2870,7 @@ console.log("requests: " + requests.join(" | "));
 `;
 
 const staleData: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'List the usual reasons a screen shows old data: a missed invalidation, a wrong key, a long staleTime, a stored copy, a browser cache, or old code.' },
     { id: 'o2', text: 'Predict which cache entries a query key prefix matches.' },
@@ -2173,6 +2904,17 @@ const staleData: Lesson = {
       body: 'People rename a note in the editor, then go back to their list. The list still shows the old title. Ten minutes later, or after a reload, it is right.\n\nOther reports sound alike. "My other tab shows the old title." "After your update, the app looked broken until I reloaded." This is [[stale data]]: the screen shows something that is no longer true.',
     },
     {
+      kind: 'pipeline',
+      heading: 'A rename that works',
+      intro: 'First, the healthy way. Follow the title of note 42 from the server to the screen.',
+      stages: [
+        { name: 'Load the list', detail: 'The list is fetched once. A copy goes into the cache, under the key ["notes"].', view: 'server: "Shoping list"\ncache:  "Shoping list"   fresh\nscreen: "Shoping list"' },
+        { name: 'Save the new title', detail: 'The mutation sends the new title. The server has it now. The copy in the cache does not.', view: 'server: "Shopping list"\ncache:  "Shoping list"   fresh\nscreen: "Shoping list"' },
+        { name: 'Invalidate', detail: 'The mutation tells the cache: the copy under ["notes"] may be wrong. This is the step that goes missing in the incident.', view: 'server: "Shopping list"\ncache:  "Shoping list"   invalidated\nscreen: "Shoping list"' },
+        { name: 'Fetch again', detail: 'The list is fetched once more. All three agree again.', view: 'server: "Shopping list"\ncache:  "Shopping list"  fresh\nscreen: "Shopping list"' },
+      ],
+    },
+    {
       kind: 'steps',
       heading: 'Six ways a screen goes stale',
       steps: [
@@ -2188,6 +2930,21 @@ const staleData: Lesson = {
       kind: 'text',
       heading: 'Keys are compared exactly',
       body: 'You met `invalidateQueries`. It marks every query whose key **starts with** the key you give it. `["notes"]` matches `["notes"]` and `["notes", 42]`.\n\nBut the match is exact, item by item. "note" is not "notes", and 42 the number is not "42" the text. A key that is almost right matches nothing, and nothing warns you.',
+    },
+    {
+      kind: 'code',
+      heading: 'every: does it hold for all of them?',
+      language: 'js',
+      code: `const ages = [20, 35, 41];
+
+// every asks one question about each item. It gives true if all answers are true.
+console.log(ages.every((age) => age > 18));   // true
+console.log(ages.every((age) => age > 30));   // false: 20 is not
+
+// The second value is the position of the item: 0, 1, 2 ...
+const sorted = [20, 35, 41];
+console.log(ages.every((age, i) => sorted[i] === age));   // true: equal at every position`,
+      caption: 'The last line compares two lists, position by position. The next example uses it to compare a key with the beginning of another key.',
     },
     {
       kind: 'trace',
@@ -2240,6 +2997,26 @@ useMutation({
       body: 'An optimistic update shows the new title before the server answers. If the server then says no, the screen must go back to the old title. Otherwise the screen shows a change that never happened.\n\nAlways keep what you need to undo it. And after the mutation settles, success or failure, invalidate the query so the screen ends up matching the server.',
     },
     {
+      kind: 'code',
+      heading: 'Keep the old title until the answer is there',
+      language: 'js',
+      code: `const screen = { title: "Ideas" };
+
+function renameOnScreen(newTitle, serverSaysYes) {
+  const before = screen.title;      // keep the old title
+  screen.title = newTitle;          // show the new one at once
+  if (!serverSaysYes) {
+    screen.title = before;          // the server said no: put it back
+  }
+}
+
+renameOnScreen("Plans", true);
+console.log(screen.title);          // Plans
+renameOnScreen("Secret", false);
+console.log(screen.title);          // Plans: the failed change is undone`,
+      caption: 'A small model: here the answer of the server is known at once. In a real app, it arrives a moment later, and the person sees the new title until then.',
+    },
+    {
       kind: 'callout',
       tone: 'warning',
       title: 'Typing keys by hand is the trap',
@@ -2267,6 +3044,72 @@ useMutation({
     'Many web apps ask the server for the live version number now and then, and show "A new version is ready. Reload?"',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'keys-that-match',
+      title: 'Warm-Up: Keys That Match',
+      brief: 'Build a key factory, find out which entries a prefix matches, and undo a change that the server refused.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: the list and the single notes start with the same word: `all: ["notes"]` and `detail: (id) => ["notes", id]`.',
+        'Job 2: compare each part of the prefix with the part of the key at the same position: `return prefix.every((part, i) => key[i] === part);`.',
+        'Job 3: `if (serverSaysYes) { return newTitle; }`. Below it: `return oldTitle;`.',
+      ],
+      starterCode: `// 1. Finish the key factory. The list has the key ["notes"].
+//    One note has the key ["notes", id].
+const noteKeys = {
+  all: [],
+  detail: (id) => ["note", id],
+};
+
+// 2. Does key start with prefix? Give back true or false.
+//    Every part of the prefix must equal the part of the key at that position.
+function startsWith(key, prefix) {
+  return false;
+}
+
+// 3. The new title is already on the screen. Then the server answers.
+//    Give back the title that the screen must show now.
+function titleAfter(serverSaysYes, oldTitle, newTitle) {
+  return newTitle;
+}
+
+// Try it:
+console.log(noteKeys.all, noteKeys.detail(42));
+console.log(startsWith(noteKeys.detail(42), noteKeys.all));
+console.log(startsWith(["users", 1], noteKeys.all));
+console.log(titleAfter(true, "Ideas", "Plans"), titleAfter(false, "Ideas", "Plans"));
+`,
+      tests: [
+        beCheck('t1', 'The key factory builds the keys of the list and of one note', 'same("noteKeys.all", noteKeys.all, ["notes"]); gave("noteKeys.detail(42)", noteKeys.detail(42), ["notes", 42]);'),
+        gives('t2', 'A prefix matches the list and every note', ['startsWith(["notes", 42], ["notes"])', true], ['startsWith(["notes"], ["notes"])', true]),
+        gives('t3', 'Other keys do not match', ['startsWith(["users", 1], ["notes"])', false], ['startsWith(["notes", 42], ["note", 42])', false], ['startsWith(["notes", 42], ["notes", 7])', false]),
+        gives('t4', 'After a "no" from the server, the old title is back', ['titleAfter(false, "Ideas", "Plans")', 'Ideas'], ['titleAfter(true, "Ideas", "Plans")', 'Plans']),
+      ],
+      solution: `const noteKeys = {
+  all: ["notes"],
+  detail: (id) => ["notes", id],
+};
+
+function startsWith(key, prefix) {
+  return prefix.every((part, i) => key[i] === part);
+}
+
+function titleAfter(serverSaysYes, oldTitle, newTitle) {
+  if (serverSaysYes) {
+    return newTitle;
+  }
+  return oldTitle;
+}
+
+console.log(noteKeys.all, noteKeys.detail(42));
+console.log(startsWith(noteKeys.detail(42), noteKeys.all));
+console.log(startsWith(["users", 1], noteKeys.all));
+console.log(titleAfter(true, "Ideas", "Plans"), titleAfter(false, "Ideas", "Plans"));
+`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'debug',
       id: 'fix-stale-list',
@@ -2298,10 +3141,10 @@ useMutation({
       ],
       buggyCode: `${STALE_MODEL}${STALE_BUG}${STALE_HARNESS}`,
       tests: [
-        { id: 't1', description: 'After the rename, the list shows the new title', assert: 'listAfter[0].title === "Shopping list"' },
-        { id: 't2', description: 'After the rename, note 42 shows the new title', assert: 'noteAfter.title === "Shopping list"' },
-        { id: 't3', description: 'Unrelated data, the users entry, is not invalidated', assert: 'cache.find((e) => e.key[0] === "users").invalidated === false' },
-        { id: 't4', description: 'The list is fetched again exactly once after the rename', assert: 'requests.filter((r) => r === "notes").length === 2' },
+        beCheck('t1', 'After the rename, the list shows the new title', 'same("After the rename, the first title in the list", listAfter[0].title, "Shopping list");'),
+        beCheck('t2', 'After the rename, note 42 shows the new title', 'same("After the rename, the title on the page of note 42", noteAfter.title, "Shopping list");'),
+        beCheck('t3', 'Unrelated data, the users entry, is not invalidated', 'must(cache.find((e) => e.key[0] === "users").invalidated === false, "The rename also invalidated the users entry, which has nothing to do with notes.");'),
+        beCheck('t4', 'The list is fetched again exactly once after the rename', 'const count = requests.filter((r) => r === "notes").length; must(count === 2, "The list was fetched " + (count - 1) + " times after the rename. It should be once.");'),
       ],
       rootCause: 'The mutation invalidated `["note", 42]`, singular. The cache holds `["notes"]` and `["notes", 42]`. Keys are compared exactly, so nothing matched. Both entries stayed fresh for 5 minutes, and the old title stayed on screen.\n\nThe fix adds one key factory and invalidates `noteKeys.all`, `["notes"]`. That matches the list and every note, and leaves users alone.',
       solution: `${STALE_MODEL}${STALE_FIX}${STALE_HARNESS}`,

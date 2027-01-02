@@ -1,4 +1,5 @@
 import type { Lesson, TopicId } from '../types';
+import { check, fail } from './proj-kit';
 
 /**
  * HTML, CSS & Frontend Fundamentals: fe.dom-manipulation, fe.events.
@@ -17,7 +18,7 @@ import type { Lesson, TopicId } from '../types';
 /* ================================================================== */
 
 const domManipulation: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Find elements on the page with querySelector, querySelectorAll and getElementById.' },
     { id: 'o2', text: 'Change an element\'s text, classes, attributes and styles from JavaScript.' },
@@ -30,6 +31,9 @@ const domManipulation: Lesson = {
     { term: 'querySelectorAll', plain: 'Finds every element that matches a CSS selector, as a list you can loop over.', concept: 'dom-api' },
     { term: 'textContent', plain: 'The text inside an element. Setting it replaces that text, and never turns it into tags.', concept: 'dom-api' },
     { term: 'classList', plain: 'The classes of an element, with methods to add, remove and toggle them.', concept: 'dom-api' },
+    { term: 'attribute', plain: 'A named setting in an HTML tag, such as `href` in `<a href="/help">`.' },
+    { term: 'null', plain: 'A value that means "nothing here". You get it when a search finds no element.' },
+    { term: 'defer', plain: 'A word in a script tag: run this script only when the whole page has been read.' },
     { term: 'method', plain: 'A function that belongs to an object, called with a dot: `list.push(4)`.' },
     { term: 'element', plain: 'One part of the page, such as a heading or a list item. In JavaScript, each element is an object.' },
   ],
@@ -41,7 +45,7 @@ const domManipulation: Lesson = {
       pairs: [
         { icon: '🎭', everyday: 'The stage, with everything the audience can see', idea: 'The page, and the DOM tree behind it' },
         { icon: '🔦', everyday: 'Pointing a torch at one prop to find it', idea: '[[querySelector]]: find an element with a CSS selector' },
-        { icon: '🪧', everyday: 'Painting new words on a sign', idea: 'Setting [[textContent]] to change an element\'s text' },
+        { icon: '🎨', everyday: 'Painting new words on a sign', idea: 'Setting [[textContent]] to change an element\'s text' },
         { icon: '👗', everyday: 'Swapping an actor\'s costume', idea: 'Adding or removing a class with [[classList]]' },
         { icon: '🔨', everyday: 'Building a new prop and carrying it on stage', idea: '`createElement`, then `append` to put it on the page' },
       ],
@@ -51,6 +55,23 @@ const domManipulation: Lesson = {
       kind: 'text',
       heading: 'The page is a tree of objects',
       body: 'The browser builds the DOM from the HTML. JavaScript sees each [[element]] in that tree as an object, with properties you can read and change.\n\nThe way in is [[document]]. You ask it to find an element, then change the element\'s properties. The browser notices and draws the page again.',
+    },
+    {
+      kind: 'code',
+      heading: 'Connecting a script to a page',
+      language: 'html',
+      code: '<head>\n  <title>My list</title>\n  <script src="app.js" defer></script>\n</head>\n<body>\n  <h1 id="title">Shopping list</h1>\n</body>',
+      caption: '`src` names the file with your JavaScript. [[defer]] is important: without it, this script would run before the heading exists, and could not find it. In the labs here, the script is connected for you.',
+    },
+    {
+      kind: 'steps',
+      heading: 'One line, piece by piece: document.querySelector("#title").textContent = "Hi";',
+      steps: [
+        { title: 'document', detail: 'Start at the page.' },
+        { title: '.querySelector("#title")', detail: 'Find the first [[element]] that fits this CSS selector. The selector is text, so it needs quotes.' },
+        { title: '.textContent', detail: 'Pick one property of that element: the text inside it.' },
+        { title: '= "Hi";', detail: 'Give the property a new value, as with any object. The page shows it at once.' },
+      ],
     },
     {
       kind: 'code',
@@ -94,27 +115,72 @@ const domManipulation: Lesson = {
     },
     {
       kind: 'text',
-      heading: 'The tools you will use most',
-      body: '- `el.textContent = "Hi"` sets the text.\n- `el.classList.add("done")`, `.remove("done")` and `.toggle("done")` change the classes.\n- `el.setAttribute("href", "/help")` sets an attribute; `el.getAttribute("href")` reads one.\n- `el.style.color = "red"` sets one style on that element only.\n- `el.dataset.id` reads the attribute `data-id`.\n- `document.getElementById("title")` finds by id, without the `#`.',
+      heading: 'Classes: change the look',
+      body: 'Let CSS decide how things look, and let JavaScript only switch a class on or off. Every element has a [[classList]] for that:\n\n- `el.classList.add("done")` puts the class on.\n- `el.classList.remove("done")` takes it off.\n- `el.classList.toggle("done")` switches it: on becomes off, and off becomes on.\n- `el.classList.contains("done")` tells you whether it is there: true or false.\n\nHere `el` stands for any element you found. The class name has no dot, because this is not a selector.',
+    },
+    {
+      kind: 'preview',
+      heading: 'What one class can do',
+      intro: 'The same list, before and after a script adds a class to its first item.',
+      html: '<ul>\n  <li class="task">Water the plants</li>\n  <li>Call Sam</li>\n</ul>',
+      css: 'body { font-family: system-ui, sans-serif; margin: 12px 16px; }\nli { padding: 4px 0; }',
+      variants: [
+        { label: 'without the class', css: '', note: 'The first item looks like every other item.' },
+        { label: 'with the class', css: '.task { text-decoration: line-through; color: #868e96; }', note: 'Now the CSS rule for that class applies: grey, with a line through it. The script changed one word, and the CSS did the rest.' },
+      ],
+    },
+    {
+      kind: 'code',
+      heading: 'Attributes and single styles',
+      language: 'js',
+      code: '// The HTML: <a id="help" href="/old" data-id="42">Help</a>\nconst link = document.querySelector("#help");\n\nlink.setAttribute("href", "/help");      // now it leads to /help\nconsole.log(link.getAttribute("href"));  // /help\n\nlink.style.color = "red";                // one style, on this element only\nconsole.log(link.dataset.id);            // 42, from data-id',
+      caption: 'An [[attribute]] is a setting in the tag. Attributes that start with `data-` are your own notes on an element, and `dataset` reads them as text. For more than one style, use a class instead.',
+    },
+    {
+      kind: 'code',
+      heading: 'Taking elements away',
+      language: 'js',
+      code: '// Take one element off the page\ndocument.querySelector("#old-note").remove();\n\n// Take every finished item off the page\nfor (const item of document.querySelectorAll("li.done")) {\n  item.remove();\n}',
+      caption: '`remove()` needs nothing between its brackets: the element before the dot is the one that goes.',
+    },
+    {
+      kind: 'text',
+      heading: 'Another way to find by id',
+      body: 'You will also see `document.getElementById("title")`. It does the same as `document.querySelector("#title")`. Notice that there is no `#`: it only looks for ids, so it needs no sign for that.',
     },
     {
       kind: 'callout',
       tone: 'warning',
       title: 'textContent is safe; innerHTML reads tags',
-      body: '`el.innerHTML = "<b>Hi</b>"` turns the text into real tags. That is handy for your own markup. But never use it with text someone typed: a stranger could slip their own script into your page. For text, always use `textContent`.',
+      body: '`el.innerHTML = "<b>Hi</b>"` turns the text into real tags. That is handy for your own markup. But never use it with text someone typed: a stranger could slip their own script into your page. For text, always use `textContent`.\n\nThere is one everyday use that is safe: `list.innerHTML = ""` empties a list.',
     },
     {
-      kind: 'callout',
-      tone: 'tip',
-      title: 'Why "Cannot set properties of null"?',
-      body: 'When nothing matches, [[querySelector]] gives back `null`. The next line then tries to change a property of nothing, and the script stops with a TypeError. Check the selector: is it `#` for an id and `.` for a class?',
+      kind: 'text',
+      heading: 'Why "Cannot set properties of null"?',
+      body: 'When nothing fits the selector, [[querySelector]] gives back [[null]]. That line does not complain. The **next** use fails, because nothing has no properties:\n\n- "Cannot set properties of null (setting \'textContent\')": you tried to change it.\n- "Cannot read properties of null (reading \'append\')": you tried to use something of it.\n\nBoth messages mean: an element was not found. So look at the selector, not at the line that stopped.',
+    },
+    {
+      kind: 'steps',
+      heading: 'Finding the cause in three checks',
+      steps: [
+        { title: 'Is the sign right?', detail: '`#` for an id, `.` for a class, no sign for a tag.' },
+        { title: 'Is the name the same?', detail: 'Compare it with the HTML letter by letter. Capital letters count: `#Title` does not find `id="title"`.' },
+        { title: 'Was the element there already?', detail: 'A script without `defer` in the head runs too early. An element that your script makes must be on the page first.' },
+      ],
+    },
+    {
+      kind: 'code',
+      heading: 'When an element may be missing',
+      language: 'js',
+      code: 'const banner = document.querySelector("#sale-banner");\n\n// Only some pages have a banner\nif (banner) {\n  banner.textContent = "Sale ends today!";\n}',
+      caption: '`null` counts as false in an `if`, and an element counts as true. So the script skips pages that have no banner. If the element must always be there, repair the selector instead.',
     },
     {
       kind: 'summary',
       points: [
         'JavaScript reaches the page through document. Each element is an object with properties.',
         'querySelector finds the first match for a CSS selector; querySelectorAll finds them all.',
-        'Change elements with textContent, classList, setAttribute and style. The browser redraws for you.',
+        'Change the text with textContent, the look with classList, and settings in the tag with setAttribute.',
         'createElement makes a new element; append puts it on the page; remove takes it off.',
         'querySelector gives back null when nothing matches, so check the selector first.',
       ],
@@ -132,6 +198,38 @@ const domManipulation: Lesson = {
     'Search results, chat messages and notifications are new elements a script builds and appends.',
   ],
   activities: [
+    {
+      kind: 'page',
+      id: 'first-page-changes',
+      title: 'Your First Changes',
+      brief: 'Four small jobs in the JavaScript, one or two lines each. Each job finds an element and changes it. Watch the preview.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1 is already done. Copy its shape: find the element, then change one thing. Job 5 is almost the same line.',
+        'Job 2: `document.querySelector("#offer").classList.add("loud");`. There is no dot in front of loud.',
+        'Job 3: `document.querySelector("#map").setAttribute("href", "/map");`.',
+        'Job 4: `document.querySelector("#old").remove();`.',
+      ],
+      starter: {
+        html: '<h1 id="name">Shop</h1>\n<p id="offer">Fresh bread every morning</p>\n<a id="map" href="/nowhere">How to find us</a>\n<p id="old">Closed for the summer</p>\n<p id="hours">Loading…</p>\n',
+        css: 'body { font-family: system-ui, sans-serif; margin: 16px; }\n.loud { background: #ffe066; font-weight: bold; padding: 8px; }\n',
+        js: '// 1. Done for you: the heading gets a new text.\ndocument.querySelector("#name").textContent = "Mill Bakery";\n\n// 2. Give the element with the id "offer" the class "loud".\n\n// 3. Set the attribute href of the link (id "map") to "/map".\n\n// 4. The shop is open again. Remove the element with the id "old".\n\n// 5. Change the text of the element with the id "hours"\n//    to "Open from 7 to 18".\n',
+      },
+      solution: {
+        html: '<h1 id="name">Shop</h1>\n<p id="offer">Fresh bread every morning</p>\n<a id="map" href="/nowhere">How to find us</a>\n<p id="old">Closed for the summer</p>\n<p id="hours">Loading…</p>\n',
+        css: 'body { font-family: system-ui, sans-serif; margin: 16px; }\n.loud { background: #ffe066; font-weight: bold; padding: 8px; }\n',
+        js: 'document.querySelector("#name").textContent = "Mill Bakery";\n\ndocument.querySelector("#offer").classList.add("loud");\n\ndocument.querySelector("#map").setAttribute("href", "/map");\n\ndocument.querySelector("#old").remove();\n\ndocument.querySelector("#hours").textContent = "Open from 7 to 18";\n',
+      },
+      tests: [
+        check('name', 'The heading says "Mill Bakery"', `const got = $t.text("#name"); ${fail('got !== "Mill Bakery"', '"The heading says: " + (got || "nothing")')}`),
+        check('offer', 'The offer has the class "loud"', `const got = $t.attr("#offer", "class"); ${fail('got !== "loud"', 'got ? "Its class is now: " + got : "It has no class yet."')}`),
+        check('map', 'The link leads to /map', `const got = $t.attr("#map", "href"); ${fail('got !== "/map"', '"The link leads to: " + got')}`),
+        check('old', 'The note about the summer is gone', fail('$t.q("#old")', '"The note is still on the page."')),
+        check('hours', 'The last line says "Open from 7 to 18"', `const got = $t.text("#hours"); ${fail('got !== "Open from 7 to 18"', '"It says: " + (got || "nothing")')}`),
+      ],
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'page',
       id: 'build-shopping-list',
@@ -155,11 +253,11 @@ const domManipulation: Lesson = {
         js: 'const items = ["Milk", "Bread", "Apples"];\n\n// 1. Change the heading\ndocument.querySelector("#title").textContent = "My shopping list";\n\n// 2. One <li> for each item\nconst list = document.querySelector("#list");\nfor (const item of items) {\n  const li = document.createElement("li");\n  li.textContent = item;\n  list.append(li);\n}\n\n// 3. Mark the first item\ndocument.querySelector("#list li").classList.add("first");\n\n// 4. The summary\ndocument.querySelector("#summary").textContent = items.length + " items";\n',
       },
       tests: [
-        { id: 'title', description: 'The heading says "My shopping list"', assert: '$t.text("#title") === "My shopping list"' },
-        { id: 'items', description: 'The list holds Milk, Bread and Apples, in that order', assert: '$t.all("#list > li").map((li) => li.textContent).join(",") === "Milk,Bread,Apples"' },
-        { id: 'first', description: 'Only the first item has the class "first"', assert: '$t.count("#list li.first") === 1 && $t.q("#list li").classList.contains("first")' },
-        { id: 'summary', description: 'The summary says "3 items"', assert: '$t.text("#summary") === "3 items"' },
-        { id: 'length', description: 'The summary is built from items.length, so it stays right if the array changes', assert: '/items\\.length/.test($t.js)' },
+        check('title', 'The heading says "My shopping list"', `const got = $t.text("#title"); ${fail('got !== "My shopping list"', '"The heading says: " + (got || "nothing")')}`),
+        check('items', 'The list holds Milk, Bread and Apples, in that order', `const got = $t.all("#list > li").map((li) => li.textContent).join(", "); ${fail('got !== "Milk, Bread, Apples"', 'got ? "The list holds: " + got : "The list is still empty."')}`),
+        check('first', 'Only the first item has the class "first"', `const n = $t.count("#list li.first"); ${fail('n !== 1', '"Items with the class first: " + n')} ${fail('!$t.q("#list li").classList.contains("first")', '"The class is on another item, not on the first one."')}`),
+        check('summary', 'The summary says "3 items"', `const got = $t.text("#summary"); ${fail('got !== "3 items"', '"The summary says: " + (got || "nothing")')}`),
+        check('length', 'The summary is built from items.length, so it stays right if the array changes', fail('!/items\\.length/.test($t.js)', '"The script does not use items.length yet."')),
         { id: 'bold', description: 'The browser draws the first item in bold', render: { check: 'style', selector: '#list li:first-child', property: 'font-weight', equals: '700' } },
       ],
       solutionAfterAttempts: 3,
@@ -185,8 +283,8 @@ const domManipulation: Lesson = {
         js: 'const scores = [12, 30, 18];\n\nconst list = document.querySelector("#scores");\nfor (const s of scores) {\n  const li = document.createElement("li");\n  li.textContent = s;\n  list.append(li);\n}\n\nlet best = 0;\nfor (const s of scores) {\n  if (s > best) {\n    best = s;\n  }\n}\ndocument.querySelector("#best").textContent = "Best: " + best;\n',
       },
       tests: [
-        { id: 'list', description: 'The list shows 12, 30 and 18', assert: '$t.all("#scores li").map((li) => li.textContent).join(",") === "12,30,18"' },
-        { id: 'best', description: 'The paragraph says "Best: 30"', assert: '$t.text("#best") === "Best: 30"' },
+        check('list', 'The list shows 12, 30 and 18', `const got = $t.all("#scores li").map((li) => li.textContent).join(", "); ${fail('got !== "12, 30, 18"', 'got ? "The list shows: " + got : "The list is still empty."')}`),
+        check('best', 'The paragraph says "Best: 30"', `const got = $t.text("#best"); ${fail('got !== "Best: 30"', '"The paragraph says: " + (got || "nothing")')}`),
       ],
       solutionAfterAttempts: 3,
     },
@@ -278,7 +376,7 @@ const domManipulation: Lesson = {
 /* ================================================================== */
 
 const events: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Run code when something happens on the page, with addEventListener.' },
     { id: 'o2', text: 'Use the event object: its target, and the key that was pressed.' },
@@ -290,6 +388,7 @@ const events: Lesson = {
     { term: 'event', plain: 'The browser\'s message that something happened: a click, a key press, typing in a box.', concept: 'events' },
     { term: 'listener', plain: 'A function you give the browser to run each time a certain event happens on an element.', concept: 'events' },
     { term: 'event object', plain: 'The object the browser passes to your listener. It says what happened, such as which element was clicked.', concept: 'events' },
+    { term: 'value', plain: 'The property of a text box that holds what is typed in it: `input.value`.' },
     { term: 'target', plain: 'The element where the event really happened, such as the exact item that was clicked.' },
     { term: 'bubbling', plain: 'After an event happens on an element, it travels up to the element\'s parent, then its parent, all the way to the top.', concept: 'events' },
     { term: 'delegation', plain: 'One listener on a parent that handles events for all its children, even ones added later.', concept: 'events' },
@@ -308,6 +407,13 @@ const events: Lesson = {
         { icon: '🚪', everyday: 'The door would swing open by itself, unless you hold it', idea: 'The [[default action]], which preventDefault holds back' },
       ],
       limits: 'A doorbell rings once and everyone hears it at the same moment. An event visits the elements one after another, in a fixed order, and any listener can stop it on the way.',
+    },
+    {
+      kind: 'code',
+      heading: 'First: a function without its brackets',
+      language: 'js',
+      code: 'function greet() {\n  console.log("Hello!");\n}\n\ngreet();               // brackets: run it now\nconst later = greet;   // no brackets: only hand it over\nlater();               // now it runs',
+      caption: 'A function is a value, like a number or a text. Without brackets, nothing runs: you pass the function on. That is what you do when you give a function to the browser.',
     },
     {
       kind: 'text',
@@ -334,6 +440,25 @@ const events: Lesson = {
         { line: 8, say: 'Now the "event" happens. Go through every stored function.', vars: { waiting: '[ [Function (anonymous)] ]', fn: '[Function (anonymous)]' } },
         { line: 9, say: 'Call it. Only now does the stored function run.', vars: { waiting: '[ [Function (anonymous)] ]', fn: '[Function (anonymous)]' }, out: 'Ding dong!' },
       ],
+    },
+    {
+      kind: 'text',
+      heading: 'Events you will use often',
+      body: '- `"click"`: somebody clicks the element, or presses Enter on a button.\n- `"input"`: the text in a box changes, with every letter.\n- `"change"`: somebody has finished with a box and moves on, or picks from a list.\n- `"keydown"`: a key goes down.\n\nWhat was typed is in the [[value]] of the box. It is always text, even if it looks like a number. An empty box has the value `""`. You can set it too: `box.value = ""` empties the box.',
+    },
+    {
+      kind: 'code',
+      heading: 'Follow what somebody types',
+      language: 'js',
+      code: '// The HTML: <input id="city">  <p id="echo"></p>\nconst box = document.querySelector("#city");\nconst echo = document.querySelector("#echo");\n\nbox.addEventListener("input", () => {\n  echo.textContent = "You typed: " + box.value;\n});',
+      caption: 'Type L, e, e, d, s, and the listener runs five times. The text below the box follows along.',
+    },
+    {
+      kind: 'code',
+      heading: 'Ask the event what happened',
+      language: 'js',
+      code: 'box.addEventListener("keydown", (event) => {\n  if (event.key === "Enter") {\n    echo.textContent = "Searching for " + box.value;\n  }\n});',
+      caption: 'The browser hands your listener the [[event object]], and you choose its name here: `event`. `event.key` is the name of the key, such as "a", "Enter" or "Escape". `event.target` is the element it happened on.',
     },
     {
       kind: 'sequence',
@@ -365,12 +490,19 @@ const events: Lesson = {
       heading: 'Delegation in action',
       language: 'js',
       code: 'const list = document.querySelector("#tasks");\n\nlist.addEventListener("click", (event) => {\n  // closest finds the <li> that holds whatever was clicked\n  const item = event.target.closest("li");\n  if (item) {\n    item.classList.toggle("done");\n  }\n});',
-      caption: '`event.target` might be a `<strong>` inside the item. `closest("li")` climbs up to the item itself.',
+      caption: '`event.target` might be a `<strong>` inside the item. `closest("li")` climbs up to the item itself. If there is no `<li>` on the way up, it gives back null, so the `if` skips it. That happens when somebody clicks between two items.',
     },
     {
       kind: 'text',
       heading: 'Stopping the browser\'s own action',
       body: 'Some events come with a [[default action]]. Clicking a link opens its page. A key press types a letter.\n\nCall `event.preventDefault()` in your listener to stop that action. The event still reaches your other listeners; only the browser\'s own action is skipped.',
+    },
+    {
+      kind: 'code',
+      heading: 'A link that stays on the page',
+      language: 'js',
+      code: '// The HTML: <a href="/more" id="more">Show more</a>\nconst more = document.querySelector("#more");\n\nmore.addEventListener("click", (event) => {\n  event.preventDefault();          // do not open /more\n  more.textContent = "Here is more!";\n});',
+      caption: 'Without the first line of the listener, the browser would leave this page, and nobody would see the new text.',
     },
     {
       kind: 'callout',
@@ -403,6 +535,37 @@ const events: Lesson = {
   activities: [
     {
       kind: 'page',
+      id: 'first-listeners',
+      title: 'Your First Listeners',
+      brief: 'Make two buttons and a text box react. The elements are found for you, and the first listener is finished. Try everything in the preview.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Every job has the same shape as job 1: `element.addEventListener("name of the event", () => { ... });`.',
+        'Job 2: inside the listener, write `count = count + 1;` and then `plusButton.textContent = count;`.',
+        'Job 3: `box.addEventListener("input", () => { ... });`. Inside it: `hello.textContent = "Hello, " + box.value;`.',
+      ],
+      starter: {
+        html: '<button id="lamp" type="button">Switch on</button>\n<button id="plus" type="button">0</button>\n<p>Your name: <input id="name"></p>\n<p id="hello">Hello!</p>\n',
+        css: 'body { font-family: system-ui, sans-serif; margin: 16px; }\n.on { background: #ffe066; }\n',
+        js: 'const lampButton = document.querySelector("#lamp");\nconst plusButton = document.querySelector("#plus");\nconst box = document.querySelector("#name");\nconst hello = document.querySelector("#hello");\n\n// 1. Done for you: a click switches the class "on".\nlampButton.addEventListener("click", () => {\n  lampButton.classList.toggle("on");\n});\n\n// 2. Each click on plusButton adds 1 to count,\n//    and shows the new number on the button.\nlet count = 0;\n\n// 3. While somebody types in the box ("input"),\n//    show "Hello, " and the name in the paragraph hello.\n',
+      },
+      solution: {
+        html: '<button id="lamp" type="button">Switch on</button>\n<button id="plus" type="button">0</button>\n<p>Your name: <input id="name"></p>\n<p id="hello">Hello!</p>\n',
+        css: 'body { font-family: system-ui, sans-serif; margin: 16px; }\n.on { background: #ffe066; }\n',
+        js: 'const lampButton = document.querySelector("#lamp");\nconst plusButton = document.querySelector("#plus");\nconst box = document.querySelector("#name");\nconst hello = document.querySelector("#hello");\n\nlampButton.addEventListener("click", () => {\n  lampButton.classList.toggle("on");\n});\n\nlet count = 0;\nplusButton.addEventListener("click", () => {\n  count = count + 1;\n  plusButton.textContent = count;\n});\n\nbox.addEventListener("input", () => {\n  hello.textContent = "Hello, " + box.value;\n});\n',
+      },
+      tests: [
+        check('lamp', 'A click on the lamp button switches its class "on"', `const before = $t.q("#lamp").classList.contains("on"); $t.click("#lamp"); ${fail('$t.q("#lamp").classList.contains("on") === before', '"A click did not change the class on."')}`),
+        check('plus', 'A click on the second button makes its number 1 bigger', `const before = Number($t.text("#plus")); $t.click("#plus"); const got = $t.text("#plus"); ${fail('Number(got) !== before + 1', '"It showed " + before + ". After one click it shows " + (got || "nothing") + "."')}`),
+        check('twice', 'Two more clicks make it 2 bigger', `const before = Number($t.text("#plus")); $t.click("#plus"); $t.click("#plus"); const got = $t.text("#plus"); ${fail('Number(got) !== before + 2', '"It showed " + before + ". After two clicks it shows " + (got || "nothing") + "."')}`),
+        check('hello', 'Typing Ada in the box shows "Hello, Ada"', `$t.type("#name", "Ada"); const got = $t.text("#hello"); ${fail('got !== "Hello, Ada"', '"After typing Ada, the paragraph says: " + (got || "nothing")')}`),
+        check('follow', 'The greeting follows when the name changes', `$t.type("#name", "Grace"); const got = $t.text("#hello"); ${fail('got !== "Hello, Grace"', '"After typing Grace, the paragraph says: " + (got || "nothing")')}`),
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'page',
       id: 'task-list-events',
       title: 'Make the Task List Respond',
       brief: 'Wire up the task list: the Add button adds what was typed, and clicking a task crosses it out. Try it in the preview as you go.',
@@ -424,13 +587,13 @@ const events: Lesson = {
         js: 'const input = document.querySelector("#new-task");\nconst addButton = document.querySelector("#add");\nconst list = document.querySelector("#tasks");\n\n// 1. Add a task\naddButton.addEventListener("click", () => {\n  if (input.value !== "") {\n    const li = document.createElement("li");\n    li.textContent = input.value;\n    list.append(li);\n    input.value = "";\n  }\n});\n\n// 2. One listener for every task, even new ones\nlist.addEventListener("click", (event) => {\n  const item = event.target.closest("li");\n  if (item) {\n    item.classList.toggle("done");\n  }\n});\n',
       },
       tests: [
-        { id: 'add', description: 'Clicking Add puts the typed task at the end of the list', assert: '($t.type("#new-task", "Buy bread"), $t.click("#add"), $t.all("#tasks > li").slice(-1)[0].textContent === "Buy bread")' },
-        { id: 'clear', description: 'The box is empty again after adding', assert: '($t.type("#new-task", "Read a book"), $t.click("#add"), $t.q("#new-task").value === "")' },
-        { id: 'empty', description: 'Clicking Add with an empty box adds nothing', assert: '(() => { const before = $t.count("#tasks > li"); $t.type("#new-task", ""); $t.click("#add"); return $t.count("#tasks > li") === before; })()' },
-        { id: 'toggle', description: 'Clicking a task crosses it out (adds the class "done")', assert: '($t.click("#tasks > li"), $t.q("#tasks > li").classList.contains("done"))' },
-        { id: 'untoggle', description: 'Clicking it again takes the class away', assert: '($t.click("#tasks > li"), !$t.q("#tasks > li").classList.contains("done"))' },
-        { id: 'later', description: 'Tasks added later can be crossed out too', assert: '(() => { $t.type("#new-task", "Late task"); $t.click("#add"); const last = $t.all("#tasks > li").slice(-1)[0]; $t.click(last); return last.classList.contains("done"); })()' },
-        { id: 'one', description: 'Only the clicked task changes', assert: '(() => { const items = $t.all("#tasks > li"); items.forEach((li) => li.classList.remove("done")); $t.click(items[1]); return !items[0].classList.contains("done") && items[1].classList.contains("done"); })()' },
+        check('add', 'Clicking Add puts the typed task at the end of the list', `$t.type("#new-task", "Buy bread"); $t.click("#add"); const last = $t.all("#tasks > li").slice(-1)[0]; ${fail('!last || last.textContent !== "Buy bread"', '"After adding Buy bread, the last task is: " + (last ? last.textContent : "nothing")')}`),
+        check('clear', 'The box is empty again after adding', `$t.type("#new-task", "Read a book"); $t.click("#add"); const got = $t.q("#new-task").value; ${fail('got !== ""', '"The box still holds: " + got')}`),
+        check('empty', 'Clicking Add with an empty box adds nothing', `const before = $t.count("#tasks > li"); $t.type("#new-task", ""); $t.click("#add"); ${fail('$t.count("#tasks > li") !== before', '"A click on Add with an empty box added an empty task."')}`),
+        check('toggle', 'Clicking a task crosses it out (adds the class "done")', `const li = $t.q("#tasks > li"); li.classList.remove("done"); $t.click(li); ${fail('!li.classList.contains("done")', '"The clicked task did not get the class done."')}`),
+        check('untoggle', 'Clicking it again takes the class away', `const li = $t.q("#tasks > li"); li.classList.remove("done"); $t.click(li); ${fail('!li.classList.contains("done")', '"The first click did not add the class done."')} $t.click(li); ${fail('li.classList.contains("done")', '"After the second click, the class done is still there."')}`),
+        check('later', 'Tasks added later can be crossed out too', `const before = $t.count("#tasks > li"); $t.type("#new-task", "Late task"); $t.click("#add"); ${fail('$t.count("#tasks > li") === before', '"Add did not add a task, so there is nothing new to click."')} const last = $t.all("#tasks > li").slice(-1)[0]; $t.click(last); ${fail('!last.classList.contains("done")', '"The new task did not get the class done. Is the listener on the list?"')}`),
+        check('one', 'Only the clicked task changes', `const items = $t.all("#tasks > li"); items.forEach((li) => li.classList.remove("done")); $t.click(items[1]); ${fail('!items[1].classList.contains("done")', '"The clicked task did not get the class done."')} ${fail('items[0].classList.contains("done")', '"Another task was crossed out too."')}`),
       ],
       solutionAfterAttempts: 3,
     },
@@ -457,10 +620,10 @@ const events: Lesson = {
         js: 'const list = document.querySelector("#tasks");\nconst clear = document.querySelector("#clear");\n\nlist.addEventListener("click", (event) => {\n  const item = event.target.closest("li");\n  if (item) {\n    item.classList.toggle("done");\n  }\n});\n\nclear.addEventListener("click", (event) => {\n  event.preventDefault();\n  for (const li of document.querySelectorAll("#tasks li.done")) {\n    li.remove();\n  }\n});\n',
       },
       tests: [
-        { id: 'bold', description: 'Clicking the bold word crosses out its whole task', assert: '($t.click("#tasks li strong"), $t.q("#tasks li").classList.contains("done") && !$t.q("#tasks li strong").classList.contains("done"))' },
-        { id: 'text', description: 'Clicking the plain text of a task still works', assert: '(() => { const li = $t.all("#tasks li")[1]; $t.click(li); return li.classList.contains("done"); })()' },
-        { id: 'stay', description: 'Clear done keeps the browser on this page', assert: '(() => { const before = $t.notices.length; $t.click("#clear"); return $t.notices.length === before; })()' },
-        { id: 'cleared', description: 'Clear done removes the crossed-out tasks and keeps the rest', assert: '(() => { const all = $t.all("#tasks li"); all.forEach((li) => li.classList.remove("done")); $t.click(all[0]); $t.click("#clear"); return $t.count("#tasks li") === all.length - 1 && $t.count("#tasks li.done") === 0; })()' },
+        check('bold', 'Clicking the bold word crosses out its whole task', `const word = $t.q("#tasks li strong"); const li = $t.q("#tasks li"); $t.click(word); ${fail('word.classList.contains("done")', '"Only the bold word got the class done, not the whole task."')} ${fail('!li.classList.contains("done")', '"The task did not get the class done."')}`),
+        check('text', 'Clicking the plain text of a task still works', `const li = $t.all("#tasks li")[1]; $t.click(li); ${fail('!li.classList.contains("done")', '"The task did not get the class done."')}`),
+        check('stay', 'Clear done keeps the browser on this page', `const before = $t.notices.length; $t.click("#clear"); ${fail('$t.notices.length !== before', '"The browser wanted to open the address of the link."')}`),
+        check('cleared', 'Clear done removes the crossed-out tasks and keeps the rest', `for (const name of ["One", "Two"]) { const li = document.createElement("li"); li.textContent = name; $t.q("#tasks").append(li); } const all = $t.all("#tasks li"); all.forEach((li) => li.classList.remove("done")); const last = all[all.length - 1]; $t.click(last); $t.click("#clear"); ${fail('last.parentNode', '"The crossed-out task is still in the list."')} ${fail('$t.count("#tasks li") !== all.length - 1', '"Tasks that were not crossed out are gone too."')}`),
       ],
       solutionAfterAttempts: 3,
     },
@@ -512,7 +675,7 @@ const events: Lesson = {
         {
           id: 'q4', type: 'choice', style: 'code-reading',
           prompt: 'The list holds `<li><strong>Buy</strong> milk</li>`. You click the word Buy. What is event.target?',
-          code: 'list.addEventListener("click", (event) => {\n  console.log(event.target.tagName);\n});',
+          code: '// tagName is the name of the tag, in capital letters\nlist.addEventListener("click", (event) => {\n  console.log(event.target.tagName);\n});',
           options: [
             { id: 'a', text: 'UL', feedback: 'That is where the listener is. The target is where the click really happened.' },
             { id: 'b', text: 'LI', feedback: 'The click landed on something inside the item.' },

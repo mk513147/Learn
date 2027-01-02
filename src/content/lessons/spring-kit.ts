@@ -251,13 +251,20 @@ public class CheckDatabase implements ApplicationContextInitializer<Configurable
         try {
             return start(place, place.resolve("data"));
         } catch (IOException | RuntimeException e) {
-            // The computer may have been switched off in the middle of a check. Prepare everything again.
-            clear(place);
+            // The computer may have been switched off in the middle of a check. Make the data again.
+            // The program stays: the library unpacks it only once per run.
+            clear(place.resolve("data"));
         }
         try {
             return start(place, place.resolve("data"));
         } catch (IOException | RuntimeException e) {
-            return EmbeddedPostgres.start(); // slower, in a new folder of its own
+            // Something may still be using the data. Go on with new data in a folder of its own.
+        }
+        try {
+            return EmbeddedPostgres.start();
+        } catch (IOException | RuntimeException e) {
+            clear(place); // so that the next check unpacks the program again
+            throw e;
         }
     }
 

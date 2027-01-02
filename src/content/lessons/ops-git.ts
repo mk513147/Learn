@@ -1,4 +1,5 @@
 import type { Lesson, TopicId } from '../types';
+import { beCheck, gives } from './ops-kit';
 
 /**
  * Lessons for: ops.git, ops.github, ops.branches, ops.pull-requests, ops.build-systems, ops.env-vars.
@@ -14,7 +15,7 @@ import type { Lesson, TopicId } from '../types';
 /* ================================================================== */
 
 const git: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain what a commit is and what it records.' },
     { id: 'o2', text: 'Move a change from the working directory, through the staging area, into a commit.' },
@@ -89,9 +90,22 @@ const git: Lesson = {
       body: '`git status` is the command you will type most. It sorts files into three groups:\n\n- **Changes to be committed**: staged. The next commit will save them.\n- **Changes not staged for commit**: changed since the last commit, but not staged yet.\n- **Untracked files**: [[untracked]] files. Git has never been told to look after them.\n\nIt also prints a hint under each heading, such as which command stages a file. When in doubt, run `git status`.',
     },
     {
+      kind: 'code',
+      heading: 'The same file, before and after git add',
+      language: 'text',
+      code: '$ git status\nOn branch main\n\nChanges not staged for commit:\n  (use "git add <file>..." to update what will be committed)\n\tmodified:   shopping.txt\n\n$ git add shopping.txt\n$ git status\nOn branch main\n\nChanges to be committed:\n  (use "git restore --staged <file>..." to unstage)\n\tmodified:   shopping.txt',
+      caption: 'Only the heading above the file has changed. `git add` itself prints nothing. Real Git shows one or two more hints than you see here.',
+    },
+    {
       kind: 'text',
       heading: 'What is inside a commit',
       body: 'A [[commit]] records:\n\n- a snapshot of every file Git looks after, as it was staged;\n- your message, saying what changed;\n- your name and email, and the date and time;\n- the id of the commit before it, called its parent.\n\nGit works out the [[commit id]] from all of these. Change even one letter, and the id is different. That is how Git notices if history has been changed.\n\nGit needs your name and email once per computer: `git config --global user.name "Ada Lovelace"` and `git config --global user.email ada@example.com`. The practice terminal skips this step.',
+    },
+    {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'Stuck on a strange screen?',
+      body: 'Two things surprise everybody on a real computer:\n\n- A long `git log` or `git diff` fills the screen and waits. Press the space bar for more, and **q** to leave.\n- `git commit` without `-m` opens a text editor for the message. If it is one called Vim, press Esc, type `:q!` and press Enter to leave.\n\nThe `-m` is short for "message". Use it, and the editor stays closed.',
     },
     {
       kind: 'text',
@@ -104,6 +118,11 @@ const git: Lesson = {
       language: 'shell',
       code: '$ git diff\ndiff --git a/shopping.txt b/shopping.txt\nindex 3b18e51..a3c5d21 100644\n--- a/shopping.txt\n+++ b/shopping.txt\n@@ -1,2 +1,3 @@\n milk\n bread\n+eggs',
       caption: 'The @@ line says where the change is: from line 1, 2 lines in the old version and 3 in the new. The practice terminal prints a shorter version without the index and @@ lines.',
+    },
+    {
+      kind: 'text',
+      heading: 'A short form: git commit -am',
+      body: 'Once Git looks after a file, you can stage and commit in one step:\n\n`git commit -am "Add eggs"`\n\nIt is two options in one: `-a` stages every changed file that Git already knows, and `-m` gives the message.\n\nNew files are not included. Git has never been told about them, so they still need `git add` first.',
     },
     {
       kind: 'text',
@@ -149,6 +168,34 @@ const git: Lesson = {
     'Before a big change, developers commit, so they can always get back to a version that worked.',
   ],
   activities: [
+    {
+      kind: 'terminal',
+      id: 'first-commit',
+      title: 'Warm-up: Your First Commit',
+      brief: 'The recipes folder holds one file. Turn the folder into a repository and save the file in a first commit. Each job needs one or two short commands.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: git init',
+        'Job 2: `git status` shows pancakes.txt under "Untracked files".',
+        'Job 3: `git add pancakes.txt` stages the file. It prints nothing. Run `git status` again to see the new heading.',
+        'Job 4: git commit -m "Add pancake recipe"',
+        'Job 5: git log --oneline',
+      ],
+      filesystem: {
+        '/home/learner/': '',
+        '/home/learner/recipes/': '',
+        '/home/learner/recipes/pancakes.txt': 'flour, milk, two eggs\n',
+      },
+      startDirectory: '/home/learner/recipes',
+      objectives: [
+        { id: 'w1', text: '1. Turn this folder into a repository', check: 'ranCommand', command: 'git', outputIncludes: 'Initialized empty Git repository' },
+        { id: 'w2', text: '2. Ask Git what it sees', check: 'ranCommand', command: 'git', outputIncludes: 'Untracked files' },
+        { id: 'w3', text: '3. Stage pancakes.txt, and ask Git again', check: 'ranCommand', command: 'git', outputIncludes: 'Changes to be committed' },
+        { id: 'w4', text: '4. Commit it, with a message', check: 'gitCommits', repo: '/home/learner/recipes', atLeast: 1 },
+        { id: 'w5', text: '5. List your commits, one line each', check: 'ranCommand', command: 'git', outputIncludes: 'HEAD -> main' },
+      ],
+    },
     {
       kind: 'terminal',
       id: 'first-repo',
@@ -268,7 +315,7 @@ const git: Lesson = {
 /* ================================================================== */
 
 const github: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Connect a repository to a remote, and send your commits to it with git push.' },
     { id: 'o2', text: 'Explain why a push is rejected, and fix it with git pull, then git push.' },
@@ -282,6 +329,7 @@ const github: Lesson = {
     { term: 'push', plain: 'To send your new commits to a remote: `git push`.' },
     { term: 'fetch', plain: 'To download new commits from a remote without changing your own files: `git fetch`.' },
     { term: 'pull', plain: 'To fetch new commits from a remote and combine them with yours: `git pull`.' },
+    { term: 'rebase', plain: 'Another way to combine commits. The Branches lesson explains it. You do not need it here.', concept: 'branches' },
     { term: 'clone', plain: 'To make your own full copy of a remote repository, history and all: `git clone`.' },
     { term: 'personal access token', plain: 'A long secret code GitHub makes for you, which you use instead of your password. You can limit what it may do, and cancel it.', concept: 'auth-tokens' },
     { term: 'SSH key', plain: 'A matched pair of keys. The private key stays on your computer; you give GitHub the public key. Together they prove it is you.', concept: 'deployment' },
@@ -307,6 +355,18 @@ const github: Lesson = {
       body: 'So far your repository lived on one computer. A [[remote]] is another copy of it, usually on a website. Your team shares it.\n\n[[GitHub]] is the best-known place to keep remotes. GitLab and Bitbucket are others. They all work with the same Git commands.\n\nA remote is a full repository too. Nothing happens by itself: you send commits with `git push` and get them with `git pull`.',
     },
     {
+      kind: 'steps',
+      heading: 'Make an empty place for it on GitHub',
+      steps: [
+        { title: 'Sign in at github.com', detail: 'An account is free.' },
+        { title: 'Choose New repository', detail: 'Look for the + sign at the top of the page.' },
+        { title: 'Give it a name', detail: 'Use the name of your folder, such as recipes.' },
+        { title: 'Choose Public or Private', detail: 'Everybody can read a public one. Only you, and people you invite, can read a private one.' },
+        { title: 'Leave the rest empty', detail: 'Do not let GitHub add a README file. Your own commits should come first.' },
+        { title: 'Copy the address', detail: 'It looks like https://github.com/ada/recipes.git. Your computer needs it in the next step.' },
+      ],
+    },
+    {
       kind: 'code',
       heading: 'Connect a repository and push',
       language: 'shell',
@@ -319,6 +379,18 @@ const github: Lesson = {
       language: 'shell',
       code: '$ git push -u origin main\nTo https://github.com/ada/recipes.git\n * [new branch]      main -> main\nbranch \'main\' set up to track \'origin/main\'.',
       caption: 'Real Git also prints a few progress lines first, counting what it sends. The practice terminal leaves them out.',
+    },
+    {
+      kind: 'text',
+      heading: 'main and origin/main',
+      body: 'Git now shows two names that look alike:\n\n- **main** is your own line of commits, on your computer.\n- **origin/main** is a note: this is where main was on GitHub when you last asked.\n\nAfter a push, both names stand at the same commit. You commit again, and only main moves on. That tells you that there is something to push.',
+    },
+    {
+      kind: 'code',
+      heading: 'Seeing that one commit is not on GitHub yet',
+      language: 'text',
+      code: '$ git log --oneline\nc7d8e9f (HEAD -> main) Add soup recipe\na1b2c3d (origin/main) Add pancake recipe\n$ git push\n$ git log --oneline\nc7d8e9f (HEAD -> main, origin/main) Add soup recipe\na1b2c3d Add pancake recipe',
+      caption: 'Before the push, origin/main is one commit behind. Afterwards both names are on the newest commit. (What git push prints is left out here.)',
     },
     {
       kind: 'sequence',
@@ -340,7 +412,7 @@ const github: Lesson = {
     {
       kind: 'text',
       heading: 'Pull is fetch plus merge',
-      body: '`git pull` does two jobs. First it [[fetch|fetches]]: it downloads the remote\'s new commits. Then it combines them with your work.\n\n- If you had no new commits, your files simply move forward to match.\n- If you both had new commits, Git makes a **merge commit** that joins the two lines of work.\n- If you both changed the same lines of a file, Git stops and asks you to choose. The Branches lesson shows how.\n\nIn that second case, newer versions of Git stop until you tell them how pull should combine work. Their message lists the settings. Pick the merge one to get what this lesson shows.',
+      body: '`git pull` does two jobs. First it [[fetch|fetches]]: it downloads the remote\'s new commits. Then it combines them with your work.\n\n- If you had no new commits, your files simply move forward to match.\n- If you both had new commits, Git makes a **merge commit** that joins the two lines of work.\n- If you both changed the same lines of a file, Git stops and asks you to choose. The Branches lesson shows how.\n\nIn that second case, Git may stop and ask how pull should combine work. Answer once with `git config --global pull.rebase false`. It means "make a merge commit", as in this lesson. Then pull again.\n\nFor the merge commit, real Git may also open an editor with a ready-made message. Save it and close the editor.',
     },
     {
       kind: 'code',
@@ -391,6 +463,35 @@ const github: Lesson = {
     'A laptop can break. A pushed repository is a backup of every commit you made.',
   ],
   activities: [
+    {
+      kind: 'terminal',
+      id: 'first-push',
+      title: 'Warm-up: Your First Push',
+      brief: 'The poems repository has one commit, and an empty place on GitHub is waiting for it. Connect the two and push. Then push a second commit.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: git remote add origin https://github.com/learner/poems.git',
+        'Job 2: `git remote -v` lists the remote twice: once for getting commits, once for sending them.',
+        'Job 3: git push -u origin main',
+        'Job 4: echo "The rain sings on the roof." >> rain.txt and then git commit -am "Add a line to the rain poem"',
+        'Job 5: this time `git push` is enough.',
+      ],
+      filesystem: {
+        '/home/learner/': '',
+        '/home/learner/poems/': '',
+        '/home/learner/poems/rain.txt': 'Grey sky, small drum.\n',
+      },
+      startDirectory: '/home/learner/poems',
+      setup: ['git init', 'git add .', 'git commit -m "Add the rain poem"'],
+      objectives: [
+        { id: 'w1', text: '1. Add a remote called origin, with the address https://github.com/learner/poems.git', check: 'ranCommand', command: 'git', outputIncludes: 'https://github.com/learner/poems.git' },
+        { id: 'w2', text: '2. List your remotes, to check the address', check: 'ranCommand', command: 'git', outputIncludes: '(push)' },
+        { id: 'w3', text: '3. Push main to origin, and let Git remember the pair', check: 'ranCommand', command: 'git', outputIncludes: 'set up to track' },
+        { id: 'w4', text: '4. Add a line to rain.txt and commit it', check: 'gitCommits', repo: '/home/learner/poems', atLeast: 2 },
+        { id: 'w5', text: '5. Push again, so that GitHub has everything you have', check: 'gitPushed', repo: '/home/learner/poems', branch: 'main' },
+      ],
+    },
     {
       kind: 'terminal',
       id: 'share-work',
@@ -524,7 +625,7 @@ const github: Lesson = {
 /* ================================================================== */
 
 const branches: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Create a branch, switch between branches, and say where HEAD points.' },
     { id: 'o2', text: 'Predict whether a merge will be a fast-forward or make a merge commit.' },
@@ -585,6 +686,13 @@ const branches: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'The same file on two branches',
+      language: 'text',
+      code: '$ git switch -c add-drink\nSwitched to a new branch \'add-drink\'\n$ echo "Drink: mint tea" >> menu.txt\n$ git commit -am "Add a drink"\n$ cat menu.txt\nSoup: leek\nDrink: mint tea\n$ git switch main\nSwitched to branch \'main\'\n$ cat menu.txt\nSoup: leek',
+      caption: 'On main, the drink seems to be gone. It is safe in the commit on add-drink. Switch back, and it is there again. (What git commit prints is left out here.)',
+    },
+    {
       kind: 'text',
       heading: 'Fast-forward or merge commit?',
       body: 'When you run `git merge soup`, Git looks at where the two branches split.\n\n- If your branch has no new commits since then, Git just moves your branch forward. That is a [[fast-forward]]. Git prints "Fast-forward".\n- If both branches have new commits, Git combines them in a new [[merge commit]]. It compares both ends with the commit where they split. Git prints "Merge made by the \'ort\' strategy."\n\nChanges to different files, or to different lines of one file, combine by themselves.',
@@ -611,6 +719,13 @@ const branches: Lesson = {
         { title: 'Finish the merge', detail: '`git commit` makes the merge commit. Real Git opens an editor with a ready-made message; in the practice terminal, add `-m "your message"`.' },
         { title: 'Or give up', detail: '`git merge --abort` puts everything back the way it was before the merge.' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'Settling a conflict in the practice terminal',
+      language: 'shell',
+      code: 'cat menu.txt                          # look at both versions\necho "Soup: tomato" > menu.txt        # write the file again: first line\necho "Dessert: apple pie" >> menu.txt # every other line you want to keep\ncat menu.txt                          # no markers left?\ngit add menu.txt                      # this file is settled\ngit commit -m "Merge spicy-soup"      # finish the merge',
+      caption: 'The practice terminal has no text editor, so you write the whole file again. In a real project you open the file in your editor and delete the lines you do not want.',
     },
     {
       kind: 'callout',
@@ -650,6 +765,35 @@ const branches: Lesson = {
     'Big projects merge hundreds of branches a week. Small, short-lived branches keep their conflicts small.',
   ],
   activities: [
+    {
+      kind: 'terminal',
+      id: 'first-branch',
+      title: 'Warm-up: A Branch of Your Own',
+      brief: 'Try an idea for the garden on its own branch. Watch main stay as it was. Then bring the idea into main.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: git switch -c add-roses',
+        'Job 2: echo "Roses by the door" >> plan.txt and then git commit -am "Add roses"',
+        'Job 3: `git switch main`, then `cat plan.txt`. The roses are not there.',
+        'Job 4: git merge add-roses',
+        'Job 5: `git branch` with nothing after it lists the branches. The * marks the one you are on.',
+      ],
+      filesystem: {
+        '/home/learner/': '',
+        '/home/learner/garden/': '',
+        '/home/learner/garden/plan.txt': 'Tomatoes by the wall\n',
+      },
+      startDirectory: '/home/learner/garden',
+      setup: ['git init', 'git add .', 'git commit -m "Add the garden plan"'],
+      objectives: [
+        { id: 'w1', text: '1. Make a branch called add-roses and move onto it', check: 'ranCommand', command: 'git', outputIncludes: "Switched to a new branch 'add-roses'" },
+        { id: 'w2', text: '2. Add a line about roses to plan.txt, and commit it on add-roses', check: 'gitCommits', repo: '/home/learner/garden', branch: 'add-roses', atLeast: 2 },
+        { id: 'w3', text: '3. Move back to main (and look at plan.txt)', check: 'ranCommand', command: 'git', outputIncludes: "Switched to branch 'main'" },
+        { id: 'w4', text: '4. Merge add-roses into main: a fast-forward', check: 'ranCommand', command: 'git', outputIncludes: 'Fast-forward' },
+        { id: 'w5', text: '5. List the branches while you are on main', check: 'ranCommand', command: 'git', outputIncludes: '* main' },
+      ],
+    },
     {
       kind: 'terminal',
       id: 'merge-menu',
@@ -785,7 +929,7 @@ const branches: Lesson = {
 /* ================================================================== */
 
 const pullRequests: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Describe the life of a pull request, from a pushed branch to a merge.' },
     { id: 'o2', text: 'Write a small, focused pull request with a clear description.' },
@@ -845,6 +989,17 @@ const pullRequests: Lesson = {
       caption: 'Lines starting with "remote:" are messages from GitHub. The practice terminal does not print them.',
     },
     {
+      kind: 'steps',
+      heading: 'Opening it on the website',
+      steps: [
+        { title: 'Open the repository on GitHub', detail: 'After a push, a yellow bar offers "Compare & pull request". Click it. The link that git push printed leads to the same page.' },
+        { title: 'Check the two branches', detail: 'At the top you read "base: main" and "compare: fix-typo". The change goes from the second one into the first.' },
+        { title: 'Write a title and a description', detail: 'The next part shows what to put in them.' },
+        { title: 'Read your own change', detail: 'Further down, every changed line is shown: red lines go, green lines come.' },
+        { title: 'Click "Create pull request"', detail: 'Then pick a teammate under Reviewers. They get a message from GitHub.' },
+      ],
+    },
+    {
       kind: 'text',
       heading: 'A pull request people can review',
       body: 'A reviewer can only judge what they understand. Make that easy:\n\n- **Small and focused**: one change per pull request. A fix, a feature and a tidy-up are three pull requests.\n- **A clear description**: what changed, why, and how to check it.\n- **Pictures for visible changes**: a before and after screenshot.\n- **Review it yourself first**: read your own diff on GitHub. You will spot leftovers.\n\nOpen a [[draft pull request]] to show early work. It cannot be merged until you mark it ready.',
@@ -860,6 +1015,24 @@ const pullRequests: Lesson = {
       kind: 'text',
       heading: 'Reviewing well',
       body: 'A [[code review]] catches mistakes and spreads knowledge across the team. When you review, ask:\n\n- Does it do what the description says? Are there tests for it?\n- Could the next person understand it?\n- Is anything unsafe, such as a password written into a file?\n\nWrite comments that are kind, specific and say why. Mark small points as optional, for example "Nit: …". Then pick a verdict: comment, [[approve]] or [[request changes]].\n\nAs the author, answer every comment. Push a fix, or explain your choice. A comment is about the code, not about you.',
+    },
+    {
+      kind: 'sequence',
+      heading: 'A comment, a fix, an approval',
+      intro: 'Your pull request is open. Watch how one comment is answered, without opening a second pull request.',
+      lanes: [
+        { id: 'you', label: 'You', icon: '💻', sub: 'the author' },
+        { id: 'hub', label: 'GitHub', icon: '🏛️', sub: 'the pull request' },
+        { id: 'priya', label: 'Priya', icon: '🔍', sub: 'the reviewer' },
+      ],
+      steps: [
+        { from: 'priya', to: 'hub', label: 'Comment on line 1', note: 'Priya writes: "The poster says Tuesday. Which one is right?" She chooses Request changes.' },
+        { from: 'hub', to: 'you', label: 'Priya left a review', note: 'GitHub sends you a message. You check: she is right.' },
+        { from: 'you', label: 'git commit', note: 'You are still on the branch fix-typo. You correct the day and commit.' },
+        { from: 'you', to: 'hub', label: 'git push', note: 'The new commit joins the open pull request by itself.' },
+        { from: 'you', to: 'hub', label: '"Good catch, fixed"', note: 'You answer the comment, so that Priya knows where to look.' },
+        { from: 'priya', to: 'hub', label: 'Approve', tone: 'good', note: 'Priya reads the new commit and approves. Now the branch can be merged.' },
+      ],
     },
     {
       kind: 'text',
@@ -898,6 +1071,43 @@ const pullRequests: Lesson = {
     'Reviews share knowledge: after reading a teammate\'s change, you can fix that part of the code yourself.',
   ],
   activities: [
+    {
+      kind: 'terminal',
+      id: 'answer-review',
+      title: 'Warm-up: Answer a Review',
+      brief: 'Your pull request is open, and you are on its branch, fix-day. Priya wrote: "The poster says Tuesday, not Monday." Correct the day and update the pull request.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `cat meetings.txt` shows the line.',
+        'Job 2: echo "Meetings are on the first Tuesday of the month." > meetings.txt',
+        'Job 3: git commit -am "Say Tuesday, as on the poster"',
+        'Job 4: `git push` is enough. This branch was pushed before, so Git knows where it goes.',
+      ],
+      filesystem: {
+        '/home/learner/': '',
+        '/home/learner/website/': '',
+        '/home/learner/website/meetings.txt': 'We meet every month.\n',
+      },
+      startDirectory: '/home/learner/website',
+      setup: [
+        'git init',
+        'git add .',
+        'git commit -m "Add the club website"',
+        'git remote add origin https://github.com/book-club/website.git',
+        'git push -u origin main',
+        'git switch -c fix-day',
+        'echo "Meetings are on the first Monday of the month." > meetings.txt',
+        'git commit -am "Say which day we meet"',
+        'git push -u origin fix-day',
+      ],
+      objectives: [
+        { id: 'w1', text: '1. Read meetings.txt', check: 'ranCommand', command: 'cat', outputIncludes: 'Meetings are' },
+        { id: 'w2', text: '2. Change Monday to Tuesday', check: 'fileContains', path: '/home/learner/website/meetings.txt', needle: 'first Tuesday' },
+        { id: 'w3', text: '3. Commit the change on the same branch, fix-day', check: 'gitCommits', repo: '/home/learner/website', branch: 'fix-day', atLeast: 3 },
+        { id: 'w4', text: '4. Push it, so that the pull request shows it', check: 'ranCommand', command: 'git', outputIncludes: 'fix-day -> fix-day' },
+      ],
+    },
     {
       kind: 'terminal',
       id: 'open-branch',
@@ -1042,7 +1252,7 @@ const pullRequests: Lesson = {
 /* ================================================================== */
 
 const buildSystems: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Read a package.json: its scripts, dependencies and devDependencies.' },
     { id: 'o2', text: 'Work out which versions a range such as ^1.2.0 or ~1.2.0 allows.' },
@@ -1098,7 +1308,7 @@ const buildSystems: Lesson = {
     {
       kind: 'text',
       heading: 'Two kinds of dependency',
-      body: 'A [[dependency]] is a package your project needs. package.json keeps two lists:\n\n- **dependencies**: code your app uses when it runs, such as date-fns, which formats dates.\n- **devDependencies**: tools you only need while developing, checking or building, such as [[Vite]].\n\n`npm install` downloads both into [[node_modules]]. That folder can hold thousands of packages, because packages need packages too. Never edit it, and never share it: list it in your ignore file. Anyone can rebuild it with `npm install`.',
+      body: 'A [[dependency]] is a package your project needs. package.json keeps two lists:\n\n- **dependencies**: code your app uses when it runs, such as date-fns, which formats dates.\n- **devDependencies**: tools you only need while developing, checking or building, such as [[Vite]].\n\n`npm install` downloads both into [[node_modules]]. That folder can hold thousands of packages, because packages need packages too. Never edit it, and never send it to other people. Anyone can make it again with `npm install`.',
     },
     {
       kind: 'code',
@@ -1110,7 +1320,7 @@ const buildSystems: Lesson = {
     {
       kind: 'text',
       heading: 'Reading version numbers',
-      body: 'Package versions follow [[semver]]: three numbers, major.minor.patch, such as 4.1.0.\n\n- **patch** (4.1.0 to 4.1.1): bug fixes only.\n- **minor** (4.1.0 to 4.2.0): new features; code that worked before still works.\n- **major** (4.1.0 to 5.0.0): changes that may break your code.\n\npackage.json usually holds a range, not one version. When you add a package, npm writes a range starting with `^`. Below 1.0.0, the rules are stricter, because anything may still change.',
+      body: 'Package versions follow [[semver]]: three numbers, major.minor.patch, such as 4.1.0.\n\n- **patch** (4.1.0 to 4.1.1): bug fixes only.\n- **minor** (4.1.0 to 4.2.0): new features; code that worked before still works.\n- **major** (4.1.0 to 5.0.0): changes that may break your code.\n\nWhen one number goes up, the numbers after it start at 0 again. So the next minor version after 4.1.7 is 4.2.0, not 4.2.7.\n\nThe parts are numbers, not digits after a decimal point. Version 1.10.0 is newer than 1.9.0, because 10 is more than 9.\n\npackage.json usually holds a range, not one version. When you add a package, npm writes a range starting with `^`. Below 1.0.0, the rules are stricter, because anything may still change.',
     },
     {
       kind: 'code',
@@ -1138,7 +1348,7 @@ const buildSystems: Lesson = {
     {
       kind: 'text',
       heading: 'The lockfile pins exact versions',
-      body: 'A range such as ^4.1.0 means today\'s install might get 4.1.0, and next month\'s might get 4.3.2. Your teammate could end up with different code from yours.\n\nSo npm writes [[package-lock.json]]. It records the exact version of every package installed, including the packages your packages need. Keep it with your code in version control, and share it.\n\n`npm install` may update the lockfile, for example when you add a package. `npm ci` is the strict version:\n\n- it needs a lockfile, and installs exactly what it says;\n- it stops with an error if package.json and the lockfile disagree;\n- it deletes node_modules first, then installs from scratch;\n- it never changes package.json or the lockfile.',
+      body: 'A range such as ^4.1.0 means today\'s install might get 4.1.0, and next month\'s might get 4.3.2. Your teammate could end up with different code from yours.\n\nSo npm writes [[package-lock.json]]. It records the exact version of every package installed, including the packages your packages need. Keep it next to your code, and share it with your team.\n\n`npm install` may update the lockfile, for example when you add a package. `npm ci` is the strict version:\n\n- it needs a lockfile, and installs exactly what it says;\n- it stops with an error if package.json and the lockfile disagree;\n- it deletes node_modules first, then installs from scratch;\n- it never changes package.json or the lockfile.',
     },
     {
       kind: 'text',
@@ -1202,25 +1412,50 @@ const buildSystems: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'next-version',
+      title: 'Warm-up: The Next Version Number',
+      brief: 'A package is at version 1.4.2. Work out its next version after a bug fix, a new feature and a breaking change. Then write a tiny check.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: a bug fix only raises the last number. So patch becomes 3.',
+        'Job 2: a new feature raises the middle number, and patch starts at 0 again: 1.5.0.',
+        'Job 3: a breaking change raises the first number. Both others start at 0 again: 2.0.0.',
+        'Job 4: compare the two first numbers and give back the answer: return a.major === b.major;',
+      ],
+      starterCode: '// The package is at version 1.4.2. All three versions below still say so.\n\n// 1. It gets a bug fix. Correct the number that changes.\nconst bugFix = { major: 1, minor: 4, patch: 2 };\n\n// 2. Version 1.4.2 gets a new feature instead. Correct two numbers.\nconst newFeature = { major: 1, minor: 4, patch: 2 };\n\n// 3. Version 1.4.2 gets a change that breaks old code. Correct three numbers.\nconst breaking = { major: 1, minor: 4, patch: 2 };\n\n// 4. Give back true when both versions have the same major number.\n//    Otherwise give back false.\nfunction sameMajor(a, b) {\n\n}\n\nconsole.log(sameMajor(bugFix, newFeature)); // true\nconsole.log(sameMajor(bugFix, breaking));   // false\n',
+      tests: [
+        beCheck('t1', 'After a bug fix: 1.4.3', 'same("bugFix", bugFix, { major: 1, minor: 4, patch: 3 });'),
+        beCheck('t2', 'After a new feature: 1.5.0', 'same("newFeature", newFeature, { major: 1, minor: 5, patch: 0 });'),
+        beCheck('t3', 'After a breaking change: 2.0.0', 'same("breaking", breaking, { major: 2, minor: 0, patch: 0 });'),
+        gives('t4', 'sameMajor says true for 3.0.1 and 3.9.0', [['sameMajor({ major: 3, minor: 0, patch: 1 }, { major: 3, minor: 9, patch: 0 })', true]]),
+        gives('t5', 'sameMajor says false for 3.0.1 and 4.0.1', [['sameMajor({ major: 3, minor: 0, patch: 1 }, { major: 4, minor: 0, patch: 1 })', false]]),
+      ],
+      solution: 'const bugFix = { major: 1, minor: 4, patch: 3 };\n\nconst newFeature = { major: 1, minor: 5, patch: 0 };\n\nconst breaking = { major: 2, minor: 0, patch: 0 };\n\nfunction sameMajor(a, b) {\n  return a.major === b.major;\n}\n\nconsole.log(sameMajor(bugFix, newFeature)); // true\nconsole.log(sameMajor(bugFix, breaking));   // false\n',
+      solutionAfterAttempts: 2,
+    },
+    {
+      kind: 'code',
       id: 'version-ranges',
       title: 'Check a Version Range',
       brief: 'Finish two functions that say whether a range allows a version: one for ^ and one for ~. This is a small model of what npm checks.',
       difficulty: 3,
       xp: 160,
       hints: [
-        'For ^ with a base below 1.0.0, the minor must match as well. Below 0.1.0, only the exact patch is allowed.',
-        'Check the special cases first, at the top of allowsCaret, before the general rule.',
-        'For ~, both the major and the minor must match, and the patch must be at least the base\'s patch.',
+        'Start with job 2, which is shorter. If the majors differ, give back false. If the minors differ, give back false. After that, compare the patches with >=.',
+        'Job 1: the special cases go right after the first line of allowsCaret, before the general rule.',
+        'The smallest case comes first. When base.major and base.minor are both 0, give back version.minor === 0 && version.patch === base.patch.',
+        'Then the other one: if (base.major === 0 && version.minor !== base.minor) return false;',
       ],
       starterCode: '// A version is an object with three numbers: v(1, 4, 2) is 1.4.2.\nfunction v(major, minor, patch) {\n  return { major: major, minor: minor, patch: patch };\n}\n\n// 1. allowsCaret(version, base): does ^base allow version?\n//    Base 1.0.0 or above: same major, and not older than base.\n//    Base 0.y.z (major is 0): the minor must match too.\n//    Base 0.0.z (major and minor are 0): only that exact version.\n//    This version only knows the first rule. Fix it.\nfunction allowsCaret(version, base) {\n  if (version.major !== base.major) return false;\n  if (version.minor !== base.minor) return version.minor > base.minor;\n  return version.patch >= base.patch;\n}\n\n// 2. allowsTilde(version, base): does ~base allow version?\n//    Same major and same minor, and not older than base.\nfunction allowsTilde(version, base) {\n  // your code here\n}\n\nconsole.log(allowsCaret(v(1, 4, 2), v(1, 2, 0))); // true\nconsole.log(allowsCaret(v(0, 3, 0), v(0, 2, 3))); // false\nconsole.log(allowsTilde(v(1, 2, 9), v(1, 2, 0))); // true\n',
       tests: [
-        { id: 't1', description: '^1.2.0 allows 1.4.2, a newer minor version', assert: 'allowsCaret(v(1, 4, 2), v(1, 2, 0)) === true' },
-        { id: 't2', description: '^1.2.0 refuses 2.0.0, a new major version', assert: 'allowsCaret(v(2, 0, 0), v(1, 2, 0)) === false' },
-        { id: 't3', description: '^1.2.0 refuses 1.1.9, which is older than the base', assert: 'allowsCaret(v(1, 1, 9), v(1, 2, 0)) === false' },
-        { id: 't4', description: '^0.2.3 allows 0.2.5 but refuses 0.3.0', assert: 'allowsCaret(v(0, 2, 5), v(0, 2, 3)) === true && allowsCaret(v(0, 3, 0), v(0, 2, 3)) === false' },
-        { id: 't5', description: '^0.0.3 allows only 0.0.3', assert: 'allowsCaret(v(0, 0, 3), v(0, 0, 3)) === true && allowsCaret(v(0, 0, 4), v(0, 0, 3)) === false' },
-        { id: 't6', description: '~1.2.0 allows 1.2.9 but refuses 1.3.0', assert: 'allowsTilde(v(1, 2, 9), v(1, 2, 0)) === true && allowsTilde(v(1, 3, 0), v(1, 2, 0)) === false' },
-        { id: 't7', description: '~1.2.3 refuses 1.2.1 and 2.2.3', assert: 'allowsTilde(v(1, 2, 1), v(1, 2, 3)) === false && allowsTilde(v(2, 2, 3), v(1, 2, 3)) === false' },
+        gives('t1', '^1.2.0 allows 1.4.2, a newer minor version', [['allowsCaret(v(1, 4, 2), v(1, 2, 0))', true]]),
+        gives('t2', '^1.2.0 refuses 2.0.0, a new major version', [['allowsCaret(v(2, 0, 0), v(1, 2, 0))', false]]),
+        gives('t3', '^1.2.0 refuses 1.1.9, which is older than the base', [['allowsCaret(v(1, 1, 9), v(1, 2, 0))', false]]),
+        gives('t4', '^0.2.3 allows 0.2.5 but refuses 0.3.0', [['allowsCaret(v(0, 2, 5), v(0, 2, 3))', true], ['allowsCaret(v(0, 3, 0), v(0, 2, 3))', false]]),
+        gives('t5', '^0.0.3 allows only 0.0.3', [['allowsCaret(v(0, 0, 3), v(0, 0, 3))', true], ['allowsCaret(v(0, 0, 4), v(0, 0, 3))', false]]),
+        gives('t6', '~1.2.0 allows 1.2.9 but refuses 1.3.0', [['allowsTilde(v(1, 2, 9), v(1, 2, 0))', true], ['allowsTilde(v(1, 3, 0), v(1, 2, 0))', false]]),
+        gives('t7', '~1.2.3 refuses 1.2.1 and 2.2.3', [['allowsTilde(v(1, 2, 1), v(1, 2, 3))', false], ['allowsTilde(v(2, 2, 3), v(1, 2, 3))', false]]),
       ],
       solution: 'function v(major, minor, patch) {\n  return { major: major, minor: minor, patch: patch };\n}\n\nfunction allowsCaret(version, base) {\n  if (version.major !== base.major) return false;\n  if (base.major === 0 && base.minor === 0) return version.minor === 0 && version.patch === base.patch;\n  if (base.major === 0 && version.minor !== base.minor) return false;\n  if (version.minor !== base.minor) return version.minor > base.minor;\n  return version.patch >= base.patch;\n}\n\nfunction allowsTilde(version, base) {\n  if (version.major !== base.major || version.minor !== base.minor) return false;\n  return version.patch >= base.patch;\n}\n\nconsole.log(allowsCaret(v(1, 4, 2), v(1, 2, 0))); // true\nconsole.log(allowsCaret(v(0, 3, 0), v(0, 2, 3))); // false\nconsole.log(allowsTilde(v(1, 2, 9), v(1, 2, 0))); // true\n',
       solutionAfterAttempts: 3,
@@ -1331,7 +1566,7 @@ const buildSystems: Lesson = {
 /* ================================================================== */
 
 const envVars: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Set a variable in the shell, and explain why `export` lets programs see it.' },
     { id: 'o2', text: 'Give one program a setting for a single run, without changing the shell.' },
@@ -1374,6 +1609,24 @@ const envVars: Lesson = {
       kind: 'text',
       heading: 'Every program gets an environment',
       body: 'A running program is called a [[process]]. Each process gets a list of settings when it starts: its environment. Each setting is a name and a value, such as PORT=3000. Every value is text.\n\nWhen you start a program from the shell, the shell hands over its environment variables. So setting them in the shell is the everyday way to give a program its settings.',
+    },
+    {
+      kind: 'code',
+      heading: 'Give a value a name',
+      language: 'text',
+      code: '$ CITY=Paris\n$ echo $CITY\nParis\n$ echo CITY\nCITY',
+      caption: 'The $ at the start of a line is the prompt. The $ in front of CITY is part of the command. It means "the value of". Without it, echo just prints the word.',
+    },
+    {
+      kind: 'pipeline',
+      heading: 'The shell keeps two lists',
+      intro: 'One list is for the shell itself. The other is handed to every program it starts. `printenv` is such a program: it prints what it was given.',
+      stages: [
+        { name: 'CITY=Paris', detail: 'The name goes into the shell\'s own list. `echo $CITY` prints Paris, because the shell fills in the value itself.', view: 'the shell knows    programs are given\nCITY=Paris         (no CITY)' },
+        { name: 'printenv CITY', detail: 'The program gets the second list only. CITY is not in it, so nothing is printed.', view: 'printenv looks for CITY\n-> nothing' },
+        { name: 'export CITY', detail: 'Export puts the name on the second list too. The value stays the same. Write the name without a $ here.', view: 'the shell knows    programs are given\nCITY=Paris         CITY=Paris' },
+        { name: 'printenv CITY', detail: 'Now the program was given CITY, and it prints the value.', view: 'printenv looks for CITY\n-> Paris' },
+      ],
     },
     {
       kind: 'code',
@@ -1426,7 +1679,7 @@ const envVars: Lesson = {
     {
       kind: 'text',
       heading: 'Inside the app: process.env',
-      body: 'A [[Node.js]] app finds its environment variables in [[process.env]]. `process.env.PORT` is the value of PORT.\n\nTwo things to remember:\n\n- **Every value is text.** PORT=3000 arrives as the text "3000". The app must turn it into a number itself.\n- **A setting may be missing.** If PORT was never set, the app gets nothing back for it.\n\nSo a well-made app checks its settings when it starts. Harmless ones get a default. Required ones, such as an API key, stop the app at once, with a clear message.',
+      body: 'A [[Node.js]] app finds its environment variables in [[process.env]]. `process.env.PORT` is the value of PORT.\n\nTwo things to remember:\n\n- **Every value is text.** PORT=3000 arrives as the text "3000". The app must turn it into a number itself. With text, a plus sign glues pieces together: "3000" + 1 gives "30001", not 3001.\n- **A setting may be missing.** If PORT was never set, the app gets nothing back for it.\n\nSo a well-made app checks its settings when it starts. Harmless ones get a default. Required ones, such as an API key, stop the app at once, with a clear message.',
     },
     {
       kind: 'code',
@@ -1479,6 +1732,29 @@ const envVars: Lesson = {
     'Command-line tools read variables too: many programs check EDITOR to choose your text editor.',
   ],
   activities: [
+    {
+      kind: 'terminal',
+      id: 'first-variable',
+      title: 'Warm-up: Name a Value',
+      brief: 'Give a city a name in the shell, look at it, and then hand it on to the programs you start.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: type CITY=Paris with no spaces around the equals sign.',
+        'Job 2: echo $CITY',
+        'Before job 3, try `printenv CITY`. It prints nothing yet.',
+        'Job 3: export CITY',
+        'Job 4: printenv CITY',
+      ],
+      filesystem: { '/home/learner/': '' },
+      startDirectory: '/home/learner',
+      objectives: [
+        { id: 'w1', text: '1. Make a variable CITY with the value Paris', check: 'envVar', name: 'CITY', equals: 'Paris' },
+        { id: 'w2', text: '2. Show its value with echo', check: 'ranCommand', command: 'echo', outputIncludes: 'Paris' },
+        { id: 'w3', text: '3. Export CITY, so that programs get it too', check: 'envVar', name: 'CITY', equals: 'Paris', exported: true },
+        { id: 'w4', text: '4. Show with printenv that programs are given Paris', check: 'ranCommand', command: 'printenv', outputIncludes: 'Paris' },
+      ],
+    },
     {
       kind: 'terminal',
       id: 'set-config',

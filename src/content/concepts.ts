@@ -1,4 +1,9 @@
 import type { ConceptId, TopicId } from './types';
+import { devtoolsLookConcepts } from './lexicon/devtools-look';
+import { devtoolsErrorsConcepts } from './lexicon/devtools-errors';
+import { devtoolsPauseConcepts } from './lexicon/devtools-pause';
+import { devtoolsNetworkConcepts } from './lexicon/devtools-network';
+import { devtoolsExpertConcepts } from './lexicon/devtools-expert';
 import { toolsStartConcepts } from './lexicon/tools-start';
 import { toolsWorkConcepts } from './lexicon/tools-work';
 import { uiLookConcepts } from './lexicon/ui-look';
@@ -95,7 +100,7 @@ export const concepts: Concept[] = [
   /* ---------------- Conditionals ---------------- */
   { id: 'if-else', label: 'if / else', taughtIn: 'fund.conditionals', plain: 'Runs some code only when a condition is true.', code: [/\bif\b|\belse\b/], prose: [/\bif statements?\b/i, /\bif\/else\b/i] },
   { id: 'ternary', label: 'condition ? a : b', taughtIn: 'fund.conditionals', code: [/(^|[^?.])\?(?![.?])/] },
-  { id: 'switch', label: 'switch', taughtIn: 'fund.conditionals', code: [/\bswitch\b/] },
+  { id: 'switch', label: 'switch', taughtIn: ['js.discriminated-unions', 'react.state-management'], code: [/\bswitch\b/] },
   { id: 'truthiness', label: 'truthy / falsy', taughtIn: 'fund.conditionals', plain: 'Values that act like true or false inside an if.', prose: [/\b(truthy|falsy)\b/i] },
 
   /* ---------------- Loops ---------------- */
@@ -124,7 +129,7 @@ export const concepts: Concept[] = [
   { id: 'stack-queue', label: 'stacks and queues', taughtIn: ['fund.data-structures', 'js.event-loop', 'arch.queues'], plain: 'A stack takes the newest item out first; a queue takes the oldest item out first.', prose: [/\bqueues?\b/i, /\b(LIFO|FIFO)\b/, /\blinked lists?\b/i, /\bhash (tables?|maps?)\b/i] },
   { id: 'big-o', label: 'Big-O', taughtIn: 'fund.algorithms', plain: 'A way to describe how the work grows as the data grows, such as O(n).', prose: [/\bBig[- ]O\b/, /\bO\((1|n|log n|n log n|n\^?2|n²)\)/, /\bbinary search\b/i, /\btime complexity\b/i] },
   { id: 'stack-trace', label: 'stack traces', taughtIn: 'fund.debugging', prose: [/\bstack traces?\b/i], code: [/\bdebugger\b/] },
-  { id: 'breakpoints', label: 'breakpoint', taughtIn: ['fund.debugging', 'fe.responsive'], plain: 'A point where something changes: a line where the debugger pauses, or a screen width where a page changes its layout.', prose: [/\bbreakpoints?\b/i] },
+  { id: 'breakpoints', label: 'breakpoint', taughtIn: ['fund.debugging', 'fe.responsive', 'devtools.breakpoints'], plain: 'A point where something changes: a line where the debugger pauses, or a screen width where a page changes its layout.', prose: [/\bbreakpoints?\b/i] },
 
   /* ---------------- JavaScript deep dive ---------------- */
   { id: 'callbacks', label: 'callbacks', taughtIn: ['js.callbacks', 'java.lambdas-streams'], plain: 'A function you hand to another function, so that function can call it later.', prose: [/\bcallbacks?\b/i] },
@@ -173,7 +178,7 @@ export const concepts: Concept[] = [
   { id: 'sessions', label: 'sessions', taughtIn: 'web.sessions', plain: 'The server\'s record that you are signed in, which lasts for a while.', prose: [/\bsessions?\b/i] },
   { id: 'web-storage', label: 'localStorage / sessionStorage', taughtIn: 'web.web-storage', plain: 'Places in the browser where a page\'s own code can keep small pieces of text, such as a chosen theme.', code: [/\b(localStorage|sessionStorage)\b/], prose: [/\b(localStorage|sessionStorage)\b/, /\blocal storage\b/i] },
   { id: 'cors', label: 'CORS / same-origin policy', taughtIn: 'web.cors', plain: 'The browser rule that a page may only read answers from its own site, unless the other site says it is allowed.', prose: [/\bCORS\b/, /\bsame-origin\b/i, /\bpreflights?\b/i] },
-  { id: 'devtools', label: 'DevTools', taughtIn: 'web.how-browsers-work', plain: 'The browser\'s built-in tools for looking inside a page: its requests, its elements and its errors.', prose: [/\bDevTools\b/] },
+  { id: 'devtools', label: 'DevTools', taughtIn: ['web.how-browsers-work', 'devtools.open'], plain: 'The browser\'s built-in tools for looking inside a page: its requests, its elements and its errors.', prose: [/\bDevTools\b/] },
   { id: 'dom', label: 'DOM', taughtIn: 'web.dom', plain: 'The browser\'s live tree of the page\'s elements, which scripts can read and change.', prose: [/\bDOM\b/] },
   { id: 'cssom', label: 'CSSOM', taughtIn: 'web.cssom', plain: 'The browser\'s tree of style rules, built from the page\'s CSS.', prose: [/\bCSSOM\b/] },
   { id: 'rendering-steps', label: 'layout, paint and reflow', taughtIn: 'web.rendering', plain: 'The browser\'s drawing steps: work out where each box goes (layout), fill in its pixels (paint), then stack the layers (composite).', prose: [/\b(reflows?|repaints?)\b/i, /\blayout thrashing\b/i, /\bcomposit(e|es|ed|ing|or)\b(?! keys?\b)/i] },
@@ -292,7 +297,7 @@ export const concepts: Concept[] = [
   { id: 'bisect', label: 'bisecting', taughtIn: 'qa.debugging-systematic', prose: [/\bbisect\w*/i] },
   { id: 'metrics', label: 'metrics, dashboards and SLOs', taughtIn: 'qa.monitoring', plain: 'Numbers a system records over time, such as requests per second or error rate, shown on dashboards and watched by alerts.', prose: [/\b(p50|p95|p99)\b/i, /\bpercentiles?\b/i, /\bSL[OAI]s?\b/] },
   { id: 'postmortem', label: 'postmortem', taughtIn: 'qa.monitoring', prose: [/\bpostmortems?\b/i, /\bon-call\b/i] },
-  { id: 'error-reporting', label: 'error reporting', taughtIn: 'qa.error-reporting', prose: [/\bSentry\b/, /\berror (reporting|tracking|trackers?)\b/i, /\bsource ?maps?\b/i, /\btriag\w*/i] },
+  { id: 'error-reporting', label: 'error reporting', taughtIn: 'qa.error-reporting', prose: [/\bSentry\b/, /\berror (reporting|tracking|trackers?)\b/i, /\btriag\w*/i] },
 
   /* ---------------- 10. Tools & operations ---------------- */
   { id: 'terminal', label: 'terminal / shell', taughtIn: 'ops.command-line', plain: 'A window where you type commands for the computer instead of clicking.', prose: [/\bterminals?\b/i, /\bshells?\b/i, /\bcommand line\b/i] },
@@ -340,6 +345,11 @@ export const concepts: Concept[] = [
   { id: 'flame-graph', label: 'profiling and flame graphs', taughtIn: 'real.bottlenecks', prose: [/\bflame (graphs?|charts?)\b/i] },
 
   /* ---------------- Extra concepts, one file per lesson group (src/content/lexicon/) ---------------- */
+  ...devtoolsLookConcepts,
+  ...devtoolsErrorsConcepts,
+  ...devtoolsPauseConcepts,
+  ...devtoolsNetworkConcepts,
+  ...devtoolsExpertConcepts,
   ...toolsStartConcepts,
   ...toolsWorkConcepts,
   ...uiLookConcepts,

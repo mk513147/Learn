@@ -96,7 +96,7 @@ describe('content correctness: the code does what the lesson says', () => {
         expect(starter.results.every(Boolean), `${t.id}/${a.id}: the starter code already passes every test`).toBe(false);
       }
     }
-  });
+  }, 60_000);
 
   it('every page lab: the solution passes every script check without errors; the starter fails a check', async () => {
     // Style and layout checks need a real browser: npm run check:page-labs measures those.
@@ -113,7 +113,7 @@ describe('content correctness: the code does what the lesson says', () => {
         expect(starter.results.every(Boolean) && !measuredInBrowser, `${t.id}/${a.id}: the starter files already pass every check`).toBe(false);
       }
     }
-  });
+  }, 60_000);
 
   it('every debugging exercise: the buggy code fails a test, the fix passes all', async () => {
     for (const t of authored) {
@@ -126,7 +126,7 @@ describe('content correctness: the code does what the lesson says', () => {
         a.tests.forEach((test, i) => expect(fix.results[i], `${t.id}/${a.id} fix fails "${test.description}"`).toBe(true));
       }
     }
-  });
+  }, 60_000);
 
   it('every trace prints exactly what its steps narrate', async () => {
     for (const t of authored) {
@@ -139,7 +139,7 @@ describe('content correctness: the code does what the lesson says', () => {
         expect(narrated, `${t.id} › trace "${s.heading}"`).toEqual(printed);
       }
     }
-  });
+  }, 60_000);
 
   it('every fill-in "what does this print?" accepts what the code really prints', async () => {
     for (const t of authored) {
@@ -156,5 +156,5 @@ describe('content correctness: the code does what the lesson says', () => {
         }
       }
     }
-  });
+  }, 60_000);
 });

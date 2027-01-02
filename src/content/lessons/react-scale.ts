@@ -1,4 +1,6 @@
 import type { Lesson, TopicId } from '../types';
+import { givesBack } from './fund-kit';
+import { reactCheck } from './react-kit';
 
 /**
  * Lessons for: react.state-management, react.react-query, react.lazy-loading, react.performance, react.architecture.
@@ -10,10 +12,11 @@ import type { Lesson, TopicId } from '../types';
  * Prerequisite chains worth knowing while editing:
  * - state-management: context + server-vs-local-state. Spread (js.copying) is
  *   not in the chain, so "spread" is a new word. Rendering words such as
- *   "Strict Mode" and refs are not in the chain.
+ *   "Strict Mode" and refs are not in the chain. `switch` is taught here:
+ *   no lesson before it does.
  * - react-query: server-vs-local-state only. No context, so the provider is
  *   described in plain words. "cache" is a new word (web.caching is not in the
- *   chain). `new QueryClient()` is not shown, because classes are not taught.
+ *   chain), and so is "new", because classes are not taught.
  * - lazy-loading: components + routing only. No props, state, hooks,
  *   promises, error handling or closures: the lab is a plain object model, and
  *   "promise", "lazy loading", "build tool" and "error boundary" are new words.
@@ -27,8 +30,11 @@ import type { Lesson, TopicId } from '../types';
 /* react.state-management                                               */
 /* ================================================================== */
 
+/** For the checks of tiny-query-cache: invalidate(prefix) marks exactly these keys, and counts them. */
+const MARKED = 'const marks = (keys, prefix, want) => { const c = keys.map((key) => ({ key: key, invalidated: false })); const n = invalidate(c, prefix); const got = c.filter((e) => e.invalidated).map((e) => e.key); must(show(got) === show(want), "For " + show(prefix) + ", it marked " + show(got) + "."); must(n === want.length, "It marked the right entries, but gave back " + show(n) + "."); }; ';
+
 const stateManagement: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 60,
   objectives: [
     { id: 'o1', text: 'Decide where a piece of state should live: in one component, a shared parent, context, a store or a server-data tool.' },
     { id: 'o2', text: 'Write a reducer that handles each action by returning a new state, without changing the old one.' },
@@ -45,6 +51,7 @@ const stateManagement: Lesson = {
     { term: 'store', plain: 'One shared home for state that lives outside all your components. Components read the parts they need from it.' },
     { term: 'subscribe', plain: 'To ask to be told whenever something changes. A component that subscribes to a store renders again when its part changes.' },
     { term: 'global state', plain: 'State that every component in the app can read and change.' },
+    { term: 'switch', plain: 'A way to compare one value with several fixed values. Each `case` names one value, and the code to run for it.', concept: 'switch' },
   ],
   sections: [
     {
@@ -95,39 +102,7 @@ function NotesPage() {
     {
       kind: 'text',
       heading: 'One function for every change: reducers',
-      body: 'Some state changes in many ways. A to-do list can have items added, ticked off and deleted. With useState, those updates end up scattered across many click handlers. It gets hard to see every way the list can change.\n\nA [[reducer]] puts all of them in one function. It takes the current state and an [[action]], and gives back the next state. React gives you `useReducer` to use one in a component.\n\nA reducer must be a pure function. It must never change the state it was given. Instead it builds a new array or object, often with [[spread]] `...`, `map` or `filter`.',
-    },
-    {
-      kind: 'code',
-      heading: 'A reducer for a to-do list',
-      language: 'js',
-      code: `function todosReducer(todos, action) {
-  switch (action.type) {
-    case 'added':
-      return [...todos, { id: action.id, text: action.text, done: false }];
-    case 'toggled':
-      return todos.map((t) => (t.id === action.id ? { ...t, done: !t.done } : t));
-    case 'deleted':
-      return todos.filter((t) => t.id !== action.id);
-    default:
-      throw new Error('Unknown action: ' + action.type);
-  }
-}`,
-      caption: 'Each case returns a new array. `{ ...t, done: !t.done }` copies one to-do and flips `done`. An unknown action type is a bug, so the reducer stops with an error at once.',
-    },
-    {
-      kind: 'code',
-      heading: 'Using it in a component',
-      language: 'jsx',
-      code: `function TodoApp() {
-  const [todos, dispatch] = useReducer(todosReducer, []);
-  return (
-    <button onClick={() => dispatch({ type: 'added', id: crypto.randomUUID(), text: 'Milk' })}>
-      Add milk ({todos.length} so far)
-    </button>
-  );
-}`,
-      caption: '`useReducer` gives back the current state and a [[dispatch]] function. Calling `dispatch` with an action makes React run your reducer, keep the result and render again.',
+      body: 'Some state changes in many ways. A to-do list can have items added, ticked off and deleted. With useState, those updates end up scattered across many click handlers. It gets hard to see every way the list can change.\n\nA [[reducer]] puts all of them in one function. It takes two things: the current state, and an [[action]] that says what happened. It gives back the next state.\n\nThe action is a plain object. Its `type` names the kind of change, and it carries the data for it: `{ type: "added", text: "Eggs" }`.\n\nA reducer must be a pure function. It must never change the state it was given. Instead it builds a new array or object, often with [[spread]] `...`, `map` or `filter`.',
     },
     {
       kind: 'trace',
@@ -165,6 +140,142 @@ reducer(afterDelete, { type: 'adde', text: 'Tea' });`,
     },
     {
       kind: 'text',
+      heading: 'Many ifs on one value: switch',
+      body: 'The reducer above asks the same question again and again: is `action.type` this? Or is it that? With ten kinds of change, that is ten ifs on the same value.\n\nJavaScript has a form for exactly this: [[switch]]. You name the value once, at the top. Then you list what it can be. Most reducers that you meet are written in this way.',
+    },
+    {
+      kind: 'code',
+      heading: 'The long way, then the same with switch',
+      language: 'js',
+      code: `// The long way: if and else
+function price(size) {
+  if (size === "small") {
+    return 2;
+  } else if (size === "large") {
+    return 4;
+  } else {
+    return 3;
+  }
+}
+
+// The same with switch
+function price2(size) {
+  switch (size) {        // the value to compare
+    case "small":        // is it "small"?
+      return 2;
+    case "large":        // is it "large"?
+      return 4;
+    default:             // it was none of them
+      return 3;
+  }
+}
+
+console.log(price("large"), price2("large"));       // 4 4
+console.log(price("medium"), price2("medium"));     // 3 3`,
+      caption: 'Each `case` compares like ===, and ends with a colon. `default` is the else of a switch. Both functions always give the same answer.',
+    },
+    {
+      kind: 'text',
+      heading: 'Leave the switch: return or break',
+      body: 'JavaScript jumps to the `case` that fits and runs on from there. It does **not** stop by itself at the next case. You have to say where it ends.\n\n- `return` leaves the whole function, and the switch with it. In a reducer, every case ends like this.\n- `break` leaves only the switch. The program carries on after the closing curly brace.',
+    },
+    {
+      kind: 'trace',
+      heading: 'With break, and without it',
+      intro: 'The first two cases end with `break`. In the third one, somebody forgot it. Watch what happens to the evening and to the night.',
+      code: `function drink(time) {
+  let text = "";
+  switch (time) {
+    case "morning":
+      text = "coffee";
+      break;
+    case "evening":
+      text = "tea";
+      break;
+    case "night":
+      text = "warm milk";
+    default:
+      text = "water";
+  }
+  return text;
+}
+console.log(drink("evening"));
+console.log(drink("night"));`,
+      steps: [
+        { line: 17, say: 'Call drink with "evening".', vars: {} },
+        { line: 3, say: 'The switch looks for the case that fits "evening". It passes "morning" by.', vars: { time: '"evening"', text: '""' } },
+        { line: 8, say: 'This case fits, so its code runs.', vars: { time: '"evening"', text: '"tea"' } },
+        { line: 9, say: 'break leaves the switch.', vars: { time: '"evening"', text: '"tea"' } },
+        { line: 15, say: 'The function carries on after the switch, and gives back "tea".', vars: { time: '"evening"', text: '"tea"' } },
+        { line: 17, say: 'That is the answer we wanted.', vars: {}, out: 'tea' },
+        { line: 18, say: 'Now call drink with "night".', vars: {} },
+        { line: 11, say: 'The case "night" fits. But no break follows.', vars: { time: '"night"', text: '"warm milk"' } },
+        { line: 13, say: 'So JavaScript runs straight on, into the code of default. The milk is replaced.', vars: { time: '"night"', text: '"water"' } },
+        { line: 18, say: 'The wrong drink, and no error message. Check that every case ends with break or return.', vars: {}, out: 'water' },
+      ],
+    },
+    {
+      kind: 'code',
+      heading: 'Change one item of a list',
+      language: 'js',
+      code: `const todos = [
+  { id: 1, text: "Milk", done: false },
+  { id: 2, text: "Eggs", done: false },
+];
+
+// The long way: give back a changed copy for number 2, and the rest as they are
+const longWay = todos.map((t) => {
+  if (t.id === 2) {
+    return { ...t, done: !t.done };
+  }
+  return t;
+});
+
+// The short way: condition ? this : that
+const shortWay = todos.map((t) => (t.id === 2 ? { ...t, done: !t.done } : t));
+
+console.log(longWay[1].done, shortWay[1].done);   // true true
+console.log(todos[1].done);                       // false: the old one is unchanged`,
+      caption: '`{ ...t, done: !t.done }` copies one to-do and flips `done`. The `!` turns false into true, and true into false.',
+    },
+    {
+      kind: 'code',
+      heading: 'A reducer for a to-do list',
+      language: 'js',
+      code: `function todosReducer(todos, action) {
+  switch (action.type) {
+    case 'added':
+      return [...todos, { id: action.id, text: action.text, done: false }];
+    case 'toggled':
+      return todos.map((t) => (t.id === action.id ? { ...t, done: !t.done } : t));
+    case 'deleted':
+      return todos.filter((t) => t.id !== action.id);
+    default:
+      throw new Error('Unknown action: ' + action.type);
+  }
+}`,
+      caption: 'Now you can read all of it. Each case returns a new array. "Toggled" means switched from on to off, or back. An unknown action type is a bug, so the reducer stops with an error at once.',
+    },
+    {
+      kind: 'code',
+      heading: 'Using it in a component',
+      language: 'jsx',
+      code: `import { useReducer } from "react";
+
+function TodoApp() {
+  // the reducer, and the state to start with: an empty list
+  const [todos, dispatch] = useReducer(todosReducer, []);
+
+  function handleAdd() {
+    dispatch({ type: 'added', id: crypto.randomUUID(), text: 'Milk' });
+  }
+
+  return <button onClick={handleAdd}>Add milk ({todos.length} so far)</button>;
+}`,
+      caption: '`useReducer` gives back the current state and a [[dispatch]] function. When you call dispatch with an action, React runs your reducer, keeps the result and renders again. `crypto.randomUUID()` is a browser tool that makes a new id each time.',
+    },
+    {
+      kind: 'text',
       heading: 'Stores: shared state outside the tree',
       body: 'Context works well for values that rarely change. But when a context value changes, every component that reads it renders again. For big state that changes often, that can be a lot of work.\n\nAn external [[store]] keeps state in one place, outside all your components. Each component [[subscribe|subscribes]] to just the part it needs. It renders again only when that part changes.\n\nTwo popular libraries:\n\n- **Redux Toolkit**: one store for the whole app. Every change is an action handled by reducers, the idea you just learned. Its browser tools can list every action that ever ran. It has more rules and more code to write.\n- **Zustand**: a small library with less ceremony. A store is a hook you create, and each component picks the part it wants.\n\nNeither one is "the right one". A library is one more thing every teammate must learn, and many apps need neither.',
     },
@@ -185,7 +296,7 @@ function BasketCount() {
   const count = useBasket((state) => state.items.length);
   return <span>{count} items</span>;
 }`,
-      caption: 'Any component can call `useBasket` to read from the store. The function you pass it picks the part that component needs.',
+      caption: 'Any component can call `useBasket` to read from the store. The function you pass it picks the part that component needs. In `=> ({ ... })`, the round brackets say that the curly braces make an object, not the body of a function.',
     },
     {
       kind: 'text',
@@ -204,14 +315,15 @@ function BasketCount() {
         'Keep state as low as possible and as high as necessary: in one component, then a shared parent, then context or a store.',
         'Lift state up when siblings need the same value. The parent owns it and passes it down as props.',
         'A reducer takes the state and an action, and returns a new state. It never changes the old one.',
-        'An external store lets each component subscribe to just the part it needs. Many apps do not need one.',
-        'Server data belongs in a tool built for server data, not in your own global state.',
+        'A switch compares one value with several cases. End each case with return or break, and use default for everything else.',
+        'A store lets each component subscribe to just the part it needs. Many apps do not need one, and server data has its own tools.',
       ],
     },
   ],
   commonMistakes: [
     { mistake: 'Putting every piece of state in a global store from day one.', why: 'Any component can change it, so bugs are hard to trace. More of the app renders on every change.', fix: 'Keep state local. Lift it up, or move it to context or a store, only when another component needs it.' },
     { mistake: 'Changing the old state inside a reducer, such as `todos.push(item); return todos;`.', why: 'React compares the old and new state with `Object.is`. It is the same array, so React may skip the update and the screen stays old.', fix: 'Return a new array or object, with `[...todos, item]`, `map` or `filter`.' },
+    { mistake: 'Forgetting `break` or `return` at the end of a case.', why: 'JavaScript runs on into the next case, and its code replaces your result. No error appears.', fix: 'End every case with return, as reducers do, or with break.' },
     { mistake: 'Giving two sibling components their own copy of the same value.', why: 'Each copy changes on its own, so the two parts of the screen disagree.', fix: 'Lift the state up to their closest shared parent, and pass it down as props.' },
   ],
   realWorld: [
@@ -250,6 +362,104 @@ function BasketCount() {
     },
     {
       kind: 'code',
+      id: 'switch-warmup',
+      title: 'Warm-Up: Switch and Return',
+      brief: 'Three small jobs: repair a switch, write your first tiny reducer, and add to a list without changing it.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: after the first case, JavaScript runs on into the next one. Put `break;` on its own line after `text = "Stop";`.',
+        'Job 2: start with `switch (action.type) {`. Then `case "added": return count + 1;`, and the same way for "reset".',
+        'The end of job 2: `default: throw new Error("Unknown action: " + action.type);`, and then the closing curly brace.',
+        'Job 3: three dots, then the new item: `return [...list, item];`.',
+      ],
+      starterCode: `// 1. Repair this one. "red" should give "Stop", but it gives "Go".
+function lightText(colour) {
+  let text = "";
+  switch (colour) {
+    case "red":
+      text = "Stop";
+    case "green":
+      text = "Go";
+      break;
+    default:
+      text = "Wait";
+  }
+  return text;
+}
+
+// 2. Write a reducer for a counter, with a switch on action.type:
+//    "added" gives back count + 1, and "reset" gives back 0.
+//    Anything else: throw new Error("Unknown action: " + action.type)
+function countReducer(count, action) {
+
+}
+
+// 3. Give back a NEW array: every item of list, then item at the end.
+function withItem(list, item) {
+
+}
+
+console.log(lightText("red"), lightText("green"), lightText("yellow"));
+
+let count = 0;
+count = countReducer(count, { type: "added" });
+count = countReducer(count, { type: "added" });
+console.log("After two clicks:", count);
+
+const list = ["Milk"];
+console.log(withItem(list, "Eggs"), "from", list);
+`,
+      tests: [
+        reactCheck('t1', 'lightText is right for red, green and yellow', 'gave(lightText("red"), "Stop", "For \\"red\\", it"); gave(lightText("green"), "Go", "For \\"green\\", it"); gave(lightText("yellow"), "Wait", "For \\"yellow\\", it");'),
+        reactCheck('t2', 'countReducer adds 1, or goes back to 0', 'gave(countReducer(4, { type: "added" }), 5, "For 4 and \\"added\\", it"); gave(countReducer(4, { type: "reset" }), 0, "For 4 and \\"reset\\", it");'),
+        reactCheck('t3', 'countReducer stops with an error for an unknown action', 'let stopped = ""; let result; try { result = countReducer(4, { type: "adde" }); } catch (error) { stopped = error.message; } must(stopped !== "", "For \\"adde\\", it did not stop. It gave back " + show(result) + "."); must(stopped === "Unknown action: adde", "The message of the error is: " + stopped);'),
+        reactCheck('t4', 'withItem gives back a new array, and leaves the old one alone', 'const old = ["Milk"]; const next = withItem(old, "Eggs"); must(old.length === 1, "The old array was changed: it is now " + show(old) + "."); gave(next, ["Milk", "Eggs"]);'),
+      ],
+      solution: `function lightText(colour) {
+  let text = "";
+  switch (colour) {
+    case "red":
+      text = "Stop";
+      break;
+    case "green":
+      text = "Go";
+      break;
+    default:
+      text = "Wait";
+  }
+  return text;
+}
+
+function countReducer(count, action) {
+  switch (action.type) {
+    case "added":
+      return count + 1;
+    case "reset":
+      return 0;
+    default:
+      throw new Error("Unknown action: " + action.type);
+  }
+}
+
+function withItem(list, item) {
+  return [...list, item];
+}
+
+console.log(lightText("red"), lightText("green"), lightText("yellow"));
+
+let count = 0;
+count = countReducer(count, { type: "added" });
+count = countReducer(count, { type: "added" });
+console.log("After two clicks:", count);
+
+const list = ["Milk"];
+console.log(withItem(list, "Eggs"), "from", list);
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'todo-reducer',
       title: 'The To-Do Reducer',
       brief: 'Finish `todosReducer` so it handles "added", "toggled" and "deleted" by returning a new array, and stops with an error for any other action.',
@@ -264,6 +474,7 @@ function BasketCount() {
       starterCode: `// A to-do looks like { id: 1, text: 'Milk', done: false }.
 // The golden rule: never change \`todos\`, or any to-do inside it.
 // Always return a NEW array.
+// The curly braces after each case only group its lines. They are optional.
 
 function todosReducer(todos, action) {
   switch (action.type) {
@@ -294,14 +505,14 @@ console.log(one);
 console.log(todosReducer(one, { type: 'toggled', id: 1 }));
 `,
       tests: [
-        { id: 't1', description: '"added" puts the new to-do at the end, with done: false', assert: '(() => { const r = todosReducer([{ id: 1, text: "Milk", done: false }], { type: "added", id: 2, text: "Eggs" }); return r.length === 2 && r[0].id === 1 && r[1].id === 2 && r[1].text === "Eggs" && r[1].done === false; })()' },
-        { id: 't2', description: '"added" gives back a new array and leaves the old one alone', assert: '(() => { const old = Object.freeze([]); const r = todosReducer(old, { type: "added", id: 1, text: "Tea" }); return r !== old && old.length === 0 && r.length === 1; })()' },
-        { id: 't3', description: '"toggled" flips done for the matching to-do only', assert: '(() => { const r = todosReducer([{ id: 1, text: "A", done: false }, { id: 2, text: "B", done: false }], { type: "toggled", id: 2 }); return r.length === 2 && r[0].done === false && r[1].done === true && r[1].text === "B"; })()' },
-        { id: 't4', description: '"toggled" never changes the old array or the old to-do', assert: '(() => { const a = Object.freeze({ id: 1, text: "A", done: false }); const old = Object.freeze([a]); const r = todosReducer(old, { type: "toggled", id: 1 }); return r !== old && a.done === false && r[0].done === true; })()' },
-        { id: 't5', description: 'Toggling twice turns it back off', assert: '(() => { const once = todosReducer([{ id: 7, text: "A", done: false }], { type: "toggled", id: 7 }); return todosReducer(once, { type: "toggled", id: 7 })[0].done === false; })()' },
-        { id: 't6', description: '"deleted" removes only the matching to-do', assert: '(() => { const r = todosReducer([{ id: 1, text: "A", done: false }, { id: 2, text: "B", done: false }], { type: "deleted", id: 1 }); return r.length === 1 && r[0].id === 2; })()' },
-        { id: 't7', description: '"deleted" leaves the old array alone', assert: '(() => { const old = Object.freeze([Object.freeze({ id: 1, text: "A", done: false })]); const r = todosReducer(old, { type: "deleted", id: 1 }); return r !== old && old.length === 1 && r.length === 0; })()' },
-        { id: 't8', description: 'An unknown action type stops with an Error', assert: '(() => { try { todosReducer([], { type: "renamed" }); return false; } catch (e) { return e instanceof Error; } })()' },
+        reactCheck('t1', '"added" puts the new to-do at the end, with done: false', 'gave(todosReducer([{ id: 1, text: "Milk", done: false }], { type: "added", id: 2, text: "Eggs" }), [{ id: 1, text: "Milk", done: false }, { id: 2, text: "Eggs", done: false }]);'),
+        reactCheck('t2', '"added" gives back a new array and leaves the old one alone', 'const old = []; const r = todosReducer(old, { type: "added", id: 1, text: "Tea" }); must(old.length === 0, "The old array was changed: it is now " + show(old) + "."); must(r !== old, "It gave back the old array, not a new one."); gave(r, [{ id: 1, text: "Tea", done: false }]);'),
+        reactCheck('t3', '"toggled" flips done for the matching to-do only', 'gave(todosReducer([{ id: 1, text: "A", done: false }, { id: 2, text: "B", done: false }], { type: "toggled", id: 2 }), [{ id: 1, text: "A", done: false }, { id: 2, text: "B", done: true }], "For id 2, it");'),
+        reactCheck('t4', '"toggled" never changes the old array or the old to-do', 'const a = { id: 1, text: "A", done: false }; const old = [a]; const r = todosReducer(old, { type: "toggled", id: 1 }); must(a.done === false, "The old to-do was changed: its done is now true."); must(r !== old, "It gave back the old array, not a new one."); gave(r, [{ id: 1, text: "A", done: true }]);'),
+        reactCheck('t5', 'Toggling twice turns it back off', 'const once = todosReducer([{ id: 7, text: "A", done: false }], { type: "toggled", id: 7 }); gave(once, [{ id: 7, text: "A", done: true }], "The first time, it"); gave(todosReducer(once, { type: "toggled", id: 7 }), [{ id: 7, text: "A", done: false }], "The second time, it");'),
+        reactCheck('t6', '"deleted" removes only the matching to-do', 'gave(todosReducer([{ id: 1, text: "A", done: false }, { id: 2, text: "B", done: false }], { type: "deleted", id: 1 }), [{ id: 2, text: "B", done: false }], "For id 1, it");'),
+        reactCheck('t7', '"deleted" leaves the old array alone', 'const old = [{ id: 1, text: "A", done: false }]; const r = todosReducer(old, { type: "deleted", id: 1 }); must(old.length === 1, "The old array was changed: it is now " + show(old) + "."); must(r !== old, "It gave back the old array, not a new one."); gave(r, []);'),
+        reactCheck('t8', 'An unknown action type stops with an Error', 'let stopped = null; let r; try { r = todosReducer([], { type: "renamed" }); } catch (error) { stopped = error; } must(stopped !== null, "For \\"renamed\\", it did not stop. It gave back " + show(r) + "."); must(stopped instanceof Error, "It stopped with " + show(stopped) + ", which is not an Error.");'),
       ],
       solution: `function todosReducer(todos, action) {
   switch (action.type) {
@@ -432,7 +643,7 @@ console.log(count);`,
 /* ================================================================== */
 
 const reactQuery: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Read a `useQuery` call and say what its query key and its query function do.' },
     { id: 'o2', text: 'Predict when TanStack Query shows data from its cache, fetches it again, or removes it.' },
@@ -450,6 +661,7 @@ const reactQuery: Lesson = {
     { term: 'mutation', plain: 'A change you send to the server, such as adding, editing or deleting a note.' },
     { term: 'invalidate', plain: 'To mark data in the cache as stale on purpose, so it is fetched again.' },
     { term: 'optimistic update', plain: 'Showing a change on screen before the server confirms it, and undoing it if the server says no.' },
+    { term: 'new', plain: '`new QueryClient()` makes a fresh object of a kind that a library or the browser provides.', concept: 'classes' },
   ],
   sections: [
     {
@@ -493,14 +705,58 @@ function Note({ id }) {
       caption: 'The [[query key]] names the data. The [[query function]] fetches it, and must throw when the response is not ok, because `fetch` does not do that by itself.',
     },
     {
+      kind: 'steps',
+      heading: 'The call, piece by piece',
+      steps: [
+        { title: '`useQuery({ ... })`', detail: 'A hook, so it stands at the top of your component. It takes one object with your wishes in it.' },
+        { title: '`queryKey: [\'notes\', id]`', detail: 'The name of this piece of data. For note 42, it is `["notes", 42]`.' },
+        { title: '`queryFn: async () => { ... }`', detail: 'How to fetch it. You do not call this function. TanStack Query calls it when it needs the data.' },
+        { title: '`const { data, isPending, ... } =`', detail: 'The hook gives back one object. Here you take out the parts you need, as you do with props.' },
+      ],
+    },
+    {
       kind: 'text',
       heading: 'What useQuery gives back',
-      body: '- `data`: the data, once it has arrived.\n- `isPending`: true while there is no data yet, such as on the very first load.\n- `isError` and `error`: true, and the error itself, when fetching failed.\n- `isFetching`: true whenever a fetch is running, even a quiet refresh in the background.\n\nYour app sets up one query client once, at the top. It holds the cache that every component shares.',
+      body: '- `data`: the data, once it has arrived.\n- `isPending`: true while there is no data yet, such as on the very first load.\n- `isError` and `error`: true, and the error itself, when fetching failed.\n- `isFetching`: true whenever a fetch is running, even a quiet refresh in the background.\n\nSo there is no useState, no useEffect and no ignore flag in your component. The library keeps the state and deals with late answers.',
+    },
+    {
+      kind: 'code',
+      heading: 'Once per app: the query client',
+      language: 'jsx',
+      code: `import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+const queryClient = new QueryClient();   // holds the cache
+
+root.render(
+  <QueryClientProvider client={queryClient}>
+    <App />
+  </QueryClientProvider>
+);`,
+      caption: 'You write this once, in the file that starts the app. [[new]] makes the client, which holds the cache. The wrapper around App lets every component inside it use that one cache.',
     },
     {
       kind: 'text',
       heading: 'Query keys: a name for each piece of data',
       body: 'A [[query key]] is an array. Put in it every value that the query function uses, just like an effect lists its dependencies. `["notes", 42]` and `["notes", 7]` are two different entries.\n\nKeys are compared by what is inside them, not by which array they are. Two components that both write `["notes", 42]` share one cache entry.\n\nIf both ask at the same moment, only one request goes out. That is [[deduplication]].',
+    },
+    {
+      kind: 'code',
+      heading: 'Same key, different key',
+      language: 'js',
+      code: `const a = ['notes', 42];   // written in one component
+const b = ['notes', 42];   // written in another component
+
+console.log(a === b);      // false: two separate arrays
+
+// So a cache compares the items, one place at a time
+let same = a.length === b.length;
+for (let i = 0; i < a.length; i++) {
+  if (a[i] !== b[i]) {
+    same = false;
+  }
+}
+console.log(same);         // true: the same name, so the same entry`,
+      caption: '`===` only asks whether it is the very same array. The cache looks inside instead. A key such as `["notes", 7]` differs in its second place, so it is another entry.',
     },
     {
       kind: 'sequence',
@@ -527,7 +783,25 @@ function Note({ id }) {
     {
       kind: 'text',
       heading: 'Fresh, stale and removed',
-      body: 'Two settings control how long data lives. Both are in milliseconds.\n\n- **staleTime**: how long data counts as fresh. The default is 0, so data is stale as soon as it arrives. Fresh data is used as it is, with no refresh.\n- **gcTime**: how long data that no component uses stays in the cache. The default is 5 minutes. After that, the entry is removed.\n\nStale data is still shown at once. TanStack Query then fetches it again in the background at three moments. It does so when a component that uses it appears, when you come back to the window, and when the network reconnects.\n\nIn the browser, a failed fetch is tried 3 more times, with a longer wait before each try. Only then does `isError` become true.',
+      body: 'Two settings control how long data lives. Both are in milliseconds.\n\n- **staleTime**: how long data counts as fresh. The default is 0, so data is stale as soon as it arrives. Fresh data is used as it is, with no refresh.\n- **gcTime**: how long data that no component uses stays in the cache. The default is 5 minutes. After that, the entry is removed.\n\nStale data is still shown at once. TanStack Query then fetches it again in the background at three moments:\n\n- when a component that uses it appears;\n- when you come back to the window;\n- when the network returns.',
+    },
+    {
+      kind: 'pipeline',
+      heading: 'The life of one entry',
+      intro: 'Follow the list of notes through a few minutes, with the default settings.',
+      stages: [
+        { name: 'First visit', detail: 'You open the notes page. The cache has no entry for the notes, so you see "Loading…" while the request runs.', view: 'cache:   nothing\nscreen:  Loading…\nrequest: running' },
+        { name: 'The data arrives', detail: 'The notes are stored and shown. staleTime is 0, so they count as stale right away. Nothing else happens for now.', view: 'cache:   3 notes (stale)\nscreen:  3 notes\nrequest: none' },
+        { name: 'You leave the page', detail: 'No component uses the notes now. The entry stays, and the 5 minutes of gcTime begin.', view: 'cache:   3 notes (not in use)\nscreen:  another page' },
+        { name: 'Back after 2 minutes', detail: 'The old notes appear at once. They are stale, so a fresh copy is fetched in the background.', view: 'cache:   3 notes (stale)\nscreen:  3 notes\nrequest: running quietly' },
+        { name: 'Away for 6 minutes', detail: 'You leave again, and nobody uses the notes for more than 5 minutes. The entry is removed.', view: 'cache:   nothing\nscreen:  another page' },
+        { name: 'Back once more', detail: 'The story starts again, with "Loading…".', view: 'cache:   nothing\nscreen:  Loading…\nrequest: running' },
+      ],
+    },
+    {
+      kind: 'text',
+      heading: 'When a fetch fails',
+      body: 'Connections drop for a second all the time. So in the browser, a failed fetch is tried 3 more times, with a longer wait before each try.\n\nOnly when the last try fails does `isError` become true. That is why an error message can take several seconds to appear.',
     },
     {
       kind: 'code',
@@ -603,6 +877,74 @@ function AddNote() {
   activities: [
     {
       kind: 'code',
+      id: 'query-warmup',
+      title: 'Warm-Up: Keys and Answers',
+      brief: 'Three small jobs: repair a query key, work out the age of an entry, and choose what the screen shows.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: the key needs every value that the fetch uses. Put id into the array: `return ["notes", id];`.',
+        'Job 2: now minus the time of the last answer: `return now - entry.updatedAt;`.',
+        'Job 3: two ifs. `if (query.isPending) { return "Loading"; }` comes first, then the same shape for isError.',
+        'The message of an error is in `query.error.message`. After both ifs, `return query.data.title;`.',
+      ],
+      starterCode: `// 1. Repair this one. Every note gets the same key,
+//    so note 7 would show the data of note 42.
+function noteKey(id) {
+  return ["notes"];
+}
+
+// 2. Give back how old the entry is, in milliseconds.
+//    entry.updatedAt is the time when its data arrived.
+function ageOf(entry, now) {
+
+}
+
+// 3. query is what useQuery gives back. Give back the text for the screen:
+//    - isPending is true: "Loading"
+//    - isError is true:   "Error: " and the message of query.error
+//    - otherwise:         the title of query.data
+function screenText(query) {
+
+}
+
+console.log(noteKey(42), noteKey(7));
+console.log(ageOf({ data: "Milk", updatedAt: 1000 }, 4000));
+console.log(screenText({ isPending: true, isError: false }));
+console.log(screenText({ isPending: false, isError: false, data: { title: "Milk" } }));
+`,
+      tests: [
+        reactCheck('t1', 'Every note has its own key', 'gave(noteKey(42), ["notes", 42], "For note 42, it"); gave(noteKey(7), ["notes", 7], "For note 7, it");'),
+        givesBack('t2', 'ageOf({ data: "x", updatedAt: 500 }, 2000)', 1500, 'Data that arrived at 500 is 1500 ms old at time 2000'),
+        reactCheck('t3', 'screenText fits the loading, the error and the success state', 'gave(screenText({ isPending: true, isError: false }), "Loading", "While the first load runs, it"); gave(screenText({ isPending: false, isError: true, error: new Error("No connection") }), "Error: No connection", "After a failed fetch, it"); gave(screenText({ isPending: false, isError: false, data: { title: "Eggs" } }), "Eggs", "With data, it");'),
+      ],
+      solution: `function noteKey(id) {
+  return ["notes", id];
+}
+
+function ageOf(entry, now) {
+  return now - entry.updatedAt;
+}
+
+function screenText(query) {
+  if (query.isPending) {
+    return "Loading";
+  }
+  if (query.isError) {
+    return "Error: " + query.error.message;
+  }
+  return query.data.title;
+}
+
+console.log(noteKey(42), noteKey(7));
+console.log(ageOf({ data: "Milk", updatedAt: 1000 }, 4000));
+console.log(screenText({ isPending: true, isError: false }));
+console.log(screenText({ isPending: false, isError: false, data: { title: "Milk" } }));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'tiny-query-cache',
       title: 'A Tiny Query Cache',
       brief: 'Build two parts of a small model of the TanStack Query cache: `status`, which says whether an entry is fresh, stale or missing, and `invalidate`, which marks entries by key prefix.',
@@ -660,14 +1002,14 @@ console.log(status(cache[1], 1000, 0));   // should print stale
 console.log(invalidate(cache, ['notes'])); // should print 2
 `,
       tests: [
-        { id: 't1', description: 'A missing entry is "missing"', assert: 'status(undefined, 5000, 0) === "missing"' },
-        { id: 't2', description: 'With staleTime 0, data is stale as soon as it arrives', assert: 'status({ key: ["a"], data: 1, updatedAt: 1000, invalidated: false }, 1000, 0) === "stale"' },
-        { id: 't3', description: 'Data younger than staleTime is fresh', assert: 'status({ key: ["a"], data: 1, updatedAt: 1000, invalidated: false }, 31000, 60000) === "fresh"' },
-        { id: 't4', description: 'Data exactly staleTime old is stale', assert: 'status({ key: ["a"], data: 1, updatedAt: 1000, invalidated: false }, 61000, 60000) === "stale"' },
-        { id: 't5', description: 'An invalidated entry is stale, even when it is young', assert: 'status({ key: ["a"], data: 1, updatedAt: 1000, invalidated: true }, 2000, 60000) === "stale"' },
-        { id: 't6', description: 'invalidate with ["notes"] marks every notes entry, and returns how many', assert: '(() => { const c = [{ key: ["notes"], invalidated: false }, { key: ["notes", 1], invalidated: false }, { key: ["notes", 2], invalidated: false }, { key: ["users", 1], invalidated: false }]; const n = invalidate(c, ["notes"]); return n === 3 && c[0].invalidated && c[1].invalidated && c[2].invalidated && !c[3].invalidated; })()' },
-        { id: 't7', description: 'A longer prefix only matches keys that start with all of it', assert: '(() => { const c = [{ key: ["notes"], invalidated: false }, { key: ["notes", 1], invalidated: false }, { key: ["notes", 1, "comments"], invalidated: false }, { key: ["notes", 2], invalidated: false }]; const n = invalidate(c, ["notes", 1]); return n === 2 && !c[0].invalidated && c[1].invalidated && c[2].invalidated && !c[3].invalidated; })()' },
-        { id: 't8', description: 'When nothing matches, invalidate returns 0 and marks nothing', assert: '(() => { const c = [{ key: ["users", 1], invalidated: false }]; return invalidate(c, ["notes"]) === 0 && !c[0].invalidated; })()' },
+        givesBack('t1', 'status(undefined, 5000, 0)', 'missing', 'A missing entry is "missing"'),
+        givesBack('t2', 'status({ key: ["a"], data: 1, updatedAt: 1000, invalidated: false }, 1000, 0)', 'stale', 'With staleTime 0, data is stale as soon as it arrives'),
+        givesBack('t3', 'status({ key: ["a"], data: 1, updatedAt: 1000, invalidated: false }, 31000, 60000)', 'fresh', 'Data younger than staleTime is fresh'),
+        givesBack('t4', 'status({ key: ["a"], data: 1, updatedAt: 1000, invalidated: false }, 61000, 60000)', 'stale', 'Data exactly staleTime old is stale'),
+        givesBack('t5', 'status({ key: ["a"], data: 1, updatedAt: 1000, invalidated: true }, 2000, 60000)', 'stale', 'An invalidated entry is stale, even when it is young'),
+        reactCheck('t6', 'invalidate with ["notes"] marks every notes entry, and returns how many', MARKED + 'marks([["notes"], ["notes", 1], ["notes", 2], ["users", 1]], ["notes"], [["notes"], ["notes", 1], ["notes", 2]]);'),
+        reactCheck('t7', 'A longer prefix only matches keys that start with all of it', MARKED + 'marks([["notes"], ["notes", 1], ["notes", 1, "comments"], ["notes", 2]], ["notes", 1], [["notes", 1], ["notes", 1, "comments"]]);'),
+        reactCheck('t8', 'When nothing matches, invalidate returns 0 and marks nothing', MARKED + 'marks([["users", 1]], ["notes"], []);'),
       ],
       solution: `// Done for you: are two keys the same? Same length, same items, same order.
 function sameKey(a, b) {
@@ -812,8 +1154,11 @@ const [notes, setNotes] = useState(data);`,
 /* react.lazy-loading                                                   */
 /* ================================================================== */
 
+/** For the checks of chunk-loader: a fresh app, and a look at the chunks it asked for. */
+const ASKED = 'const a = { requested: [], ready: {} }; const asked = (want, when) => must(show(a.requested) === show(want), when + ", the requested chunks are " + show(a.requested) + "."); ';
+
 const lazyLoading: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Explain why one big JavaScript file makes the first visit slow, and how code splitting helps.' },
     { id: 'o2', text: 'Load a screen only when it is needed with `lazy`, and show a fallback with `Suspense`.' },
@@ -853,13 +1198,53 @@ const lazyLoading: Lesson = {
       body: 'Before your app reaches the browser, a [[build tool]] turns your modules into files the browser can download. By default, it joins them into one big JavaScript file.\n\nEvery visitor downloads all of it before the app can start. That includes code for screens they may never open, such as settings, reports or an admin area. On a slow phone, a big file means a long, blank wait.',
     },
     {
+      kind: 'code',
+      heading: 'What a visitor downloads at the start',
+      language: 'text',
+      code: `One big file
+  app.js          900 KB    Home, Settings, Reports, charts
+
+After splitting
+  main.js         250 KB    Home, and what every screen needs
+  settings.js      50 KB    only when somebody opens Settings
+  reports.js      600 KB    only when somebody opens Reports`,
+      caption: 'The numbers are only an example. KB means kilobyte, a size for files. A visitor who only looks at Home downloads 250 KB instead of 900 KB.',
+    },
+    {
       kind: 'text',
       heading: 'Cut it into chunks',
       body: '[[code splitting|Code splitting]] cuts the app into smaller files called [[chunk|chunks]]. The first screen comes in the main chunk. Other screens come later, each in its own chunk, the first time someone opens them.\n\nYou mark where to cut with a [[dynamic import]]: `import("./Settings.jsx")`, written like a function call. The build tool puts that module, and code that only it uses, in a separate chunk. The chunk downloads only when that line runs.\n\nA chunk takes time to arrive, so `import()` cannot hand back the module at once. It gives back a [[promise]]: a ticket for the module, which arrives later.',
     },
     {
+      kind: 'steps',
+      heading: 'One line, piece by piece',
+      steps: [
+        { title: '`import("./Settings.jsx")`', detail: 'The dynamic import. When it runs, the download of this module starts.' },
+        { title: '`() => import("./Settings.jsx")`', detail: 'A function around it. Writing it down starts nothing. The download only starts when somebody calls the function.' },
+        { title: '`lazy(...)`', detail: 'You hand that function to React. React calls it when it needs the screen for the first time.' },
+        { title: '`const Settings = ...`', detail: 'What you get back is a component. You use it like any other: `<Settings />`.' },
+      ],
+    },
+    {
       kind: 'code',
-      heading: 'lazy and Suspense',
+      heading: 'One lazy screen',
+      language: 'jsx',
+      code: `import { lazy, Suspense } from 'react';
+
+const Settings = lazy(() => import('./Settings.jsx'));
+
+function App() {
+  return (
+    <Suspense fallback={<p>Loading…</p>}>
+      <Settings />
+    </Suspense>
+  );
+}`,
+      caption: '[[Suspense]] stands around the screen that may not be ready. Until the chunk arrives, the page shows "Loading…". Then Settings takes its place.',
+    },
+    {
+      kind: 'code',
+      heading: 'With a router: one chunk per screen',
       language: 'jsx',
       code: `import { lazy, Suspense } from 'react';
 import Home from './Home.jsx'; // a normal import: Home is in the main chunk
@@ -875,8 +1260,8 @@ function App() {
   return (
     <Routes>
       <Route path="/" element={<Home />} />
-      <Route path="/settings" element={<Suspense fallback={loading}><Settings /></Suspense>} />
-      <Route path="/reports" element={<Suspense fallback={loading}><Reports /></Suspense>} />
+      <Route path="/settings" element={<Suspense key="settings" fallback={loading}><Settings /></Suspense>} />
+      <Route path="/reports" element={<Suspense key="reports" fallback={loading}><Reports /></Suspense>} />
     </Routes>
   );
 }`,
@@ -885,7 +1270,7 @@ function App() {
     {
       kind: 'text',
       heading: 'The rules of lazy',
-      body: '- Call `lazy` once, at the top level of a module, never inside a component.\n- The module must have a default export that is a component: `export default function Settings() { … }`.\n- Somewhere above the lazy component, put a `<Suspense>` with a [[fallback]]. While the chunk downloads, React shows the fallback in its place.\n- One Suspense can cover many lazy screens. React uses the nearest one above the screen that is loading.\n- With a router, wrap each lazy screen in its own Suspense, as above. A Suspense that already shows a screen keeps showing it while the router moves on, so its fallback would never appear.',
+      body: '- Call `lazy` once, at the top level of a module, never inside a component.\n- The module must have a default export that is a component: `export default function Settings() { … }`.\n- Somewhere above the lazy component, put a `<Suspense>` with a [[fallback]]. While the chunk downloads, React shows the fallback in its place.\n- One Suspense can cover many lazy screens. React uses the nearest one above the screen that is loading.\n- With a router, give each lazy screen its own Suspense with its own `key`, as above. Without the keys, React may reuse the first Suspense. Then the old screen stays until the new one is ready, and no fallback appears.',
     },
     {
       kind: 'sequence',
@@ -932,6 +1317,21 @@ const Settings = lazy(loadSettings);
 // Start the download when the pointer moves over the link.
 <Link to="/settings" onMouseEnter={loadSettings}>Settings</Link>`,
       caption: '`onMouseEnter` names a function for the browser to call when the pointer moves over the element.',
+    },
+    {
+      kind: 'code',
+      heading: 'For the exercise: ask once, keep what arrives',
+      language: 'js',
+      code: `const requested = ["settings"];          // names we already asked for
+console.log(requested.includes("settings"));  // true: it is in the list
+console.log(requested.includes("reports"));   // false
+
+const ready = {};                        // nothing has arrived yet
+const name = "settings";
+console.log(ready[name]);                // undefined
+ready[name] = "<settings screen>";       // the chunk arrives
+console.log(ready[name] !== undefined);  // true: now it is there`,
+      caption: '`includes` asks whether an array contains a value. Square brackets look up a property whose name is in a variable. With these two you can model what lazy does.',
     },
     {
       kind: 'text',
@@ -992,6 +1392,93 @@ const Settings = lazy(loadSettings);
     },
     {
       kind: 'code',
+      id: 'chunk-warmup',
+      title: 'Warm-Up: Is It There Yet?',
+      brief: 'Four small jobs about chunks: count what a visitor downloads, and keep track of what was asked for and what has arrived.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: only the main chunk and the chunk of that screen are needed: `return sizes.main + sizes[screen];`.',
+        'Job 2: `return requested.includes(name);`.',
+        'Job 3: a name that is not in ready gives undefined. So `return ready[name] !== undefined;`.',
+        'Job 4: put an if around the push: `if (!requested.includes(name)) { ... }`. The ! means not.',
+      ],
+      starterCode: `// The size of each chunk, in kilobytes.
+const sizes = { main: 250, settings: 50, reports: 600 };
+
+// 1. A visitor starts the app and opens one screen, such as "settings".
+//    Give back how much they download: the main chunk and that one chunk.
+function downloadFor(screen) {
+
+}
+
+// 2. requested is an array of names. Give back true
+//    when somebody already asked for the chunk called name.
+function wasAsked(requested, name) {
+
+}
+
+// 3. ready is an object with the chunks that have arrived.
+//    Give back true when the chunk called name is there.
+function hasArrived(ready, name) {
+
+}
+
+// 4. Repair this one. It should add the name only once,
+//    but every call adds it again.
+function ask(requested, name) {
+  requested.push(name);
+}
+
+console.log(downloadFor("settings"));
+console.log(wasAsked(["settings"], "settings"), wasAsked(["settings"], "reports"));
+console.log(hasArrived({ settings: "<settings screen>" }, "settings"));
+
+const requested = [];
+ask(requested, "reports");
+ask(requested, "reports");
+console.log(requested);
+`,
+      tests: [
+        reactCheck('t1', 'downloadFor adds the main chunk and the chunk of the screen', 'gave(downloadFor("settings"), 300, "For settings, it"); gave(downloadFor("reports"), 850, "For reports, it");'),
+        reactCheck('t2', 'wasAsked finds a name in the list', 'gave(wasAsked(["help", "settings"], "settings"), true, "For a name in the list, it"); gave(wasAsked(["help"], "settings"), false, "For a name that is not in the list, it");'),
+        reactCheck('t3', 'hasArrived is true only for a chunk that is there', 'gave(hasArrived({ help: "<help screen>" }, "help"), true, "For a chunk that has arrived, it"); gave(hasArrived({ help: "<help screen>" }, "reports"), false, "For a chunk that has not arrived, it");'),
+        reactCheck('t4', 'ask adds each name only once', 'const list = []; ask(list, "help"); ask(list, "help"); ask(list, "reports"); must(show(list) === show(["help", "reports"]), "After asking for help, help and reports, the list is " + show(list) + ".");'),
+      ],
+      solution: `// The size of each chunk, in kilobytes.
+const sizes = { main: 250, settings: 50, reports: 600 };
+
+function downloadFor(screen) {
+  return sizes.main + sizes[screen];
+}
+
+function wasAsked(requested, name) {
+  return requested.includes(name);
+}
+
+function hasArrived(ready, name) {
+  return ready[name] !== undefined;
+}
+
+function ask(requested, name) {
+  if (!requested.includes(name)) {
+    requested.push(name);
+  }
+}
+
+console.log(downloadFor("settings"));
+console.log(wasAsked(["settings"], "settings"), wasAsked(["settings"], "reports"));
+console.log(hasArrived({ settings: "<settings screen>" }, "settings"));
+
+const requested = [];
+ask(requested, "reports");
+ask(requested, "reports");
+console.log(requested);
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'chunk-loader',
       title: 'Ask Only Once',
       brief: 'Model what `lazy` does with a plain object: show "Loading..." until a chunk arrives, and never ask for the same chunk twice.',
@@ -1034,14 +1521,14 @@ console.log(open(app, 'settings')); // <settings screen>
 console.log(app.requested);         // [ "settings" ]
 `,
       tests: [
-        { id: 't1', description: 'Opening a screen whose chunk has not arrived shows "Loading..."', assert: 'open({ requested: [], ready: {} }, "settings") === "Loading..."' },
-        { id: 't2', description: 'Opening it asks for its chunk', assert: '(() => { const a = { requested: [], ready: {} }; open(a, "settings"); return a.requested.length === 1 && a.requested[0] === "settings"; })()' },
-        { id: 't3', description: 'Opening it twice before it arrives still asks only once', assert: '(() => { const a = { requested: [], ready: {} }; open(a, "settings"); open(a, "settings"); return a.requested.length === 1; })()' },
-        { id: 't4', description: 'Once the chunk has arrived, open shows the screen', assert: '(() => { const a = { requested: [], ready: {} }; open(a, "settings"); arrive(a, "settings"); return open(a, "settings") === "<settings screen>"; })()' },
-        { id: 't5', description: 'Opening a screen that has arrived asks for nothing new', assert: '(() => { const a = { requested: [], ready: {} }; open(a, "settings"); arrive(a, "settings"); open(a, "settings"); open(a, "settings"); return a.requested.length === 1; })()' },
-        { id: 't6', description: 'preload asks for the chunk, and a later open does not ask again', assert: '(() => { const a = { requested: [], ready: {} }; preload(a, "reports"); const shown = open(a, "reports"); return shown === "Loading..." && a.requested.length === 1 && a.requested[0] === "reports"; })()' },
-        { id: 't7', description: 'preload asks for nothing when the chunk has already arrived', assert: '(() => { const a = { requested: [], ready: { help: "<help screen>" } }; preload(a, "help"); return a.requested.length === 0; })()' },
-        { id: 't8', description: 'Different screens each get their own request', assert: '(() => { const a = { requested: [], ready: {} }; open(a, "settings"); open(a, "reports"); return a.requested.length === 2 && a.requested[0] === "settings" && a.requested[1] === "reports"; })()' },
+        givesBack('t1', 'open({ requested: [], ready: {} }, "settings")', 'Loading...', 'Opening a screen whose chunk has not arrived shows "Loading..."'),
+        reactCheck('t2', 'Opening it asks for its chunk', ASKED + 'open(a, "settings"); asked(["settings"], "After opening settings once");'),
+        reactCheck('t3', 'Opening it twice before it arrives still asks only once', ASKED + 'open(a, "settings"); open(a, "settings"); asked(["settings"], "After opening settings twice");'),
+        reactCheck('t4', 'Once the chunk has arrived, open shows the screen', ASKED + 'open(a, "settings"); arrive(a, "settings"); gave(open(a, "settings"), "<settings screen>", "After the chunk arrived, it");'),
+        reactCheck('t5', 'Opening a screen that has arrived asks for nothing new', ASKED + 'open(a, "settings"); arrive(a, "settings"); open(a, "settings"); open(a, "settings"); asked(["settings"], "After one download and two more visits");'),
+        reactCheck('t6', 'preload asks for the chunk, and a later open does not ask again', ASKED + 'preload(a, "reports"); asked(["reports"], "After preload"); gave(open(a, "reports"), "Loading...", "After preload, open"); asked(["reports"], "After preload and open");'),
+        reactCheck('t7', 'preload asks for nothing when the chunk has already arrived', ASKED + 'a.ready.help = "<help screen>"; preload(a, "help"); asked([], "After preloading a chunk that is already there");'),
+        reactCheck('t8', 'Different screens each get their own request', ASKED + 'open(a, "settings"); open(a, "reports"); asked(["settings", "reports"], "After opening settings and reports");'),
       ],
       solution: `// Done for you: the browser calls this when a chunk has arrived.
 function arrive(app, name) {
@@ -1177,7 +1664,7 @@ const Settings = lazy(() => import('./Settings.jsx'));`,
 /* ================================================================== */
 
 const reactPerformance: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Use the React DevTools Profiler to find which components render, and how long they take, before changing any code.' },
     { id: 'o2', text: 'Predict when `memo` skips a render, using a shallow comparison with `Object.is`.' },
@@ -1220,6 +1707,40 @@ const reactPerformance: Lesson = {
       body: 'Remember from the rendering lesson: when a component\'s state changes, React renders it again. By default, it also renders every component inside it, even when their props did not change.\n\nUsually that is fine. It becomes a problem when a child is slow to render, or when there are thousands of children.',
     },
     {
+      kind: 'trace',
+      heading: 'A function that remembers its last answer',
+      intro: 'Plain JavaScript, no React. `remember` wraps a slow function in a new one. The new one first asks: is this the same question as last time?',
+      code: `function remember(work) {
+  let lastInput = null;
+  let lastAnswer = null;
+  return (input) => {
+    if (input === lastInput) {
+      return lastAnswer;
+    }
+    lastInput = input;
+    lastAnswer = work(input);
+    return lastAnswer;
+  };
+}
+const double = remember((n) => {
+  console.log("working on", n);
+  return n * 2;
+});
+console.log(double(4));
+console.log(double(4));
+console.log(double(5));`,
+      steps: [
+        { line: 13, say: 'Wrap a small function. remember gives back a new function, which we call double.', vars: { lastInput: 'null', lastAnswer: 'null' } },
+        { line: 17, say: 'The first question: 4.', vars: { lastInput: 'null', lastAnswer: 'null' } },
+        { line: 9, say: 'It is not the same as last time, so the real work is done. The answer is kept.', vars: { lastInput: '4', lastAnswer: '8' }, out: 'working on 4' },
+        { line: 17, say: 'The answer is 8.', vars: { lastInput: '4', lastAnswer: '8' }, out: '8' },
+        { line: 6, say: 'The same question again. The kept answer comes back, and nobody works.', vars: { lastInput: '4', lastAnswer: '8' } },
+        { line: 18, say: '8 again, without "working on 4".', vars: { lastInput: '4', lastAnswer: '8' }, out: '8' },
+        { line: 9, say: 'A new question: 5. Now the work is done again, and the old answer is replaced.', vars: { lastInput: '5', lastAnswer: '10' }, out: 'working on 5' },
+        { line: 19, say: 'Only the last answer is kept. React\'s tools for skipping work follow the same idea.', vars: { lastInput: '5', lastAnswer: '10' }, out: '10' },
+      ],
+    },
+    {
       kind: 'code',
       heading: 'Skipping a child with memo',
       language: 'jsx',
@@ -1257,6 +1778,48 @@ console.log(Object.is(before2.style, after2.style));`,
         { line: 7, say: 'The next render uses the very same `gray` object.', vars: { gray: '{ color: "gray" }', before2: '{ title: "Milk", style: gray }', after2: '{ title: "Milk", style: gray }' } },
         { line: 8, say: 'The very same object, so true. Now every prop matches, and memo can skip the row.', vars: { gray: '{ color: "gray" }', before2: '{ title: "Milk", style: gray }', after2: '{ title: "Milk", style: gray }' }, out: 'true' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'Going through every prop of an object',
+      language: 'js',
+      code: `const before = { title: "Milk", done: false };
+const after = { title: "Milk", done: true };
+
+const names = Object.keys(before);   // the names of all properties
+console.log(names);                  // [ "title", "done" ]
+
+for (const name of names) {
+  // before[name] reads the property whose name is in the variable
+  console.log(name, Object.is(before[name], after[name]));
+}
+// title true
+// done false`,
+      caption: 'This is the heart of a [[shallow comparison]]. One false is enough: the props have changed. Both objects must also have the same number of names, or a new prop would go unnoticed.',
+    },
+    {
+      kind: 'text',
+      heading: 'How is that different from ===?',
+      body: 'For nearly everything, `Object.is(a, b)` and `a === b` give the same answer. One difference matters for your exercise.\n\nThe value `NaN` means "not a number". You get it from sums that make no sense, such as `Number("tea")`. Oddly, `NaN === NaN` is false. `Object.is(NaN, NaN)` is true, so memo sees no change there.',
+    },
+    {
+      kind: 'code',
+      heading: 'The same style object every time',
+      language: 'jsx',
+      code: `// Defeats memo: a new object on every render of NoteList
+function NoteList({ notes }) {
+  return notes.map((n) => (
+    <NoteRow key={n.id} note={n} style={{ color: "gray" }} />
+  ));
+}
+
+// Works: one object, made once, outside the component
+const gray = { color: "gray" };
+
+function NoteList2({ notes }) {
+  return notes.map((n) => <NoteRow key={n.id} note={n} style={gray} />);
+}`,
+      caption: 'This is the simplest repair, and it needs no hook. It works for every value that never changes.',
     },
     {
       kind: 'text',
@@ -1297,6 +1860,37 @@ console.log(Object.is(before2.style, after2.style));`,
       ],
     },
     {
+      kind: 'code',
+      heading: 'Move state down',
+      language: 'jsx',
+      code: `// Before: every key press renders Page, and SlowChart with it
+function Page() {
+  const [text, setText] = useState("");
+  return (
+    <div>
+      <input value={text} onChange={(e) => setText(e.target.value)} />
+      <SlowChart />
+    </div>
+  );
+}
+
+// After: the text lives in SearchBox, so only SearchBox renders
+function SearchBox() {
+  const [text, setText] = useState("");
+  return <input value={text} onChange={(e) => setText(e.target.value)} />;
+}
+
+function Page2() {
+  return (
+    <div>
+      <SearchBox />
+      <SlowChart />
+    </div>
+  );
+}`,
+      caption: 'No memo, no extra hooks. The state just moved to the only component that uses it. This works as long as nothing else on the page needs the text.',
+    },
+    {
       kind: 'text',
       heading: 'Very long lists',
       body: 'Drawing every row of a long list is slow, even when each row is quick. [[virtualisation|List virtualisation]] draws only the rows you can see, plus a few more. As you scroll, it swaps rows in and out. Libraries such as react-window and TanStack Virtual do this for you.',
@@ -1334,6 +1928,76 @@ console.log(Object.is(before2.style, after2.style));`,
     'Some teams turn on React Compiler, and then delete most of their hand-written useMemo and useCallback calls.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'memo-warmup',
+      title: 'Warm-Up: Same or Different?',
+      brief: 'Four small jobs about comparing values. They are the parts of the memo that you build in the next exercise.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return Object.is(a, b);`.',
+        'Job 2: `return Object.keys(props).length;`.',
+        'Job 3: square brackets read a property whose name is in a variable: `return Object.is(before[name], after[name]);`.',
+        'Job 4: move the object out. Write `const gray = { color: "gray" };` above the function, and use `style: gray` inside.',
+      ],
+      starterCode: `// 1. Compare two values the way React does, with Object.is.
+function same(a, b) {
+
+}
+
+// 2. Give back how many props there are: { title: "Milk", done: true } has 2.
+function countProps(props) {
+
+}
+
+// 3. name is the name of one prop, such as "title".
+//    Give back true when this prop is the same in both objects.
+function sameProp(before, after, name) {
+
+}
+
+// 4. Repair this one. It makes a new style object on every call,
+//    so memo would never skip. Make the object once, outside the function.
+function rowProps(title) {
+  return { title: title, style: { color: "gray" } };
+}
+
+console.log(same("Milk", "Milk"), same({}, {}));
+console.log(countProps({ title: "Milk", done: true }));
+console.log(sameProp({ title: "Milk" }, { title: "Eggs" }, "title"));
+console.log(rowProps("Milk").style === rowProps("Milk").style);
+`,
+      tests: [
+        reactCheck('t1', 'same is true for equal texts, and false for two separate objects', 'gave(same("Milk", "Milk"), true, "For two equal texts, it"); gave(same({ a: 1 }, { a: 1 }), false, "For two separate objects, it");'),
+        givesBack('t2', 'countProps({ id: 1, title: "Milk", done: true })', 3, 'countProps counts three props'),
+        reactCheck('t3', 'sameProp compares one prop of both objects', 'const before = { title: "Milk", done: false }; const after = { title: "Milk", done: true }; gave(sameProp(before, after, "title"), true, "For the same title, it"); gave(sameProp(before, after, "done"), false, "For done, which changed, it");'),
+        reactCheck('t4', 'Two calls of rowProps give the very same style object', 'const one = rowProps("Milk"); const two = rowProps("Eggs"); must(one !== undefined && two !== undefined, "rowProps gave back undefined."); must(one.title === "Milk" && two.title === "Eggs", "The titles are " + show(one.title) + " and " + show(two.title) + "."); must(show(one.style) === show({ color: "gray" }), "The style is " + show(one.style) + "."); must(one.style === two.style, "The two calls gave two separate style objects.");'),
+      ],
+      solution: `function same(a, b) {
+  return Object.is(a, b);
+}
+
+function countProps(props) {
+  return Object.keys(props).length;
+}
+
+function sameProp(before, after, name) {
+  return Object.is(before[name], after[name]);
+}
+
+const gray = { color: "gray" };
+function rowProps(title) {
+  return { title: title, style: gray };
+}
+
+console.log(same("Milk", "Milk"), same({}, {}));
+console.log(countProps({ title: "Milk", done: true }));
+console.log(sameProp({ title: "Milk" }, { title: "Eggs" }, "title"));
+console.log(rowProps("Milk").style === rowProps("Milk").style);
+`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'code',
       id: 'memo-model',
@@ -1378,17 +2042,17 @@ console.log(Row({ title: 'Milk' }));
 console.log('calls:', calls); // should print calls: 1
 `,
       tests: [
-        { id: 't1', description: 'shallowEqual: the same keys and values give true', assert: 'shallowEqual({ a: 1, b: "x" }, { a: 1, b: "x" }) === true' },
-        { id: 't2', description: 'shallowEqual: a different value gives false', assert: 'shallowEqual({ a: 1 }, { a: 2 }) === false' },
-        { id: 't3', description: 'shallowEqual: a different number of keys gives false', assert: 'shallowEqual({ a: 1 }, { a: 1, b: 2 }) === false && shallowEqual({ a: 1, b: 2 }, { a: 1 }) === false' },
-        { id: 't4', description: 'shallowEqual: two separate objects inside, even equal-looking ones, give false', assert: 'shallowEqual({ s: { c: 1 } }, { s: { c: 1 } }) === false' },
-        { id: 't5', description: 'shallowEqual: the very same object inside gives true', assert: '(() => { const s = { c: 1 }; return shallowEqual({ s: s }, { s: s }) === true; })()' },
-        { id: 't6', description: 'shallowEqual uses Object.is, like React: NaN matches NaN', assert: 'shallowEqual({ n: NaN }, { n: NaN }) === true' },
-        { id: 't7', description: 'memo calls the component only once for the same props twice', assert: '(() => { let n = 0; const C = memo((p) => { n++; return p.title; }); C({ title: "A" }); C({ title: "A" }); return n === 1; })()' },
-        { id: 't8', description: 'When memo skips, it gives back the remembered result', assert: '(() => { const C = memo((p) => "hi " + p.name); const r1 = C({ name: "Ada" }); const r2 = C({ name: "Ada" }); return r1 === "hi Ada" && r2 === "hi Ada"; })()' },
-        { id: 't9', description: 'memo calls the component again when a prop changes', assert: '(() => { let n = 0; const C = memo((p) => { n++; return "hi " + p.name; }); C({ name: "Ada" }); const r = C({ name: "Bo" }); return n === 2 && r === "hi Bo"; })()' },
-        { id: 't10', description: 'A new object prop on every call makes memo call the component every time', assert: '(() => { let n = 0; const C = memo((p) => { n++; return "x"; }); C({ style: { c: 1 } }); C({ style: { c: 1 } }); C({ style: { c: 1 } }); return n === 3; })()' },
-        { id: 't11', description: 'Each memo component remembers its own props', assert: '(() => { let n = 0; const A = memo((p) => { n++; return p.v; }); const B = memo((p) => { n++; return p.v; }); A({ v: 1 }); B({ v: 1 }); A({ v: 1 }); B({ v: 1 }); return n === 2; })()' },
+        givesBack('t1', 'shallowEqual({ a: 1, b: "x" }, { a: 1, b: "x" })', true, 'shallowEqual: the same keys and values give true'),
+        givesBack('t2', 'shallowEqual({ a: 1 }, { a: 2 })', false, 'shallowEqual: a different value gives false'),
+        reactCheck('t3', 'shallowEqual: a different number of keys gives false', 'gave(shallowEqual({ a: 1 }, { a: 1, b: 2 }), false, "When the second object has one key more, it"); gave(shallowEqual({ a: 1, b: 2 }, { a: 1 }), false, "When the first object has one key more, it");'),
+        givesBack('t4', 'shallowEqual({ s: { c: 1 } }, { s: { c: 1 } })', false, 'shallowEqual: two separate objects inside, even equal-looking ones, give false'),
+        reactCheck('t5', 'shallowEqual: the very same object inside gives true', 'const s = { c: 1 }; gave(shallowEqual({ s: s }, { s: s }), true);'),
+        reactCheck('t6', 'shallowEqual uses Object.is, like React: NaN matches NaN', 'gave(shallowEqual({ n: NaN }, { n: NaN }), true, "For NaN and NaN, it");'),
+        reactCheck('t7', 'memo calls the component only once for the same props twice', 'let n = 0; const C = memo((p) => { n++; return p.title; }); C({ title: "A" }); C({ title: "A" }); must(n === 1, "For the same props twice, the component was called " + n + " times.");'),
+        reactCheck('t8', 'When memo skips, it gives back the remembered result', 'const C = memo((p) => "hi " + p.name); gave(C({ name: "Ada" }), "hi Ada", "The first call"); gave(C({ name: "Ada" }), "hi Ada", "The second call");'),
+        reactCheck('t9', 'memo calls the component again when a prop changes', 'let n = 0; const C = memo((p) => { n++; return "hi " + p.name; }); C({ name: "Ada" }); gave(C({ name: "Bo" }), "hi Bo", "After the name changed to Bo, it"); must(n === 2, "For two different names, the component was called " + n + " times.");'),
+        reactCheck('t10', 'A new object prop on every call makes memo call the component every time', 'let n = 0; const C = memo((p) => { n++; return "x"; }); C({ style: { c: 1 } }); C({ style: { c: 1 } }); C({ style: { c: 1 } }); must(n === 3, "For three calls with three separate style objects, the component was called " + n + " times.");'),
+        reactCheck('t11', 'Each memo component remembers its own props', 'let n = 0; const A = memo((p) => { n++; return p.v; }); const B = memo((p) => { n++; return p.v; }); A({ v: 1 }); B({ v: 1 }); A({ v: 1 }); B({ v: 1 }); must(n === 2, "Two components got the same props twice each. They ran " + n + " times together, not 2. Do they share their memory?");'),
       ],
       solution: `function shallowEqual(a, b) {
   const keysA = Object.keys(a);
@@ -1518,8 +2182,11 @@ console.log(Object.is(a, b), Object.is(a.size, b.size));`,
 /* react.architecture                                                   */
 /* ================================================================== */
 
+/** For the checks of pull-out-logic: the ids of the visible notes, in order. */
+const IDS = 'const ids = (notes, query, showDone, want, when) => { const r = visibleNotes(notes, { query: query, showDone: showDone }); must(Array.isArray(r), "It gave back " + show(r) + ", not an array."); const got = r.map((n) => n.id); must(show(got) === show(want), when + ", the ids should be " + show(want) + ". They are " + show(got) + "."); }; ';
+
 const architecture: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 60,
   objectives: [
     { id: 'o1', text: 'Organise a React app into feature folders and a small shared ui folder.' },
     { id: 'o2', text: 'Separate presentational components from logic in custom hooks and plain functions.' },
@@ -1588,6 +2255,24 @@ const architecture: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'Before: one component does it all',
+      language: 'jsx',
+      code: `function NotesPage({ notes }) {
+  const [query, setQuery] = useState('');
+
+  const visible = notes.filter((n) => n.title.includes(query)); // a rule
+
+  return (                                                      // display
+    <div>
+      <input value={query} onChange={(e) => setQuery(e.target.value)} />
+      <ul>{visible.map((n) => <li key={n.id}>{n.title}</li>)}</ul>
+    </div>
+  );
+}`,
+      caption: 'This is fine while it is so small. But imagine ten rules and ten parts of display in here. To check one rule, you would have to open the page and type. So now we take it apart.',
+    },
+    {
+      kind: 'code',
       heading: 'Logic and display, split apart',
       language: 'jsx',
       code: `// Plain function: no React. Easy to check by calling it.
@@ -1620,6 +2305,32 @@ function NotesPage({ notes }) {
       caption: 'Each piece has one job. You can check `filterNotes` with a few lists, reuse `useNoteSearch` on another screen, and draw NoteList with any notes.',
     },
     {
+      kind: 'code',
+      heading: 'Three tools for plain functions',
+      language: 'js',
+      code: `// 1. Ignore capital letters: make both texts small first
+console.log("Buy MILK".toLowerCase());                    // buy milk
+console.log("Buy MILK".toLowerCase().includes("milk"));   // true
+
+// 2. Sort numbers, the biggest first. slice() makes a copy to sort.
+const times = [100, 300, 200];
+const newestFirst = times.slice().sort((a, b) => b - a);
+console.log(newestFirst);   // [ 300, 200, 100 ]
+console.log(times);         // [ 100, 300, 200 ]: unchanged
+
+// 3. The same with objects: compare one property of each
+const notes = [{ id: 1, time: 100 }, { id: 2, time: 300 }];
+const sorted = notes.slice().sort((a, b) => b.time - a.time);
+console.log(sorted[0].id);  // 2`,
+      caption: '`sort` takes two items at a time, a and b, and asks your function which comes first. Above zero means: b comes first. So `b - a` puts the bigger one in front.',
+    },
+    {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'sort changes the array itself',
+      body: '`sort` does not give you a new array. It puts the old one in a new order. When that array belongs to your props or your state, you have just changed it behind the back of React.\n\nSo copy first: `notes.slice().sort(...)`. The results of `filter` and `map` are new arrays already, so you may sort those.',
+    },
+    {
       kind: 'steps',
       heading: 'One home for each kind of data',
       steps: [
@@ -1643,9 +2354,14 @@ function NotesPage({ notes }) {
 <Card title="Notes" showIcon iconLeft big danger />
 
 // Easier: the caller passes the pieces in.
-<Card title={<Title icon={<NotesIcon />}>Notes</Title>}>
+<Card title={<h2><NotesIcon /> Notes</h2>}>
   <NoteList notes={notes} />
-</Card>`,
+</Card>
+
+// Card only puts them in their places.
+function Card({ title, children }) {
+  return <section>{title}<div>{children}</div></section>;
+}`,
       caption: 'The second Card does not need to know about icons at all. It places whatever title and content it is given.',
     },
     {
@@ -1724,6 +2440,73 @@ function NotesPage({ notes }) {
     },
     {
       kind: 'code',
+      id: 'rules-warmup',
+      title: 'Warm-Up: Small Plain Functions',
+      brief: 'Three rules from an app, each in its own plain function. You need no screen to check them.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: make both texts small: `return title.toLowerCase().includes(query.toLowerCase());`.',
+        'Job 2: only the copy is missing. Put `.slice()` between `times` and `.sort(...)`.',
+        'Job 3: start with `let total = 0;`. In a loop over items, add `item.price`. Return the total after the loop.',
+      ],
+      starterCode: `// 1. Give back true when the title contains the query.
+//    Capital letters do not matter: "MILK" is found in "Buy milk".
+function matches(title, query) {
+
+}
+
+// 2. Repair this one. The order is right, the newest time first.
+//    But it also changes the array that it was given.
+function newestFirst(times) {
+  return times.sort((a, b) => b - a);
+}
+
+// 3. A derived value: add up the prices of all items.
+//    Each item looks like { name: "Tea", price: 3 }.
+function basketTotal(items) {
+
+}
+
+console.log(matches("Buy milk", "MILK"));
+
+const times = [100, 300, 200];
+console.log(newestFirst(times), "from", times);
+
+console.log(basketTotal([{ name: "Tea", price: 3 }, { name: "Jam", price: 4 }]));
+`,
+      tests: [
+        reactCheck('t1', 'matches ignores capital letters', 'gave(matches("Buy milk", "MILK"), true, "For \\"Buy milk\\" and \\"MILK\\", it"); gave(matches("Call Ada", "ada"), true, "For \\"Call Ada\\" and \\"ada\\", it"); gave(matches("Call Ada", "milk"), false, "For \\"Call Ada\\" and \\"milk\\", it");'),
+        reactCheck('t2', 'newestFirst sorts a copy, and leaves the old array as it was', 'const old = [5, 9, 7]; gave(newestFirst(old), [9, 7, 5]); must(show(old) === show([5, 9, 7]), "The old array was changed: it is now " + show(old) + ".");'),
+        reactCheck('t3', 'basketTotal adds up all prices', 'gave(basketTotal([{ name: "Tea", price: 3 }, { name: "Jam", price: 4 }]), 7, "For prices 3 and 4, it"); gave(basketTotal([]), 0, "For an empty basket, it");'),
+      ],
+      solution: `function matches(title, query) {
+  return title.toLowerCase().includes(query.toLowerCase());
+}
+
+function newestFirst(times) {
+  return times.slice().sort((a, b) => b - a);
+}
+
+function basketTotal(items) {
+  let total = 0;
+  for (const item of items) {
+    total = total + item.price;
+  }
+  return total;
+}
+
+console.log(matches("Buy milk", "MILK"));
+
+const times = [100, 300, 200];
+console.log(newestFirst(times), "from", times);
+
+console.log(basketTotal([{ name: "Tea", price: 3 }, { name: "Jam", price: 4 }]));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'pull-out-logic',
       title: 'Pull Out the Rules',
       brief: 'A notes screen mixes its rules with its drawing. Pull the rules out into one plain function, `visibleNotes(notes, options)`, that you can check just by calling it.',
@@ -1757,13 +2540,13 @@ const shown = visibleNotes(notes, { query: 'milk', showDone: false });
 console.log(shown.map((n) => n.id)); // should print [ 3, 1 ]
 `,
       tests: [
-        { id: 't1', description: 'Keeps only the notes whose title includes the query', assert: 'JSON.stringify(visibleNotes([{ id: 1, title: "Buy milk", done: false, updatedAt: 1 }, { id: 2, title: "Call Ada", done: false, updatedAt: 2 }], { query: "call", showDone: true }).map((n) => n.id)) === "[2]"' },
-        { id: 't2', description: 'Ignores upper and lower case', assert: 'JSON.stringify(visibleNotes([{ id: 1, title: "Buy milk", done: false, updatedAt: 1 }, { id: 3, title: "Milk the goat", done: false, updatedAt: 2 }], { query: "MILK", showDone: true }).map((n) => n.id)) === "[3,1]"' },
-        { id: 't3', description: 'Hides done notes when showDone is false', assert: 'JSON.stringify(visibleNotes([{ id: 1, title: "A", done: true, updatedAt: 1 }, { id: 2, title: "B", done: false, updatedAt: 2 }], { query: "", showDone: false }).map((n) => n.id)) === "[2]"' },
-        { id: 't4', description: 'Shows done notes when showDone is true', assert: 'visibleNotes([{ id: 1, title: "A", done: true, updatedAt: 1 }, { id: 2, title: "B", done: false, updatedAt: 2 }], { query: "", showDone: true }).length === 2' },
-        { id: 't5', description: 'Sorts the result newest first', assert: 'JSON.stringify(visibleNotes([{ id: 1, title: "a", done: false, updatedAt: 5 }, { id: 2, title: "b", done: false, updatedAt: 9 }, { id: 3, title: "c", done: false, updatedAt: 7 }], { query: "", showDone: true }).map((n) => n.id)) === "[2,3,1]"' },
-        { id: 't6', description: 'An empty query keeps every note', assert: 'visibleNotes([{ id: 1, title: "a", done: false, updatedAt: 1 }, { id: 2, title: "b", done: false, updatedAt: 2 }], { query: "", showDone: false }).length === 2' },
-        { id: 't7', description: 'Never changes the notes array it was given', assert: '(() => { const list = Object.freeze([Object.freeze({ id: 1, title: "a", done: false, updatedAt: 1 }), Object.freeze({ id: 2, title: "b", done: false, updatedAt: 2 })]); const r = visibleNotes(list, { query: "", showDone: true }); return r !== list && list[0].id === 1 && r[0].id === 2; })()' },
+        reactCheck('t1', 'Keeps only the notes whose title includes the query', IDS + 'ids([{ id: 1, title: "Buy milk", done: false, updatedAt: 1 }, { id: 2, title: "Call Ada", done: false, updatedAt: 2 }], "call", true, [2], "Of \\"Buy milk\\" and \\"Call Ada\\", with the query \\"call\\"");'),
+        reactCheck('t2', 'Ignores upper and lower case', IDS + 'ids([{ id: 1, title: "Buy milk", done: false, updatedAt: 1 }, { id: 3, title: "Milk the goat", done: false, updatedAt: 2 }], "MILK", true, [3, 1], "Of \\"Buy milk\\" and \\"Milk the goat\\", with the query \\"MILK\\"");'),
+        reactCheck('t3', 'Hides done notes when showDone is false', IDS + 'ids([{ id: 1, title: "A", done: true, updatedAt: 1 }, { id: 2, title: "B", done: false, updatedAt: 2 }], "", false, [2], "When note 1 is done and showDone is false");'),
+        reactCheck('t4', 'Shows done notes when showDone is true', IDS + 'ids([{ id: 1, title: "A", done: true, updatedAt: 1 }, { id: 2, title: "B", done: false, updatedAt: 2 }], "", true, [2, 1], "When note 1 is done and showDone is true");'),
+        reactCheck('t5', 'Sorts the result newest first', IDS + 'ids([{ id: 1, title: "a", done: false, updatedAt: 5 }, { id: 2, title: "b", done: false, updatedAt: 9 }, { id: 3, title: "c", done: false, updatedAt: 7 }], "", true, [2, 3, 1], "For the times 5, 9 and 7");'),
+        reactCheck('t6', 'An empty query keeps every note', IDS + 'ids([{ id: 1, title: "a", done: false, updatedAt: 1 }, { id: 2, title: "b", done: false, updatedAt: 2 }], "", false, [2, 1], "For an empty query and two open notes");'),
+        reactCheck('t7', 'Never changes the notes array it was given', 'const list = [{ id: 1, title: "a", done: false, updatedAt: 1 }, { id: 2, title: "b", done: false, updatedAt: 2 }]; const r = visibleNotes(list, { query: "", showDone: true }); must(r !== undefined, "It gave back undefined. Is there a return?"); must(list.length === 2 && list[0].id === 1, "The array it was given is now in another order."); must(r !== list, "It gave back the same array, not a new one.");'),
       ],
       solution: `function visibleNotes(notes, options) {
   const query = options.query.toLowerCase();

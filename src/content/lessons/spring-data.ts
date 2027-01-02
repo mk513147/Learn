@@ -1,4 +1,5 @@
 import type { JavaFile, Lesson } from '../types';
+import { found, printsLine } from './java-kit';
 import { application, checkDatabase, LOCAL_DATABASE_SETTINGS, localDatabase, mainDir, pom, testDir } from './spring-kit';
 
 /**
@@ -10,6 +11,14 @@ import { application, checkDatabase, LOCAL_DATABASE_SETTINGS, localDatabase, mai
 
 const main = mainDir('library');
 const tests = testDir('library');
+
+/** For the check classes: says which request got the wrong status code, or stopped with an exception. */
+const expectHelper = `
+    private static void expect(String what, int status, MvcTestResult answer) {
+        if (answer.getUnresolvedException() != null) throw new AssertionError(what + " stopped with an exception: " + answer.getUnresolvedException().getMessage());
+        assertThat(answer.getResponse().getStatus()).as("The status code of " + what).isEqualTo(status);
+    }
+`;
 
 /** Files that several labs of these lessons share. */
 const settings = (more = ''): JavaFile => ({
@@ -222,7 +231,7 @@ ${done ? '\n    List<Book> findByAuthorIdOrderByTitle(Long authorId);\n' : ''}}
 `;
 
 const relationships: Lesson = {
-  estimatedMinutes: 60,
+  estimatedMinutes: 65,
   objectives: [
     { id: 'o1', text: 'Connect two entities with @ManyToOne and a foreign key column.' },
     { id: 'o2', text: 'Say when the other side is loaded, and choose LAZY.' },
@@ -271,7 +280,26 @@ const relationships: Lesson = {
     },
     {
       kind: 'code',
-      heading: 'The entity',
+      heading: 'Two notes above one field',
+      language: 'java',
+      code: `@ManyToOne
+@JoinColumn(name = "author_id")
+private Author author;`,
+      caption: 'This is the shortest form. It stands in the class `Book`, between the other fields.',
+    },
+    {
+      kind: 'text',
+      heading: 'Reading it piece by piece',
+      body: '- `@ManyToOne`: many books can belong to one author.\n- `@JoinColumn(name = "author_id")`: the connection is stored in this column. To join means to connect.\n- `private Author author`: the field holds an author, not a number.\n\nHibernate translates in both directions. When it reads a row, the number 7 becomes the `Author` with the id 7. When it saves a book, it asks the author for its id and writes that number.\n\nThe class `Author` needs nothing new. It is an entity like the ones you know.',
+    },
+    {
+      kind: 'text',
+      heading: 'LAZY or EAGER?',
+      body: 'You load one book. Should Hibernate load the author too?\n\n- [[EAGER]]: yes, always, even if you only want the title.\n- [[LAZY]]: not yet. `getAuthor()` gives you a stand-in object that knows only the id. When you call `getName()`, Hibernate quickly sends a second query.\n\nHere is a trap. For `@ManyToOne`, the default is EAGER. One loan then brings a book, which brings its author, which brings a country. You asked for one row and got four.\n\nSo write `fetch = FetchType.LAZY` at every `@ManyToOne`. When you need the author, you say so in that one place.',
+    },
+    {
+      kind: 'code',
+      heading: 'The whole entity',
       language: 'java',
       code: `@Entity
 @Table(name = "books")
@@ -299,7 +327,7 @@ public class Book {
 
     public Author getAuthor() { return author; }
 }`,
-      caption: '`@JoinColumn` names the column with the foreign key. `optional = false` says that every book has an author.',
+      caption: 'New here is only what stands in the brackets. `fetch = FetchType.LAZY` says: load the author later. `optional = false` says that every book has an author.',
     },
     {
       kind: 'code',
@@ -311,11 +339,6 @@ public class Book {
     return books.save(new Book(title, author));
 }`,
       caption: 'You hand over an object. Hibernate takes its id and writes it into author_id.',
-    },
-    {
-      kind: 'text',
-      heading: 'LAZY or EAGER?',
-      body: 'You load one book. Should Hibernate load the author too?\n\n- [[EAGER]]: yes, always, even if you only want the title.\n- [[LAZY]]: not yet. `getAuthor()` gives you a stand-in object that knows only the id. When you call `getName()`, Hibernate quickly sends a second query.\n\nHere is a trap. For `@ManyToOne`, the default is EAGER. One loan then brings a book, which brings its author, which brings a country. You asked for one row and got four.\n\nSo write `fetch = FetchType.LAZY` at every `@ManyToOne`. When you need the author, you say so in that one place.',
     },
     {
       kind: 'sequence',
@@ -334,6 +357,14 @@ public class Book {
         { from: 'service', to: 'hibernate', label: 'getAuthor().getName()', note: 'Now the stand-in needs a query. But its session is gone.' },
         { from: 'hibernate', to: 'service', label: 'exception', note: 'You get a LazyInitializationException. Its message ends with "no session".', tone: 'bad' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'What the error looks like',
+      language: 'text',
+      code: `org.hibernate.LazyInitializationException:
+  Could not initialize proxy [com.example.library.Author#7] - no session`,
+      caption: 'Begin at the end: there is no [[session]]. `Author#7` is the author with the id 7. "Proxy" is the word that Hibernate uses for the stand-in. So: "I should load author 7 now, but my session is closed."',
     },
     {
       kind: 'text',
@@ -365,6 +396,19 @@ public class BookReader {
     }
 }`,
       caption: 'There are two annotations with this name. Import the one that starts with org.springframework. Use `readOnly = true` for methods that only read.',
+    },
+    {
+      kind: 'code',
+      heading: 'The same for a whole list',
+      language: 'java',
+      code: `BookView toView(Book book) {
+    return new BookView(book.getTitle(), book.getAuthor().getName());
+}
+
+List<BookView> toViews(List<Book> books) {
+    return books.stream().map(this::toView).toList();
+}`,
+      caption: 'You know `BookView::of` from the last lesson. `this::toView` is its neighbour: for each book, call the method `toView` of this object. Both methods belong in the service, where the session is open.',
     },
     {
       kind: 'callout',
@@ -427,7 +471,7 @@ public class ReadingLine {
     {
       kind: 'text',
       heading: 'What the extra words mean',
-      body: '`mappedBy` marks the side **without** the column. The other side is the [[owning side]]. Hibernate looks only there when it saves.\n\n[[cascade]] passes your action on. With `CascadeType.ALL`, saving the list saves its lines, and deleting the list deletes its lines.\n\n`orphanRemoval = true` goes one step further. When you take a line out of the list, its row is deleted.\n\nAsk one question before you use them: "Does the part belong only to this one thing?" Lines belong to their list. Books do not belong to their author in this way. Nobody wants to lose the books because an author\'s row was removed.',
+      body: '`mappedBy` marks the side **without** the column. The other side is the [[owning side]]. Hibernate looks only there when it saves.\n\n[[cascade]] passes your action on. With `CascadeType.ALL`, saving the list saves its lines, and deleting the list deletes its lines.\n\n`orphanRemoval = true` goes one step further. An orphan is a child without parents. When you take a line out of the list, its row is deleted.\n\nAsk one question before you use them: "Does the part belong only to this one thing?" Lines belong to their list. Books do not belong to their author in this way. Nobody wants to lose the books because an author\'s row was removed.',
     },
     {
       kind: 'trace',
@@ -517,7 +561,7 @@ System.out.println(emil.author == null);`,
       brief: 'A band has members, and each member knows the band. Make it impossible that only one side knows. This lab is plain Java, so you can look at the idea alone.',
       difficulty: 2,
       xp: 80,
-      hints: ['In `add`, the band is `this`. The member can be told with `member.setBand(this)`.', 'Do the same two steps in `remove`, but the member gets `null`.', 'A member can play in only one band here. Ask the member for the old band before you add.'],
+      hints: ['In `add`, the band is `this`. The member can be told with `member.setBand(this)`.', 'Do the same two steps in `remove`, but the member gets `null`.', 'A member can play in only one band here. Ask the member for the old band before you add.', 'Job 1 in full: `if (member.getBand() != null) { member.getBand().remove(member); }`.'],
       starter: [
         {
           name: 'Band.java',
@@ -649,9 +693,9 @@ public class Band {
         },
       ],
       tests: [
-        { id: 't1', description: 'After `add`, the member knows the band', assert: '{ Band b = new Band("A"); Member m = new Member("Mia"); b.add(m); return m.getBand() == b && Check.same("[Mia]", b.getMembers().toString()); }' },
-        { id: 't2', description: 'After `remove`, the member has no band', assert: '{ Band b = new Band("A"); Member m = new Member("Mia"); b.add(m); b.remove(m); return m.getBand() == null && b.getMembers().isEmpty(); }' },
-        { id: 't3', description: 'A member who joins another band leaves the old one', assert: '{ Band a = new Band("A"); Band b = new Band("B"); Member m = new Member("Mia"); a.add(m); b.add(m); return m.getBand() == b && Check.same("[]", a.getMembers().toString()) && Check.same("[Mia]", b.getMembers().toString()); }' },
+        { id: 't1', description: 'After `add`, the member knows the band', assert: `{ Band b = new Band("A"); Member m = new Member("Mia"); b.add(m); return Check.same("[Mia]", b.getMembers().toString()) && ${found('m.getBand() == b', 'the member knows this band', 'the member does not know this band')}; }` },
+        { id: 't2', description: 'After `remove`, the member has no band', assert: `{ Band b = new Band("A"); Member m = new Member("Mia"); b.add(m); m.setBand(b); b.remove(m); return Check.same("[]", b.getMembers().toString()) && ${found('m.getBand() == null', 'the member has no band', 'the member still believes to be in the band')}; }` },
+        { id: 't3', description: 'A member who joins another band leaves the old one', assert: `{ Band a = new Band("A"); Band b = new Band("B"); Member m = new Member("Mia"); a.add(m); b.add(m); return Check.same("old band [], new band [Mia]", "old band " + a.getMembers() + ", new band " + b.getMembers()) && ${found('m.getBand() == b', 'the member knows the new band', 'the member does not know the new band')}; }` },
       ],
       solutionAfterAttempts: 3,
     },
@@ -783,6 +827,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -804,18 +849,18 @@ class RelationshipsCheck {
         db.sql("insert into authors (name) values ('Tove Jansson'), ('Michael Ende'), ('Nobody Yet')").update();
         db.sql("insert into books (title, year, author_id) values ('Momo', 1973, 2), ('The Summer Book', 1972, 1), ('Jim Button', 1960, 2)").update();
     }
-
+${expectHelper}
     @Test
     void showsTheAuthorOfABook() {
         var answer = app.get().uri("/books/2").exchange();
-        assertThat(answer).as("GET /books/2").hasStatusOk();
+        expect("GET /books/2", 200, answer);
         assertThat(answer).bodyJson().extractingPath("$.author").as("GET /books/2, the author").isEqualTo("Tove Jansson");
     }
 
     @Test
     void showsTheAuthorsInTheList() {
         var answer = app.get().uri("/books").exchange();
-        assertThat(answer).as("GET /books").hasStatusOk();
+        expect("GET /books", 200, answer);
         assertThat(answer).bodyJson().extractingPath("$[*].author").asArray()
             .as("GET /books, all authors, sorted by the title of the book").containsExactly("Michael Ende", "Michael Ende", "Tove Jansson");
     }
@@ -824,11 +869,11 @@ class RelationshipsCheck {
     void loadsTheAuthorLater() {
         var field = hibernate.getMetamodel().entity(Book.class).getSingularAttributes().stream()
             .filter(a -> a.isAssociation() && a.getJavaType() == Author.class).findFirst();
-        assertThat(field.isPresent()).as("Book has a field of the type Author with @ManyToOne").isTrue();
+        assertThat(field.isPresent()).withFailMessage("Book has no field of the type Author with @ManyToOne above it yet.").isTrue();
         try (var entities = hibernate.createEntityManager()) {
             Book book = entities.find(Book.class, 1L);
             assertThat(hibernate.getPersistenceUnitUtil().isLoaded(book, field.get().getName()))
-                .as("the author was loaded together with the book (the default of @ManyToOne is EAGER, so say LAZY)").isFalse();
+                .withFailMessage("The author was loaded together with the book. The default of @ManyToOne is EAGER, so write fetch = FetchType.LAZY in its brackets.").isFalse();
         }
     }
 
@@ -841,7 +886,7 @@ class RelationshipsCheck {
     void savesABookWithItsAuthor() {
         var answer = app.post().uri("/books").contentType(MediaType.APPLICATION_JSON)
             .content("{\\"title\\": \\"Moominland Midwinter\\", \\"year\\": 1957, \\"authorId\\": 1}").exchange();
-        assertThat(answer).as("POST /books with authorId 1").hasStatus(201);
+        expect("POST /books with authorId 1", 201, answer);
         assertThat(answer).bodyJson().extractingPath("$.author").as("POST /books, the author in the answer").isEqualTo("Tove Jansson");
         assertThat(db.sql("select author_id from books where title = 'Moominland Midwinter'").query(Long.class).list())
             .as("author_id of the new row in the table books").containsExactly(1L);
@@ -849,17 +894,18 @@ class RelationshipsCheck {
 
     @Test
     void refusesAnUnknownAuthor() {
-        assertThat(app.post().uri("/books").contentType(MediaType.APPLICATION_JSON)
-            .content("{\\"title\\": \\"A Book by Nobody\\", \\"year\\": 2000, \\"authorId\\": 99}")).as("POST /books with an author who does not exist").hasStatus(404);
+        expect("POST /books with an author who does not exist", 404, app.post().uri("/books").contentType(MediaType.APPLICATION_JSON)
+            .content("{\\"title\\": \\"A Book by Nobody\\", \\"year\\": 2000, \\"authorId\\": 99}").exchange());
     }
 
     @Test
     void listsTheBooksOfAnAuthor() {
         var answer = app.get().uri("/authors/2").exchange();
-        assertThat(answer).as("GET /authors/2").hasStatusOk();
+        expect("GET /authors/2", 200, answer);
         assertThat(answer).bodyJson().extractingPath("$.books").asArray().as("GET /authors/2, the titles in order").containsExactly("Jim Button", "Momo");
-        assertThat(app.get().uri("/authors/3")).as("GET /authors/3, an author without books").hasStatusOk()
-            .bodyJson().extractingPath("$.books").asArray().as("GET /authors/3, the titles").isEmpty();
+        var empty = app.get().uri("/authors/3").exchange();
+        expect("GET /authors/3, an author without books", 200, empty);
+        assertThat(empty).bodyJson().extractingPath("$.books").asArray().as("GET /authors/3, the titles").isEmpty();
     }
 }
 `,
@@ -1018,7 +1064,7 @@ public class Book {
 };
 
 const paging: Lesson = {
-  estimatedMinutes: 60,
+  estimatedMinutes: 75,
   objectives: [
     { id: 'o1', text: 'Answer with one page of a long list, chosen by page, size and sort.' },
     { id: 'o2', text: 'Protect your app with a largest size and a list of allowed sort fields.' },
@@ -1094,9 +1140,9 @@ System.out.println(pages + " pages");`,
         { line: 2, say: 'We want page 1. Counting starts at 0, so this is the second page.', vars: { titles: '5 titles', page: '1' } },
         { line: 3, say: 'Two titles fit on a page.', vars: { titles: '5 titles', page: '1', size: '2' } },
         { line: 4, say: 'Skip the pages before it: 1 times 2 titles.', vars: { titles: '5 titles', page: '1', size: '2', from: '2' } },
-        { line: 5, say: 'Stop after two titles, or at the end of the list.', vars: { titles: '5 titles', page: '1', size: '2', from: '2', to: '4' } },
-        { line: 6, say: 'Positions 2 and 3 are on this page.', vars: { titles: '5 titles', page: '1', size: '2', from: '2', to: '4' }, out: '[Matilda, Momo]' },
-        { line: 7, say: 'Divide and round up: a half-full page is a page too.', vars: { titles: '5 titles', page: '1', size: '2', from: '2', to: '4', pages: '3' } },
+        { line: 5, say: 'Stop after two titles, or at the end of the list. `Math.min` takes the smaller of two numbers.', vars: { titles: '5 titles', page: '1', size: '2', from: '2', to: '4' } },
+        { line: 6, say: '`subList` cuts out a piece: from position 2 up to, but without, position 4. So 2 and 3 are on this page.', vars: { titles: '5 titles', page: '1', size: '2', from: '2', to: '4' }, out: '[Matilda, Momo]' },
+        { line: 7, say: 'How many pages are there? 5 / 2 would give 2, because Java drops the rest. Adding size - 1 first makes it round up: 6 / 2 is 3. A half-full page is a page too.', vars: { titles: '5 titles', page: '1', size: '2', from: '2', to: '4', pages: '3' } },
         { line: 8, say: 'The last page has only one title.', vars: { titles: '5 titles', page: '1', size: '2', from: '2', to: '4', pages: '3' }, out: '3 pages' },
       ],
     },
@@ -1104,6 +1150,22 @@ System.out.println(pages + " pages");`,
       kind: 'text',
       heading: 'Pageable does this for you',
       body: 'Every `JpaRepository` has a method `findAll(Pageable)`. A [[Pageable]] holds the three wishes. You make one with `PageRequest.of(page, size, sort)`.\n\nYou get back a `Page`. It holds the rows, and it knows the totals. For the totals, Hibernate sends a second query that counts the rows.\n\nYour own query methods can take a `Pageable` too. Put it last in the brackets.',
+    },
+    {
+      kind: 'code',
+      heading: 'The first 20 books',
+      language: 'java',
+      code: `void firstBooks(BookRepository books) {
+    Pageable wanted = PageRequest.of(0, 20, Sort.by("title"));
+    Page<Book> found = books.findAll(wanted);
+
+    found.getContent();          // the books on this page, as a list
+    found.getNumber();           // the number of this page: 0
+    found.getSize();             // how many fit on a page: 20
+    found.getTotalElements();    // how many books there are in all
+    found.getTotalPages();       // how many pages they fill
+}`,
+      caption: 'One line says what you want, one line asks. `Sort.by("title")` uses the name of the field in the entity. The page then answers all your questions.',
     },
     {
       kind: 'code',
@@ -1143,7 +1205,7 @@ public class BookLister {
             found.getTotalElements(), found.getTotalPages());
     }
 }`,
-      caption: '`Math.clamp` moves a number into a range: 1000 becomes 50, and 0 becomes 1.',
+      caption: 'It is the same again, now with protection, and with records for the answer. `Math.max` takes the larger of two numbers, so page -3 becomes 0. `Math.clamp` moves a number into a range: 1000 becomes 50, and 0 becomes 1.',
     },
     {
       kind: 'text',
@@ -1158,11 +1220,33 @@ public class BookLister {
 
 Sort orderFor(String field) {
     if (!SORT_FIELDS.contains(field)) {
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You can sort by title or year.");
+        throw new BadRequestException("You can sort by title or year.");
     }
     return Sort.by(field, "id");
 }`,
-      caption: 'For the largest value first, you would write `Sort.by(field).descending().and(Sort.by("id"))`.',
+      caption: '`BadRequestException` is a small class of your own, with `@ResponseStatus(HttpStatus.BAD_REQUEST)` above it. So it becomes the answer 400. For the largest value first, you would write `Sort.by(field).descending().and(Sort.by("id"))`.',
+    },
+    {
+      kind: 'code',
+      heading: 'The wishes come from the address',
+      language: 'java',
+      code: `@RestController
+public class BookListController {
+
+    private final BookLister lister;
+
+    public BookListController(BookLister lister) {
+        this.lister = lister;
+    }
+
+    @GetMapping("/book-list")
+    public BookPage list(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return lister.list(page, size);
+    }
+}`,
+      caption: 'You know `@RequestParam` from the lesson on controllers. The default values count when somebody opens `/book-list` without any wishes.',
     },
     {
       kind: 'callout',
@@ -1174,6 +1258,18 @@ Sort orderFor(String field) {
       kind: 'text',
       heading: 'The hidden queries',
       body: 'The page works. But look at the output of the app when `spring.jpa.show-sql=true` is set. For 20 books you expect one query, and one more to count.\n\nInstead you see up to 22! Why?\n\nThe author is LAZY. That was a good choice. But the code then asks each book for the name of its author. Each time, Hibernate sends a small query.\n\nThis is the [[N+1 problem]]: **one** query for the list, plus **N** queries for its N rows. No error tells you about it. With ten books on your own computer you do not even feel it.',
+    },
+    {
+      kind: 'code',
+      heading: 'What the output shows',
+      language: 'text',
+      code: `Hibernate: select ... from books ... order by title, id ...
+Hibernate: select count(...) from books ...
+Hibernate: select ... from authors ... where id=?
+Hibernate: select ... from authors ... where id=?
+Hibernate: select ... from authors ... where id=?
+...`,
+      caption: 'Shortened, so that you see the pattern. Two useful queries, and then the same small one again and again. That is how you recognise it.',
     },
     {
       kind: 'sequence',
@@ -1270,6 +1366,103 @@ public interface BookRepository extends JpaRepository<Book, Long> {
       ],
     },
     {
+      kind: 'java',
+      id: 'cut-a-page',
+      title: 'Warm-Up: Three Small Sums',
+      brief: 'Behind every page are three sums. Write them in plain Java, before Spring does them for you. There is no database in this lab.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Every page before this one is full. So multiply the number of the page by the size.',
+        'Job 2 is one line: `return Math.clamp(size, 1, MAX_SIZE);`.',
+        'For job 3, add `size - 1` before you divide, as in the lesson.',
+        'Job 3 in full: `return (rows + size - 1) / size;`.',
+      ],
+      starter: [
+        {
+          name: 'Pages.java',
+          source: `class Pages {
+    static final int MAX_SIZE = 50;
+
+    // 1. How many rows come before this page?
+    //    Page 2 with size 10 has 20 rows before it.
+    static int rowsBefore(int page, int size) {
+        return 0;
+    }
+
+    // 2. Keep the size between 1 and MAX_SIZE.
+    static int safeSize(int size) {
+        return size;
+    }
+
+    // 3. How many pages do the rows fill? Round up.
+    //    5 rows with size 2 fill 3 pages.
+    static int pages(int rows, int size) {
+        return rows / size;
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        // You do not need to change anything here.
+        System.out.println("Rows before page 2: " + Pages.rowsBefore(2, 10));
+        System.out.println("Somebody wants 1000 rows and gets " + Pages.safeSize(1000));
+        System.out.println("5 rows with size 2 fill " + Pages.pages(5, 2) + " pages");
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'Pages.java',
+          source: `class Pages {
+    static final int MAX_SIZE = 50;
+
+    // 1. How many rows come before this page?
+    //    Page 2 with size 10 has 20 rows before it.
+    static int rowsBefore(int page, int size) {
+        return page * size;
+    }
+
+    // 2. Keep the size between 1 and MAX_SIZE.
+    static int safeSize(int size) {
+        return Math.clamp(size, 1, MAX_SIZE);
+    }
+
+    // 3. How many pages do the rows fill? Round up.
+    //    5 rows with size 2 fill 3 pages.
+    static int pages(int rows, int size) {
+        return (rows + size - 1) / size;
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        // You do not need to change anything here.
+        System.out.println("Rows before page 2: " + Pages.rowsBefore(2, 10));
+        System.out.println("Somebody wants 1000 rows and gets " + Pages.safeSize(1000));
+        System.out.println("5 rows with size 2 fill " + Pages.pages(5, 2) + " pages");
+    }
+}
+`,
+        },
+      ],
+      tests: [
+        { id: 't1', description: 'Page 0 has no rows before it, and page 2 with size 10 has 20', assert: 'Check.same("0 and 20", Pages.rowsBefore(0, 10) + " and " + Pages.rowsBefore(2, 10))' },
+        { id: 't2', description: 'The sizes 1000, 20 and 0 become 50, 20 and 1', assert: 'Check.same("50, 20, 1", Pages.safeSize(1000) + ", " + Pages.safeSize(20) + ", " + Pages.safeSize(0))' },
+        { id: 't3', description: '5 rows with size 2 fill 3 pages', assert: 'Check.same(3, Pages.pages(5, 2))' },
+        { id: 't4', description: '6 rows with size 2 fill 3 pages, not more', assert: 'Check.same(3, Pages.pages(6, 2))' },
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'project',
       id: 'book-pages',
       title: 'Two Hundred Books, Page by Page',
@@ -1281,6 +1474,7 @@ public interface BookRepository extends JpaRepository<Book, Long> {
         'In the controller, use `@RequestParam(defaultValue = "0") int page`. Do the same for `size` and `sort`, and hand all three to the service.',
         '`Math.clamp(size, 1, 50)` keeps the size in its range. `Sort.by(sort, "id")` sorts by the wish first, and then by the id.',
         'Check the name of the sort field before you make the `PageRequest`. Throw a `BadRequestException` when it is not `title` or `year`.',
+        'To make the answer: `new BookPage(views, found.getNumber(), found.getSize(), found.getTotalElements(), found.getTotalPages())`. Here `found` is the `Page<Book>`, and `views` the list of its books as `BookView`.',
         'The repository can declare `findAll(Pageable pageable)` again, with `@EntityGraph(attributePaths = "author")` above it. It gives back a `Page<Book>`.',
       ],
       steps: [
@@ -1411,6 +1605,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 @SpringBootTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 @AutoConfigureMockMvc
@@ -1435,13 +1630,14 @@ class PagingCheck {
             """).update();
     }
 
+${expectHelper.slice(1)}
     /** The answer to a request that must work. */
     private String get(String address) {
         var answer = app.get().uri(address).exchange();
-        assertThat(answer).as("GET " + address).hasStatusOk();
+        expect("GET " + address, 200, answer);
         String json = new String(answer.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8);
         assertThat(json.startsWith("{") && JsonPath.<List<Object>>read(json, "$..books").size() > 0)
-            .as("GET " + address + " answers with a BookPage, which has a part called books (not with a list alone)").isTrue();
+            .withFailMessage("GET " + address + " should answer with a BookPage: JSON that begins with { and has a part called books with rows in it. It begins with: " + json.substring(0, Math.min(60, json.length()))).isTrue();
         return json;
     }
 
@@ -1489,8 +1685,8 @@ class PagingCheck {
 
     @Test
     void refusesOtherSortFields() {
-        assertThat(app.get().uri("/books?sort=price")).as("GET /books?sort=price, a field that does not exist").hasStatus(400);
-        assertThat(app.get().uri("/books?sort=author.id")).as("GET /books?sort=author.id, a field that is not on the list").hasStatus(400);
+        expect("GET /books?sort=price, a field that does not exist", 400, app.get().uri("/books?sort=price").exchange());
+        expect("GET /books?sort=author.id, a field that is not on the list", 400, app.get().uri("/books?sort=author.id").exchange());
     }
 
     @Test
@@ -1780,7 +1976,7 @@ ${done ? `
 `;
 
 const transactions: Lesson = {
-  estimatedMinutes: 65,
+  estimatedMinutes: 75,
   objectives: [
     { id: 'o1', text: 'Make several changes succeed or fail together with `@Transactional`.' },
     { id: 'o2', text: 'Say which exceptions undo the changes, and which do not.' },
@@ -1859,7 +2055,7 @@ public class LendingDesk {
     {
       kind: 'text',
       heading: 'Not every exception undoes the work',
-      body: 'This rule surprises many people:\n\n- An [[unchecked exception]] leaves the method: Spring will [[roll back]].\n- A checked exception leaves the method, such as `IOException`: Spring **commits**!\n\nA checked exception is one that you must declare with `throws`. For those, say it yourself: `@Transactional(rollbackFor = Exception.class)`.\n\nThe easiest way is to let your own exceptions extend `RuntimeException`. Then the normal rule does what you expect.\n\nThere is one more trap. When you catch the exception inside the method, Spring never hears about it. The method ends normally, and Spring commits.',
+      body: 'This rule surprises many people:\n\n- An [[unchecked exception]] leaves the method: Spring will [[roll back]].\n- A checked exception leaves the method, such as `IOException`: Spring **commits**!\n\nAn exception "leaves" a method when nobody catches it inside. A checked exception is one that you must declare with `throws`. For those, say it yourself: `@Transactional(rollbackFor = Exception.class)`.\n\nThe easiest way is to let your own exceptions extend `RuntimeException`. Then the normal rule does what you expect.\n\nThere is one more trap. When you catch the exception inside the method, Spring never hears about it. The method ends normally, and Spring commits.',
     },
     {
       kind: 'code',
@@ -1880,6 +2076,31 @@ void saveBook(String title) {
     // saves one row
 }`,
       caption: 'Without `rollbackFor`, an error in the middle of the file would leave half of the books in the table.',
+    },
+    {
+      kind: 'code',
+      heading: 'Caught inside, so nobody hears about it',
+      language: 'java',
+      code: `@Service
+public class QuietDesk {
+
+    private final BookRepository books;
+
+    public QuietDesk(BookRepository books) {
+        this.books = books;
+    }
+
+    @Transactional
+    public void lend(Long bookId, Member member) {
+        books.findById(bookId).orElseThrow().takeCopy();
+        try {
+            member.payPoint();              // throws: no points left
+        } catch (NotPossibleException e) {
+            System.out.println("Sorry");    // the method goes on, and ends normally
+        }
+    }
+}`,
+      caption: 'This is the trap. Spring sees a method that ended well, so it commits. The copy is gone, and nobody paid for it.',
     },
     {
       kind: 'trace',
@@ -1984,7 +2205,7 @@ public class ConflictAnswers {
             HttpStatus.CONFLICT, "Somebody else was faster. Please try again.");
     }
 }`,
-      caption: 'Without this, the user gets a 500, as if your app were broken. But it did its job.',
+      caption: 'Without this, the user gets a 500, as if your app were broken. But it did its job. The long name has a reason: a version is called "optimistic locking". It hopes that nobody else comes.',
     },
     {
       kind: 'text',
@@ -2003,7 +2224,7 @@ public interface TicketRepository extends JpaRepository<Book, Long> {
     @Query("select b from Book b where b.id = :id")
     Optional<Book> findAndLock(Long id);
 }`,
-      caption: 'Hibernate adds `for update` or a similar ending to the SELECT.',
+      caption: '`PESSIMISTIC_WRITE` is the opposite of optimistic. It expects that others will come, and locks the row before it writes. Hibernate adds `for update` or a similar ending to the SELECT.',
     },
     {
       kind: 'callout',
@@ -2053,6 +2274,116 @@ public interface TicketRepository extends JpaRepository<Book, Long> {
         { id: 'c5', label: 'With rollbackFor = Exception.class: an IOException leaves the method', targetId: 'undone', wrongFeedback: 'Here the checked exception was named, so it counts too.' },
         { id: 'c6', label: 'With @Transactional and @Version: somebody else was faster', targetId: 'undone', wrongFeedback: 'Hibernate throws an unchecked exception, so all changes of the slower one go.' },
       ],
+    },
+    {
+      kind: 'java',
+      id: 'who-was-faster',
+      title: 'Warm-Up: Who Was Faster?',
+      brief: 'Build the idea of `@Version` yourself. This is a model in plain Java: one object plays the row of a book, and two people want to change it.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'For job 1, compare the two numbers: `if (version != readVersion) { ... }`. Inside, write `return false;`.',
+        'Job 2 is one line: `version = version + 1;`.',
+        'For job 3, `tomSaved` is false when Tom was too slow. So write `if (!tomSaved) { ... }` and print inside.',
+      ],
+      starter: [
+        {
+          name: 'BookRow.java',
+          source: `class BookRow {
+    int copies = 1;
+    int version = 5;
+
+    /** Somebody has read the row, and saw readVersion. Now they want to write newCopies. */
+    boolean save(int newCopies, int readVersion) {
+        // 1. Does the row have another version than readVersion by now?
+        //    Then somebody was faster: give back false, and change nothing.
+
+        copies = newCopies;
+        // 2. The row has changed. So make its version one higher.
+
+        return true;
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        BookRow row = new BookRow();
+
+        // Mia and Tom both read the row at the same moment.
+        int miaSaw = row.version;
+        int tomSaw = row.version;
+
+        boolean miaSaved = row.save(0, miaSaw);
+        boolean tomSaved = row.save(0, tomSaw);
+        System.out.println("Mia saved: " + miaSaved);
+        System.out.println("Tom saved: " + tomSaved);
+
+        // 3. If Tom could not save, print: 409 Somebody else was faster
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'BookRow.java',
+          source: `class BookRow {
+    int copies = 1;
+    int version = 5;
+
+    /** Somebody has read the row, and saw readVersion. Now they want to write newCopies. */
+    boolean save(int newCopies, int readVersion) {
+        // 1. Does the row have another version than readVersion by now?
+        //    Then somebody was faster: give back false, and change nothing.
+        if (version != readVersion) {
+            return false;
+        }
+
+        copies = newCopies;
+        // 2. The row has changed. So make its version one higher.
+        version = version + 1;
+
+        return true;
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        BookRow row = new BookRow();
+
+        // Mia and Tom both read the row at the same moment.
+        int miaSaw = row.version;
+        int tomSaw = row.version;
+
+        boolean miaSaved = row.save(0, miaSaw);
+        boolean tomSaved = row.save(0, tomSaw);
+        System.out.println("Mia saved: " + miaSaved);
+        System.out.println("Tom saved: " + tomSaved);
+
+        // 3. If Tom could not save, print: 409 Somebody else was faster
+        if (!tomSaved) {
+            System.out.println("409 Somebody else was faster");
+        }
+    }
+}
+`,
+        },
+      ],
+      tests: [
+        { id: 't1', description: 'Saving raises the version from 5 to 6', assert: '{ BookRow row = new BookRow(); row.save(0, 5); return Check.same("version 6", "version " + row.version); }' },
+        { id: 't2', description: 'The first person can save', assert: `{ BookRow row = new BookRow(); boolean saved = row.save(0, 5); return ${found('saved', 'the first person saved', 'the first person was refused')}; }` },
+        { id: 't3', description: 'The second person, who still has version 5, is refused', assert: `{ BookRow row = new BookRow(); row.save(0, 5); boolean saved = row.save(0, 5); return ${found('!saved', 'the second person was refused', 'the second person saved too')}; }` },
+        { id: 't4', description: 'A refused person changes nothing', assert: '{ BookRow row = new BookRow(); row.save(7, 5); row.save(3, 5); return Check.same("7 copies", row.copies + " copies"); }' },
+        { id: 't5', description: 'The program prints that somebody else was faster', assert: printsLine('409', '409 Somebody else was faster') },
+      ],
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'project',
@@ -2589,7 +2920,7 @@ public record BookView(Long id, String title, String author, int year${done ? ',
 `;
 
 const flyway: Lesson = {
-  estimatedMinutes: 55,
+  estimatedMinutes: 65,
   objectives: [
     { id: 'o1', text: 'Say why schema.sql and ddl-auto are not enough for an app with real data.' },
     { id: 'o2', text: 'Write numbered migrations that Flyway runs when the app starts.' },
@@ -2624,7 +2955,7 @@ const flyway: Lesson = {
     {
       kind: 'text',
       heading: 'And ddl-auto?',
-      body: 'Hibernate can change tables by itself. The setting `spring.jpa.hibernate.ddl-auto=update` adds missing columns when the app starts.\n\nThat is nice for a first try. It is not made for real data:\n\n- it cannot know that a renamed field is the old column with a new name, so it adds an empty one;\n- it does not fill a new column for the old rows;\n- nobody can read or check the change before it happens.\n\nThe value `create` is worse. It deletes your tables first, at every start.\n\nIn real projects, `ddl-auto` has the value `validate`. Hibernate then only compares, and changes nothing.',
+      body: 'Hibernate can change tables by itself. The setting `spring.jpa.hibernate.ddl-auto=update` adds missing columns when the app starts. The letters ddl stand for the part of SQL that makes and changes tables.\n\nThat is nice for a first try. It is not made for real data:\n\n- it cannot know that a renamed field is the old column with a new name, so it adds an empty one;\n- it does not fill a new column for the old rows;\n- nobody can read or check the change before it happens.\n\nThe value `create` is worse. It deletes your tables first, at every start.\n\nIn real projects, `ddl-auto` has the value `validate`. Hibernate then only compares, and changes nothing.',
     },
     {
       kind: 'code',
@@ -2643,6 +2974,16 @@ add_language   what it does, for people to read
       caption: 'Flyway looks in this folder by itself. With one underscore, it does not see a proper name, and it skips the file.',
     },
     {
+      kind: 'code',
+      heading: 'Checking a name with Java',
+      language: 'java',
+      code: `String name = "V2__add_language.sql";
+System.out.println(name.startsWith("V"));      // true
+System.out.println(name.contains("__"));       // true
+System.out.println(name.endsWith(".sql"));     // true`,
+      caption: 'Three questions to a text: how does it begin, what is in it, how does it end? You will use them in the first lab.',
+    },
+    {
       kind: 'pipeline',
       heading: 'What happens when the app starts',
       intro: 'The database was last used with version 1. Now an app with three files starts.',
@@ -2657,11 +2998,27 @@ add_language   what it does, for people to read
     },
     {
       kind: 'code',
+      heading: 'What you read in the output',
+      language: 'text',
+      code: `Migrating schema "public" to version "2 - add language"
+Migrating schema "public" to version "3 - create loans"
+Successfully applied 2 migrations to schema "public", now at version v3`,
+      caption: 'These are the lines from Flyway, a little shortened. "Public" is the name that PostgreSQL gives to the place where your tables are. "Applied" means: it ran.',
+    },
+    {
+      kind: 'code',
       heading: 'The settings',
       language: 'text',
       code: `# application.properties
 spring.jpa.hibernate.ddl-auto=validate`,
       caption: 'Flyway itself needs no setting. In pom.xml you need `spring-boot-starter-flyway` and `flyway-database-postgresql`. Delete schema.sql, so that only one tool makes your tables.',
+    },
+    {
+      kind: 'code',
+      heading: 'When class and table do not fit',
+      language: 'text',
+      code: `Schema validation: missing column [language] in table [books]`,
+      caption: 'This is what `validate` says, and then the app stops. `Book` has a field `language`, but no migration has made the column. So write the migration first, and add the field after it.',
     },
     {
       kind: 'trace',
@@ -2794,6 +3151,122 @@ to update the schema history.`,
       ],
     },
     {
+      kind: 'java',
+      id: 'small-flyway',
+      title: 'Warm-Up: A Very Small Flyway',
+      brief: 'Build the heart of Flyway yourself. This model in plain Java runs no SQL. It only prints which file it would run.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'For job 1, join three questions with `&&`: `file.startsWith("V") && file.contains("__") && file.endsWith(".sql")`.',
+        'Job 2 looks like the line above it: `if (history.contains(file)) continue;`. `continue` goes on with the next file.',
+        'Job 3 is one line: `history.add(file);`.',
+      ],
+      starter: [
+        {
+          name: 'SmallFlyway.java',
+          source: `import java.util.ArrayList;
+import java.util.List;
+
+class SmallFlyway {
+    /** The files that have run already. */
+    final List<String> history = new ArrayList<>();
+
+    /** Is this a name such as V2__add_language.sql? */
+    boolean hasGoodName(String file) {
+        // 1. It begins with V, has two underscores in it, and ends with .sql
+        return true;
+    }
+
+    /** Runs every new file once. */
+    void start(List<String> files) {
+        for (String file : files) {
+            if (!hasGoodName(file)) continue;
+            // 2. Go on with the next file if this one is in the history.
+
+            System.out.println("run " + file);
+            // 3. Put the file into the history.
+        }
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `import java.util.List;
+
+public class Main {
+    public static void main(String[] args) {
+        // You do not need to change anything here.
+        List<String> files = List.of("V1__create_books.sql", "V2_add_language.sql", "V3__create_loans.sql");
+        SmallFlyway flyway = new SmallFlyway();
+        System.out.println("First start:");
+        flyway.start(files);
+        System.out.println("Second start:");
+        flyway.start(files);
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'SmallFlyway.java',
+          source: `import java.util.ArrayList;
+import java.util.List;
+
+class SmallFlyway {
+    /** The files that have run already. */
+    final List<String> history = new ArrayList<>();
+
+    /** Is this a name such as V2__add_language.sql? */
+    boolean hasGoodName(String file) {
+        // 1. It begins with V, has two underscores in it, and ends with .sql
+        return file.startsWith("V") && file.contains("__") && file.endsWith(".sql");
+    }
+
+    /** Runs every new file once. */
+    void start(List<String> files) {
+        for (String file : files) {
+            if (!hasGoodName(file)) continue;
+            // 2. Go on with the next file if this one is in the history.
+            if (history.contains(file)) continue;
+
+            System.out.println("run " + file);
+            // 3. Put the file into the history.
+            history.add(file);
+        }
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `import java.util.List;
+
+public class Main {
+    public static void main(String[] args) {
+        // You do not need to change anything here.
+        List<String> files = List.of("V1__create_books.sql", "V2_add_language.sql", "V3__create_loans.sql");
+        SmallFlyway flyway = new SmallFlyway();
+        System.out.println("First start:");
+        flyway.start(files);
+        System.out.println("Second start:");
+        flyway.start(files);
+    }
+}
+`,
+        },
+      ],
+      tests: [
+        { id: 't1', description: 'V5__add_city.sql is a good name', assert: found('new SmallFlyway().hasGoodName("V5__add_city.sql")', 'V5__add_city.sql is a good name', 'V5__add_city.sql was refused') },
+        { id: 't2', description: 'Names with a mistake are refused: one underscore, no V, no .sql', assert: 'Check.same("[]", java.util.stream.Stream.of("V5_add_city.sql", "5__add_city.sql", "V5__add_city.txt").filter(new SmallFlyway()::hasGoodName).toList().toString())' },
+        { id: 't3', description: 'After a start, the history has the files that ran', assert: '{ SmallFlyway f = new SmallFlyway(); Check.prints(() -> f.start(List.of("V1__a.sql", "V2__b.sql"))); return Check.same("[V1__a.sql, V2__b.sql]", f.history.toString()); }' },
+        { id: 't4', description: 'At the second start, only a new file runs', assert: '{ SmallFlyway f = new SmallFlyway(); Check.prints(() -> f.start(List.of("V1__a.sql"))); return Check.same("run V2__b.sql", Check.prints(() -> f.start(List.of("V1__a.sql", "V2__b.sql"))).strip()); }' },
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'project',
       id: 'new-column',
       title: 'Change a Table That Is in Use',
@@ -2918,7 +3391,7 @@ ${FIRST_MIGRATION.split('\n').map((l) => (l ? `        ${l}` : l)).join('\n')}  
 
     private void needs(String table, String column) {
         assertThat(db.sql("select count(*) from information_schema.columns where table_schema = 'old_library' and table_name = ? and column_name = ?")
-            .params(table, column).query(Integer.class).single()).as("the column " + column + " in the table " + table + " after your migrations").isEqualTo(1);
+            .params(table, column).query(Integer.class).single()).withFailMessage("After your migrations, there is no column " + column + " in a table " + table + ".").isEqualTo(1);
     }
 
     @Test
@@ -2985,6 +3458,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.core.env.Environment;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -2995,11 +3469,11 @@ class LanguageCheck {
     MockMvcTester app;
     @Autowired
     Environment settings;
-
+${expectHelper}
     @Test
     void showsTheLanguage() {
         var answer = app.get().uri("/books").exchange();
-        assertThat(answer).as("GET /books").hasStatusOk();
+        expect("GET /books", 200, answer);
         assertThat(answer).bodyJson().extractingPath("$[*].language").asArray().as("the language of the three first books in GET /books")
             .containsExactly("unknown", "unknown", "unknown");
     }

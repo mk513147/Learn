@@ -1,4 +1,5 @@
 import type { JavaFile, Lesson } from '../types';
+import { found, printsLine } from './java-kit';
 import { LOCAL_DATABASE_SETTINGS, application, checkDatabase, localDatabase, mainDir, pom, testDir } from './spring-kit';
 
 /**
@@ -338,7 +339,7 @@ insert into books (title, author) values
 `;
 
 const login: Lesson = {
-  estimatedMinutes: 70,
+  estimatedMinutes: 85,
   objectives: [
     { id: 'o1', text: 'Say what changes the moment you add Spring Security to a project.' },
     { id: 'o2', text: 'Write the rules that say which addresses are open and which need a login.' },
@@ -375,7 +376,23 @@ const login: Lesson = {
     },
     {
       kind: 'code',
-      heading: 'Your list of rules',
+      heading: 'Two rules for a start',
+      language: 'java',
+      code: `void rules(HttpSecurity http) {
+    http.authorizeHttpRequests(requests -> requests
+        .requestMatchers(HttpMethod.GET, "/books").permitAll()
+        .anyRequest().authenticated());
+}`,
+      caption: 'Read it like a list on the wall. GET /books: open to everybody. Any other request: only with a login.',
+    },
+    {
+      kind: 'text',
+      heading: 'How to read these lines',
+      body: 'Spring hands you `http`. This object collects all your wishes about safety.\n\n- `authorizeHttpRequests` asks: who may send which request? Your [[lambda]] answers. It gets an empty list of rules, here called `requests`, and adds to it.\n- Each rule has two halves. The first half picks requests: `requestMatchers(...)` or `anyRequest()`.\n- The second half decides: `permitAll()` lets everybody in, and `authenticated()` wants a login.\n\nThe other settings have the same shape: a name, and a lambda that says what you want.',
+    },
+    {
+      kind: 'code',
+      heading: 'The whole configuration',
       language: 'java',
       code: `import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -397,12 +414,12 @@ public class SecurityConfig {
             .build();
     }
 }`,
-      caption: '`permitAll` opens an address to everybody. `authenticated` asks for a login. The last rule catches all the rest. Always end with it.',
+      caption: 'The rules stand at the top, now three of them. The last one catches all the rest. Always end with it. Below them are three more settings, which come next.',
     },
     {
       kind: 'text',
       heading: 'What does this mean?',
-      body: '- A `SecurityFilterChain` is a bean. Spring puts every request through it, before your controllers.\n- `requestMatchers` picks requests, by method and address. Without a method, the rule counts for all of them.\n- `httpBasic` switches on [[HTTP Basic]], the simplest login.\n- `STATELESS` means: do not remember anybody. Every request must bring its own login.\n\nWhy is `POST /members` open? People who sign up have no password yet. They cannot log in first.',
+      body: '- A `SecurityFilterChain` is a bean. Spring puts every request through it, before your controllers.\n- `requestMatchers` picks requests, by method and address. Without a method, the rule counts for all of them.\n- `httpBasic` switches on [[HTTP Basic]], the simplest login. `Customizer.withDefaults()` means: I have no special wishes.\n- `csrf` is about a trick with cookies. A box further down explains why it may be off here.\n- `STATELESS` means: do not remember anybody. Every request must bring its own login.\n- `build()` ends the list and makes the chain.\n\nWhy is `POST /members` open? People who sign up have no password yet. They cannot log in first.',
     },
     {
       kind: 'trace',
@@ -491,7 +508,16 @@ public class DatabaseUsers implements UserDetailsService {
             .build();
     }
 }`,
-      caption: 'You only look somebody up. You do not compare the password yourself. Spring does that, with your PasswordEncoder.',
+      caption: '`UserDetails` is the shape that Spring wants for a person: a name and a hash. You only look somebody up. You do not compare the password yourself. Spring does that, with your PasswordEncoder.',
+    },
+    {
+      kind: 'code',
+      heading: 'What travels with the request',
+      language: 'http',
+      code: `GET /me HTTP/1.1
+Host: localhost:8080
+Authorization: Basic YWRhOnNlY3JldA==`,
+      caption: 'With HTTP Basic, the login is in the header Authorization. The strange text is `ada:secret`, written in [[Base64]]. It looks like a secret, but everybody can turn it back.',
     },
     {
       kind: 'sequence',
@@ -536,6 +562,30 @@ public class MeController {
       kind: 'text',
       heading: 'Signing up',
       body: 'A sign-up address takes a name and a password, and makes a member. Three rules keep it safe:\n\n- **Store only the hash.** Call `encoder.encode(password)` before you save.\n- **Never send the password or the hash back.** Answer with a record of its own that has neither of them.\n- **Never print the password.** A record prints all its parts, so `System.out.println(request)` already shows it.\n\nAsk for a long password, for example at least 12 characters. Long beats strange: four words are easier to remember than `Xy7!q`. There is an upper limit too: bcrypt takes at most 72 bytes. That is 72 plain letters, but a letter such as é needs two bytes. For a longer password, the encoder throws an exception. So check the length first, and answer 400.',
+    },
+    {
+      kind: 'code',
+      heading: 'Sign-up in a service',
+      language: 'java',
+      code: `@Service
+public class SignUpDesk {
+
+    private final MemberRepository members;
+    private final PasswordEncoder encoder;
+
+    public SignUpDesk(MemberRepository members, PasswordEncoder encoder) {
+        this.members = members;
+        this.encoder = encoder;
+    }
+
+    public Member signUp(String username, String password) {
+        if (members.existsByUsername(username)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This name is already taken");
+        }
+        return members.save(new Member(username, encoder.encode(password)));
+    }
+}`,
+      caption: '`ResponseStatusException` is a ready-made exception from Spring. You hand it a status code and a message, so you need no class of your own. CONFLICT is 409.',
     },
     {
       kind: 'callout',
@@ -608,6 +658,99 @@ HTTP/1.1 403 Forbidden                  "I know who you are. You may not do this
         { id: 'c5', label: 'A correct login, but only staff may do this', targetId: 'no', wrongFeedback: 'The app knows who is asking. This person just may not do it.' },
         { id: 'c6', label: 'An address without a rule of its own, without a login', targetId: 'who', wrongFeedback: 'The last rule, for any other request, wants a login.' },
       ],
+    },
+    {
+      kind: 'java',
+      id: 'small-doorman',
+      title: 'Warm-Up: Be the Doorman',
+      brief: 'Decide in plain Java what Spring Security will decide for you later. This model gets an address and two facts about the visitor, and gives back a status code.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `if (address.equals("/books")) return 200;`.',
+        'Job 2: `loggedIn` is true or false. So "no login" is `!loggedIn`.',
+        'Job 3 has two conditions: the address is "/staff", **and** the visitor is not staff. Join them with `&&`.',
+        'Job 3 in full: `if (address.equals("/staff") && !staff) return 403;`.',
+      ],
+      starter: [
+        {
+          name: 'Doorman.java',
+          source: `class Doorman {
+
+    /** Gives back 200 (come in), 401 (who are you?) or 403 (you may not do this). */
+    int answer(String address, boolean loggedIn, boolean staff) {
+        // 1. The address "/books" is open to everybody. Give back 200.
+
+        // 2. All other addresses need a login. Without one, give back 401.
+
+        // 3. The address "/staff" is only for staff. For other people, give back 403.
+
+        return 200;
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        // You do not need to change anything here.
+        Doorman doorman = new Doorman();
+        System.out.println("A stranger at /books: " + doorman.answer("/books", false, false));
+        System.out.println("A stranger at /me: " + doorman.answer("/me", false, false));
+        System.out.println("Ada, a member, at /me: " + doorman.answer("/me", true, false));
+        System.out.println("Ada, a member, at /staff: " + doorman.answer("/staff", true, false));
+        System.out.println("Lin, who is staff, at /staff: " + doorman.answer("/staff", true, true));
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'Doorman.java',
+          source: `class Doorman {
+
+    /** Gives back 200 (come in), 401 (who are you?) or 403 (you may not do this). */
+    int answer(String address, boolean loggedIn, boolean staff) {
+        // 1. The address "/books" is open to everybody. Give back 200.
+        if (address.equals("/books")) return 200;
+
+        // 2. All other addresses need a login. Without one, give back 401.
+        if (!loggedIn) return 401;
+
+        // 3. The address "/staff" is only for staff. For other people, give back 403.
+        if (address.equals("/staff") && !staff) return 403;
+
+        return 200;
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        // You do not need to change anything here.
+        Doorman doorman = new Doorman();
+        System.out.println("A stranger at /books: " + doorman.answer("/books", false, false));
+        System.out.println("A stranger at /me: " + doorman.answer("/me", false, false));
+        System.out.println("Ada, a member, at /me: " + doorman.answer("/me", true, false));
+        System.out.println("Ada, a member, at /staff: " + doorman.answer("/staff", true, false));
+        System.out.println("Lin, who is staff, at /staff: " + doorman.answer("/staff", true, true));
+    }
+}
+`,
+        },
+      ],
+      tests: [
+        { id: 't1', description: 'A stranger may look at /books', assert: 'Check.same(200, new Doorman().answer("/books", false, false))' },
+        { id: 't2', description: 'A stranger gets 401 at /me and at /staff', assert: 'Check.same("401 and 401", new Doorman().answer("/me", false, false) + " and " + new Doorman().answer("/staff", false, false))' },
+        { id: 't3', description: 'A member may open /me', assert: 'Check.same(200, new Doorman().answer("/me", true, false))' },
+        { id: 't4', description: 'A member gets 403 at /staff', assert: 'Check.same(403, new Doorman().answer("/staff", true, false))' },
+        { id: 't5', description: 'Staff may open /staff', assert: 'Check.same(200, new Doorman().answer("/staff", true, true))' },
+      ],
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'project',
@@ -774,7 +917,7 @@ ${expectHelper}
         expect("POST /members with a new name, without a login", 201, signUp("ada", PASSWORD));
         MvcTestResult answer = me("ada", PASSWORD);
         expect("GET /me with the right name and password", 200, answer);
-        assertThat(answer).bodyJson().extractingPath("$.username").isEqualTo("ada");
+        assertThat(answer).bodyJson().extractingPath("$.username").as("The username in the answer of GET /me").isEqualTo("ada");
     }
 
     @Test
@@ -1050,7 +1193,7 @@ ${safe ? `    public LoanAnswer borrow(@Valid @RequestBody NewLoan request, Prin
 `);
 
 const roles: Lesson = {
-  estimatedMinutes: 65,
+  estimatedMinutes: 75,
   objectives: [
     { id: 'o1', text: 'Give every member a role, and keep it in the database.' },
     { id: 'o2', text: 'Close an address for everybody who does not have the right role.' },
@@ -1112,6 +1255,14 @@ public class DatabaseUsers implements UserDetailsService {
     }
 }`,
       caption: 'The table `members` has a new column `role`. One new line hands it to Spring.',
+    },
+    {
+      kind: 'code',
+      heading: 'The new field in Member',
+      language: 'java',
+      code: `@Enumerated(EnumType.STRING)
+private Role role;`,
+      caption: 'The note tells Hibernate to store the word, such as MEMBER. Without it, Hibernate would store a number: the place of the word in the enum. Then a new word at the front would change everybody\'s role.',
     },
     {
       kind: 'text',
@@ -1360,6 +1511,114 @@ class AddBookTest {
         { id: 'c5', label: 'Only librarians may see the loans of everybody', targetId: 'role', wrongFeedback: 'The list holds loans of many people, so there is no single owner. The group decides.' },
         { id: 'c6', label: 'Somebody new may sign up', targetId: 'open', wrongFeedback: 'New people have no login and no role yet.' },
       ],
+    },
+    {
+      kind: 'java',
+      id: 'two-questions',
+      title: 'Warm-Up: Two Questions',
+      brief: 'Write the two checks of this lesson in plain Java: one for the role, and one for the owner. Ada is member 1, and Ben is member 2.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Values of an enum are compared with `==`. Job 1: `return role == Role.LIBRARIAN;`.',
+        'Job 2: the record gives you the number of the owner with `loan.memberId()`.',
+        'Job 3: `if (!isMine(loan, me)) return 404;`. The line below it stays for her own loans.',
+      ],
+      support: [
+        {
+          name: 'Role.java',
+          source: `enum Role {
+    MEMBER, LIBRARIAN
+}
+`,
+        },
+        {
+          name: 'Loan.java',
+          source: `record Loan(long id, long memberId, String book) {
+}
+`,
+        },
+      ],
+      starter: [
+        {
+          name: 'Rules.java',
+          source: `class Rules {
+
+    // 1. The role: only a LIBRARIAN may add books.
+    static boolean mayAddBooks(Role role) {
+        return true;
+    }
+
+    // 2. The owner: a loan is mine when its memberId is my number.
+    static boolean isMine(Loan loan, long me) {
+        return true;
+    }
+
+    // 3. Give back 404 for the loan of somebody else. Use isMine.
+    static int answer(Loan loan, long me) {
+        return 200;
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        // You do not need to change anything here.
+        long ada = 1;
+        System.out.println("A member may add books: " + Rules.mayAddBooks(Role.MEMBER));
+        System.out.println("Ada asks for her own loan: " + Rules.answer(new Loan(41, 1, "Emma"), ada));
+        System.out.println("Ada asks for the loan of Ben: " + Rules.answer(new Loan(42, 2, "Dracula"), ada));
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'Rules.java',
+          source: `class Rules {
+
+    // 1. The role: only a LIBRARIAN may add books.
+    static boolean mayAddBooks(Role role) {
+        return role == Role.LIBRARIAN;
+    }
+
+    // 2. The owner: a loan is mine when its memberId is my number.
+    static boolean isMine(Loan loan, long me) {
+        return loan.memberId() == me;
+    }
+
+    // 3. Give back 404 for the loan of somebody else. Use isMine.
+    static int answer(Loan loan, long me) {
+        if (!isMine(loan, me)) return 404;
+        return 200;
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        // You do not need to change anything here.
+        long ada = 1;
+        System.out.println("A member may add books: " + Rules.mayAddBooks(Role.MEMBER));
+        System.out.println("Ada asks for her own loan: " + Rules.answer(new Loan(41, 1, "Emma"), ada));
+        System.out.println("Ada asks for the loan of Ben: " + Rules.answer(new Loan(42, 2, "Dracula"), ada));
+    }
+}
+`,
+        },
+      ],
+      tests: [
+        { id: 't1', description: 'A librarian may add books, a member may not', assert: 'Check.same("librarian true, member false", "librarian " + Rules.mayAddBooks(Role.LIBRARIAN) + ", member " + Rules.mayAddBooks(Role.MEMBER))' },
+        { id: 't2', description: 'Loan 42 belongs to Ben, not to Ada', assert: '{ Loan loan = new Loan(42, 2, "Dracula"); return Check.same("Ben true, Ada false", "Ben " + Rules.isMine(loan, 2) + ", Ada " + Rules.isMine(loan, 1)); }' },
+        { id: 't3', description: 'Your own loan gives 200', assert: 'Check.same(200, Rules.answer(new Loan(7, 5, "Momo"), 5))' },
+        { id: 't4', description: 'The loan of somebody else gives 404', assert: 'Check.same(404, Rules.answer(new Loan(7, 5, "Momo"), 6))' },
+      ],
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'project',
@@ -1738,7 +1997,7 @@ spring.config.import=optional:file:local.properties
 `);
 
 const jwt: Lesson = {
-  estimatedMinutes: 70,
+  estimatedMinutes: 85,
   objectives: [
     { id: 'o1', text: 'Say why an app gives out tokens instead of asking for the password each time.' },
     { id: 'o2', text: 'Name the three parts of a JWT, and say what must never be in it.' },
@@ -1808,9 +2067,9 @@ public class Main {
 }`,
       steps: [
         { line: 5, say: 'Somebody finds this token, for example in an old message.', vars: { token: '"eyJhbGci...pQ3v"' } },
-        { line: 6, say: 'The text is cut at the dots.', vars: { token: '"eyJhbGci...pQ3v"', parts: '["eyJhbGci...", "eyJzdWIi...", "pQ3v"]' } },
+        { line: 6, say: 'The text is cut at the dots. For `split`, a dot alone means "any sign". The two backslashes in front of it say: a real dot.', vars: { token: '"eyJhbGci...pQ3v"', parts: '["eyJhbGci...", "eyJzdWIi...", "pQ3v"]' } },
         { line: 7, say: 'There are three parts: header, payload and signature.', vars: { parts: '["eyJhbGci...", "eyJzdWIi...", "pQ3v"]' }, out: '3' },
-        { line: 8, say: 'The second part is turned back from Base64. No key is needed for that.', vars: { parts: '["eyJhbGci...", "eyJzdWIi...", "pQ3v"]', bytes: '(32 bytes)' } },
+        { line: 8, say: 'The second part is turned back from Base64. No key is needed for that. A `byte[]` is a row of small numbers, and every text is stored like that inside.', vars: { parts: '["eyJhbGci...", "eyJzdWIi...", "pQ3v"]', bytes: '(32 bytes)' } },
         { line: 9, say: 'And there it is, in plain text: the name and the role.', vars: { bytes: '(32 bytes)' }, out: '{"sub":"ada","roles":["MEMBER"]}' },
       ],
     },
@@ -1824,6 +2083,25 @@ public class Main {
       kind: 'text',
       heading: 'How the signature works',
       body: 'Your app has one secret key. It mixes the header and the payload with this key, and gets the [[signature]].\n\nWhen a token comes back, your app does the same sum again. Is the result the same as the third part? Then the token is from your app, and nobody changed it.\n\nImagine that Ada changes MEMBER to LIBRARIAN in her token. Then the old signature no longer fits. She cannot make a new one, because she does not have the key.\n\nThis kind of signature is called HS256. Its key must have at least 32 random bytes.',
+    },
+    {
+      kind: 'code',
+      heading: 'A very small signature',
+      language: 'java',
+      code: `static int seal(String text, int key) {
+    int sum = key;
+    for (int i = 0; i < text.length(); i++) {
+        sum = sum * 31 + text.charAt(i);     // every letter counts
+    }
+    return sum;
+}
+
+public static void main(String[] args) {
+    System.out.println(seal("ada MEMBER", 4711));       // -141320701
+    System.out.println(seal("ada LIBRARIAN", 4711));    // -1546453521: another text
+    System.out.println(seal("ada MEMBER", 1234));       // -1318861138: another key
+}`,
+      caption: 'This model shows the idea. In Java, each letter is also a number, so you can calculate with it. Another text or another key gives another result. This sum is far too simple for real life: a thief could work out the key. HS256 does not have that weakness.',
     },
     {
       kind: 'code',
@@ -1855,13 +2133,24 @@ public class TokenConfig {
         return NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build();
     }
 }`,
-      caption: 'One bean makes tokens, the other one checks them. Both use the same key. The starter for this is `spring-boot-starter-security-oauth2-resource-server`.',
+      caption: 'One bean makes tokens, the other one checks them. Both use the same key. "HmacSHA256" is the full name of the sum, and Nimbus is the library that does it. The starter for this is `spring-boot-starter-security-oauth2-resource-server`.',
     },
     {
       kind: 'callout',
       tone: 'warning',
       title: 'Whoever has the key can be anybody',
       body: 'With the key, a stranger makes a token that says "I am lin, a librarian". Your app believes it.\n\nSo treat the key like the password of the database:\n\n- Let the computer choose it at random. `my-secret-key` can be guessed.\n- Never write it into your code or into `application.properties`. Those files are shared with the whole team.\n- Use another key on each server. It comes from a setting, such as `LIBRARY_TOKEN_KEY`.\n\nWithout a key, the app must not start. A stop is better than a weak key that nobody notices.',
+    },
+    {
+      kind: 'code',
+      heading: 'A file that stays on your computer',
+      language: 'text',
+      code: `# application.properties, shared with the team
+spring.config.import=optional:file:local.properties
+
+# local.properties, next to pom.xml, only on your computer
+library.token.key=(your own random key)`,
+      caption: 'The first line tells Spring to read a second file as well. "Optional" means: if the file is not there, go on without it. In the lab, a small program makes the random key for you.',
     },
     {
       kind: 'code',
@@ -1924,6 +2213,15 @@ public class LoginController {
     },
     {
       kind: 'code',
+      heading: 'What the client sends from now on',
+      language: 'http',
+      code: `GET /me HTTP/1.1
+Host: localhost:8080
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZGEi...`,
+      caption: 'The header is the same as with HTTP Basic, but the first word is another one. Bearer means: whoever carries this may enter.',
+    },
+    {
+      kind: 'code',
       heading: 'Letting Spring check the tokens',
       language: 'java',
       code: `import org.springframework.context.annotation.Configuration;
@@ -1960,6 +2258,11 @@ public class SecurityConfig {
       caption: '`oauth2ResourceServer` with `jwt` reads the token of each request and gives it to your `JwtDecoder`. OAuth 2 is the name of the standard that this way of sending tokens comes from.',
     },
     {
+      kind: 'text',
+      heading: 'Who compares the password now?',
+      body: 'With HTTP Basic, Spring compared every password without your help. Now you do it in one place only, in `LoginController`. For that you need the second bean. Three long names work together in it:\n\n- `AuthenticationManager` is the one you ask: "Is this name and password right?"\n- `DaoAuthenticationProvider` does the work. It looks the person up with your `UserDetailsService`, and compares with your `PasswordEncoder`.\n- `ProviderManager` connects the two. It could hold several ways to log in. We have one.\n\nYou write this bean once per project, and then you can forget it.',
+    },
+    {
       kind: 'code',
       heading: 'The role comes from a claim',
       language: 'java',
@@ -1991,7 +2294,7 @@ JwtAuthenticationConverter rolesFromToken() {
         { from: 'chain', to: 'login', label: 'open to all', note: 'The rules let everybody reach /login.' },
         { from: 'login', label: 'check, then sign', note: 'The password is compared with the hash. Then a token is made and signed. It ends in 15 minutes.' },
         { from: 'login', to: 'ada', label: 'the token', note: 'Ada keeps the token. She can forget the password again.', tone: 'good' },
-        { from: 'ada', to: 'chain', label: 'GET /me + Bearer', note: 'Now she sends the header `Authorization: Bearer` and then the token. Bearer means: whoever carries this may enter.' },
+        { from: 'ada', to: 'chain', label: 'GET /me + Bearer', note: 'Now she sends the header `Authorization: Bearer` and then the token.' },
         { from: 'chain', label: 'signature? time?', note: 'The JwtDecoder does the sum again and looks at the clock. No database is needed.' },
         { from: 'chain', to: 'me', label: 'me(principal)', note: 'Both are fine. The name comes from the claim `sub`.' },
         { from: 'me', to: 'ada', label: '200 OK', note: 'Ada gets her answer. A changed or old token would have got 401.', tone: 'good' },
@@ -2054,6 +2357,118 @@ JwtAuthenticationConverter rolesFromToken() {
         { before: 'show', after: 'check', reason: 'The check happens when the token comes in with a request.' },
         { before: 'check', after: 'end', reason: 'First the token works. Only later its time runs out.' },
       ],
+    },
+    {
+      kind: 'java',
+      id: 'small-token',
+      title: 'Warm-Up: Sign It, Check It',
+      brief: 'Work with the very small signature from the lesson. `Seal.of(text, key)` is ready for you. Make a signature, check one, and look at the clock.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1 hands both values on: `return Seal.of(text, KEY);`.',
+        'For job 2, do the same sum again and compare: `return sign(text) == signature;`.',
+        'For job 3, think of the last minute: when now is equal to end, it is over. So you need `>=`.',
+      ],
+      support: [
+        {
+          name: 'Seal.java',
+          source: `/** The very small signature from the lesson. Only a model! */
+class Seal {
+    static int of(String text, int key) {
+        int sum = key;
+        for (int i = 0; i < text.length(); i++) {
+            sum = sum * 31 + text.charAt(i);
+        }
+        return sum;
+    }
+}
+`,
+        },
+      ],
+      starter: [
+        {
+          name: 'Gate.java',
+          source: `class Gate {
+    private static final int KEY = 4711;
+
+    // 1. Make the signature for this text, with the class Seal and our KEY.
+    static int sign(String text) {
+        return 0;
+    }
+
+    // 2. Is this signature the right one for the text? Do the sum again and compare.
+    static boolean isReal(String text, int signature) {
+        return true;
+    }
+
+    // 3. Is the time over? It is over when now has reached end, or is past it.
+    static boolean isOver(int now, int end) {
+        return false;
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        // You do not need to change anything here.
+        int signature = Gate.sign("ada MEMBER");
+        System.out.println("Signature: " + signature);
+        System.out.println("ada MEMBER is real: " + Gate.isReal("ada MEMBER", signature));
+        System.out.println("ada LIBRARIAN is real: " + Gate.isReal("ada LIBRARIAN", signature));
+        System.out.println("Over after 15 of 15 minutes: " + Gate.isOver(15, 15));
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'Gate.java',
+          source: `class Gate {
+    private static final int KEY = 4711;
+
+    // 1. Make the signature for this text, with the class Seal and our KEY.
+    static int sign(String text) {
+        return Seal.of(text, KEY);
+    }
+
+    // 2. Is this signature the right one for the text? Do the sum again and compare.
+    static boolean isReal(String text, int signature) {
+        return sign(text) == signature;
+    }
+
+    // 3. Is the time over? It is over when now has reached end, or is past it.
+    static boolean isOver(int now, int end) {
+        return now >= end;
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        // You do not need to change anything here.
+        int signature = Gate.sign("ada MEMBER");
+        System.out.println("Signature: " + signature);
+        System.out.println("ada MEMBER is real: " + Gate.isReal("ada MEMBER", signature));
+        System.out.println("ada LIBRARIAN is real: " + Gate.isReal("ada LIBRARIAN", signature));
+        System.out.println("Over after 15 of 15 minutes: " + Gate.isOver(15, 15));
+    }
+}
+`,
+        },
+      ],
+      tests: [
+        { id: 't1', description: 'The signature for ada MEMBER is the one from the lesson', assert: 'Check.same(-141320701, Gate.sign("ada MEMBER"))' },
+        { id: 't2', description: 'A text with its own signature is real', assert: found('Gate.isReal("ben MEMBER", Seal.of("ben MEMBER", 4711))', 'real', 'refused') },
+        { id: 't3', description: 'A changed text is not real', assert: found('!Gate.isReal("ada LIBRARIAN", Seal.of("ada MEMBER", 4711))', 'refused', 'real') },
+        { id: 't4', description: 'With the end at minute 15, minute 14 is fine, and 15 and 16 are over', assert: 'Check.same("false, true, true", Gate.isOver(14, 15) + ", " + Gate.isOver(15, 15) + ", " + Gate.isOver(16, 15))' },
+      ],
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'project',
@@ -2253,7 +2668,7 @@ ${expectHelper}
     void theTokenOpensTheDoor() throws Exception {
         MvcTestResult answer = me(token("ada"));
         expect("GET /me with the token of ada", 200, answer);
-        assertThat(answer).bodyJson().extractingPath("$.username").isEqualTo("ada");
+        assertThat(answer).bodyJson().extractingPath("$.username").as("The username in the answer of GET /me").isEqualTo("ada");
         String basic = Base64.getEncoder().encodeToString("ada:secret".getBytes());
         expect("GET /me with name and password instead of a token (HTTP Basic should be gone)", 401, app.get().uri("/me").header("Authorization", "Basic " + basic).exchange());
     }
@@ -2566,7 +2981,7 @@ public class LoanService {
 `);
 
 const testing: Lesson = {
-  estimatedMinutes: 65,
+  estimatedMinutes: 80,
   objectives: [
     { id: 'o1', text: 'Choose the smallest kind of test that can find a mistake.' },
     { id: 'o2', text: 'Test a service without Spring, with a mock in place of the repository.' },
@@ -2635,6 +3050,17 @@ public class LoanService {
     }
 }`,
       caption: 'A `Clock` tells the time. In the real app it is a bean that follows your computer. In a test it stands still, so the date is always the same.',
+    },
+    {
+      kind: 'code',
+      heading: 'A clock that stands still',
+      language: 'java',
+      code: `Clock clock = Clock.fixed(Instant.parse("2027-03-01T10:00:00Z"), ZoneOffset.UTC);
+
+LocalDate today = LocalDate.now(clock);
+System.out.println(today);                 // 2027-03-01
+System.out.println(today.plusDays(21));    // 2027-03-22`,
+      caption: '`Clock.fixed` takes a moment and stays there. In the text, T stands between the day and the time. Z and `UTC` both mean world time, which has no summer time. `plusDays` counts on, and knows how long each month is.',
     },
     {
       kind: 'trace',
@@ -2785,6 +3211,11 @@ class LoanControllerTest {
       caption: 'Here `@Autowired` on a field is fine, because JUnit makes the test object. In `$.dueOn`, the $ is the whole answer, and dueOn one part of it.',
     },
     {
+      kind: 'text',
+      heading: 'The request, piece by piece',
+      body: 'The long line in the test is a request, put together step by step:\n\n- `app.post().uri("/loans")`: a POST request for this address;\n- `.contentType(MediaType.APPLICATION_JSON)`: the body is JSON. With curl, you said the same with `-H`;\n- `.content("""...""")`: the body itself.\n\n`assertThat(...)` sends it and holds the answer. Then come your checks:\n\n- `.hasStatus(201)` looks at the status code;\n- `.bodyJson().extractingPath("$.dueOn")` takes one value out of the JSON, and `isEqualTo` compares it.',
+    },
+    {
       kind: 'sequence',
       heading: 'What runs in a controller test',
       intro: 'Follow the test with 409. Look at which parts are real.',
@@ -2877,6 +3308,132 @@ class LibraryTests {
         { id: 'c5', label: 'Is the JSON part called dueOn?', targetId: 'web', wrongFeedback: 'The JSON is made by the web part of Spring, from what the controller gives back.' },
         { id: 'c6', label: 'Does List.of keep the order?', targetId: 'none', wrongFeedback: 'This belongs to Java, not to you. The people who make Java test it.' },
       ],
+    },
+    {
+      kind: 'java',
+      id: 'your-stand-in',
+      title: 'Warm-Up: Your Own Stand-In',
+      brief: 'Write a stand-in by hand, before Mockito does it for you. `Desk` lends a book when `Stock` has a copy. You want to test the desk without a real stock.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1 gives back the field: `return answer;`.',
+        'Job 2 is one line: `taken = taken + 1;`.',
+        'For job 3, write `stock.answer = 0;` first. Then copy the line that prints, and change its first words.',
+      ],
+      support: [
+        {
+          name: 'Stock.java',
+          source: `interface Stock {
+    int copiesOf(String title);
+
+    void take(String title);
+}
+`,
+        },
+        {
+          name: 'Desk.java',
+          source: `/** The class that we want to test. */
+class Desk {
+    private final Stock stock;
+
+    Desk(Stock stock) {
+        this.stock = stock;
+    }
+
+    String lend(String title) {
+        if (stock.copiesOf(title) == 0) return "refused";
+        stock.take(title);
+        return "ok";
+    }
+}
+`,
+        },
+      ],
+      starter: [
+        {
+          name: 'StandIn.java',
+          source: `class StandIn implements Stock {
+    int answer = 0;    // what a test wants to hear
+    int taken = 0;     // how often take was called
+
+    // 1. Say what the test wants to hear.
+    @Override
+    public int copiesOf(String title) {
+        return -1;
+    }
+
+    // 2. Take nothing. Only count this call.
+    @Override
+    public void take(String title) {
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        StandIn stock = new StandIn();
+        Desk desk = new Desk(stock);
+
+        stock.answer = 1;
+        System.out.println("1 copy: " + desk.lend("Emma") + ", taken: " + stock.taken);
+
+        // 3. Now let the stand-in answer 0. Lend again, and print a line like this:
+        //    0 copies: refused, taken: 1
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'StandIn.java',
+          source: `class StandIn implements Stock {
+    int answer = 0;    // what a test wants to hear
+    int taken = 0;     // how often take was called
+
+    // 1. Say what the test wants to hear.
+    @Override
+    public int copiesOf(String title) {
+        return answer;
+    }
+
+    // 2. Take nothing. Only count this call.
+    @Override
+    public void take(String title) {
+        taken = taken + 1;
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        StandIn stock = new StandIn();
+        Desk desk = new Desk(stock);
+
+        stock.answer = 1;
+        System.out.println("1 copy: " + desk.lend("Emma") + ", taken: " + stock.taken);
+
+        // 3. Now let the stand-in answer 0. Lend again, and print a line like this:
+        //    0 copies: refused, taken: 1
+        stock.answer = 0;
+        System.out.println("0 copies: " + desk.lend("Emma") + ", taken: " + stock.taken);
+    }
+}
+`,
+        },
+      ],
+      tests: [
+        { id: 't1', description: 'The stand-in answers what the test wants to hear', assert: '{ StandIn s = new StandIn(); s.answer = 4; return Check.same(4, s.copiesOf("Heidi")); }' },
+        { id: 't2', description: 'The stand-in counts how often take is called', assert: '{ StandIn s = new StandIn(); s.take("Heidi"); s.take("Momo"); return Check.same(2, s.taken); }' },
+        { id: 't3', description: 'The program prints one loan that works', assert: printsLine('1 copy', '1 copy: ok, taken: 1') },
+        { id: 't4', description: 'The program prints one loan that is refused', assert: printsLine('0 copies', '0 copies: refused, taken: 1') },
+      ],
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'project',
@@ -3290,7 +3847,7 @@ public class TestDatabase {
 `);
 
 const testingDatabase: Lesson = {
-  estimatedMinutes: 65,
+  estimatedMinutes: 75,
   objectives: [
     { id: 'o1', text: 'Explain why a mock or another database can hide a wrong query.' },
     { id: 'o2', text: 'Test a repository with @DataJpaTest and a real PostgreSQL.' },
@@ -3361,6 +3918,18 @@ public interface LoanRepository extends JpaRepository<Loan, Long> {
     List<Loan> findOverdue(LocalDate today);
 }`,
       caption: 'It finds [[overdue]] loans. Three things can go wrong here: a returned book is in the list, the limit is one day off, or the order is wrong.',
+    },
+    {
+      kind: 'code',
+      heading: 'Yesterday, today and the limit',
+      language: 'java',
+      code: `LocalDate today = LocalDate.of(2027, 3, 10);
+LocalDate yesterday = today.minusDays(1);
+
+System.out.println(yesterday);                    // 2027-03-09
+System.out.println(yesterday.isBefore(today));    // true
+System.out.println(today.isBefore(today));        // false`,
+      caption: '`minusDays` counts back. `isBefore` asks in Java what `<` asks in the query. A day is not before itself. So a book that is due today is not late yet.',
     },
     {
       kind: 'code',
@@ -3526,7 +4095,7 @@ class GiveBackTest {
         assertThrows(DataIntegrityViolationException.class, () -> loans.flush());
     }
 }`,
-      caption: 'The table has a rule: `check (returned_on >= borrowed_on)`. Without flush, the second test would never reach that rule.',
+      caption: '`TestEntityManager` is a helper for tests. It lets you reach the memory of JPA. The table has a rule: `check (returned_on >= borrowed_on)`. Without flush, the second test would never reach that rule.',
     },
     {
       kind: 'callout',
@@ -3633,6 +4202,92 @@ public class TestDatabase {
         { id: 'c5', label: 'A service calls the wrong method of the repository', targetId: 'mock', wrongFeedback: 'With `verify` on a mock, you see which method was called.' },
         { id: 'c6', label: 'Each part works alone, but the address does not lead to the query', targetId: 'full', wrongFeedback: 'The mistake is between the parts. So all of them must take part.' },
       ],
+    },
+    {
+      kind: 'java',
+      id: 'late-or-not',
+      title: 'Warm-Up: Late or Not?',
+      brief: 'Write the rule of the query in plain Java first. Then you know the cases that your tests need. A book that is not back yet has `null` as its day of return.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `if (returnedOn != null) return false;`.',
+        'Job 2 is one line with `isBefore`: `return dueOn.isBefore(today);`.',
+        'For job 3, the day is `today.minusDays(1)`. Put it in the place of `today` in the line above, as the first value.',
+      ],
+      starter: [
+        {
+          name: 'Rule.java',
+          source: `import java.time.LocalDate;
+
+class Rule {
+
+    static boolean isLate(LocalDate dueOn, LocalDate returnedOn, LocalDate today) {
+        // 1. A book that is back is never late.
+
+        // 2. It is late when the day it was due is before today.
+        return false;
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `import java.time.LocalDate;
+
+public class Main {
+    public static void main(String[] args) {
+        LocalDate today = LocalDate.of(2027, 3, 10);
+        System.out.println("Due today: " + Rule.isLate(today, null, today));
+
+        // 3. Ask the same for a book that was due yesterday, and print a line like this:
+        //    Due yesterday: true
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'Rule.java',
+          source: `import java.time.LocalDate;
+
+class Rule {
+
+    static boolean isLate(LocalDate dueOn, LocalDate returnedOn, LocalDate today) {
+        // 1. A book that is back is never late.
+        if (returnedOn != null) return false;
+
+        // 2. It is late when the day it was due is before today.
+        return dueOn.isBefore(today);
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `import java.time.LocalDate;
+
+public class Main {
+    public static void main(String[] args) {
+        LocalDate today = LocalDate.of(2027, 3, 10);
+        System.out.println("Due today: " + Rule.isLate(today, null, today));
+
+        // 3. Ask the same for a book that was due yesterday, and print a line like this:
+        //    Due yesterday: true
+        System.out.println("Due yesterday: " + Rule.isLate(today.minusDays(1), null, today));
+    }
+}
+`,
+        },
+      ],
+      tests: [
+        { id: 't1', description: 'A book that was due yesterday is late', assert: `{ var today = java.time.LocalDate.of(2027, 5, 1); return ${found('Rule.isLate(today.minusDays(1), null, today)', 'late', 'not late')}; }` },
+        { id: 't2', description: 'A book that is due today is not late', assert: `{ var today = java.time.LocalDate.of(2027, 5, 1); return ${found('!Rule.isLate(today, null, today)', 'not late', 'late')}; }` },
+        { id: 't3', description: 'A book that was late, but is back, is not late any more', assert: `{ var today = java.time.LocalDate.of(2027, 5, 1); return ${found('!Rule.isLate(today.minusDays(9), today.minusDays(2), today)', 'not late', 'late')}; }` },
+        { id: 't4', description: 'The program prints the line for yesterday', assert: printsLine('Due yesterday', 'Due yesterday: true') },
+      ],
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'project',

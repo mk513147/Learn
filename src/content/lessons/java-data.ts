@@ -1,4 +1,5 @@
 import type { Lesson } from '../types';
+import { codeHas, found, printsLine } from './java-kit';
 
 /**
  * Lessons for: java.collections, java.generics, java.equality, java.null-optional, java.exceptions-files.
@@ -12,7 +13,7 @@ import type { Lesson } from '../types';
 /* ================================================================== */
 
 const collections: Lesson = {
-  estimatedMinutes: 50,
+  estimatedMinutes: 65,
   objectives: [
     { id: 'o1', text: 'Choose between a List, a Set and a Map for a small job.' },
     { id: 'o2', text: 'Add, read and remove items, and predict what is left.' },
@@ -94,6 +95,43 @@ System.out.println(served + " is served, " + line.size() + " left");`,
       ],
     },
     {
+      kind: 'code',
+      heading: 'Go through a list',
+      language: 'java',
+      code: `List<String> line = new ArrayList<>();
+line.add("Ada");
+line.add("Ben");
+
+for (String name : line) {
+    System.out.println("Hello, " + name);
+}`,
+      caption: 'This is the same loop that you used for an array. Read it as: for each name in line. It prints a hello for Ada and one for Ben.',
+    },
+    {
+      kind: 'code',
+      heading: 'Three more things a list can do',
+      language: 'java',
+      code: `List<String> line = new ArrayList<>();
+System.out.println(line.isEmpty());   // true: nobody is in it
+line.add("Ada");
+line.add("Ben");
+line.set(0, "Cleo");                  // Cleo takes the place of Ada
+line.remove("Ben");                   // looks for Ben and takes him out
+System.out.println(line);             // [Cleo]`,
+      caption: 'add(0, ...) squeezes a new item in. set(0, ...) replaces the one that is there.',
+    },
+    {
+      kind: 'code',
+      heading: 'A whole list in one line',
+      language: 'java',
+      code: `List<String> days = List.of("Mon", "Tue");   // finished: it cannot change
+List<String> plan = new ArrayList<>(days);   // a copy that can change
+plan.add("Wed");
+System.out.println(plan);   // [Mon, Tue, Wed]
+System.out.println(days);   // [Mon, Tue]`,
+      caption: 'Between the round brackets of new ArrayList<>(...) you may put another collection. Java copies its items into the new list.',
+    },
+    {
       kind: 'text',
       heading: 'int or Integer?',
       body: 'A collection holds objects, and an `int` is not an object. So `List<int>` does not build. You write `List<Integer>`.\n\n[[Integer]] is an object with one whole number inside. In the same way, `Double` goes with `double` and `Boolean` with `boolean`.\n\nJava changes one into the other for you. You can write `ages.add(9)` and `int first = ages.get(0)`.',
@@ -101,8 +139,25 @@ System.out.println(served + " is served, " + line.size() + " left");`,
     {
       kind: 'callout',
       tone: 'warning',
+      title: 'List.of cannot be changed',
+      body: 'On a list from `List.of`, `add` and `remove` stop the program with an UnsupportedOperationException.\n\nThat is useful for things that must stay the same, such as the days of the week. `Set.of` and `Map.of` work in the same way.\n\nNeed to change it? Make a copy, as in the last example.',
+    },
+    {
+      kind: 'code',
+      heading: 'remove with a number',
+      language: 'java',
+      code: `List<Integer> lockers = new ArrayList<>(List.of(5, 3, 8, 9));
+lockers.remove(3);                    // the item at position 3
+System.out.println(lockers);          // [5, 3, 8]
+lockers.remove(Integer.valueOf(3));   // the number 3 itself
+System.out.println(lockers);          // [5, 8]`,
+      caption: 'Integer.valueOf(3) makes an object with the number 3 inside.',
+    },
+    {
+      kind: 'callout',
+      tone: 'warning',
       title: 'remove(3): the third what?',
-      body: 'In a list of numbers, `lockers.remove(3)` removes the item at **position** 3. It does not look for the number 3.\n\nTo remove the number itself, hand over an object: `lockers.remove(Integer.valueOf(3))`.\n\nA list of text does not have this problem, because `names.remove("Ada")` can only mean one thing.',
+      body: 'With an int, `remove` always means a **position**. With an object, it looks for the item itself.\n\nA list of text does not have this problem, because `names.remove("Ada")` can only mean one thing.',
     },
     {
       kind: 'code',
@@ -127,6 +182,12 @@ System.out.println(stock.get("glue"));  // null: there is no such key
 System.out.println(stock.getOrDefault("glue", 0)); // 0
 System.out.println(stock.containsKey("glue"));     // false`,
       caption: 'getOrDefault gives back the value, or your second choice when the key is missing.',
+    },
+    {
+      kind: 'callout',
+      tone: 'warning',
+      title: 'A missing key gives null',
+      body: 'The line `int glue = stock.get("glue");` builds, but it stops the program when it runs.\n\nWhy? The key is missing, so `get` gives null: no object at all. An int must always hold a number, and null is not one.\n\n`getOrDefault("glue", 0)` always gives a number. That makes it the right tool for counting.',
     },
     {
       kind: 'trace',
@@ -158,7 +219,7 @@ for (String drink : count.keySet()) {
     {
       kind: 'text',
       heading: 'Which order do you get?',
-      body: 'A HashMap and a HashSet are quick, but they have no order that you can count on. The items may come out in an order you did not expect. It can even change after you add one more.\n\nIf the order matters, pick another class:\n\n- `TreeMap` and `TreeSet` keep the keys or items **sorted**;\n- `LinkedHashMap` and `LinkedHashSet` keep the order in which you **added** them.\n\nOnly the word after `new` changes. The variable is still a `Map` or a `Set`.',
+      body: 'A HashMap and a HashSet are quick, but they have no order that you can count on. The items may come out in an order you did not expect. It can even change after you add one more.\n\nIf the order matters, pick another class:\n\n- `TreeMap` and `TreeSet` keep the keys or items **sorted**;\n- `LinkedHashMap` and `LinkedHashSet` keep the order in which you **added** them.\n\nOnly the word after `new` changes. The variable is still a `Map` or a `Set`.\n\nYou can also fill a set from a list. `new TreeSet<>(names)` copies the names, leaves out the duplicates and sorts them.',
     },
     {
       kind: 'code',
@@ -174,13 +235,21 @@ for (String g : guests) {
     if (!g.equals("Ben")) staying.add(g);
 }
 System.out.println(staying); // [Ada, Cleo]`,
-      caption: 'Collect the items you want to keep in a new list. Or go through a copy: for (String g : new ArrayList<>(guests)). Then you may change guests itself.',
+      caption: 'The loop keeps its place in the list. If you take an item out, it loses that place. So collect the items you want to keep in a new list.',
     },
     {
-      kind: 'callout',
-      tone: 'insight',
-      title: 'List.of cannot be changed',
-      body: '`List.of("Ada", "Ben")` makes a list in one line. It is finished: `add` and `remove` stop the program with an UnsupportedOperationException.\n\nThat is useful for things that must stay the same, such as the days of the week. `Set.of` and `Map.of` work in the same way.\n\nNeed to change it? Make a copy: `new ArrayList<>(List.of("Ada", "Ben"))`.',
+      kind: 'code',
+      heading: 'Or go through a copy',
+      language: 'java',
+      code: `List<Integer> ages = new ArrayList<>(List.of(4, 15, 20));
+
+for (Integer age : new ArrayList<>(ages)) {   // the loop goes through a copy
+    if (age > 10) {
+        ages.remove(age);                     // the real list changes
+    }
+}
+System.out.println(ages);   // [4]`,
+      caption: 'age is an Integer here, so it is an object. That is why remove looks for the number itself and not for a position.',
     },
     {
       kind: 'summary',
@@ -204,6 +273,93 @@ System.out.println(staying); // [Ada, Cleo]`,
     'Almost every Java class in a company project has a List or a Map somewhere inside.',
   ],
   activities: [
+    {
+      kind: 'java',
+      id: 'class-trip',
+      title: 'Warm-Up: The Class Trip',
+      brief: 'A class goes on a trip. Use one list, one set and one map, with one line of code for each job.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'A list and a set use `add`. A map uses `put`, with the key first and then the value.',
+        'For job 2: `System.out.println("Children: " + bus.size());`.',
+        'For job 3: `System.out.println("Chess: " + badges.contains("chess"));`.',
+        'For job 5, the second choice comes after the key: `lunches.getOrDefault("pizza", 0)`.',
+      ],
+      starter: [{
+        name: 'Main.java',
+        source: `import java.util.*;
+
+public class Main {
+    public static void main(String[] args) {
+        List<String> bus = new ArrayList<>();
+        bus.add("Mia");
+        // 1. Add "Tom" at the end of the list.
+
+        System.out.println("In the bus: " + bus);
+
+        // 2. Print how many children are in the list. Use size().
+        //    Children: 2
+
+        Set<String> badges = new HashSet<>();
+        badges.add("swimming");
+        // 3. Ask the set whether it contains "chess", and print the answer.
+        //    Chess: false
+
+        Map<String, Integer> lunches = new HashMap<>();
+        // 4. Put the key "soup" with the value 3 into the map.
+
+        System.out.println("Lunches: " + lunches);
+
+        // 5. Nobody ordered pizza. Print its number with getOrDefault.
+        //    Pizza: 0
+    }
+}
+`,
+      }],
+      solution: [{
+        name: 'Main.java',
+        source: `import java.util.*;
+
+public class Main {
+    public static void main(String[] args) {
+        List<String> bus = new ArrayList<>();
+        bus.add("Mia");
+        // 1. Add "Tom" at the end of the list.
+        bus.add("Tom");
+        System.out.println("In the bus: " + bus);
+
+        // 2. Print how many children are in the list. Use size().
+        //    Children: 2
+        System.out.println("Children: " + bus.size());
+
+        Set<String> badges = new HashSet<>();
+        badges.add("swimming");
+        // 3. Ask the set whether it contains "chess", and print the answer.
+        //    Chess: false
+        System.out.println("Chess: " + badges.contains("chess"));
+
+        Map<String, Integer> lunches = new HashMap<>();
+        // 4. Put the key "soup" with the value 3 into the map.
+        lunches.put("soup", 3);
+        System.out.println("Lunches: " + lunches);
+
+        // 5. Nobody ordered pizza. Print its number with getOrDefault.
+        //    Pizza: 0
+        System.out.println("Pizza: " + lunches.getOrDefault("pizza", 0));
+    }
+}
+`,
+      }],
+      tests: [
+        { id: 't1', description: 'Tom is behind Mia in the list', assert: printsLine('In the bus:', 'In the bus: [Mia, Tom]') },
+        { id: 't2', description: 'The program prints Children: 2, and the list does the counting', assert: `${printsLine('Children:', 'Children: 2')} && ${codeHas('Main.java', ['bus.size()'], 'bus.size() in your code', 'no bus.size()')}` },
+        { id: 't3', description: 'The program prints Chess: false, and the set gives the answer', assert: `${printsLine('Chess:', 'Chess: false')} && ${codeHas('Main.java', ['badges.contains("chess")'], 'badges.contains("chess") in your code', 'no such question to the set')}` },
+        { id: 't4', description: 'The map leads from soup to 3', assert: printsLine('Lunches:', 'Lunches: {soup=3}') },
+        { id: 't5', description: 'The program prints Pizza: 0, and getOrDefault gives the 0', assert: `${printsLine('Pizza:', 'Pizza: 0')} && ${codeHas('Main.java', ['lunches.getOrDefault("pizza",0)'], 'lunches.getOrDefault("pizza", 0) in your code', 'no getOrDefault for pizza')}` },
+      ],
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'java',
       id: 'food-truck',
@@ -562,7 +718,7 @@ colours.add("blue");`,
 /* ================================================================== */
 
 const generics: Lesson = {
-  estimatedMinutes: 45,
+  estimatedMinutes: 60,
   objectives: [
     { id: 'o1', text: 'Explain what goes wrong when a class holds an Object.' },
     { id: 'o2', text: 'Write a class with a type parameter, such as `Box<T>`.' },
@@ -679,11 +835,49 @@ System.out.println(later);`,
     },
     {
       kind: 'code',
+      heading: 'A class with two blanks',
+      language: 'java',
+      code: `class Pair<A, B> {
+    A left;
+    B right;
+
+    Pair(A left, B right) {
+        this.left = left;
+        this.right = right;
+    }
+
+    Pair<B, A> swap() {                      // the two types change places
+        return new Pair<>(right, left);
+    }
+}
+
+Pair<String, Integer> shoe = new Pair<>("boot", 42);
+System.out.println(shoe.left + " " + shoe.right);   // boot 42
+Pair<Integer, String> turned = shoe.swap();
+System.out.println(turned.left + " " + turned.right);  // 42 boot`,
+      caption: 'Two blanks need two names, with a comma between them. For shoe, A is String and B is Integer. For turned, it is the other way round.',
+    },
+    {
+      kind: 'code',
       heading: 'The mistake is caught early: this does not build',
       language: 'java',
       code: `Box<String> note = new Box<>("Feed the cat");
 int days = note.open();   // error: incompatible types: String cannot be converted to int`,
       caption: 'This does not build, and that is good news. You see the mistake now, and not when somebody uses your program.',
+    },
+    {
+      kind: 'code',
+      heading: 'The same method, written twice',
+      language: 'java',
+      code: `static String lastText(List<String> items) {
+    return items.get(items.size() - 1);
+}
+static Integer lastNumber(List<Integer> items) {
+    return items.get(items.size() - 1);
+}
+System.out.println(lastText(List.of("Ada", "Ben")));   // Ben
+System.out.println(lastNumber(List.of(7, 3, 9)));      // 9`,
+      caption: 'The last position is always the size minus 1. Only the types differ between these two methods. So a method can use a blank too.',
     },
     {
       kind: 'code',
@@ -708,6 +902,19 @@ System.out.println(name + " " + score);      // Ben 9`,
     },
     {
       kind: 'code',
+      heading: 'T can be anything: this does not build',
+      language: 'java',
+      code: `static <T> int total(List<T> items) {
+    int sum = 0;
+    for (T item : items) {
+        sum += item.price();   // error: cannot find symbol
+    }
+    return sum;
+}`,
+      caption: 'Somebody could hand over a list of texts, and a text has no price. So Java refuses to call price() on a plain T.',
+    },
+    {
+      kind: 'code',
       heading: 'A blank with a limit',
       language: 'java',
       code: `interface Priced {
@@ -720,7 +927,7 @@ static <T extends Priced> int total(List<T> items) {
     return sum;
 }
 System.out.println(total(List.of(new Plant("fern", 8), new Plant("cactus", 5)))); // 13`,
-      caption: 'A plain T could be anything, so Java does not know a price() method on it. The words "extends Priced" allow only types that have one.',
+      caption: 'The words "extends Priced" let in only types that have a price() method. Now Java is sure that the call works.',
     },
     {
       kind: 'text',
@@ -732,6 +939,16 @@ System.out.println(total(List.of(new Plant("fern", 8), new Plant("cactus", 5))))
       tone: 'warning',
       title: 'A list of dogs is not a list of animals',
       body: 'Say Dog is a class that implements Animal. A Dog **is** an Animal. Still, a `List<Dog>` does not fit in a `List<Animal>` variable.\n\nWhy? Through that variable, somebody could add a Cat. The owner of the dog list would then find a cat in it.\n\nMake a new list instead: `List<Animal> all = new ArrayList<>(dogs);`. The copy may hold cats, and the dog list stays clean.',
+    },
+    {
+      kind: 'steps',
+      heading: 'Four messages, and what they mean',
+      steps: [
+        { title: '`incompatible types: Object cannot be converted to String`', detail: 'An Object comes out where you want a String. Look for a place in your class that still says `Object` and not `T`.' },
+        { title: '`type Box does not take parameters`', detail: 'You wrote `Box<String>`, but the class has no blank. Put `<T>` behind its name: `class Box<T>`.' },
+        { title: '`cannot find symbol ... class T`', detail: 'Nobody announced the blank. Write `<T>` behind the class name, or before the return type of the method.' },
+        { title: '`unexpected type ... required: reference, found: int`', detail: 'You filled the blank with an `int`. Only object types fit, so write `Integer`.' },
+      ],
     },
     {
       kind: 'callout',
@@ -761,6 +978,100 @@ System.out.println(total(List.of(new Plant("fern", 8), new Plant("cactus", 5))))
     'Java only got generics in 2004. Older code is still full of casts, and you may meet it at work.',
   ],
   activities: [
+    {
+      kind: 'java',
+      id: 'coat-peg',
+      title: 'Warm-Up: A Peg for Anything',
+      brief: 'A coat peg holds one thing. Give the class a blank, and then make a peg for a text and one for a number.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'The first line becomes `public class Peg<T> {`.',
+        'There are three places with `Object`: the field, the constructor and the return type of `take`.',
+        'In Main, the first peg becomes `Peg<String> coat = new Peg<>("red coat");`.',
+        'The second peg is for a whole number: `Peg<Integer> locker = new Peg<>(12);`. Print `"Locker: " + locker.take()`.',
+      ],
+      starter: [
+        {
+          name: 'Peg.java',
+          source: `// 1. Give this class a blank: write <T> behind its name.
+public class Peg {
+
+    // 2. Write T in the three places that say Object.
+    private Object item;
+
+    public Peg(Object item) {
+        this.item = item;
+    }
+
+    public Object take() {
+        return item;
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        // 3. Fill in the blank: this is a peg for a String.
+        Peg coat = new Peg("red coat");
+        System.out.println("Coat: " + coat.take());
+
+        // 4. Make a second peg, called locker. It holds the number 12.
+        //    Then print what it holds:
+        //    Locker: 12
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'Peg.java',
+          source: `// 1. Give this class a blank: write <T> behind its name.
+public class Peg<T> {
+
+    // 2. Write T in the three places that say Object.
+    private T item;
+
+    public Peg(T item) {
+        this.item = item;
+    }
+
+    public T take() {
+        return item;
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        // 3. Fill in the blank: this is a peg for a String.
+        Peg<String> coat = new Peg<>("red coat");
+        System.out.println("Coat: " + coat.take());
+
+        // 4. Make a second peg, called locker. It holds the number 12.
+        //    Then print what it holds:
+        //    Locker: 12
+        Peg<Integer> locker = new Peg<>(12);
+        System.out.println("Locker: " + locker.take());
+    }
+}
+`,
+        },
+      ],
+      tests: [
+        { id: 't1', description: 'The class Peg has one blank', assert: found('Peg.class.getTypeParameters().length == 1', 'class Peg<T>', 'a class Peg without one blank') },
+        { id: 't2', description: 'The word Object is gone from Peg.java', assert: found('!Check.source("Peg.java").contains("Object")', 'T in all three places', 'the word Object in Peg.java') },
+        { id: 't3', description: 'coat is a peg for a String', assert: codeHas('Main.java', ['Peg<String>coat=newPeg<'], 'Peg<String> coat = new Peg<>("red coat");', 'no such line') },
+        { id: 't4', description: 'locker is a peg for a whole number', assert: codeHas('Main.java', ['Peg<Integer>locker=newPeg<'], 'Peg<Integer> locker = new Peg<>(12);', 'no such line') },
+        { id: 't5', description: 'The program prints Locker: 12', assert: printsLine('Locker:', 'Locker: 12') },
+      ],
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'java',
       id: 'recently-played',
@@ -1137,7 +1448,7 @@ System.out.println(p.swap().left + 1);`,
 /* ================================================================== */
 
 const equality: Lesson = {
-  estimatedMinutes: 55,
+  estimatedMinutes: 70,
   objectives: [
     { id: 'o1', text: 'Say what `==` and `equals` compare, and choose the right one.' },
     { id: 'o2', text: 'Write `equals` and `hashCode` for your own class.' },
@@ -1211,6 +1522,34 @@ System.out.println(new Flat(7).equals(new Flat(7)));`,
     },
     {
       kind: 'code',
+      heading: 'Your own equals, in small steps',
+      language: 'java',
+      code: `class Stamp {
+    private final String country;
+    private final int year;
+
+    Stamp(String country, int year) {
+        this.country = country;
+        this.year = year;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        if (!(other instanceof Stamp)) {   // is it something else?
+            return false;
+        }
+        Stamp s = (Stamp) other;           // now we know that it is a stamp
+        return country.equals(s.country) && year == s.year;
+    }
+}
+
+Stamp mine = new Stamp("Peru", 1960);
+System.out.println(mine.equals(new Stamp("Peru", 1960)));   // true
+System.out.println(mine.equals("Peru"));                    // false`,
+      caption: '[[instanceof]] asks whether other is a Stamp. The cast then gives it the type Stamp, so that you can use its fields.',
+    },
+    {
+      kind: 'code',
       heading: 'equals and hashCode in a class',
       language: 'java',
       code: `class Stamp {
@@ -1233,7 +1572,7 @@ System.out.println(new Flat(7).equals(new Flat(7)));`,
         return Objects.hash(country, year);
     }
 }`,
-      caption: 'Both methods use the same two fields. Text is compared with equals, and an int with ==. Objects lives in java.util.',
+      caption: 'Here instanceof Stamp s does the question and the cast in one go. New is hashCode: it gives back a number that belongs to the data. You will soon see what that is for.',
     },
     {
       kind: 'steps',
@@ -1243,6 +1582,7 @@ System.out.println(new Flat(7).equals(new Flat(7)));`,
         { title: '`other instanceof Stamp s`', detail: '[[instanceof]] asks: is it a Stamp? If so, `s` is a new name for it, with the type Stamp. For null the answer is no.' },
         { title: '`if (!(...)) return false;`', detail: 'Something that is not a stamp is never equal to one.' },
         { title: 'The last line', detail: 'Compare the fields that count. Leave out the ones that do not, such as a note about where you bought it.' },
+        { title: '`Objects.hash(country, year)`', detail: 'Works out one whole number from the values between the brackets. The same values always give the same number. `Objects` is a class in java.util.' },
         { title: '`@Override`', detail: 'Lets the compiler check that you spelled the method right. With a `Stamp` instead of an `Object` in the brackets, it would complain.' },
       ],
     },
@@ -1294,9 +1634,35 @@ System.out.println(album.size());`,
       body: 'Equal objects must have equal hash codes. So write both methods or neither, and use the same fields in both.\n\nThe other way round is not needed. Two different stamps may have the same number by accident. `equals` then sorts it out.\n\nBest use fields that never change. If the number changes while an object is in a set, the set cannot find it any more.',
     },
     {
+      kind: 'code',
+      heading: 'Java can sort these already',
+      language: 'java',
+      code: `List<Integer> sizes = new ArrayList<>(List.of(40, 25, 33));
+Collections.sort(sizes);
+System.out.println(sizes);   // [25, 33, 40]
+
+List<String> names = new ArrayList<>(List.of("Omar", "Bo", "Tess"));
+Collections.sort(names);
+System.out.println(names);   // [Bo, Omar, Tess]`,
+      caption: 'Collections.sort changes the list itself. It does not give back a new one. Collections, with an s, is a class in java.util.',
+    },
+    {
       kind: 'text',
       heading: 'Which one comes first?',
       body: 'Java can sort numbers and text, because it knows their [[natural order]]. It cannot guess how to sort your own objects.\n\nYou tell it with the interface `Comparable`. It has one method, `compareTo`. It compares this object with another one and gives back an int:\n\n- below 0: this one comes first;\n- 0: they are level;\n- above 0: the other one comes first.\n\n`Integer.compare(a, b)` gives such a number for two ints. A String has its own `compareTo`.',
+    },
+    {
+      kind: 'code',
+      heading: 'The number that says who is first',
+      language: 'java',
+      code: `System.out.println(Integer.compare(3, 8));       // -1: 3 comes first
+System.out.println(Integer.compare(8, 8));       // 0: level
+System.out.println(Integer.compare(9, 8));       // 1: 8 comes first
+
+System.out.println("Ada".compareTo("Cem"));      // -2: Ada comes first
+System.out.println("Cem".compareTo("Ada"));      // 2: Ada comes first
+System.out.println("Ada".compareTo("Ada"));      // 0: level`,
+      caption: 'With text, the number can be larger than 1. So only ask whether it is below 0, 0 or above 0. Capital letters come before small ones.',
     },
     {
       kind: 'trace',
@@ -1346,6 +1712,25 @@ race.sort(new ByName().reversed());  // Tess, Bo`,
       caption: 'A class has one natural order at most. A Comparator is a separate object, so you can have as many as you like. A later lesson shows a shorter way to write them.',
     },
     {
+      kind: 'code',
+      heading: 'The highest first',
+      language: 'java',
+      code: `record Player(String name, int points) {}
+
+class MostPoints implements Comparator<Player> {
+    public int compare(Player a, Player b) {
+        int byPoints = Integer.compare(b.points(), a.points());   // b stands first
+        if (byPoints != 0) return byPoints;
+        return a.name().compareTo(b.name());                      // level: use the names
+    }
+}
+
+List<Player> team = new ArrayList<>(List.of(new Player("Tess", 3), new Player("Omar", 8), new Player("Bo", 3)));
+team.sort(new MostPoints());
+for (Player p : team) System.out.println(p.name() + " " + p.points());   // Omar 8, Bo 3, Tess 3`,
+      caption: 'With a first, the lowest number comes first. Change places, and the highest comes first. The names still go from A to Z, because there a stands first.',
+    },
+    {
       kind: 'summary',
       points: [
         '== asks whether two variables point to one object. equals asks whether two objects mean the same.',
@@ -1367,6 +1752,100 @@ race.sort(new ByName().reversed());  // Tess, Bo`,
     'Editors such as IntelliJ IDEA write equals and hashCode for you, but you still choose the fields.',
   ],
   activities: [
+    {
+      kind: 'java',
+      id: 'two-mugs',
+      title: 'Warm-Up: Two Blue Mugs',
+      brief: 'You and a friend have the same kind of mug. Ask Java whether they are one object, and whether they are equal.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'For job 1, write `typed.equals("blue")` between the round brackets.',
+        'For job 2, keep the brackets around the question: `System.out.println("One mug: " + (mine == yours));`.',
+        'For job 3: `"Equal mugs: " + mine.equals(yours)`.',
+        'For job 4, call `shelf.add(...)` twice. For job 5: `Collections.sort(sizes);`.',
+      ],
+      support: [{ name: 'Mug.java', source: 'public record Mug(String colour, int size) {}\n' }],
+      starter: [{
+        name: 'Main.java',
+        source: `import java.util.*;
+
+public class Main {
+    public static void main(String[] args) {
+        // new String(...) makes a new text object, just like text from the keyboard.
+        String typed = new String("blue");
+
+        // 1. This prints false. Repair it: compare the text with equals.
+        System.out.println("Typed blue: " + (typed == "blue"));
+
+        Mug mine = new Mug("blue", 30);
+        Mug yours = new Mug("blue", 30);
+
+        // 2. Are they one and the same object? Ask with ==, and print:
+        //    One mug: false
+
+        // 3. Do they mean the same? Ask with equals, and print:
+        //    Equal mugs: true
+
+        Set<Mug> shelf = new HashSet<>();
+        // 4. Add both mugs to the set. How many will it keep?
+
+        System.out.println("On the shelf: " + shelf.size());
+
+        List<Integer> sizes = new ArrayList<>(List.of(30, 45, 25));
+        // 5. Sort the list with Collections.sort.
+
+        System.out.println("Sizes: " + sizes);
+    }
+}
+`,
+      }],
+      solution: [{
+        name: 'Main.java',
+        source: `import java.util.*;
+
+public class Main {
+    public static void main(String[] args) {
+        // new String(...) makes a new text object, just like text from the keyboard.
+        String typed = new String("blue");
+
+        // 1. This prints false. Repair it: compare the text with equals.
+        System.out.println("Typed blue: " + (typed.equals("blue")));
+
+        Mug mine = new Mug("blue", 30);
+        Mug yours = new Mug("blue", 30);
+
+        // 2. Are they one and the same object? Ask with ==, and print:
+        //    One mug: false
+        System.out.println("One mug: " + (mine == yours));
+
+        // 3. Do they mean the same? Ask with equals, and print:
+        //    Equal mugs: true
+        System.out.println("Equal mugs: " + mine.equals(yours));
+
+        Set<Mug> shelf = new HashSet<>();
+        // 4. Add both mugs to the set. How many will it keep?
+        shelf.add(mine);
+        shelf.add(yours);
+        System.out.println("On the shelf: " + shelf.size());
+
+        List<Integer> sizes = new ArrayList<>(List.of(30, 45, 25));
+        // 5. Sort the list with Collections.sort.
+        Collections.sort(sizes);
+        System.out.println("Sizes: " + sizes);
+    }
+}
+`,
+      }],
+      tests: [
+        { id: 't1', description: 'The typed text is compared with equals, and the answer is true', assert: `${printsLine('Typed blue:', 'Typed blue: true')} && ${codeHas('Main.java', ['typed.equals("blue")', '"blue".equals(typed)'], 'typed.equals("blue") in your code', 'no equals for the typed text')}` },
+        { id: 't2', description: 'The program prints One mug: false, and == gives the answer', assert: `${printsLine('One mug:', 'One mug: false')} && ${codeHas('Main.java', ['mine==yours', 'yours==mine'], 'mine == yours in your code', 'no == for the two mugs')}` },
+        { id: 't3', description: 'The program prints Equal mugs: true, and equals gives the answer', assert: `${printsLine('Equal mugs:', 'Equal mugs: true')} && ${codeHas('Main.java', ['mine.equals(yours)', 'yours.equals(mine)'], 'mine.equals(yours) in your code', 'no equals for the two mugs')}` },
+        { id: 't4', description: 'Both mugs are added, and the set keeps one', assert: `${codeHas('Main.java', ['shelf.add(mine)'], 'shelf.add(mine) in your code', 'no such line')} && ${codeHas('Main.java', ['shelf.add(yours)'], 'shelf.add(yours) in your code', 'no such line')} && ${printsLine('On the shelf:', 'On the shelf: 1')}` },
+        { id: 't5', description: 'The sizes go from small to large', assert: printsLine('Sizes:', 'Sizes: [25, 30, 45]') },
+      ],
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'java',
       id: 'cinema-seats',
@@ -1503,10 +1982,10 @@ public class Main {
         },
       ],
       tests: [
-        { id: 't1', description: 'Seats with the same row and number are equal, also when the row text is another object', assert: 'new Seat("D", 7).equals(new Seat(new String("D"), 7)) && new Seat("AA", 300).equals(new Seat(new String("AA"), 300))' },
-        { id: 't2', description: 'Another row or another number makes a different seat', assert: '!new Seat("D", 7).equals(new Seat("D", 8)) && !new Seat("D", 7).equals(new Seat("E", 7))' },
-        { id: 't3', description: 'A seat is not equal to a piece of text or to null, and the program does not stop', assert: '{ Object text = "D7"; return !new Seat("D", 7).equals(text) && !new Seat("D", 7).equals(null); }' },
-        { id: 't4', description: 'A HashSet keeps equal seats only once and finds them back', assert: '{ Set<Seat> s = new HashSet<>(); s.add(new Seat("F", 12)); s.add(new Seat("F", 12)); s.add(new Seat("F", 13)); return Check.same(2, s.size()) && s.contains(new Seat("F", 13)); }' },
+        { id: 't1', description: 'Seats with the same row and number are equal, also when the row text is another object', assert: found('new Seat("D", 7).equals(new Seat(new String("D"), 7)) && new Seat("AA", 300).equals(new Seat(new String("AA"), 300))', 'two seats D7 that are equal', 'two seats D7 that are not equal') },
+        { id: 't2', description: 'Another row or another number makes a different seat', assert: `${found('!new Seat("D", 7).equals(new Seat("D", 8))', 'D7 and D8 are different', 'D7 and D8 are equal')} && ${found('!new Seat("D", 7).equals(new Seat("E", 7))', 'D7 and E7 are different', 'D7 and E7 are equal')}` },
+        { id: 't3', description: 'A seat is not equal to a piece of text or to null, and the program does not stop', assert: `{ Object text = "D7"; return ${found('!new Seat("D", 7).equals(text)', 'a seat is not equal to text', 'a seat is equal to text')} && ${found('!new Seat("D", 7).equals(null)', 'a seat is not equal to null', 'a seat is equal to null')}; }` },
+        { id: 't4', description: 'A HashSet keeps equal seats only once and finds them back', assert: `{ Set<Seat> s = new HashSet<>(); s.add(new Seat("F", 12)); s.add(new Seat("F", 12)); s.add(new Seat("F", 13)); return Check.same(2, s.size()) && ${found('s.contains(new Seat("F", 13))', 'seat F13 is found in the set', 'seat F13 is not found in the set')}; }` },
         { id: 't5', description: 'Seats are sorted by row, then by number (9 before 10)', assert: '{ List<Seat> l = new ArrayList<>(List.of(new Seat("C", 1), new Seat("A", 10), new Seat("B", 3), new Seat("A", 9), new Seat("B", 2))); Collections.sort(l); return Check.same("[A9, A10, B2, B3, C1]", l.toString()); }' },
       ],
       solutionAfterAttempts: 4,
@@ -1775,7 +2254,7 @@ if (answer == "yes") System.out.println("Great");`,
 /* ================================================================== */
 
 const nullOptional: Lesson = {
-  estimatedMinutes: 45,
+  estimatedMinutes: 60,
   objectives: [
     { id: 'o1', text: 'Explain what null is, and name three places it comes from.' },
     { id: 'o2', text: 'Read the message of a NullPointerException and find the empty variable.' },
@@ -1883,6 +2362,21 @@ System.out.println("Nora".equals(guest)); // false, and safe`,
     },
     {
       kind: 'code',
+      heading: 'A number that may be missing',
+      language: 'java',
+      code: `Map<String, Integer> ages = new HashMap<>();
+ages.put("Rex", 4);
+
+Integer age = ages.get("Tiger");   // an Integer may be null
+if (age == null) {
+    System.out.println("We do not know the age");
+} else {
+    System.out.println("Age: " + age);
+}`,
+      caption: 'Keep the answer in an Integer, and look at it first. With int age = ages.get("Tiger"); the program would stop, because null cannot become an int.',
+    },
+    {
+      kind: 'code',
       heading: 'Stop null at the door',
       language: 'java',
       code: `class Booking {
@@ -1897,6 +2391,13 @@ System.out.println("Nora".equals(guest)); // false, and safe`,
     }
 }`,
       caption: 'requireNonNull gives the value back when it is there. When it is null, the program stops at once with your message. Objects is a class in java.util.',
+    },
+    {
+      kind: 'code',
+      heading: 'What you see after new Booking(null)',
+      language: 'text',
+      code: `Exception in thread "main" java.lang.NullPointerException: a booking needs a guest`,
+      caption: 'It is the same kind of exception as before, but now with your own words. Whoever reads it knows what to repair.',
     },
     {
       kind: 'text',
@@ -1949,6 +2450,39 @@ System.out.println(second.orElse("free"));`,
       ],
     },
     {
+      kind: 'code',
+      heading: 'Look into the box first',
+      language: 'java',
+      code: `Optional<String> box = Optional.of("Nora");
+
+if (box.isPresent()) {
+    String name = box.get();              // safe: we know that it is full
+    System.out.println(name.length());    // 4
+}
+
+Optional<Integer> none = Optional.empty();
+System.out.println(none.isEmpty());       // true: the opposite of isPresent
+System.out.println(none.orElse(0) + 1);   // 1`,
+      caption: 'get() takes the value out of the box. orElse(0) does the same, but it has a second choice ready.',
+    },
+    {
+      kind: 'code',
+      heading: 'Search a list, and maybe find nothing',
+      language: 'java',
+      code: `static Optional<String> firstLong(List<String> names) {
+    for (String name : names) {
+        if (name.length() > 4) {
+            return Optional.of(name);   // found one: stop looking
+        }
+    }
+    return Optional.empty();            // the loop has ended: there is none
+}
+
+System.out.println(firstLong(List.of("Bo", "Samira", "Viktor")));   // Optional[Samira]
+System.out.println(firstLong(List.of("Bo", "Al")));                 // Optional.empty`,
+      caption: 'The last return stands below the loop. Inside the loop, the method would give up after the first name.',
+    },
+    {
       kind: 'callout',
       tone: 'warning',
       title: 'get() is the old problem in a new coat',
@@ -1986,6 +2520,95 @@ System.out.println(second.orElse("free"));`,
     'Many Java libraries give back an Optional when they look up one item by its number.',
   ],
   activities: [
+    {
+      kind: 'java',
+      id: 'cloakroom',
+      title: 'Warm-Up: The Cloakroom',
+      brief: 'A theatre keeps coats under a number. Some numbers have no coat. Deal with the empty places, first with an if and then with an Optional.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1 needs `if (second == null) { ... } else { ... }`. Move the finished line into the else part.',
+        'For job 2: `Optional<String> box = Optional.ofNullable(coats.get(1));`.',
+        'For job 3: `System.out.println("Is there a coat? " + box.isPresent());`.',
+        'For job 4: `"Number 1: " + box.orElse("empty")`. Job 5 is the same with a new box for `coats.get(3)`.',
+      ],
+      starter: [{
+        name: 'Main.java',
+        source: `import java.util.*;
+
+public class Main {
+    public static void main(String[] args) {
+        Map<Integer, String> coats = new HashMap<>();
+        coats.put(1, "red coat");
+
+        // 1. There is no coat under number 2, so this prints null.
+        //    Use an if: when second is null, print "Number 2: empty".
+        String second = coats.get(2);
+        System.out.println("Number 2: " + second);
+
+        // 2. Make an Optional<String> called box from coats.get(1).
+        //    Use Optional.ofNullable.
+
+        // 3. Ask the box whether it is full, with isPresent:
+        //    Is there a coat? true
+
+        // 4. Print what is in the box. Use orElse with "empty":
+        //    Number 1: red coat
+
+        // 5. Do the same for coats.get(3), with a second box:
+        //    Number 3: empty
+    }
+}
+`,
+      }],
+      solution: [{
+        name: 'Main.java',
+        source: `import java.util.*;
+
+public class Main {
+    public static void main(String[] args) {
+        Map<Integer, String> coats = new HashMap<>();
+        coats.put(1, "red coat");
+
+        // 1. There is no coat under number 2, so this prints null.
+        //    Use an if: when second is null, print "Number 2: empty".
+        String second = coats.get(2);
+        if (second == null) {
+            System.out.println("Number 2: empty");
+        } else {
+            System.out.println("Number 2: " + second);
+        }
+
+        // 2. Make an Optional<String> called box from coats.get(1).
+        //    Use Optional.ofNullable.
+        Optional<String> box = Optional.ofNullable(coats.get(1));
+
+        // 3. Ask the box whether it is full, with isPresent:
+        //    Is there a coat? true
+        System.out.println("Is there a coat? " + box.isPresent());
+
+        // 4. Print what is in the box. Use orElse with "empty":
+        //    Number 1: red coat
+        System.out.println("Number 1: " + box.orElse("empty"));
+
+        // 5. Do the same for coats.get(3), with a second box:
+        //    Number 3: empty
+        Optional<String> third = Optional.ofNullable(coats.get(3));
+        System.out.println("Number 3: " + third.orElse("empty"));
+    }
+}
+`,
+      }],
+      tests: [
+        { id: 't1', description: 'The program prints Number 2: empty, and an if looks for null', assert: `${printsLine('Number 2:', 'Number 2: empty')} && ${codeHas('Main.java', ['if(second==null)', 'if(second!=null)', 'if(null==second)', 'if(null!=second)'], 'an if that compares second with null', 'no such if')}` },
+        { id: 't2', description: 'box is made with Optional.ofNullable', assert: codeHas('Main.java', ['Optional<String>box=Optional.ofNullable('], 'Optional<String> box = Optional.ofNullable(...);', 'no such line') },
+        { id: 't3', description: 'The program prints Is there a coat? true, and isPresent gives the answer', assert: `${printsLine('Is there a coat?', 'Is there a coat? true')} && ${codeHas('Main.java', ['box.isPresent()'], 'box.isPresent() in your code', 'no box.isPresent()')}` },
+        { id: 't4', description: 'The program prints Number 1: red coat', assert: printsLine('Number 1:', 'Number 1: red coat') },
+        { id: 't5', description: 'The program prints Number 3: empty, and orElse gives the second choice', assert: `${printsLine('Number 3:', 'Number 3: empty')} && ${codeHas('Main.java', ['.orElse("empty")'], 'orElse("empty") in your code', 'no orElse("empty")')}` },
+      ],
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'java',
       id: 'hotel-desk',
@@ -2347,7 +2970,7 @@ System.out.println(seats + found.orElse(2));`,
 /* ================================================================== */
 
 const exceptionsFiles: Lesson = {
-  estimatedMinutes: 60,
+  estimatedMinutes: 80,
   objectives: [
     { id: 'o1', text: 'Read a stack trace and find the line in your own code.' },
     { id: 'o2', text: 'Predict which lines run in try, catch and finally.' },
@@ -2430,7 +3053,26 @@ for (String answer : answers) {
     },
     {
       kind: 'code',
-      heading: 'Throw your own',
+      heading: 'Refuse a bad value',
+      language: 'java',
+      code: `static int postage(int kilos) {
+    if (kilos <= 0) {
+        throw new IllegalArgumentException("kilos must be above 0: " + kilos);
+    }
+    return 5 + kilos;
+}
+
+System.out.println(postage(3));   // 8
+try {
+    System.out.println(postage(-2));
+} catch (IllegalArgumentException e) {
+    System.out.println("Sorry: " + e.getMessage());   // Sorry: kilos must be above 0: -2
+}`,
+      caption: 'throw stops the method at once, so the return is skipped. IllegalArgumentException is the ready-made class for a bad value. getMessage() gives back the text that you put in.',
+    },
+    {
+      kind: 'code',
+      heading: 'A kind of your own',
       language: 'java',
       code: `class ParcelTooHeavyException extends RuntimeException {
     ParcelTooHeavyException(String message) {
@@ -2447,7 +3089,7 @@ try {
 } catch (ParcelTooHeavyException e) {
     System.out.println("Sorry: " + e.getMessage());
 }`,
-      caption: 'Java has IllegalArgumentException for a bad value. Write a class of your own when the caller should treat this problem in its own way.',
+      caption: 'The new class extends RuntimeException, and super(message) hands the text on to it. That is all it needs. Write your own class when the caller should treat this problem in its own way.',
     },
     {
       kind: 'text',
@@ -2463,6 +3105,27 @@ try {
 }
 // error: unreported exception IOException; must be caught or declared to be thrown`,
       caption: 'This does not build. Write static List<String> guests() throws IOException, and the caller has to deal with it.',
+    },
+    {
+      kind: 'code',
+      heading: 'Your two choices',
+      language: 'java',
+      code: `// Announce it: now the caller has to deal with it
+static List<String> guests() throws IOException {
+    return Files.readAllLines(Path.of("guests.txt"));
+}
+
+// Catch it: deal with it here
+static void showGuests() {
+    try {
+        System.out.println(guests());
+    } catch (IOException e) {
+        System.out.println("Cannot read " + e.getMessage());
+    }
+}
+
+showGuests();   // Cannot read guests.txt`,
+      caption: 'There is no file guests.txt, so guests() passes the exception on. showGuests() catches it and tells the user. For a missing file, the message is the name of the file.',
     },
     {
       kind: 'code',
@@ -2482,6 +3145,34 @@ public class Main {
     }
 }`,
       caption: 'A plain name means the folder in which the program runs. \\n ends a line. writeString throws away what was in the file before.',
+    },
+    {
+      kind: 'code',
+      heading: 'Write a list, one item on each line',
+      language: 'java',
+      code: `List<Integer> scores = List.of(7, 12);
+
+String text = "";
+for (Integer score : scores) {
+    text += score + "\\n";          // the number, then the end of the line
+}
+Path file = Path.of("scores.txt");
+Files.writeString(file, text);
+System.out.println(Files.readAllLines(file));   // [7, 12]`,
+      caption: 'First build the whole text, then write it once. With writeString inside the loop, only the last score would be left.',
+    },
+    {
+      kind: 'code',
+      heading: 'Cut a line into parts',
+      language: 'java',
+      code: `String line = "fern=3";
+String[] parts = line.split("=");         // cut at every =
+System.out.println(parts[0]);             // fern
+int count = Integer.parseInt(parts[1]);   // the text "3" becomes the number 3
+System.out.println(count + 1);            // 4
+
+System.out.println("cactus".split("=").length);   // 1: there is no = in it`,
+      caption: 'split gives back an array of texts. Ask for its length before you use parts[1], because a broken line may have only one part.',
     },
     {
       kind: 'trace',
@@ -2507,7 +3198,7 @@ System.out.println("Total: " + total);`,
         { line: 5, say: 'The first line is cut at the = sign. There are two parts.', vars: { file: 'plants.txt', total: '0', line: '"fern=3"', parts: '["fern", "3"]' } },
         { line: 10, say: 'The second part is text, so turn it into a number first.', vars: { file: 'plants.txt', total: '3', line: '"fern=3"', parts: '["fern", "3"]' } },
         { line: 5, say: 'The next line has no = sign, so there is only one part.', vars: { file: 'plants.txt', total: '3', line: '"cactus"', parts: '["cactus"]' } },
-        { line: 7, say: 'Say which line is broken. Then go on with the next one.', vars: { file: 'plants.txt', total: '3', line: '"cactus"', parts: '["cactus"]' }, out: 'Skipped: cactus' },
+        { line: 7, say: 'Say which line is broken. Then `continue` skips the rest of this round and goes to the next line.', vars: { file: 'plants.txt', total: '3', line: '"cactus"', parts: '["cactus"]' }, out: 'Skipped: cactus' },
         { line: 10, say: 'The last line is fine again. One bad line did not cost us the rest.', vars: { file: 'plants.txt', total: '8', line: '"ivy=5"', parts: '["ivy", "5"]' } },
         { line: 12, say: 'Print the total.', vars: { file: 'plants.txt', total: '8' }, out: 'Total: 8' },
       ],
@@ -2560,6 +3251,122 @@ try (Scanner in = new Scanner(file)) {
     'Many programs read their settings from a small text file when they start.',
   ],
   activities: [
+    {
+      kind: 'java',
+      id: 'ticket-desk',
+      title: 'Warm-Up: The Ticket Desk',
+      brief: 'Three small methods for the desk of a theatre: catch a problem, refuse a bad value, and write a file.',
+      difficulty: 2,
+      xp: 50,
+      hints: [
+        'Put the finished return line between the braces of `try { ... }`.',
+        'Below the try comes `catch (NumberFormatException e) { return 0; }`.',
+        'For job 2: `if (tickets < 1) { throw new IllegalArgumentException("at least 1 ticket"); }`. It stands above the return.',
+        'For job 3: `Files.writeString(Path.of("ticket.txt"), text);`.',
+      ],
+      starter: [
+        {
+          name: 'Desk.java',
+          source: `import java.io.IOException;
+import java.nio.file.*;
+
+public class Desk {
+
+    // 1. This stops the program when the text is not a number, such as "ten".
+    //    Put the line in a try. Catch the NumberFormatException, and give back 0 there.
+    public static int toNumber(String text) {
+        return Integer.parseInt(text);
+    }
+
+    // 2. Refuse fewer than 1 ticket: throw an IllegalArgumentException
+    //    with the message "at least 1 ticket".
+    public static int price(int tickets) {
+        return tickets * 8;
+    }
+
+    // 3. Write the text to the file ticket.txt.
+    public static void print(String text) throws IOException {
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `import java.io.IOException;
+import java.nio.file.*;
+
+public class Main {
+    public static void main(String[] args) throws IOException {
+        int tickets = Desk.toNumber("3");
+        System.out.println("Tickets: " + tickets);
+        System.out.println("Price: " + Desk.price(tickets));
+        Desk.print("Row 4, seat 12");
+        System.out.println("Is the file there? " + Files.exists(Path.of("ticket.txt")));
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'Desk.java',
+          source: `import java.io.IOException;
+import java.nio.file.*;
+
+public class Desk {
+
+    // 1. This stops the program when the text is not a number, such as "ten".
+    //    Put the line in a try. Catch the NumberFormatException, and give back 0 there.
+    public static int toNumber(String text) {
+        try {
+            return Integer.parseInt(text);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    // 2. Refuse fewer than 1 ticket: throw an IllegalArgumentException
+    //    with the message "at least 1 ticket".
+    public static int price(int tickets) {
+        if (tickets < 1) {
+            throw new IllegalArgumentException("at least 1 ticket");
+        }
+        return tickets * 8;
+    }
+
+    // 3. Write the text to the file ticket.txt.
+    public static void print(String text) throws IOException {
+        Files.writeString(Path.of("ticket.txt"), text);
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `import java.io.IOException;
+import java.nio.file.*;
+
+public class Main {
+    public static void main(String[] args) throws IOException {
+        int tickets = Desk.toNumber("3");
+        System.out.println("Tickets: " + tickets);
+        System.out.println("Price: " + Desk.price(tickets));
+        Desk.print("Row 4, seat 12");
+        System.out.println("Is the file there? " + Files.exists(Path.of("ticket.txt")));
+    }
+}
+`,
+        },
+      ],
+      tests: [
+        { id: 't1', description: 'toNumber still turns the text 12 into the number 12', assert: 'Check.same(12, Desk.toNumber("12"))' },
+        { id: 't2', description: 'toNumber gives back 0 for the text ten, and the program does not stop', assert: 'Check.same(0, Desk.toNumber("ten"))' },
+        { id: 't3', description: 'price refuses 0 tickets, with the message "at least 1 ticket"', assert: '{ try { return Check.same("an IllegalArgumentException", "the price " + Desk.price(0)); } catch (IllegalArgumentException e) { return Check.same("at least 1 ticket", e.getMessage()); } }' },
+        { id: 't4', description: 'One ticket costs 8 euros, and three cost 24', assert: 'Check.same(8, Desk.price(1)) && Check.same(24, Desk.price(3))' },
+        { id: 't5', description: 'print writes the text to ticket.txt', assert: '{ var file = java.nio.file.Path.of("ticket.txt"); java.nio.file.Files.deleteIfExists(file); Desk.print("Row 9"); return Check.same("Row 9", java.nio.file.Files.exists(file) ? java.nio.file.Files.readString(file).strip() : "(there is no file ticket.txt)"); }' },
+      ],
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'java',
       id: 'weather-station',
@@ -2711,7 +3518,7 @@ public class Main {
       ],
       tests: [
         { id: 't1', description: 'parse turns a line into a number, also with spaces around it and at the limits -90 and 60', assert: 'Check.same("21 -7 -90 60", Readings.parse("21") + " " + Readings.parse("  -7 ") + " " + Readings.parse("-90") + " " + Readings.parse("60"))' },
-        { id: 't2', description: 'parse throws a BadReadingException for text, an empty line, 61 and -91', assert: 'Check.throwsA(BadReadingException.class, () -> Readings.parse("warm")) && Check.throwsA(BadReadingException.class, () -> Readings.parse("")) && Check.throwsA(BadReadingException.class, () -> Readings.parse("61")) && Check.throwsA(BadReadingException.class, () -> Readings.parse("-91"))' },
+        { id: 't2', description: 'parse throws a BadReadingException for text, an empty line, 61 and -91', assert: '{ for (String bad : List.of("warm", "", "61", "-91")) { String got; try { got = "the number " + Readings.parse(bad); } catch (BadReadingException e) { continue; } catch (RuntimeException e) { got = "a " + e.getClass().getSimpleName(); } return Check.same("a BadReadingException for the line [" + bad + "]", got); } return true; }' },
         { id: 't3', description: 'The message of the exception contains the line', assert: '{ for (String bad : List.of("warm", "777")) { try { Readings.parse(bad); return Check.same("an exception for " + bad, "no exception"); } catch (BadReadingException e) { if (e.getMessage() == null || !e.getMessage().contains(bad)) return Check.same("a message with " + bad + " in it", e.getMessage()); } } return true; }' },
         { id: 't4', description: 'load keeps every good line, also those after a bad one', assert: '{ java.nio.file.Files.writeString(java.nio.file.Path.of("check_load.txt"), "5\\nbroken\\n8\\n\\n200\\n-1\\n"); return Check.same(List.of(5, 8, -1), Readings.load("check_load.txt")); }' },
         { id: 't5', description: 'load gives an empty list when there is no such file', assert: 'Check.same(List.of(), Readings.load("no_such_file.txt"))' },

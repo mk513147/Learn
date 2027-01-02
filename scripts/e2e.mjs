@@ -711,7 +711,7 @@ await step('terminal: long sessions keep a bounded scrollback', async () => {
   metrics.terminalLinesAfter110Trees = lines; // ~1,300 lines produced
   assert(lines <= 1000 && lines >= 990, `scrollback not capped at 1000: ${lines}`);
   await go('#/topic/ops.command-line/activity/paths-check');
-  assert(await answerQuiz({ q1: '/home/learner', q2: 'b', q3: 'c' }), 'paths quiz failed');
+  assert(await answerQuiz({ q1: '/home/learner', q2: 'b', q3: 'c', q4: 'a', q5: 'b' }), 'paths quiz failed');
 });
 
 await step('mastery: Loops and Arrays, which the web lessons build on', async () => {
@@ -1113,7 +1113,8 @@ const REAL_WORLD = [
   'real.bad-migrations', 'real.restore-backup', 'real.data-recovery',
 ];
 const PROJECTS = ['proj.quiz-game', 'proj.portfolio', 'proj.expenses', 'proj.weather'];
-const AUTHORED_LATER = [...PROJECTS, ...UI_DESIGN, ...TOOLKIT, ...REACT, ...BACKEND, ...JAVA, ...SPRING, ...DATABASES, ...SECURITY, ...TESTING, ...DEVOPS, ...ARCHITECTURE, ...REAL_WORLD];
+const DEVTOOLS = topics.filter((t) => t.moduleId === 'devtools' && t.lesson).map((t) => t.id);
+const AUTHORED_LATER = [...PROJECTS, ...DEVTOOLS, ...UI_DESIGN, ...TOOLKIT, ...REACT, ...BACKEND, ...JAVA, ...SPRING, ...DATABASES, ...SECURITY, ...TESTING, ...DEVOPS, ...ARCHITECTURE, ...REAL_WORLD];
 let unlocked;
 /** Replace the progress in this page by the backup in which every lesson is open. */
 async function loadUnlocked(p) {
@@ -1133,14 +1134,14 @@ await step('fundamentals: a backup with the whole module mastered unlocks every 
   for (const id of [...FUNDAMENTALS, ...WEB, ...FRONTEND]) assert((await nodeClass(id)).includes('state-mastered'), `${id} not unlocked`);
 });
 
-const LAB_TOPICS = topics.filter((t) => ['js', 'web'].includes(t.moduleId) && t.lesson);
-await step('JavaScript & TypeScript and How the Web Works: the solution of every exercise with code passes in the app', async () => {
+const LAB_TOPICS = topics.filter((t) => ['js', 'web', 'devtools'].includes(t.moduleId) && t.lesson);
+await step('JavaScript & TypeScript, How the Web Works and DevTools: the solution of every exercise with code passes in the app', async () => {
   let solved = 0;
   for (const t of LAB_TOPICS) {
     for (const a of t.lesson.activities.filter((x) => x.kind === 'code' || x.kind === 'debug')) { await solveLab(t.id, a.id); solved++; }
   }
   metrics.labsSolved = solved;
-  assert(solved >= LAB_TOPICS.length, `only ${solved} exercises`);
+  assert(solved >= LAB_TOPICS.filter((t) => t.moduleId !== 'devtools').length, `only ${solved} exercises`);
 }, 240_000);
 
 metrics.fundamentalsActivitiesOpened = 0;
@@ -1520,6 +1521,30 @@ await step('scope diagram: a name that cannot be found ends in a ReferenceError'
 
 const projectTopics = topics.filter((t) => t.moduleId === 'proj' && t.lesson);
 
+await step('knowledge map: the guided projects are not on it, and an old link to one leads to the projects map', async () => {
+  await go('#/map');
+  await page.locator('g.node[data-topic="fund.arrays"]').waitFor();
+  const ids = await page.locator('g.node').evaluateAll((els) => els.map((e) => e.dataset.topic));
+  assert(ids.length === topics.filter((t) => t.moduleId !== 'proj').length, `${ids.length} nodes`);
+  assert(!ids.some((id) => id.startsWith('proj.')), 'a project is on the knowledge map');
+  await go('#/map/proj.quiz-game');
+  await page.locator('.projects-map g.node').first().waitFor();
+});
+
+await step('DevTools window: each step shows its panel, by button and by keyboard', async () => {
+  const t = topics.find((x) => x.moduleId === 'devtools' && x.lesson?.sections.some((s) => s.kind === 'devtools'));
+  const s = t.lesson.sections.find((x) => x.kind === 'devtools');
+  await go(`#/topic/${t.id}`);
+  const box = page.locator('.devtools-section').first();
+  for (const [i, st] of s.steps.entries()) {
+    assert((await box.locator('.dt-tabs .on').textContent()) === st.panel, `step ${i + 1}: the wrong panel is open`);
+    assert((await box.locator('.dt-main .dt-row:not(.dt-head)').count()) === st.rows.length, `step ${i + 1}: rows missing`);
+    if (i === 1) { await box.scrollIntoViewIfNeeded(); await box.screenshot({ path: `${OUT}/screens/22-devtools-window.png` }); }
+    if (i < s.steps.length - 1) { await box.getByRole('button', { name: 'Next step' }).focus(); await page.keyboard.press('Enter'); }
+  }
+  assert(await box.getByRole('button', { name: 'Next step' }).isDisabled(), 'the last step has a next one');
+});
+
 await step('projects map: its tab shows every written project with its steps, and nothing else', async () => {
   await page.getByRole('navigation').getByRole('button', { name: 'Projects', exact: true }).or(page.getByRole('link', { name: 'Projects', exact: true })).first().click();
   await page.locator('.projects-map g.node').first().waitFor();
@@ -1688,11 +1713,16 @@ await step('weather project: the live page waits, copes with a dead line, and ig
   assert((await failing()).length === 0, (await failing()).join(' | '));
   const frame = previewFrame();
   const search = async (city) => { await frame.locator('#city').fill(city); await frame.getByRole('button', { name: 'Show weather' }).click(); };
-  await frame.getByLabel('There is no connection').check();
+  // The preview shows a click once the script page has answered, so the choice may arrive a moment later.
+  const choose = async (mode) => { await frame.getByLabel(mode).click(); await frame.locator('#practice label:has(input:checked)', { hasText: mode }).waitFor({ timeout: 5000 }); };
+  await choose('It is very slow'); // so that the message stays long enough to be seen
   await search('Cairo');
   await frame.locator('#status', { hasText: 'Loading the weather for Cairo' }).waitFor();
+  await frame.locator('#weather h2', { hasText: 'Cairo' }).waitFor();
+  await choose('There is no connection');
+  await search('Cairo');
   await frame.locator('#status', { hasText: 'There is no connection.' }).waitFor();
-  await frame.getByLabel('It works').check();
+  await choose('It works');
   await frame.getByRole('button', { name: 'Try again' }).click();
   await frame.locator('#weather h2', { hasText: 'Cairo' }).waitFor();
   await search('Lima');

@@ -1,4 +1,10 @@
 import type { Lesson, TopicId } from '../types';
+import { check, fail } from './proj-kit';
+
+/** For labs where only styles.css may change. `same` is code that is true while the HTML is as it was. */
+const htmlUntouched = (same: string) =>
+  fail('$t.count("[style], style") > 0', '"There are styles in index.html. Write them in styles.css instead."')
+  + fail(`!(${same})`, '"Something in index.html has changed. Press Reset to get it back, but copy your CSS first."');
 
 /**
  * HTML, CSS & Frontend Fundamentals: fe.selectors, fe.specificity, fe.box-model.
@@ -16,7 +22,7 @@ import type { Lesson, TopicId } from '../types';
 /* ================================================================== */
 
 const selectors: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Write a CSS rule: a selector, then property: value pairs inside curly brackets.' },
     { id: 'o2', text: 'Pick elements by their tag, class, id or attribute.' },
@@ -29,6 +35,7 @@ const selectors: Lesson = {
     { term: 'selector', plain: 'The part of a rule that picks which elements it styles, such as `p` for every paragraph.', concept: 'css-selectors' },
     { term: 'property', plain: 'The name of one thing you can set, such as `color` or `font-size`.', concept: 'properties' },
     { term: 'declaration', plain: 'One property and its value, such as `color: navy;`.' },
+    { term: 'px', plain: 'Short for pixels, tiny dots on the screen. It is the unit for most sizes in CSS: `16px` is a normal text size.' },
     { term: 'class', plain: 'An attribute that puts an element in a named group, such as `class="fruit"`. Many elements can share a class.' },
     { term: 'id', plain: 'An attribute that gives one element a unique name, such as `id="title"`. No two elements on a page may share it.' },
     { term: 'combinator', plain: 'A symbol between two selectors that says how the elements are related: a space, `>`, `+` or `~`.', concept: 'css-selectors' },
@@ -52,14 +59,32 @@ const selectors: Lesson = {
     {
       kind: 'text',
       heading: 'What a CSS rule looks like',
-      body: 'A [[rule]] has two parts. The [[selector]] says which elements to style. The curly brackets hold the styles.\n\nEach style is a [[declaration]]: a [[property]], a colon, a value and a semicolon. A rule can hold as many declarations as you like.',
+      body: 'A [[rule]] has two parts. The [[selector]] says which elements to style. The curly brackets hold the styles.\n\nEach style is a [[declaration]]: a [[property]], a colon, a value and a semicolon. A rule can hold as many declarations as you like.\n\nThe curly brackets are the signs `{` and `}`. Everything between them belongs to the selector in front.',
     },
     {
       kind: 'code',
       heading: 'One rule, piece by piece',
       language: 'css',
       code: '/* selector */\np {\n  color: navy;      /* property: value; */\n  font-size: 18px;\n}',
-      caption: 'Every paragraph on the page becomes navy and 18 pixels tall. The comments between `/*` and `*/` are notes for people.',
+      caption: 'The text of every paragraph becomes navy, which is dark blue, and 18 pixels tall. What stands between `/*` and `*/` is a comment: a note for people, which the browser skips.',
+    },
+    {
+      kind: 'steps',
+      heading: 'Six properties to start with',
+      steps: [
+        { title: '`color: navy;`', detail: 'The colour of the text. Many colours have a name: red, green, gray, orange.' },
+        { title: '`background: yellow;`', detail: 'The colour behind the text.' },
+        { title: '`font-size: 20px;`', detail: 'The size of the letters, in [[px]].' },
+        { title: '`font-weight: bold;`', detail: 'Thick letters. The value normal gives ordinary letters.' },
+        { title: '`font-style: italic;`', detail: 'Slanted letters.' },
+        { title: '`text-decoration: none;`', detail: 'Takes away the line under a link.' },
+      ],
+    },
+    {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'Colours can also be numbers',
+      body: 'You will also see colours such as `rgb(200, 0, 0)`. The numbers say how much red, green and blue to mix, each from 0 to 255. So this one is a strong red.\n\n`#ffe066` is the same idea in a shorter code. Nobody knows these codes by heart. Editors and design tools let you pick a colour and give you its code.',
     },
     {
       kind: 'text',
@@ -74,13 +99,29 @@ const selectors: Lesson = {
       caption: '`rel="stylesheet"` says what the linked file is for, and `href` says where to find it.',
     },
     {
+      kind: 'pipeline',
+      heading: 'How the browser uses a rule',
+      intro: 'The page has a heading and two paragraphs. Step through what the browser does with one rule.',
+      stages: [
+        { name: 'Read the selector', detail: 'The rule starts with `p`. So it is about paragraphs.', view: 'p { color: navy; }' },
+        { name: 'Look at every element', detail: 'The browser goes through the page and asks each time: does this element fit?', view: 'h1  Our Shop      no\np   Open today    yes\np   Closed Sunday yes' },
+        { name: 'Use the styles', detail: 'Each element that fits gets the styles between the curly brackets. The others stay as they were.', view: 'h1  Our Shop      black\np   Open today    navy\np   Closed Sunday navy' },
+        { name: 'On to the next rule', detail: 'Then it does the same with the next rule in the file. One element can get styles from many rules.', view: 'h1 { font-size: 40px; }' },
+      ],
+    },
+    {
+      kind: 'text',
+      heading: 'Names you give yourself',
+      body: 'Often you want to style some elements, but not all with the same tag. Then you give them a name in the HTML.\n\n- A [[class]] is a group name. Write `class="fruit"` on every element of the group. You choose the word.\n- An element can be in several groups. Put spaces between the names: `class="fruit sale"`.\n- An [[id]] is a name for one single element, such as `id="title"`.',
+    },
+    {
       kind: 'steps',
       heading: 'The basic selectors',
       steps: [
         { title: 'Type: `li`', detail: 'Picks every element with that tag name.' },
         { title: 'Class: `.fruit`', detail: 'A dot, then the class name. Picks every element with `class="fruit"`.' },
         { title: 'Id: `#title`', detail: 'A hash, then the id. Picks the one element with `id="title"`.' },
-        { title: 'Attribute: `a[href]`', detail: 'Square brackets. Picks elements that have that attribute. `a[href^="https"]` picks links whose address starts with https.' },
+        { title: 'Attribute: `a[href]`', detail: 'Square brackets. Picks elements that have that attribute. The sign `^=` means "starts with", so `a[href^="https"]` picks links whose address starts with https.' },
         { title: 'Everything: `*`', detail: 'A star picks every element on the page.' },
       ],
     },
@@ -102,7 +143,12 @@ const selectors: Lesson = {
     {
       kind: 'text',
       heading: 'Combining selectors',
-      body: 'You can join selectors to be more exact:\n\n- `li.fruit`, with no space, picks list items that also have the fruit class.\n- `nav a`, with a space, picks links anywhere inside a nav.\n- `ul > li` picks list items that sit directly inside a ul, not deeper.\n- `h2 + p` picks a paragraph that comes right after an h2.\n- `h1, h2` picks both: the comma means "and also".',
+      body: 'You can join selectors to be more exact:\n\n- `li.fruit`, with no space, picks list items that also have the fruit class.\n- `nav a`, with a space, picks links anywhere inside a nav.\n- `ul > li` picks list items that sit directly inside a ul, not deeper.\n- `h2 + p` picks a paragraph that comes right after an h2.\n- `h2 ~ p` picks every paragraph that comes later beside the same h2.\n- `h1, h2` picks both: the comma means "and also".',
+    },
+    {
+      kind: 'text',
+      heading: 'Picking by place or state',
+      body: 'A [[pseudo-class]] starts with a colon. It picks an element because of where it stands, or what is happening to it.\n\n- `li:first-child` picks an item that comes first in its list.\n- `li:last-child` picks an item that comes last in its list.\n- `a:hover` picks a link while the mouse pointer is over it.\n\nYou can join all of these. Read `.menu li:first-child` from the right: the first item of a list, somewhere inside the element with the class menu.',
     },
     {
       kind: 'preview',
@@ -177,6 +223,38 @@ const selectors: Lesson = {
     },
     {
       kind: 'page',
+      id: 'first-rules',
+      title: 'Your First CSS Rules',
+      brief: 'Four small jobs in styles.css. Change a value, repair a selector, add a declaration and write one rule of your own. Look at index.html for the tags and classes.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'For job 1, the line becomes `color: navy;`.',
+        'For job 2, a class selector starts with a dot: `.fruit`.',
+        'For job 3, add a line above the closing curly bracket: `font-size: 30px;`.',
+        'For job 4, the whole rule is `li { font-style: italic; }`.',
+      ],
+      starter: {
+        html: '<h1 id="title">Market Day</h1>\n<p>Fresh from the farm.</p>\n<ul>\n  <li class="fruit">Apples</li>\n  <li>Bread</li>\n  <li class="fruit">Pears</li>\n</ul>\n',
+        css: '/* 1. Make the paragraph navy: change the value. */\np {\n  color: black;\n}\n\n/* 2. The fruit should be green, but this rule picks nothing.\n      fruit is a class. What is missing in front of it? */\nfruit {\n  color: green;\n}\n\n/* 3. Add a second declaration: font-size 30px. */\n#title {\n  color: crimson;\n}\n\n/* 4. Write a whole rule: every li gets font-style italic. */\n',
+      },
+      solution: {
+        html: '<h1 id="title">Market Day</h1>\n<p>Fresh from the farm.</p>\n<ul>\n  <li class="fruit">Apples</li>\n  <li>Bread</li>\n  <li class="fruit">Pears</li>\n</ul>\n',
+        css: 'p {\n  color: navy;\n}\n\n.fruit {\n  color: green;\n}\n\n#title {\n  color: crimson;\n  font-size: 30px;\n}\n\nli {\n  font-style: italic;\n}\n',
+      },
+      tests: [
+        { id: 'navy', description: 'The paragraph is navy, which the browser calls rgb(0, 0, 128)', render: { check: 'style', selector: 'p', property: 'color', equals: 'rgb(0, 0, 128)' } },
+        { id: 'fruit', description: 'Apples and Pears are green, which the browser calls rgb(0, 128, 0)', render: { check: 'style', selector: '.fruit', property: 'color', equals: 'rgb(0, 128, 0)', all: true } },
+        { id: 'bread', description: 'Bread stays black', render: { check: 'style', selector: 'li:not(.fruit)', property: 'color', equals: 'rgb(0, 0, 0)' } },
+        { id: 'size', description: 'The heading is 30px tall', render: { check: 'style', selector: '#title', property: 'font-size', equals: '30px' } },
+        { id: 'heading-colour', description: 'The heading is still crimson, which the browser calls rgb(220, 20, 60)', render: { check: 'style', selector: '#title', property: 'color', equals: 'rgb(220, 20, 60)' } },
+        { id: 'italic', description: 'Every item of the list is italic', render: { check: 'style', selector: 'li', property: 'font-style', equals: 'italic', all: true } },
+        check('html', 'You only changed styles.css', htmlUntouched('$t.count("#title") === 1 && $t.count("li") === 3 && $t.count(".fruit") === 2')),
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'page',
       id: 'style-the-menu',
       title: 'Style the Menu Without Touching the HTML',
       brief: 'Write five rules in styles.css. Each one must pick exactly the right elements, using only the classes, ids and tags already in the HTML.',
@@ -203,7 +281,7 @@ const selectors: Lesson = {
         { id: 'link', description: 'The link inside the paragraph is green', render: { check: 'style', selector: 'p a', property: 'color', equals: 'rgb(0, 128, 0)' } },
         { id: 'note', description: 'The note paragraph is gray', render: { check: 'style', selector: '.note', property: 'color', equals: 'rgb(128, 128, 128)' } },
         { id: 'other-p', description: 'The other paragraph keeps its normal black text', render: { check: 'style', selector: 'p:not(.note)', property: 'color', equals: 'rgb(0, 0, 0)' } },
-        { id: 'html', description: 'You only changed styles.css: the HTML has no style attributes or style elements', assert: '$t.count("[style], style") === 0 && $t.count("#title") === 1 && $t.count(".special") === 1 && $t.count(".note") === 1' },
+        check('html', 'You only changed styles.css: the HTML has no style attributes or style elements', htmlUntouched('$t.count("#title") === 1 && $t.count(".special") === 1 && $t.count(".note") === 1')),
       ],
       solutionAfterAttempts: 3,
     },
@@ -302,7 +380,7 @@ const selectors: Lesson = {
 /* ================================================================== */
 
 const specificity: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Predict which rule wins when two rules set the same property on one element.' },
     { id: 'o2', text: 'Work out a selector\'s specificity as three numbers: ids, classes, then tags.' },
@@ -330,7 +408,7 @@ const specificity: Lesson = {
         { icon: '🚨', everyday: 'A note stamped URGENT that beats all the others', idea: '[[!important]]: beats every normal rule' },
         { icon: '👪', everyday: 'Children picking up their parents\' accent', idea: 'Values that [[inherit]] from the parent element, such as text colour' },
       ],
-      limits: 'At school, a head teacher can overrule anyone. In CSS, it is only about how exact the selector is and where the rule is written, never who wrote it.',
+      limits: 'At school, people can discuss which note counts. The browser never discusses: it compares scores and takes the highest, even when that is not what you meant.',
     },
     {
       kind: 'text',
@@ -342,8 +420,19 @@ const specificity: Lesson = {
       heading: 'How the browser picks the winner',
       steps: [
         { title: 'Importance', detail: 'A declaration marked !important beats every normal one.' },
-        { title: 'Specificity', detail: 'Otherwise, the more exact selector wins: ids beat classes, and classes beat tags.' },
+        { title: 'Whose rule', detail: 'Among normal rules, yours beat the [[browser styles]], whatever the scores are.' },
+        { title: 'Specificity', detail: 'Between two rules of yours, the more exact selector wins: ids beat classes, and classes beat tags.' },
         { title: 'Order', detail: 'If the scores are equal, the rule written later in the file wins.' },
+      ],
+    },
+    {
+      kind: 'steps',
+      heading: 'Score a selector with three counts',
+      steps: [
+        { title: 'Count the ids', detail: 'Look for hashes. `#menu .item a` has one.' },
+        { title: 'Count the classes', detail: 'Look for dots, colons and square brackets. Classes, pseudo-classes and attribute selectors all count here. `#menu .item a` has one.' },
+        { title: 'Count the tags', detail: 'Look for plain tag names. `#menu .item a` has one: the a.' },
+        { title: 'Write the three numbers side by side', detail: 'That gives 1-1-1. Spaces and the signs `>`, `+` and `~` score nothing, and neither does the star.' },
       ],
     },
     {
@@ -351,7 +440,12 @@ const specificity: Lesson = {
       heading: 'Scoring specificity',
       language: 'css',
       code: '/* Count: ids - classes - tags */\np              { }  /* 0-0-1 */\n.note          { }  /* 0-1-0 */\np.note         { }  /* 0-1-1 */\nul li a        { }  /* 0-0-3 */\n.menu a:hover  { }  /* 0-2-1 */\n#intro         { }  /* 1-0-0 */',
-      caption: 'Compare the scores from the left, like comparing words in a dictionary. One id beats any number of classes. Pseudo-classes and attribute selectors count as classes.',
+      caption: 'The curly brackets are empty because only the selectors matter here. Each comment shows the score.',
+    },
+    {
+      kind: 'text',
+      heading: 'Comparing two scores',
+      body: 'Compare the first numbers. The bigger one wins, and you are done. Only when they are equal do you look at the second numbers, and then at the third.\n\nSo 1-0-0 beats 0-3-5, because 1 is more than 0. The rest does not matter. One id beats any number of classes, and one class beats any number of tags.',
     },
     {
       kind: 'preview',
@@ -370,7 +464,7 @@ const specificity: Lesson = {
     {
       kind: 'pipeline',
       heading: 'Settling one argument',
-      intro: 'Follow the browser as it decides the colour of the paragraph above, with three rules fighting.',
+      intro: 'Follow the browser as it decides the colour of the paragraph above. Three of your rules fight over it.',
       stages: [
         { name: 'Collect', detail: 'The browser finds every rule that picks this element and sets `color`.', view: 'p       → gray\n.note   → green\n#intro  → crimson' },
         { name: 'Importance', detail: 'None of them is marked !important, so all three stay in the running.', view: 'gray     normal\ngreen    normal\ncrimson  normal' },
@@ -383,6 +477,23 @@ const specificity: Lesson = {
       kind: 'text',
       heading: 'Values passed down from parents',
       body: 'Some properties [[inherit]]: an element takes the value from its parent unless a rule sets it. Text colour, font and font size work this way. Borders, backgrounds and spacing do not.\n\nAn inherited value is the weakest of all. Any rule that picks the element itself beats it, even the [[browser styles|browser\'s own styles]]. That is why `body { color: red; }` does not turn links red: the browser\'s own rule makes links blue.',
+    },
+    {
+      kind: 'preview',
+      heading: 'Does the colour reach the link?',
+      intro: 'No rule here picks the paragraph itself. Choose each button, and watch the paragraph and the link.',
+      html: '<p>Read <a href="https://example.com">our rules</a> first.</p>',
+      css: 'body { font-family: system-ui, sans-serif; margin: 12px 16px; font-size: 20px; }',
+      variants: [
+        { label: 'No colours', css: '', note: 'The text is black. The browser\'s own rule makes the link blue.' },
+        { label: 'body is crimson', css: 'body { color: crimson; }', note: 'The paragraph inherits crimson from the body. The link stays blue, because the browser\'s rule picks the link itself.' },
+        { label: '+ a rule for links', css: 'body { color: crimson; }\na { color: crimson; }', note: 'Now your own rule picks the link too. It beats the browser\'s rule, so the link turns crimson.' },
+      ],
+    },
+    {
+      kind: 'text',
+      heading: 'Two ways to win without a score',
+      body: 'A style can also stand in the HTML, as an attribute: `<p style="color: red">`. It has no selector, and it beats every normal rule in your CSS file. Avoid it, because nobody looks for styles there.\n\nThe flag [[!important]] stands after a value, before the semicolon: `color: red !important;`. That declaration beats all the normal ones.',
     },
     {
       kind: 'callout',
@@ -445,6 +556,35 @@ const specificity: Lesson = {
     },
     {
       kind: 'page',
+      id: 'three-small-fights',
+      title: 'Three Small Fights',
+      brief: 'In each job, the wrong rule wins. The scores are in the comments. Change styles.css so that the right one wins, without `!important`.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'For job 1, both selectors score 0-1-0. Cut the navy rule and paste it below the gray one.',
+        'For job 2, add the tag in front of the class, with no space: `p.note`. Now both score 0-1-1, and yours comes later.',
+        'For job 3, pick the link by its tag: `a { color: crimson; }`.',
+      ],
+      starter: {
+        html: '<h1 class="title">Book Club</h1>\n<p class="note">We meet on Monday.</p>\n<p>Read <a href="https://example.com">our rules</a> first.</p>\n',
+        css: '/* 1. Both rules score 0-1-0. The title should be navy.\n      Change the order of these two rules. */\n.title {\n  color: navy;\n}\n\n.title {\n  color: gray;\n}\n\n/* 2. The note should be green. p.note scores 0-1-1, and\n      .note only 0-1-0. Make the second selector as exact\n      as the first. */\np.note {\n  color: gray;\n}\n\n.note {\n  color: green;\n}\n\n/* 3. The link should be crimson too, but it does not take\n      the colour of the body. Write a rule for links. */\nbody {\n  color: crimson;\n}\n',
+      },
+      solution: {
+        html: '<h1 class="title">Book Club</h1>\n<p class="note">We meet on Monday.</p>\n<p>Read <a href="https://example.com">our rules</a> first.</p>\n',
+        css: '.title {\n  color: gray;\n}\n\n.title {\n  color: navy;\n}\n\np.note {\n  color: gray;\n}\n\np.note {\n  color: green;\n}\n\nbody {\n  color: crimson;\n}\n\na {\n  color: crimson;\n}\n',
+      },
+      tests: [
+        { id: 'title', description: 'The title is navy, which the browser calls rgb(0, 0, 128)', render: { check: 'style', selector: '.title', property: 'color', equals: 'rgb(0, 0, 128)' } },
+        { id: 'note', description: 'The note is green, which the browser calls rgb(0, 128, 0)', render: { check: 'style', selector: '.note', property: 'color', equals: 'rgb(0, 128, 0)' } },
+        { id: 'link', description: 'The link is crimson, which the browser calls rgb(220, 20, 60)', render: { check: 'style', selector: 'a', property: 'color', equals: 'rgb(220, 20, 60)' } },
+        check('no-important', 'There is no !important in styles.css', fail('/!\\s*important/i.test($t.css)', '"There is an !important in styles.css. Change the order or the selector instead."')),
+        check('html', 'You only changed styles.css', htmlUntouched('$t.count("h1.title") === 1 && $t.count("p.note") === 1 && $t.count("p a") === 1 && $t.count("[id]") === 0')),
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'page',
       id: 'sale-link-fix',
       title: 'Why Is the Sale Link Still Grey?',
       brief: 'The Sale link should be red, but it stays grey, even though its bold style works. Find the rule that wins and fix it in styles.css, without !important.',
@@ -467,9 +607,9 @@ const specificity: Lesson = {
         { id: 'red', description: 'The Sale link is red', render: { check: 'style', selector: '.sale', property: 'color', equals: 'rgb(200, 0, 0)' } },
         { id: 'bold', description: 'The Sale link is still bold', render: { check: 'style', selector: '.sale', property: 'font-weight', equals: '700' } },
         { id: 'home', description: 'The Home link stays grey', render: { check: 'style', selector: '#topbar a:first-child', property: 'color', equals: 'rgb(90, 90, 90)' } },
-        { id: 'no-important', description: 'No !important anywhere in styles.css', assert: '!/!\\s*important/i.test($t.css)' },
-        { id: 'kept', description: 'The existing #topbar a rule is still there, unchanged', assert: '/#topbar\\s+a\\s*\\{[^}]*color\\s*:\\s*rgb\\(\\s*90\\s*,\\s*90\\s*,\\s*90\\s*\\)/.test($t.css)' },
-        { id: 'html', description: 'The fix is in styles.css: the HTML has no style attributes and no new ids', assert: '$t.count("[style], style") === 0 && $t.count("[id]") === 1 && $t.count(".sale") === 1' },
+        check('no-important', 'No !important anywhere in styles.css', fail('/!\\s*important/i.test($t.css)', '"There is an !important in styles.css. Write a more exact selector instead."')),
+        check('kept', 'The existing #topbar a rule is still there, unchanged', fail('!/#topbar\\s+a\\s*\\{[^}]*color\\s*:\\s*rgb\\(\\s*90\\s*,\\s*90\\s*,\\s*90\\s*\\)/.test($t.css)', '"The rule #topbar a with the color rgb(90, 90, 90) is not there any more. Put it back, and change only the rule for the Sale link."')),
+        check('html', 'The fix is in styles.css: the HTML has no style attributes and no new ids', htmlUntouched('$t.count("[id]") === 1 && $t.count(".sale") === 1')),
       ],
       solutionAfterAttempts: 3,
     },
@@ -558,7 +698,7 @@ const specificity: Lesson = {
 /* ================================================================== */
 
 const boxModel: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Name the four layers of every box: content, padding, border and margin.' },
     { id: 'o2', text: 'Work out how wide a box really is from its width, padding and border.' },
@@ -573,7 +713,8 @@ const boxModel: Lesson = {
     { term: 'margin', plain: 'Space outside the border that pushes other boxes away. It is always see-through.' },
     { term: 'box-sizing', plain: 'A property that says what width means: the content alone (content-box), or the whole box with its border (border-box).', concept: 'box-model' },
     { term: 'px', plain: 'Pixels, the unit for most sizes in CSS. `16px` is a normal text size.' },
-    { term: 'inline element', plain: 'An element that sits inside a line of text, such as `<a>` or `<strong>`. It ignores width and height.' },
+    { term: 'block element', plain: 'An element that starts on its own line and is as wide as it can be, such as `<h2>`, `<p>` or `<div>`.' },
+    { term: 'inline element', plain: 'An element that sits inside a line of text, such as `<a>`, `<strong>` or `<span>`. It ignores width and height.' },
   ],
   sections: [
     {
@@ -591,14 +732,27 @@ const boxModel: Lesson = {
     {
       kind: 'text',
       heading: 'Every element is a box',
-      body: 'The browser draws every element as a rectangle, even a single word. This is called the [[box model]].\n\nFrom the inside out, each box has four layers: [[content]], [[padding]], [[border]] and [[margin]]. Padding shows the box\'s background colour. Margin is always see-through.',
+      body: 'The browser draws every element as a rectangle, even a link in the middle of a sentence. This is called the [[box model]].\n\nFrom the inside out, each box has four layers: [[content]], [[padding]], [[border]] and [[margin]]. Padding shows the box\'s background colour. Margin is always see-through.',
     },
     {
       kind: 'code',
       heading: 'A card with all four layers',
       language: 'css',
       code: '.card {\n  width: 200px;                 /* the content */\n  padding: 20px;                /* inside the border */\n  border: 5px solid steelblue;  /* the line */\n  margin: 16px;                 /* outside the border */\n}',
-      caption: 'Sizes are in [[px]], pixels. `border` sets the thickness, the style and the colour in one go.',
+      caption: 'Sizes are in [[px]], pixels. `border` takes three values: how thick the line is, its style and its colour. `solid` is an unbroken line; `dashed` gives little strokes.',
+    },
+    {
+      kind: 'preview',
+      heading: 'Padding or margin?',
+      intro: 'Two blue boxes stand one under the other, each with a dark border. Give them more space, first inside and then outside.',
+      html: '<div class="box">First box</div>\n<div class="box">Second box</div>',
+      css: 'body { font-family: system-ui, sans-serif; margin: 12px 16px; }\n.box { background: #d0ebff; border: 2px solid #1c7ed6; }',
+      variants: [
+        { label: 'No space', css: '', note: 'The text touches the border, and the two boxes touch each other.' },
+        { label: 'padding: 20px', css: '.box { padding: 20px; }', note: 'The space is inside the border, and it is blue. The boxes grew, but they still touch each other.' },
+        { label: 'margin: 20px', css: '.box { margin: 20px; }', note: 'The space is outside the border, and you see the white page through it. The text still touches its border.' },
+        { label: 'both', css: '.box { padding: 20px; margin: 20px; }', note: 'Now there is room inside each box and around it.' },
+      ],
     },
     {
       kind: 'pipeline',
@@ -637,13 +791,29 @@ const boxModel: Lesson = {
     },
     {
       kind: 'text',
-      heading: 'Writing the four sides',
+      heading: 'One side or all four',
       body: 'Padding, border and margin each have four sides. You can set them one at a time, such as `padding-left: 8px`, or all at once:\n\n- `padding: 10px` sets all four sides.\n- `padding: 10px 20px` sets top and bottom to 10px, and left and right to 20px.\n- `padding: 1px 2px 3px 4px` goes clockwise: top, right, bottom, left.',
     },
     {
       kind: 'text',
+      heading: 'Space that you did not ask for',
+      body: 'Headings, paragraphs and lists already have a margin before you write any CSS. It comes from the browser, which has its own small set of rules. The page itself has a margin of 8px too.\n\nTo take such a space away, set it to zero: `margin: 0`. Zero needs no px.',
+    },
+    {
+      kind: 'text',
       heading: 'Boxes inside lines of text',
-      body: 'Headings, paragraphs and lists stack down the page, each as wide as it can be. An [[inline element]] such as `<a>` or `<strong>` sits inside a line of text instead.\n\nInline elements ignore width and height. Their top and bottom padding does not push the lines apart.',
+      body: 'Headings, paragraphs and lists are [[block element|block elements]]. They stack down the page, each as wide as it can be. An [[inline element]] such as `<a>` or `<strong>` sits inside a line of text instead.\n\nInline elements ignore width and height. Their top and bottom padding does not push the lines apart. Pictures are different: an `<img>` sits in a line, but you can set its size.',
+    },
+    {
+      kind: 'text',
+      heading: 'Changing the kind of box',
+      body: 'The `display` property decides which kind a box is:\n\n- `display: block` puts it on a line of its own.\n- `display: inline` puts it inside the line of text.\n- `display: inline-block` is a bit of both. The box stays in the line, but width and height work.\n\nSo a link with `display: inline-block` can be 200px wide, like a button.',
+    },
+    {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'Four properties you will see in examples',
+      body: '- `border-radius: 12px` rounds the corners of a box.\n- `text-align: center` puts the text in the middle of its box.\n- `line-height: 20px` sets how high each line of text is.\n- `font-family: system-ui` chooses the font, here the one your computer uses itself.',
     },
     {
       kind: 'callout',
@@ -664,7 +834,7 @@ const boxModel: Lesson = {
   commonMistakes: [
     { mistake: 'Setting `width: 300px` and adding padding, then wondering why the box is wider than 300px.', why: 'By default, width covers only the content. Padding and border are added on top.', fix: 'Use `box-sizing: border-box`, or take the padding and border away from the width yourself.' },
     { mistake: 'Using margin when you wanted the background colour to fill the space.', why: 'Margin is see-through: it sits outside the border. Only padding shows the box\'s background.', fix: 'Use padding for space inside the coloured area, and margin for space between boxes.' },
-    { mistake: 'Setting a width on a link or a `<span>` and seeing no change.', why: 'They are inline elements, which ignore width and height.', fix: 'Style a block element around them instead, or change how they are shown in a later topic.' },
+    { mistake: 'Setting a width on a link or a `<span>` and seeing no change.', why: 'They are inline elements, which ignore width and height.', fix: 'Add `display: inline-block` to the element, or set the width on the block element around it.' },
     { mistake: 'Expecting two vertical margins to add up.', why: 'Top and bottom margins between blocks overlap: the larger one wins.', fix: 'Put the space on one side only, such as margin-bottom on every block.' },
   ],
   realWorld: [
@@ -695,6 +865,36 @@ const boxModel: Lesson = {
     },
     {
       kind: 'page',
+      id: 'pack-the-ticket',
+      title: 'Give the Ticket Some Room',
+      brief: 'A concert ticket is squeezed: no space, no line around it. Add its layers one by one, from the inside to the outside. Each job is one line in styles.css.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Write your lines inside the curly brackets of `.ticket`. Job 1 is `padding: 20px;`.',
+        'Job 2 sets the thickness, the style and the colour: `border: 2px solid navy;`.',
+        'Space below, outside the border, is `margin-bottom: 30px;`. For job 4, write `margin: 0;` inside the rule for `h2`.',
+      ],
+      starter: {
+        html: '<div class="ticket">\n  <h2>Jazz Night</h2>\n  <p>Friday at eight. Row 3, seat 12.</p>\n</div>\n<p class="info">Doors open at seven.</p>\n',
+        css: 'body {\n  font-family: system-ui, sans-serif;\n}\n\n.ticket {\n  background: rgb(255, 244, 214);\n\n  /* 1. 20px of space inside the ticket, on all four sides. */\n\n  /* 2. A border: 2px thick, solid, navy. */\n\n  /* 3. 30px of space below the ticket, outside its border. */\n}\n\nh2 {\n  /* 4. Take away the margin that the browser gives the heading. */\n}\n',
+      },
+      solution: {
+        html: '<div class="ticket">\n  <h2>Jazz Night</h2>\n  <p>Friday at eight. Row 3, seat 12.</p>\n</div>\n<p class="info">Doors open at seven.</p>\n',
+        css: 'body {\n  font-family: system-ui, sans-serif;\n}\n\n.ticket {\n  background: rgb(255, 244, 214);\n  padding: 20px;\n  border: 2px solid navy;\n  margin-bottom: 30px;\n}\n\nh2 {\n  margin: 0;\n}\n',
+      },
+      tests: [
+        { id: 'padding-left', description: 'There are 20px of padding at the left', render: { check: 'style', selector: '.ticket', property: 'padding-left', equals: '20px' } },
+        { id: 'padding-top', description: 'There are 20px of padding at the top', render: { check: 'style', selector: '.ticket', property: 'padding-top', equals: '20px' } },
+        { id: 'border', description: 'The border is 2px thick', render: { check: 'style', selector: '.ticket', property: 'border-top-width', equals: '2px' } },
+        { id: 'border-colour', description: 'The border is navy, which the browser calls rgb(0, 0, 128)', render: { check: 'style', selector: '.ticket', property: 'border-top-color', equals: 'rgb(0, 0, 128)' } },
+        { id: 'margin', description: 'There are 30px of margin below the ticket', render: { check: 'style', selector: '.ticket', property: 'margin-bottom', equals: '30px' } },
+        { id: 'heading', description: 'The heading has no margin at the top any more', render: { check: 'style', selector: 'h2', property: 'margin-top', equals: '0px' } },
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'page',
       id: 'card-300',
       title: 'Make the Cards Exactly 300px',
       brief: 'The design says each card is 300px wide in total, border included, with its padding and border kept. Fix the width with box-sizing, then add 16px of space below each card.',
@@ -719,7 +919,7 @@ const boxModel: Lesson = {
         { id: 'padding', description: 'The 20px padding is kept', render: { check: 'style', selector: '.card', property: 'padding-left', equals: '20px', all: true } },
         { id: 'border', description: 'The 4px border is kept', render: { check: 'style', selector: '.card', property: 'border-left-width', equals: '4px', all: true } },
         { id: 'margin', description: 'Each card has 16px of margin below it', render: { check: 'style', selector: '.card', property: 'margin-bottom', equals: '16px', all: true } },
-        { id: 'sizing', description: 'The fix uses box-sizing: border-box', assert: '/box-sizing\\s*:\\s*border-box/.test($t.css)' },
+        check('sizing', 'The fix uses box-sizing: border-box', fail('!/box-sizing\\s*:\\s*border-box/.test($t.css)', '"There is no box-sizing: border-box in styles.css yet."')),
       ],
       solutionAfterAttempts: 3,
     },
@@ -779,7 +979,7 @@ const boxModel: Lesson = {
           options: [
             { id: 'a', text: 'Links are inline elements, which ignore width' },
             { id: 'b', text: 'The width needs border-box', feedback: 'box-sizing changes what width means, but inline elements ignore width completely.' },
-            { id: 'c', text: 'Widths only work in percent', feedback: 'Pixel widths work fine on block elements such as paragraphs.' },
+            { id: 'c', text: 'Widths only work in percent', feedback: 'Widths in pixels work fine on block elements such as paragraphs.' },
           ],
           correct: ['a'],
           explanation: 'Inline elements such as links sit inside a line of text, and ignore width and height.',

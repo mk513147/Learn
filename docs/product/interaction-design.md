@@ -42,7 +42,7 @@ A second map (`#/projects`, the **Projects** tab) shows only the guided projects
 - **"You are here"** marks the next thing to do. The box at the top left has a button that goes there, and counts the finished projects.
 - **Panels.** A project shows its steps, the lessons it needs and a Start or Continue button. A step shows its brief and a button that opens it.
 - All steps of an open project are open. The panel of a later step points out an earlier one that is not done yet.
-- "Back to map" from a project or a step leads to this map. Projects also stay on the knowledge map, where their panel has a button to this one.
+- "Back to map" from a project or a step leads to this map. Projects are not on the knowledge map; an old link to one there leads here. "Next lesson" still leads to a project at the right moment.
 - A new project appears by itself once its lesson is written (`src/features/map/projects.ts`).
 
 ## Activities

@@ -1,4 +1,10 @@
 import type { Lesson, TopicId } from '../types';
+import { check, fail } from './proj-kit';
+
+/** For labs where only styles.css may change. `same` is code that is true while the HTML is as it was. */
+const htmlUntouched = (same: string) =>
+  fail('$t.count("[style], style") > 0', '"There are styles in index.html. Write them in styles.css instead."')
+  + fail(`!(${same})`, '"Something in index.html has changed. Press Reset to get it back, but copy your CSS first."');
 
 /**
  * HTML, CSS & Frontend Fundamentals: fe.positioning, fe.flexbox, fe.grid.
@@ -16,7 +22,7 @@ import type { Lesson, TopicId } from '../types';
 /* ================================================================== */
 
 const positioning: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Describe normal flow: where boxes go when nothing moves them.' },
     { id: 'o2', text: 'Nudge a box with position: relative, and say why the space it leaves stays empty.' },
@@ -59,12 +65,12 @@ const positioning: Lesson = {
       heading: 'A small nudge',
       language: 'css',
       code: '.badge {\n  position: relative; /* stay in the flow, but… */\n  top: 10px;          /* move 10px down */\n  left: 30px;         /* and 30px to the right */\n}',
-      caption: 'A relative box moves by its [[offset|offsets]]. `top: 10px` means "10px down from where you were". The space the box came from stays empty, so nothing around it moves.',
+      caption: 'A relative box moves by its [[offset|offsets]]. `top: 10px` means "10px away from the top of where you were", so the box goes down. In the same way, `left: 30px` moves it to the right. The space the box came from stays empty, so nothing around it moves.',
     },
     {
       kind: 'preview',
       heading: 'Four ways to place a badge',
-      intro: 'This card has a small "NEW" badge. Choose each button to see where the badge goes.',
+      intro: 'This card has a small "NEW" badge, made with a `<span>`. Choose each button to see where the badge goes.',
       html: '<div class="card">\n  <span class="badge">NEW</span>\n  <h3>Lemon Tree</h3>\n  <p>A small tree for a sunny window.</p>\n</div>',
       css: 'body { font-family: system-ui, sans-serif; margin: 12px 16px; }\n.card { width: 240px; padding: 16px; background: #fff4d6; border-radius: 10px; }\n.card h3 { margin: 0 0 6px; }\n.card p { margin: 0; }\n.badge { background: #d6336c; color: white; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }',
       variants: [
@@ -101,7 +107,27 @@ const positioning: Lesson = {
     {
       kind: 'text',
       heading: 'Fixed and sticky',
-      body: 'A [[position: fixed]] box is placed against the browser window, not the page. When you scroll, the page slides under it and the box stays still. Chat buttons in the corner of a shop page work this way.\n\nA [[position: sticky]] box scrolls with the page until it reaches an edge you set, such as `top: 0`. Then it holds there while the rest of its section scrolls past.',
+      body: 'A [[position: fixed]] box is placed against the browser window, not the page. When you scroll, the page slides under it and the box stays still. Chat buttons in the corner of a shop page work this way.\n\nA [[position: sticky]] box scrolls with the page until it reaches an edge you set, such as `top: 0`. Then it holds there while the rest of its parent scrolls past.',
+    },
+    {
+      kind: 'code',
+      heading: 'A help button and a menu that stay',
+      language: 'css',
+      code: '.help {\n  position: fixed;   /* stays in the window */\n  bottom: 16px;      /* 16px up from the bottom edge */\n  right: 16px;       /* 16px in from the right edge */\n}\n\n.menu {\n  position: sticky;  /* scrolls along at first */\n  top: 0;            /* then holds at the top edge */\n}',
+      caption: 'A sticky box needs an edge. Without `top` or another offset, it scrolls away like any other box.',
+    },
+    {
+      kind: 'preview',
+      heading: 'Scroll this little page',
+      intro: 'The page below is longer than its window. Choose a button, then scroll inside the window and watch the green menu.',
+      html: '<h2>Plant Shop</h2>\n<div class="menu">Menu</div>\n<p>Ferns like shade.</p>\n<p>Cactuses like sun.</p>\n<p>Lemon trees like both.</p>\n<p>Roses need a deep pot.</p>\n<p>Mint grows anywhere.</p>\n<p>Basil hates the cold.</p>\n<p>Ivy climbs the wall.</p>',
+      css: 'body { font-family: system-ui, sans-serif; margin: 12px 16px; }\nh2 { margin: 0 0 8px; }\n.menu { background: #2b8a3e; color: white; padding: 6px 12px; }',
+      variants: [
+        { label: 'static', css: '', note: 'The menu is an ordinary box. It scrolls away with the rest of the page.' },
+        { label: 'sticky, top: 0', css: '.menu { position: sticky; top: 0; }', note: 'The menu starts below the heading. When it reaches the top of the window, it holds there.' },
+        { label: 'fixed, top: 0', css: '.menu { position: fixed; top: 0; }', note: 'The menu is at the top of the window from the start, and it covers the heading. It is also only as wide as its text now.' },
+      ],
+      height: 190,
     },
     {
       kind: 'text',
@@ -124,6 +150,19 @@ const positioning: Lesson = {
       kind: 'text',
       heading: 'Groups that stack together',
       body: 'A positioned box with a z-index starts a [[stacking context]]: a group that is stacked as one sheet. Everything inside it moves up or down the pile together.\n\nInside the group, z-index values only compete with each other. A child with `z-index: 999` cannot rise above a box that is on top of its whole group. When a big z-index seems to do nothing, this is usually why.',
+    },
+    {
+      kind: 'preview',
+      heading: 'Stuck inside its group',
+      intro: 'The pink menu has `z-index: 999`. It sits inside the grey group. The blue banner is outside that group, with `z-index: 2`.',
+      html: '<div class="group">\n  Group\n  <div class="menu">Menu: 999</div>\n</div>\n<div class="banner">Banner: 2</div>',
+      css: 'body { font-family: system-ui, sans-serif; margin: 12px 16px; }\n.group { position: relative; height: 120px; padding: 8px; background: #dee2e6; }\n.menu { position: absolute; top: 40px; left: 20px; width: 150px; height: 80px; background: #d6336c; color: white; z-index: 999; }\n.banner { position: absolute; top: 100px; left: 110px; width: 150px; height: 60px; background: #1c7ed6; color: white; z-index: 2; }',
+      variants: [
+        { label: 'group: 1', css: '.group { z-index: 1; }', note: 'The group has 1 and the banner has 2. So the whole group lies under the banner, and the menu with it. Its 999 does not help.' },
+        { label: 'group: 3', css: '.group { z-index: 3; }', note: 'Now the group has 3, more than the banner. The group comes to the top and brings the menu along. Only the lower edge of the banner still peeks out.' },
+        { label: 'group: none', css: '', note: 'Without a z-index, the group makes no stacking context. Now the menu competes with the banner directly, and 999 beats 2.' },
+      ],
+      height: 190,
     },
     {
       kind: 'callout',
@@ -179,6 +218,37 @@ const positioning: Lesson = {
     },
     {
       kind: 'page',
+      id: 'move-the-boxes',
+      title: 'Nudge, Stack and Stay',
+      brief: 'Three short jobs in styles.css, one for each box. Nudge the stamp, bring the blue note to the top, and keep the Help button in the corner of the window.',
+      difficulty: 2,
+      xp: 50,
+      hints: [
+        'For job 1, `.stamp` needs three lines: `position: relative;`, `top: 6px;` and `left: 20px;`.',
+        'For job 2, both notes already have a position. Add one line to `.blue`: `z-index: 2;`.',
+        'For job 3, `.help` needs `position: fixed;`, `bottom: 16px;` and `right: 16px;`.',
+      ],
+      starter: {
+        html: '<h1>Garden Club <span class="stamp">NEW</span></h1>\n<div class="board">\n  <div class="note blue">Plant sale on Sunday</div>\n  <div class="note green">Bring your own pots</div>\n</div>\n<div class="help">Help</div>\n',
+        css: 'body {\n  font-family: system-ui, sans-serif;\n}\n\n.stamp {\n  background: crimson;\n  color: white;\n  font-size: 14px;\n\n  /* 1. Nudge the stamp with position relative:\n        6px down and 20px to the right. */\n}\n\n.board {\n  position: relative;\n  height: 160px;\n}\n\n.note {\n  position: absolute;\n  width: 140px;\n  height: 80px;\n  padding: 8px;\n  color: white;\n}\n\n.blue {\n  background: steelblue;\n  top: 0;\n  left: 0;\n\n  /* 2. The green note covers this one.\n        Give the blue note a z-index of 2. */\n}\n\n.green {\n  background: seagreen;\n  top: 40px;\n  left: 80px;\n}\n\n.help {\n  background: navy;\n  color: white;\n  padding: 8px 16px;\n\n  /* 3. Keep the button in the window with position fixed:\n        16px from the bottom and 16px from the right. */\n}\n',
+      },
+      solution: {
+        html: '<h1>Garden Club <span class="stamp">NEW</span></h1>\n<div class="board">\n  <div class="note blue">Plant sale on Sunday</div>\n  <div class="note green">Bring your own pots</div>\n</div>\n<div class="help">Help</div>\n',
+        css: 'body {\n  font-family: system-ui, sans-serif;\n}\n\n.stamp {\n  background: crimson;\n  color: white;\n  font-size: 14px;\n  position: relative;\n  top: 6px;\n  left: 20px;\n}\n\n.board {\n  position: relative;\n  height: 160px;\n}\n\n.note {\n  position: absolute;\n  width: 140px;\n  height: 80px;\n  padding: 8px;\n  color: white;\n}\n\n.blue {\n  background: steelblue;\n  top: 0;\n  left: 0;\n  z-index: 2;\n}\n\n.green {\n  background: seagreen;\n  top: 40px;\n  left: 80px;\n}\n\n.help {\n  background: navy;\n  color: white;\n  padding: 8px 16px;\n  position: fixed;\n  bottom: 16px;\n  right: 16px;\n}\n',
+      },
+      tests: [
+        { id: 'stamp', description: 'The stamp has position: relative', render: { check: 'style', selector: '.stamp', property: 'position', equals: 'relative' } },
+        { id: 'stamp-down', description: 'The stamp is nudged 6px down', render: { check: 'style', selector: '.stamp', property: 'top', equals: '6px' } },
+        { id: 'stamp-right', description: 'The stamp is nudged 20px to the right', render: { check: 'style', selector: '.stamp', property: 'left', equals: '20px' } },
+        { id: 'blue', description: 'The blue note has z-index: 2, so it is on top', render: { check: 'style', selector: '.blue', property: 'z-index', equals: '2' } },
+        { id: 'help', description: 'The Help button has position: fixed', render: { check: 'style', selector: '.help', property: 'position', equals: 'fixed' } },
+        { id: 'help-bottom', description: 'The Help button stays 16px from the bottom', render: { check: 'style', selector: '.help', property: 'bottom', equals: '16px' } },
+        { id: 'help-right', description: 'The Help button stays 16px from the right', render: { check: 'style', selector: '.help', property: 'right', equals: '16px' } },
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'page',
       id: 'badge-corner',
       title: 'Pin the NEW Badge',
       brief: 'The card has a "NEW" badge, but it sits on its own line. Pin it 8px in from the card\'s top-right corner, so the heading moves up to the top.',
@@ -203,7 +273,7 @@ const positioning: Lesson = {
         { id: 'corner', description: 'The badge sits 8px from the top and 8px from the right of the card', render: { check: 'offset', selector: '.badge', within: '.card', top: 8, right: 8 } },
         { id: 'inside', description: 'The badge stays inside the card', render: { check: 'relation', selector: '.badge', relation: 'inside', other: '.card' } },
         { id: 'heading-up', description: 'The heading moves up to the top of the card, because the badge no longer takes up space', render: { check: 'offset', selector: '.card h2', within: '.card', top: 16, left: 16 } },
-        { id: 'css-only', description: 'The fix is in styles.css: the HTML has no style attributes or style elements', assert: '$t.count("[style], style") === 0 && $t.count(".card .badge") === 1 && $t.count(".card h2") === 1' },
+        check('css-only', 'The fix is in styles.css: the HTML has no style attributes or style elements', htmlUntouched('$t.count(".card .badge") === 1 && $t.count(".card h2") === 1')),
       ],
       solutionAfterAttempts: 3,
     },
@@ -298,7 +368,7 @@ const positioning: Lesson = {
 /* ================================================================== */
 
 const flexbox: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Make a box a flex parent, so its children line up in a row or a column.' },
     { id: 'o2', text: 'Share out the spare space with justify-content, and line items up across the row with align-items.' },
@@ -340,6 +410,13 @@ const flexbox: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'The HTML of a bar',
+      language: 'html',
+      code: '<div class="bar">\n  <span>Leafy</span>\n  <a href="/">Home</a>\n  <a href="/shop">Shop</a>\n</div>',
+      caption: 'One box with three children. The box will be the flex parent, and the three children will be the flex items.',
+    },
+    {
+      kind: 'code',
       heading: 'A flex row, line by line',
       language: 'css',
       code: '.bar {\n  display: flex;                   /* children line up in a row */\n  justify-content: space-between;  /* spare space goes between them */\n  align-items: center;             /* centred top to bottom */\n  gap: 16px;                       /* at least 16px between items */\n}',
@@ -354,7 +431,7 @@ const flexbox: Lesson = {
       variants: [
         { label: 'No flex', css: '.bar { display: block; }', note: 'Without flex, each box is a block, so they sit one under another. The gap does nothing.' },
         { label: 'flex-start', css: '.bar { justify-content: flex-start; }', note: 'This is the default. The items line up from the left, with only the gap between them.' },
-        { label: 'center', css: '.bar { justify-content: center; }', note: 'The items stay together in the middle. The spare space is spilt evenly on both sides.' },
+        { label: 'center', css: '.bar { justify-content: center; }', note: 'The items stay together in the middle. The spare space is split evenly: half on the left, half on the right.' },
         { label: 'flex-end', css: '.bar { justify-content: flex-end; }', note: 'The items are pushed to the right end. All the spare space is on the left.' },
         { label: 'space-between', css: '.bar { justify-content: space-between; }', note: 'The first item goes to the left edge and the last to the right edge. The spare space is shared out between the items.' },
         { label: 'space-evenly', css: '.bar { justify-content: space-evenly; }', note: 'Every space is the same: before the first item, between items and after the last.' },
@@ -393,9 +470,34 @@ const flexbox: Lesson = {
       ],
     },
     {
+      kind: 'preview',
+      heading: 'Build a bar, one line at a time',
+      intro: 'A logo and a box with two links sit in a bar 64px high. Each button adds one declaration to the ones before.',
+      html: '<div class="bar">\n  <strong>Leafy</strong>\n  <div class="links">\n    <a href="#">Home</a>\n    <a href="#">Shop</a>\n  </div>\n</div>',
+      css: 'body { font-family: system-ui, sans-serif; margin: 12px 16px; }\n.bar { height: 64px; padding: 0 16px; background: #e7f5ee; }',
+      variants: [
+        { label: 'Start', css: '', note: 'The links box is a block, so it goes on a line of its own, below the logo.' },
+        { label: '+ display: flex', css: '.bar { display: flex; }', note: 'The logo and the links box are now side by side, at the left and at the top.' },
+        { label: '+ space-between', css: '.bar { display: flex; justify-content: space-between; }', note: 'The spare width goes between the two. So the logo is at the left end and the links are at the right end.' },
+        { label: '+ align-items: center', css: '.bar { display: flex; justify-content: space-between; align-items: center; }', note: 'Both now sit in the middle of the 64px, from top to bottom.' },
+        { label: '+ a gap for the links', css: '.bar { display: flex; justify-content: space-between; align-items: center; }\n.links { display: flex; gap: 24px; }', note: 'The links are children of the links box, not of the bar. So that box becomes a flex parent too, with its own gap.' },
+      ],
+    },
+    {
       kind: 'text',
-      heading: 'Gaps, growing and wrapping',
-      body: '[[gap]] adds space between items, but not at the outer edges. That is tidier than margins, which add space on every side.\n\n[[flex-grow]] lets an item take the spare space. A search box with `flex-grow: 1` stretches, while the button beside it keeps its size.\n\nBy default, items stay on one line and shrink to fit. [[flex-wrap|flex-wrap: wrap]] lets them move onto a new line instead.',
+      heading: 'Gaps and growing',
+      body: '[[gap]] adds space between items, but not at the outer edges. That is tidier than margins, which add space on every side.\n\n[[flex-grow]] lets an item take the spare space. Write it on the item, not on the parent. A search box with `flex-grow: 1` stretches, while the button beside it keeps its size.',
+    },
+    {
+      kind: 'preview',
+      heading: 'Too many items for one line',
+      intro: 'By default, items stay on one line and shrink to fit. With [[flex-wrap]], they may move onto a new line instead. This box is only 240px wide.',
+      html: '<div class="tags">\n  <span>Ferns and ivy</span>\n  <span>Lemon trees</span>\n  <span>Small cactuses</span>\n  <span>Herbs</span>\n</div>',
+      css: 'body { font-family: system-ui, sans-serif; margin: 12px 16px; }\n.tags { display: flex; gap: 8px; width: 240px; padding: 8px; background: #e7f5ee; }\n.tags span { padding: 4px 8px; background: white; border: 2px solid #2b8a3e; }',
+      variants: [
+        { label: 'No wrapping', css: '', note: 'All four items squeeze into one line. They get so narrow that their words break onto several lines, and the last one still sticks out of the box.' },
+        { label: 'flex-wrap: wrap', css: '.tags { flex-wrap: wrap; }', note: 'Each item keeps its width. When a line is full, the next item starts a new one.' },
+      ],
     },
     {
       kind: 'callout',
@@ -451,6 +553,37 @@ const flexbox: Lesson = {
     },
     {
       kind: 'page',
+      id: 'three-flex-rows',
+      title: 'Three Rows',
+      brief: 'Three boxes need a row: some buttons, a toolbar and a search bar. Each job is one line in styles.css.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'For job 1, add `display: flex;` inside `.sizes`. For job 2, add `gap: 12px;` below it.',
+        'For job 3, the items should go to the end of the row: `justify-content: flex-end;`.',
+        'For job 4, the line belongs to the item that should grow: `flex-grow: 1;` inside `.words`.',
+      ],
+      starter: {
+        html: '<div class="sizes">\n  <div>Small</div>\n  <div>Medium</div>\n  <div>Large</div>\n</div>\n\n<div class="toolbar">\n  <div>Cancel</div>\n  <div>Save</div>\n</div>\n\n<div class="search">\n  <div class="words">Type a plant name</div>\n  <div class="go">Search</div>\n</div>\n',
+        css: 'body {\n  font-family: system-ui, sans-serif;\n}\n\ndiv > div {\n  padding: 8px;\n  border: 1px solid seagreen;\n}\n\n.sizes {\n  margin-bottom: 20px;\n\n  /* 1. Put the three sizes side by side. */\n\n  /* 2. Put 12px of space between them. */\n}\n\n.toolbar {\n  display: flex;\n  margin-bottom: 20px;\n\n  /* 3. Push Cancel and Save to the right end. */\n}\n\n.search {\n  display: flex;\n}\n\n.words {\n  /* 4. Let this box take all the spare width. */\n}\n',
+      },
+      solution: {
+        html: '<div class="sizes">\n  <div>Small</div>\n  <div>Medium</div>\n  <div>Large</div>\n</div>\n\n<div class="toolbar">\n  <div>Cancel</div>\n  <div>Save</div>\n</div>\n\n<div class="search">\n  <div class="words">Type a plant name</div>\n  <div class="go">Search</div>\n</div>\n',
+        css: 'body {\n  font-family: system-ui, sans-serif;\n}\n\ndiv > div {\n  padding: 8px;\n  border: 1px solid seagreen;\n}\n\n.sizes {\n  margin-bottom: 20px;\n  display: flex;\n  gap: 12px;\n}\n\n.toolbar {\n  display: flex;\n  margin-bottom: 20px;\n  justify-content: flex-end;\n}\n\n.search {\n  display: flex;\n}\n\n.words {\n  flex-grow: 1;\n}\n',
+      },
+      tests: [
+        { id: 'row', description: 'The three sizes sit in one row', render: { check: 'rows', selector: '.sizes > div', equals: 1 } },
+        { id: 'gap', description: 'There are 12px between the sizes', render: { check: 'style', selector: '.sizes', property: 'column-gap', equals: '12px' } },
+        { id: 'end', description: 'Save touches the right end of the toolbar', render: { check: 'offset', selector: '.toolbar > div:last-child', within: '.toolbar', right: 0 } },
+        { id: 'side-by-side', description: 'Cancel is still to the left of Save', render: { check: 'relation', selector: '.toolbar > div:first-child', relation: 'left-of', other: '.toolbar > div:last-child' } },
+        { id: 'grow', description: 'The box for the words grows, so Search touches the right end', render: { check: 'offset', selector: '.go', within: '.search', right: 0 } },
+        { id: 'grow-left', description: 'The box for the words still starts at the left end', render: { check: 'offset', selector: '.words', within: '.search', left: 0 } },
+        { id: 'grow-style', description: 'The box for the words has flex-grow: 1', render: { check: 'style', selector: '.words', property: 'flex-grow', equals: '1' } },
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'page',
       id: 'flex-nav-bar',
       title: 'Build a Nav Bar',
       brief: 'Turn the bar into one row: the logo on the left, the links on the right, all centred top to bottom. Then put the links in a row with 16px between them.',
@@ -477,7 +610,7 @@ const flexbox: Lesson = {
         { id: 'links-flex', description: 'The links box is a flex parent too', render: { check: 'style', selector: '.links', property: 'display', equals: 'flex' } },
         { id: 'links-gap', description: 'There are 16px between the links', render: { check: 'style', selector: '.links', property: 'column-gap', equals: '16px' } },
         { id: 'links-row', description: 'The three links sit in one row', render: { check: 'rows', selector: '.links a', equals: 1 } },
-        { id: 'css-only', description: 'The fix is in styles.css: the HTML has no style attributes or style elements', assert: '$t.count("[style], style") === 0 && $t.count(".bar > .logo") === 1 && $t.count(".bar > .links > a") === 3' },
+        check('css-only', 'The fix is in styles.css: the HTML has no style attributes or style elements', htmlUntouched('$t.count(".bar > .logo") === 1 && $t.count(".bar > .links > a") === 3')),
       ],
       solutionAfterAttempts: 3,
     },
@@ -574,7 +707,7 @@ const flexbox: Lesson = {
 /* ================================================================== */
 
 const grid: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Make a box a grid, and set its columns with grid-template-columns.' },
     { id: 'o2', text: 'Share out the width with the fr unit, and write repeated columns with the repeat() helper.' },
@@ -585,6 +718,7 @@ const grid: Lesson = {
     { term: 'CSS grid', plain: 'A CSS layout that places boxes in rows and columns at the same time.', concept: 'css-grid' },
     { term: 'grid parent', plain: 'The element you give `display: grid`. It places its own children in its rows and columns.', concept: 'css-grid' },
     { term: 'grid item', plain: 'A child of a grid parent. Each one fills one cell, unless you tell it to take more.', concept: 'css-grid' },
+    { term: 'cell', plain: 'One square of the grid: the place where a row and a column cross.' },
     { term: 'grid track', plain: 'One row or one column of a grid.', concept: 'css-grid' },
     { term: 'grid line', plain: 'A line between tracks, numbered from 1. A grid with three columns has four column lines.', concept: 'css-grid' },
     { term: 'grid-template-columns', plain: 'Lists the columns of a grid and their widths, such as `200px 1fr 1fr`.', concept: 'css-grid' },
@@ -611,7 +745,7 @@ const grid: Lesson = {
     {
       kind: 'text',
       heading: 'Rows and columns at once',
-      body: 'Some layouts are a table of boxes: a photo gallery, a calendar, a page of shop cards. You want neat columns that line up from row to row.\n\n[[CSS grid]] does this. Give a box `display: grid` and it becomes a [[grid parent]]. You list its columns, and the browser puts each [[grid item]] into the next free cell.',
+      body: 'Some layouts are a table of boxes: a photo gallery, a calendar, a page of shop cards. You want neat columns that line up from row to row.\n\n[[CSS grid]] does this. Give a box `display: grid` and it becomes a [[grid parent]]. You list its columns, and the browser puts each [[grid item]] into the next free [[cell]].',
     },
     {
       kind: 'code',
@@ -621,9 +755,14 @@ const grid: Lesson = {
       caption: '[[grid-template-columns]] lists one width for each column. `1fr` is one equal share. The items fill the first row, then a new row starts by itself.',
     },
     {
+      kind: 'text',
+      heading: 'Sharing space with fr',
+      body: 'The [[fr]] unit means "a share of the spare space". First the browser takes off any fixed widths and the gaps. Then it splits what is left by the shares.\n\n- `1fr 1fr 1fr`: three equal columns.\n- `2fr 1fr`: the first column gets two shares, the second gets one.\n- `200px 1fr`: a 200px column, and all the rest for the second.\n\nTyping `1fr` many times gets tiring. The [[repeat()]] helper writes it for you: `repeat(4, 1fr)` means four equal columns.',
+    },
+    {
       kind: 'preview',
       heading: 'Try some columns',
-      intro: 'Six items in a grid. Choose a value of grid-template-columns, or make item 1 take two columns.',
+      intro: 'Six items in a grid. Choose a value of grid-template-columns. In `repeat(3, 1fr)`, the first number says how many times to write the `1fr`.',
       html: '<div class="grid">\n  <div>1</div>\n  <div>2</div>\n  <div>3</div>\n  <div>4</div>\n  <div>5</div>\n  <div>6</div>\n</div>',
       css: 'body { font-family: system-ui, sans-serif; margin: 12px 16px; }\n.grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }\n.grid > div { padding: 12px; background: #fff4d6; border: 2px solid #e8590c; border-radius: 6px; font-weight: 700; text-align: center; }',
       variants: [
@@ -632,13 +771,18 @@ const grid: Lesson = {
         { label: '2fr 1fr 1fr', css: '.grid { grid-template-columns: 2fr 1fr 1fr; }', note: 'The first column gets two shares of the width. The others get one each.' },
         { label: '120px 1fr', css: '.grid { grid-template-columns: 120px 1fr; }', note: 'A fixed 120px column, then one column with all the rest. Six items now need three rows.' },
         { label: 'repeat(4, 1fr)', css: '.grid { grid-template-columns: repeat(4, 1fr); }', note: 'Four columns. Items 5 and 6 start a second row, with two empty cells after them.' },
-        { label: 'Item 1 spans 2', css: '.grid > :first-child { grid-column: span 2; }', note: 'Item 1 takes two columns. The others move along to the next free cells.' },
       ],
     },
     {
-      kind: 'text',
-      heading: 'Sharing space with fr',
-      body: 'The [[fr]] unit means "a share of the spare space". First the browser takes off any fixed widths and the gaps. Then it splits what is left by the shares.\n\n- `1fr 1fr 1fr`: three equal columns.\n- `2fr 1fr`: the first column gets two shares, the second gets one.\n- `200px 1fr`: a 200px column, and all the rest for the second.\n\nTyping `1fr` many times gets tiring. The [[repeat()]] helper writes it for you: `repeat(4, 1fr)` means four equal columns.',
+      kind: 'steps',
+      heading: 'Work out one fr yourself',
+      steps: [
+        { title: 'Start with the width', detail: 'A grid is 632px wide. Its columns are `1fr 1fr 1fr`, and its gap is 16px.' },
+        { title: 'Take off the gaps', detail: 'Three columns have two gaps between them: 2 × 16 = 32. That leaves 632 − 32 = 600.' },
+        { title: 'Count the shares', detail: '1 + 1 + 1 = 3 shares.' },
+        { title: 'Divide', detail: '600 ÷ 3 = 200. So one share is 200px, and each column is 200px wide.' },
+        { title: 'With other shares', detail: 'With `2fr 1fr` there is one gap: 632 − 16 = 616. Three shares again, so about 205px each. The first column gets two of them.' },
+      ],
     },
     {
       kind: 'pipeline',
@@ -654,12 +798,25 @@ const grid: Lesson = {
     {
       kind: 'text',
       heading: 'Gaps between tracks',
-      body: '[[gap]] puts space between the rows and between the columns. It never adds space round the outside of the grid.\n\n`gap: 16px` sets both at once. `row-gap` and `column-gap` set each one on its own.',
+      body: '[[gap]] puts space between the rows and between the columns. It never adds space round the outside of the grid.\n\n`gap: 16px` sets both at once. `row-gap` and `column-gap` set each one on its own.\n\nYou rarely set the height of a row. Each row is as high as its tallest item.',
     },
     {
       kind: 'text',
       heading: 'Stretching across tracks',
       body: 'Each item fills one cell by default. To make it wider, say which [[grid line|grid lines]] it runs between.\n\n- `grid-column: 1 / 3` runs from line 1 to line 3: two columns.\n- `grid-column: span 2` takes two columns, starting wherever the item lands.\n- `grid-column: 1 / -1` runs from the first line to the last. Negative numbers count from the end.',
+    },
+    {
+      kind: 'preview',
+      heading: 'Stretch item 1',
+      intro: 'Five items in a grid with three columns, so there are four lines. Only the orange item changes. Watch where the others go.',
+      html: '<div class="grid">\n  <div class="first">1</div>\n  <div>2</div>\n  <div>3</div>\n  <div>4</div>\n  <div>5</div>\n</div>',
+      css: 'body { font-family: system-ui, sans-serif; margin: 12px 16px; }\n.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }\n.grid > div { padding: 12px; background: #fff4d6; border: 2px solid #e8590c; font-weight: 700; text-align: center; }\n.grid > .first { background: #ffa94d; }',
+      variants: [
+        { label: 'One cell', css: '', note: 'Every item takes one cell. Item 4 starts the second row.' },
+        { label: '1 / 3', css: '.first { grid-column: 1 / 3; }', note: 'From line 1 to line 3. That is two columns, and item 2 moves to the third.' },
+        { label: 'span 2', css: '.first { grid-column: span 2; }', note: 'Two columns as well. It looks the same here, because item 1 lands in column 1 anyway.' },
+        { label: '1 / -1', css: '.first { grid-column: 1 / -1; }', note: 'From the first line to the last one. Item 1 fills the whole row, and the others start below it.' },
+      ],
     },
     {
       kind: 'code',
@@ -723,6 +880,36 @@ const grid: Lesson = {
     },
     {
       kind: 'page',
+      id: 'photo-wall',
+      title: 'A Small Photo Wall',
+      brief: 'The boxes of a photo wall still stand one under another. Turn them into a grid, one line at a time. Each job is one line in styles.css.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1 is `display: grid;`. You will not see much yet, because the grid has only one column.',
+        'Job 2 lists two equal shares: `grid-template-columns: 1fr 1fr;`. Job 3 is `gap: 10px;`.',
+        'Job 4 belongs to `.wide`: `grid-column: span 2;`.',
+      ],
+      starter: {
+        html: '<div class="wall">\n  <div class="photo wide">The sea</div>\n  <div class="photo">A boat</div>\n  <div class="photo">A gull</div>\n  <div class="photo">A rock</div>\n  <div class="photo">A crab</div>\n</div>\n',
+        css: 'body {\n  font-family: system-ui, sans-serif;\n}\n\n.photo {\n  padding: 30px;\n  background: lightblue;\n}\n\n.wall {\n  width: 410px;\n\n  /* 1. Make the wall a grid. */\n\n  /* 2. Give it two equal columns. */\n\n  /* 3. Put 10px between the rows and the columns. */\n}\n\n.wide {\n  /* 4. Let this photo take two columns. */\n}\n',
+      },
+      solution: {
+        html: '<div class="wall">\n  <div class="photo wide">The sea</div>\n  <div class="photo">A boat</div>\n  <div class="photo">A gull</div>\n  <div class="photo">A rock</div>\n  <div class="photo">A crab</div>\n</div>\n',
+        css: 'body {\n  font-family: system-ui, sans-serif;\n}\n\n.photo {\n  padding: 30px;\n  background: lightblue;\n}\n\n.wall {\n  width: 410px;\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: 10px;\n}\n\n.wide {\n  grid-column: span 2;\n}\n',
+      },
+      tests: [
+        { id: 'grid', description: 'The wall has display: grid', render: { check: 'style', selector: '.wall', property: 'display', equals: 'grid' } },
+        { id: 'columns', description: 'The photos sit in two columns', render: { check: 'columns', selector: '.photo', equals: 2 } },
+        { id: 'gap', description: 'There are 10px between the columns', render: { check: 'style', selector: '.wall', property: 'column-gap', equals: '10px' } },
+        { id: 'row-gap', description: 'There are 10px between the rows', render: { check: 'style', selector: '.wall', property: 'row-gap', equals: '10px' } },
+        { id: 'equal', description: 'The last photo is 200px wide: (410 − 10) ÷ 2', render: { check: 'size', selector: '.photo:last-child', width: 200 } },
+        { id: 'wide', description: 'The sea takes both columns, so it is 410px wide', render: { check: 'size', selector: '.wide', width: 410 } },
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'page',
       id: 'card-grid',
       title: 'Lay Out the Team Cards',
       brief: 'Put the six cards in three equal columns with 16px between them. Then make the title stretch across all three columns.',
@@ -750,7 +937,7 @@ const grid: Lesson = {
         { id: 'row-gap', description: 'There are 16px between the rows', render: { check: 'style', selector: '.team', property: 'row-gap', equals: '16px' } },
         { id: 'title-wide', description: 'The title stretches across all three columns (632px)', render: { check: 'size', selector: '.title', width: 632 } },
         { id: 'title-top', description: 'The title sits above the cards', render: { check: 'relation', selector: '.title', relation: 'above', other: '.card' } },
-        { id: 'css-only', description: 'The fix is in styles.css: the HTML has no style attributes or style elements', assert: '$t.count("[style], style") === 0 && $t.count(".team > .title") === 1 && $t.count(".team > .card") === 6' },
+        check('css-only', 'The fix is in styles.css: the HTML has no style attributes or style elements', htmlUntouched('$t.count(".team > .title") === 1 && $t.count(".team > .card") === 6')),
       ],
       solutionAfterAttempts: 3,
     },

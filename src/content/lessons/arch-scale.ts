@@ -1,4 +1,5 @@
-import type { Lesson, TopicId } from '../types';
+import type { CodeTest, Lesson, TopicId } from '../types';
+import { beCheck } from './be-kit';
 
 /**
  * Lessons for: arch.caching, arch.queues, arch.scaling, arch.load-balancing, arch.db-scaling, arch.high-availability.
@@ -25,6 +26,16 @@ import type { Lesson, TopicId } from '../types';
 /* ================================================================== */
 /* arch.caching                                                         */
 /* ================================================================== */
+
+/* Checks for the labs of this file. Each says in plain words what it found. */
+
+/** Each call (code) gives back exactly this value. */
+const gives = (id: string, description: string, ...pairs: [call: string, want: unknown][]): CodeTest =>
+  beCheck(id, description, pairs.map(([call, want]) => `gave(${JSON.stringify(call)}, ${call}, ${JSON.stringify(want)});`).join(' '));
+
+/** Each number (code) is as good as equal to this one. Sums with decimals have tiny rounding errors. */
+const near = (id: string, description: string, ...sums: [what: string, got: string, want: number][]): CodeTest =>
+  beCheck(id, description, sums.map(([what, got, want]) => `{ const got = ${got}; must(got !== undefined, ${JSON.stringify(what)} + " is undefined. Is there a return?"); must(typeof got === "number" && Math.abs(got - ${want}) < 1e-9, ${JSON.stringify(what)} + " is " + show(got) + ". It should be about ${Number(want.toFixed(6))}."); }`).join(' '));
 
 const CACHE_ASIDE_TRACE = `const cache = {};
 let dbReads = 0;
@@ -83,7 +94,7 @@ const waiting = {}; // key -> list of callbacks waiting for the same database re
 `;
 
 const caching: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Follow a cache-aside read through a hit, a miss and an expired copy.' },
     { id: 'o2', text: 'Choose how to keep cached data fresh after a write: a TTL, deleting the key, or a versioned key.' },
@@ -162,6 +173,32 @@ const caching: Lesson = {
       body: 'Suppose the lamp\'s price changes in the database. The cache still holds the old price. Every cache has this problem. An old programmers\' joke says there are only two hard things in computing: [[invalidate|invalidating]] caches and naming things.\n\nYou have a few choices:\n\n- **TTL only.** Accept old data for at most the TTL. Fine for a list of popular articles. Wrong for a price.\n- **Delete on write.** Update the database first, then delete the key. The next read misses and fetches the new data.\n- **[[write-through|Write-through]].** Write the new value to the database and the cache together.\n- **Versioned keys.** Put a version in the key, such as `product:7:v8`. A change bumps the version, so old copies are never read again. It is the same trick as versioned file names.\n\nKeep a TTL even when you delete on write. If a delete is ever missed, the TTL still limits how long the old copy lives.\n\nYou may also hear of **[[write-behind]]**: write to the cache now and save to the database later. It is fast, but if the cache fails first, recent writes are lost.',
     },
     {
+      kind: 'code',
+      heading: 'Delete on write',
+      language: 'js',
+      code: `function changePrice(id, price) {
+  db.savePrice(id, price);          // 1. the real data first
+  cache.delete("product:" + id);    // 2. then remove the old copy
+}`,
+      caption: 'The next reader misses, and fetches the new price. This cache has a delete function. In a plain object you write `delete cache[key];`.',
+    },
+    {
+      kind: 'text',
+      heading: 'Where the cache lives',
+      body: '- **In your app\'s own memory.** The fastest choice: no network at all. But each running copy of your app has its own cache. Delete a key in one copy, and the others still hold the old value. A restart empties it.\n- **A shared cache, such as [[Redis]] or Memcached.** One cache that every copy of the app uses. Each read is a short trip over the network, still usually much faster than the database. A delete is seen by everyone.\n\nMemory is limited, so a cache cannot keep everything. When it is full, it removes entries: this is **[[eviction]]**. A common rule is **[[LRU]]**: remove what nobody has read for the longest time. Memcached does this by default. Redis does it only when you set an eviction policy, such as allkeys-lru.',
+    },
+    {
+      kind: 'text',
+      heading: 'Keys, and what not to cache',
+      body: 'A key must include everything the answer depends on. A product page in French needs a different key from the English one: `page:product:7:fr`.\n\nBe most careful with private data. If a basket is cached under the key `basket`, the second user sees the first user\'s basket. Put the user in the key, `basket:user:42`, or do not cache it at all.\n\nSome data should not be cached:\n\n- data that changes every second, such as a live score;\n- numbers that must be exactly right at this moment, such as the stock left at checkout or an account balance.\n\nRead those straight from the database.',
+    },
+    {
+      kind: 'callout',
+      tone: 'warning',
+      title: 'Put everything the answer depends on in the key',
+      body: 'A key that forgets the user, the language or the page number serves one person\'s answer to someone else. With private data, that is a data leak. Before you cache an answer, ask: "Could two different requests share this key and need different answers?"',
+    },
+    {
       kind: 'text',
       heading: 'The stampede',
       body: 'Imagine the home page is cached with a TTL of 60 seconds. It gets 500 requests a second.\n\nAt second 60 the copy expires. In the time one database read takes, hundreds of requests arrive. Every one of them misses, and every one asks the database for the same thing. The database slows down under the load, so even more requests pile up. This is a **[[cache stampede]]**, also called a thundering herd.\n\nWays to stop it:\n\n- **[[single flight|Single flight]].** The first miss starts the database read. Later misses for the same key wait for that one answer.\n- **Refresh early.** Fetch a new copy shortly before the old one expires, while the old one is still served.\n- **Vary the TTLs.** Add a few random seconds to each TTL, so thousands of keys do not expire in the same second.\n- **A lock in a shared cache.** When many servers share a cache, the first server to take a lock refills the key. The others wait or briefly serve the old copy.',
@@ -188,20 +225,43 @@ const caching: Lesson = {
       ],
     },
     {
-      kind: 'text',
-      heading: 'Where the cache lives',
-      body: '- **In your app\'s own memory.** The fastest choice: no network at all. But each running copy of your app has its own cache. Delete a key in one copy, and the others still hold the old value. A restart empties it.\n- **A shared cache, such as [[Redis]] or Memcached.** One cache that every copy of the app uses. Each read is a short trip over the network, still usually much faster than the database. A delete is seen by everyone.\n\nMemory is limited, so a cache cannot keep everything. When it is full, it removes entries: this is **[[eviction]]**. A common rule is **[[LRU]]**: remove what nobody has read for the longest time. Memcached does this by default. Redis does it only when you set an eviction policy, such as allkeys-lru.',
-    },
-    {
-      kind: 'text',
-      heading: 'Keys, and what not to cache',
-      body: 'A key must include everything the answer depends on. A product page in French needs a different key from the English one: `page:product:7:fr`.\n\nBe most careful with private data. If a basket is cached under the key `basket`, the second user sees the first user\'s basket. Put the user in the key, `basket:user:42`, or do not cache it at all.\n\nSome data should not be cached:\n\n- data that changes every second, such as a live score;\n- numbers that must be exactly right at this moment, such as the stock left at checkout or an account balance.\n\nRead those straight from the database.',
-    },
-    {
-      kind: 'callout',
-      tone: 'warning',
-      title: 'Put everything the answer depends on in the key',
-      body: 'A key that forgets the user, the language or the page number serves one person\'s answer to someone else. With private data, that is a data leak. Before you cache an answer, ask: "Could two different requests share this key and need different answers?"',
+      kind: 'trace',
+      heading: 'A list of callbacks that wait',
+      intro: 'How can a request wait for the read of somebody else? It leaves its callback on a list. This model only shows the waiting, without the cache. In real code, the answer comes later by itself.',
+      code: `const waiting = {};
+let reads = 0;
+function ask(key, done) {
+  if (waiting[key] !== undefined) {
+    waiting[key].push(done);
+    return;
+  }
+  waiting[key] = [done];
+  reads = reads + 1;
+}
+function answer(key, value) {
+  const list = waiting[key];
+  delete waiting[key];
+  for (const done of list) done(value);
+}
+ask("product:7", (v) => console.log("A got " + v));
+ask("product:7", (v) => console.log("B got " + v));
+answer("product:7", "Lamp");
+console.log("database reads: " + reads);`,
+      steps: [
+        { line: 1, say: 'For each key, this object will hold a list of callbacks. Nobody waits yet.', vars: { waiting: '{}' } },
+        { line: 2, say: 'A counter for the database reads.', vars: { waiting: '{}', reads: '0' } },
+        { line: 16, say: 'Request A misses, and asks. Its callback says what to do with the answer.', vars: { waiting: '{}', reads: '0' } },
+        { line: 8, say: 'There is no list for this key, so A is the first. It starts a list with its own callback.', vars: { waiting: '{ "product:7": [A] }', reads: '0' } },
+        { line: 9, say: 'A also starts the one database read.', vars: { waiting: '{ "product:7": [A] }', reads: '1' } },
+        { line: 17, say: 'Request B misses too, a moment later.', vars: { waiting: '{ "product:7": [A] }', reads: '1' } },
+        { line: 5, say: 'This time a list exists: a read is on its way. B adds its callback and returns. No second read.', vars: { waiting: '{ "product:7": [A, B] }', reads: '1' } },
+        { line: 18, say: 'The database answers.', vars: { waiting: '{ "product:7": [A, B] }', reads: '1' } },
+        { line: 12, say: 'First keep the list in a variable of its own.', vars: { waiting: '{ "product:7": [A, B] }', reads: '1', list: '[A, B]' } },
+        { line: 13, say: 'Then clear the key. The next miss must start a new read.', vars: { waiting: '{}', reads: '1', list: '[A, B]' } },
+        { line: 14, say: 'Call every callback with the answer. A is first.', vars: { waiting: '{}', reads: '1', list: '[A, B]' }, out: 'A got Lamp' },
+        { line: 14, say: 'B gets the same answer.', vars: { waiting: '{}', reads: '1', list: '[A, B]' }, out: 'B got Lamp' },
+        { line: 19, say: 'Two requests were answered with one read.', vars: { waiting: '{}', reads: '1' }, out: 'database reads: 1' },
+      ],
     },
     {
       kind: 'summary',
@@ -225,6 +285,75 @@ const caching: Lesson = {
     'Many teams run Redis next to their app as the shared cache for every running copy.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'cache-warmup',
+      title: 'Fresh, Named and Deleted',
+      brief: 'Three small jobs around a cache: see if a copy is fresh, build a good key, and repair a price that stays old.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: both must be true: `return entry !== undefined && now < entry.expiresAt;`.',
+        'Job 2: the basket depends on the user, so the user goes in the key: `return "basket:user:" + userId;`.',
+        'Job 3: after the line that changes the database, add `delete cache["product:" + id];`.',
+      ],
+      starterCode: `// 1. entry is a copy such as { value: "Lamp", expiresAt: 60 }.
+//    It is undefined when the cache holds nothing.
+//    Give back true when there is a copy and now is before expiresAt.
+//    Otherwise give back false.
+function isFresh(entry, now) {
+
+}
+
+// 2. Repair this key. Every user gets the same basket.
+//    The key for user 42 must be "basket:user:42".
+function basketKey(userId) {
+  return "basket";
+}
+
+const database = { 7: 20 };                                   // id -> price
+const cache = { "product:7": { value: 20, expiresAt: 600 } }; // the copies
+
+// 3. Repair this. The price changes in the database,
+//    but the cache keeps the old copy. Delete that copy too.
+function changePrice(id, price) {
+  database[id] = price;
+}
+
+console.log(isFresh(cache["product:7"], 10));
+console.log(basketKey(42));
+changePrice(7, 25);
+console.log(cache);
+`,
+      tests: [
+        gives('t1', 'A copy is fresh before its time runs out', ['isFresh({ value: "Lamp", expiresAt: 60 }, 59)', true], ['isFresh({ value: "Lamp", expiresAt: 60 }, 60)', false], ['isFresh({ value: "Lamp", expiresAt: 60 }, 75)', false]),
+        gives('t2', 'A missing copy is not fresh', ['isFresh(undefined, 10)', false]),
+        gives('t3', 'Each user has a key of their own', ['basketKey(42)', 'basket:user:42'], ['basketKey(7)', 'basket:user:7']),
+        beCheck('t4', 'changePrice changes the database and deletes the old copy', 'cache["product:8"] = { value: 5, expiresAt: 600 }; cache["product:9"] = { value: 1, expiresAt: 600 }; changePrice(8, 6); same("The price of product 8 in the database", database[8], 6); must(!("product:8" in cache), "The cache still holds the old copy of product 8."); must("product:9" in cache, "The copy of product 9 is gone too. Delete only the one that changed.");'),
+      ],
+      solution: `function isFresh(entry, now) {
+  return entry !== undefined && now < entry.expiresAt;
+}
+
+function basketKey(userId) {
+  return "basket:user:" + userId;
+}
+
+const database = { 7: 20 };                                   // id -> price
+const cache = { "product:7": { value: 20, expiresAt: 600 } }; // the copies
+
+function changePrice(id, price) {
+  database[id] = price;
+  delete cache["product:" + id];
+}
+
+console.log(isFresh(cache["product:7"], 10));
+console.log(basketKey(42));
+changePrice(7, 25);
+console.log(cache);
+`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'code',
       id: 'single-flight-lab',
@@ -267,12 +396,12 @@ function invalidate(id) {
 }
 ${CACHE_LAB_CHECKS}`,
       tests: [
-        { id: 't1', description: 'Three requests that miss at the same moment cause only one database read', assert: 'results.afterBurst === 1' },
-        { id: 't2', description: 'All three of those requests still get the product', assert: 'results.names.length === 3 && results.names.every((n) => n === "Product 7")' },
-        { id: 't3', description: 'A fresh copy is used without asking the database', assert: 'results.hitName === "Product 7" && results.afterHit === results.afterBurst' },
-        { id: 't4', description: 'After the TTL runs out, the next request reads the database again', assert: 'results.afterExpiry === results.afterHit + 1' },
-        { id: 't5', description: 'After invalidate, the next request reads the database again', assert: 'results.afterInvalidate === results.afterExpiry + 1' },
-        { id: 't6', description: 'No request is left waiting at the end', assert: 'Object.keys(waiting).length === 0' },
+        beCheck('t1', 'Three requests that miss at the same moment cause only one database read', 'same("After three requests at the same moment, the number of database reads", results.afterBurst, 1);'),
+        beCheck('t2', 'All three of those requests still get the product', 'same("The list of answers to the first three requests", results.names, ["Product 7", "Product 7", "Product 7"]);'),
+        beCheck('t3', 'A fresh copy is used without asking the database', 'same("The answer to a request with a fresh copy", results.hitName, "Product 7"); same("The number of extra database reads for a fresh copy", results.afterHit - results.afterBurst, 0);'),
+        beCheck('t4', 'After the TTL runs out, the next request reads the database again', 'must(results.afterExpiry !== undefined, "The request after the TTL never got an answer. Was waiting[key] deleted?"); same("The number of new database reads after the TTL", results.afterExpiry - results.afterHit, 1);'),
+        beCheck('t5', 'After invalidate, the next request reads the database again', 'must(results.afterInvalidate !== undefined, "The request after invalidate never got an answer."); same("The number of new database reads after invalidate", results.afterInvalidate - results.afterExpiry, 1);'),
+        beCheck('t6', 'No request is left waiting at the end', 'same("The list of keys in waiting", Object.keys(waiting), []);'),
       ],
       solution: `${CACHE_LAB_TOP}
 function getProduct(id, done) {
@@ -460,7 +589,7 @@ consumeAll()
 `;
 
 const queues: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain how a message queue lets producers and consumers work at different times and speeds.' },
     { id: 'o2', text: 'Predict what happens to a message when a consumer crashes before acknowledging it.' },
@@ -513,6 +642,47 @@ const queues: Lesson = {
       body: 'When a consumer receives a message, the broker does not delete it yet. It waits for an **[[acknowledgement]]**, or ack: "done, you can delete it".\n\nIf no ack comes, the broker hands the message out again. Amazon SQS does this with a **[[visibility timeout]]**: a received message is hidden for a while, 30 seconds by default. If nobody deletes it in that time, it becomes visible again. RabbitMQ hands it out again if the consumer\'s connection drops before the ack.\n\nSo ack only **after** the work succeeds. Ack first, then crash, and the message is gone for good.\n\nSet the visibility timeout longer than your slowest message takes. Otherwise a second consumer receives the message while the first one is still working on it.',
     },
     {
+      kind: 'trace',
+      heading: 'A queue in miniature',
+      intro: 'Besides ack there is nack: "this failed, give it to somebody again". Watch one message fail once, and then succeed. A message that was handed out but not acked is called in flight.',
+      code: `const queue = [{ id: "m1", receives: 0 }];
+const inFlight = {};
+function receive() {
+  const message = queue.shift();
+  message.receives = message.receives + 1;
+  inFlight[message.id] = message;
+  return message;
+}
+function nack(id) {
+  queue.push(inFlight[id]);
+  delete inFlight[id];
+}
+function ack(id) {
+  delete inFlight[id];
+}
+receive();
+nack("m1");
+console.log("waiting: " + queue.length);
+const again = receive();
+ack("m1");
+console.log("receives: " + again.receives + ", waiting: " + queue.length);`,
+      steps: [
+        { line: 1, say: 'One message is waiting. It was never handed out, so receives is 0.', vars: { queue: '[m1]' } },
+        { line: 2, say: 'This object remembers what was handed out, but not acked yet.', vars: { queue: '[m1]', inFlight: '{}' } },
+        { line: 4, say: 'A consumer asks for work. shift takes the oldest message off the queue.', vars: { queue: '[]', inFlight: '{}', message: '{ id: "m1", receives: 0 }' } },
+        { line: 5, say: 'The broker counts how often this message was handed out.', vars: { queue: '[]', inFlight: '{}', message: '{ id: "m1", receives: 1 }' } },
+        { line: 6, say: 'The broker does not forget the message. It is in flight now.', vars: { queue: '[]', inFlight: '{ m1: … }', message: '{ id: "m1", receives: 1 }' } },
+        { line: 17, say: 'The work fails, so the consumer says nack.', vars: { queue: '[]', inFlight: '{ m1: … }' } },
+        { line: 10, say: 'The message goes back on the queue.', vars: { queue: '[m1]', inFlight: '{ m1: … }', id: '"m1"' } },
+        { line: 11, say: 'It is no longer in flight.', vars: { queue: '[m1]', inFlight: '{}', id: '"m1"' } },
+        { line: 18, say: 'One message is waiting again. Nothing was lost.', vars: { queue: '[m1]', inFlight: '{}' }, out: 'waiting: 1' },
+        { line: 19, say: 'Second try. The same message is handed out, and receives becomes 2.', vars: { queue: '[]', inFlight: '{ m1: … }', again: '{ id: "m1", receives: 2 }' } },
+        { line: 20, say: 'This time the work succeeds, and only then comes the ack.', vars: { queue: '[]', inFlight: '{ m1: … }', again: '{ id: "m1", receives: 2 }' } },
+        { line: 14, say: 'The broker forgets the message. It is done.', vars: { queue: '[]', inFlight: '{}', id: '"m1"' } },
+        { line: 21, say: 'Two receives for one piece of work, and nothing is left.', vars: { queue: '[]', inFlight: '{}', again: '{ id: "m1", receives: 2 }' }, out: 'receives: 2, waiting: 0' },
+      ],
+    },
+    {
       kind: 'sequence',
       heading: 'A consumer crashes before its ack',
       intro: 'Follow one message through a crash. The broker is Amazon SQS, with a visibility timeout of 30 seconds.',
@@ -548,6 +718,21 @@ const queues: Lesson = {
       kind: 'text',
       heading: 'When a message keeps failing',
       body: 'Some failures are short-lived: a service was busy for a moment. A retry fixes those.\n\nOthers never go away. A message with broken data fails every single time. This is a **[[poison message]]**. Retried forever, it wastes consumers and may block the messages behind it.\n\nSo count the deliveries. After a limit, such as 3 or 5, move the message to a **[[dead-letter queue]]**. It is the same idea as the list of failed jobs. A person can read it, fix the cause and send the message again. Most brokers can do this for you. In SQS, for example, you set the limit on the queue.',
+    },
+    {
+      kind: 'code',
+      heading: 'Try again, or give up?',
+      language: 'js',
+      code: `const MAX_RECEIVES = 3;
+function afterFailure(message) {
+  if (message.receives >= MAX_RECEIVES) {
+    return "dead-letter queue";   // three tries were enough
+  }
+  return "back on the queue";     // perhaps it works next time
+}
+console.log(afterFailure({ id: "m3", receives: 1 }));
+console.log(afterFailure({ id: "m3", receives: 3 }));`,
+      caption: 'The broker counts every receive. This is why a poison message cannot go round forever.',
     },
     {
       kind: 'text',
@@ -589,6 +774,76 @@ const queues: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'queue-warmup',
+      title: 'Work First, Then Ack',
+      brief: 'Repair a consumer that can lose messages, skip a message that comes twice, and watch the depth of a queue. It is a small model: the work here finishes at once, so there is no await.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: swap the two lines. `work(message.body);` comes first, then `ack(message.id);`.',
+        'Job 2: start with `if (seen[message.id] === true) return "skipped";`. Then do the work, set `seen[message.id] = true;` and `return "done";`.',
+        'Job 3: new messages come on top, handled ones go away: `return depth + sent - handled;`.',
+      ],
+      starterCode: `// 1. Repair this. When work stops with an error, the message is lost,
+//    because the ack came first. Ack only after the work.
+function onMessage(message, work, ack) {
+  ack(message.id);
+  work(message.body);
+}
+
+// 2. seen is an object such as { m1: true }.
+//    Is seen[message.id] true? Then give back "skipped", without the work.
+//    Otherwise call work(message.body), set seen[message.id] to true,
+//    and give back "done".
+function handleOnce(message, seen, work) {
+
+}
+
+// 3. depth messages are waiting. In the next minute, some are sent
+//    and some are handled. Give back how many are waiting after it.
+function depthAfter(depth, sent, handled) {
+
+}
+
+const seen = {};
+const sendEmail = function (body) { console.log("email to " + body); };
+console.log(handleOnce({ id: "m1", body: "Ada" }, seen, sendEmail));
+console.log(handleOnce({ id: "m1", body: "Ada" }, seen, sendEmail));
+console.log(depthAfter(100, 50, 20));
+`,
+      tests: [
+        beCheck('t1', 'onMessage does the work, and then acks', 'const order = []; onMessage({ id: "m1", body: "Ada" }, (b) => order.push("work " + b), (id) => order.push("ack " + id)); same("The order of the calls", order, ["work Ada", "ack m1"]);'),
+        beCheck('t2', 'When the work stops with an error, there is no ack', 'let acked = false; try { onMessage({ id: "m1", body: "Ada" }, () => { throw new Error("busy"); }, () => { acked = true; }); } catch (e) { /* expected */ } must(!acked, "The work failed, but the message was acked. The broker has deleted it.");'),
+        beCheck('t3', 'handleOnce does the work of a new message and remembers it', 'const s = {}; const did = []; gave("For a new message, handleOnce", handleOnce({ id: "m5", body: "Bo" }, s, (b) => did.push(b)), "done"); same("The list of finished work", did, ["Bo"]); same("seen", s, { m5: true });'),
+        beCheck('t4', 'handleOnce skips a message it has seen', 'const s = { m5: true }; const did = []; gave("For a message seen before, handleOnce", handleOnce({ id: "m5", body: "Bo" }, s, (b) => did.push(b)), "skipped"); same("The list of finished work", did, []);'),
+        gives('t5', 'depthAfter counts what is left', ['depthAfter(100, 50, 20)', 130], ['depthAfter(100, 0, 60)', 40]),
+      ],
+      solution: `function onMessage(message, work, ack) {
+  work(message.body);
+  ack(message.id);
+}
+
+function handleOnce(message, seen, work) {
+  if (seen[message.id] === true) return "skipped";
+  work(message.body);
+  seen[message.id] = true;
+  return "done";
+}
+
+function depthAfter(depth, sent, handled) {
+  return depth + sent - handled;
+}
+
+const seen = {};
+const sendEmail = function (body) { console.log("email to " + body); };
+console.log(handleOnce({ id: "m1", body: "Ada" }, seen, sendEmail));
+console.log(handleOnce({ id: "m1", body: "Ada" }, seen, sendEmail));
+console.log(depthAfter(100, 50, 20));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'consumer-lab',
       title: 'A Careful Consumer',
       brief: 'Write `consumeOne` for a small broker model. Ack only after success, skip messages already handled, and let the broker dead-letter a message that fails 3 times.',
@@ -613,12 +868,12 @@ async function consumeOne(handler) {
 }
 ${QUEUE_LAB_CHECKS}`,
       tests: [
-        { id: 't1', description: 'The duplicate message m1 adds points only once', assert: 'points.ada === 5' },
-        { id: 't2', description: 'A message that fails once is tried again, and then works', assert: 'points.bo === 3 && shakyTries === 2' },
-        { id: 't3', description: 'A message that always fails is dead-lettered after 3 receives', assert: 'deadLetters.length === 1 && deadLetters[0].id === "m3" && deadLetters[0].receives === 3' },
-        { id: 't4', description: 'At the end, nothing is waiting and nothing is left without an ack', assert: 'queue.length === 0 && Object.keys(inFlight).length === 0' },
-        { id: 't5', description: 'consumeOne gives back false once the queue is empty', assert: 'results.emptyAnswer === false' },
-        { id: 't6', description: 'Seven receives in total: m1, m2 twice, the duplicate m1, m3 three times', assert: 'results.runs === 7' },
+        beCheck('t1', 'The duplicate message m1 adds points only once', 'same("The number of points of ada", points.ada, 5);'),
+        beCheck('t2', 'A message that fails once is tried again, and then works', 'same("The number of tries of m2", shakyTries, 2); same("The number of points of bo", points.bo, 3);'),
+        beCheck('t3', 'A message that always fails is dead-lettered after 3 receives', 'same("The list of dead letters", deadLetters.map((m) => m.id), ["m3"]); same("The number of receives of m3", deadLetters[0].receives, 3);'),
+        beCheck('t4', 'At the end, nothing is waiting and nothing is left without an ack', 'same("The number of messages still waiting", queue.length, 0); same("The list of messages handed out without an ack or nack", Object.keys(inFlight), []);'),
+        beCheck('t5', 'consumeOne gives back false once the queue is empty', 'gave("With an empty queue, consumeOne", results.emptyAnswer, false);'),
+        beCheck('t6', 'Seven receives in total: m1, m2 twice, the duplicate m1, m3 three times', 'same("The number of times consumeOne gave back true", results.runs, 7);'),
       ],
       solution: `${QUEUE_LAB_TOP}
 async function consumeOne(handler) {
@@ -726,7 +981,7 @@ ${QUEUE_LAB_CHECKS}`,
 /* ================================================================== */
 
 const scaling: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain vertical and horizontal scaling, and name a strength and a limit of each.' },
     { id: 'o2', text: 'Find the bottleneck before scaling, and predict how much a speed-up really saves.' },
@@ -779,6 +1034,18 @@ const scaling: Lesson = {
       body: 'Say a request takes 100 ms: 80 ms waiting for the database, and 20 ms in your own code.\n\nMake your code twice as fast, and it takes 10 ms. The request now takes 90 ms, only 10% faster. Even if your code took no time at all, the request would still take 80 ms.\n\nThis idea is known as **[[Amdahl\'s law]]**. Speed up the biggest part first.',
     },
     {
+      kind: 'code',
+      heading: 'The same sum in code',
+      language: 'js',
+      code: `const database = 80;   // ms of waiting for the database
+const ownCode = 20;    // ms in your own code
+
+console.log(database + ownCode);        // 100: the request today
+console.log(database + ownCode / 2);    // 90: your code is twice as fast
+console.log(database / 2 + ownCode);    // 60: the database is twice as fast`,
+      caption: 'Twice as fast means: divide that part by 2. The same effort on the bigger part saves 40 ms instead of 10.',
+    },
+    {
       kind: 'text',
       heading: 'Vertical scaling: a bigger machine',
       body: 'Move the app to a machine with more processor cores or more memory.\n\n- **Simple.** No code changes. The app does not even know.\n- **It has a ceiling.** There is a biggest machine you can buy or rent, and the largest ones are expensive.\n- **One machine is still one machine.** If it breaks, everything is down.\n- **It often needs a restart**, so a little [[downtime]] while you switch.\n\nVertical scaling is often the right first step. It buys time cheaply.',
@@ -820,6 +1087,42 @@ const scaling: Lesson = {
       ],
     },
     {
+      kind: 'trace',
+      heading: 'Own memory, or one shared store',
+      intro: 'Each instance gets an object for its sessions. A and B each get a new one. C and D get the same one. That is the whole difference.',
+      code: `function createInstance(name, sessions) {
+  return {
+    signIn: function (id, user) { sessions[id] = user; },
+    basket: function (id) {
+      if (sessions[id] === undefined) return name + ": please sign in";
+      return name + ": basket of " + sessions[id];
+    },
+  };
+}
+const a = createInstance("A", {});
+const b = createInstance("B", {});
+a.signIn("s42", "Ada");
+console.log(a.basket("s42"));
+console.log(b.basket("s42"));
+const store = {};
+const c = createInstance("C", store);
+const d = createInstance("D", store);
+c.signIn("s42", "Ada");
+console.log(d.basket("s42"));`,
+      steps: [
+        { line: 10, say: 'Instance A gets a new, empty object for its sessions.', vars: { 'sessions of A': '{}' } },
+        { line: 11, say: 'Instance B gets another new object.', vars: { 'sessions of A': '{}', 'sessions of B': '{}' } },
+        { line: 12, say: 'Ada signs in, and A handles it.', vars: { 'sessions of A': '{ s42: "Ada" }', 'sessions of B': '{}' } },
+        { line: 13, say: 'A knows her.', vars: { 'sessions of A': '{ s42: "Ada" }', 'sessions of B': '{}' }, out: 'A: basket of Ada' },
+        { line: 14, say: 'B looks in its own object, and that one is empty. Ada seems to be signed out.', vars: { 'sessions of A': '{ s42: "Ada" }', 'sessions of B': '{}' }, out: 'B: please sign in' },
+        { line: 15, say: 'Now the fix: one store outside the instances.', vars: { store: '{}' } },
+        { line: 16, say: 'C uses the store.', vars: { store: '{}' } },
+        { line: 17, say: 'D uses the very same store.', vars: { store: '{}' } },
+        { line: 18, say: 'Ada signs in on C. The session goes into the store.', vars: { store: '{ s42: "Ada" }' } },
+        { line: 19, say: 'D finds it there. Any instance can answer any request now.', vars: { store: '{ s42: "Ada" }' }, out: 'D: basket of Ada' },
+      ],
+    },
+    {
       kind: 'text',
       heading: 'What breaks when you add a second instance',
       body: '- **Sessions in memory.** Users seem to sign out at random. Keep [[session|sessions]] in a shared store, such as [[Redis]] or the database.\n- **Files saved to the local disk.** A photo uploaded to instance A is missing on instance B, so it sometimes fails to load. Keep files in a shared file store that every instance can reach.\n- **A [[cache]] in memory.** Each instance has its own copy, so users see different data depending on which instance answers. Use a shared cache, or accept short-lived differences.\n- **Timers inside the app.** A `setInterval` that sends a daily email runs once in every instance. Three instances, three emails. Run timed jobs in one separate place, or make sure only one instance runs each one.\n\nThe pattern is the same each time. Anything an instance keeps for itself must move to a shared place.',
@@ -833,6 +1136,22 @@ const scaling: Lesson = {
       kind: 'text',
       heading: 'Autoscaling',
       body: 'Traffic goes up and down during the day. **[[autoscaling|Autoscaling]]** adds and removes instances for you, following a rule you set. For example: "if the processors average over 70% busy for 5 minutes, add two instances". You also set a minimum and a maximum number of instances.\n\nIt is not instant. A new machine can take a few minutes to start and get ready. For a sudden rush, such as a TV advert, add capacity before it starts.',
+    },
+    {
+      kind: 'code',
+      heading: 'An autoscaling rule as code',
+      language: 'js',
+      code: `const min = 2;
+const max = 10;
+function nextCount(count, busy) {       // busy: how busy the processors are, in %
+  if (busy > 70 && count < max) return count + 1;
+  if (busy < 30 && count > min) return count - 1;
+  return count;
+}
+console.log(nextCount(4, 85));    // 5: too busy, add one
+console.log(nextCount(4, 20));    // 3: almost idle, remove one
+console.log(nextCount(10, 95));   // 10: the maximum is reached`,
+      caption: 'A model of the rule. The minimum keeps the app alive when one instance breaks. The maximum protects you from a huge bill.',
     },
     {
       kind: 'callout',
@@ -882,6 +1201,93 @@ const scaling: Lesson = {
         { id: 'c4', label: 'Pages got slow last week, and nobody knows why yet.', targetId: 'measure', wrongFeedback: 'Without knowing the bottleneck, you might scale the wrong part. Measure first.' },
         { id: 'c5', label: 'The app machine\'s processor is 10% busy, but every page waits two seconds for the same database query.', targetId: 'measure', wrongFeedback: 'The app machine is nearly idle. More or bigger app machines would wait on the same query. Fix the query.' },
       ],
+    },
+    {
+      kind: 'code',
+      id: 'scaling-lab',
+      title: 'Ready for a Second Copy',
+      brief: 'Predict what a speed-up saves, repair an app that breaks with two instances, and write an autoscaling rule. It is a model: the instances are objects in one program.',
+      difficulty: 2,
+      xp: 80,
+      hints: [
+        'Job 1: only the code part gets faster: `return database + ownCode / times;`.',
+        'Job 2: the two functions must use store instead of sessions: `store[id] = user;` and `store[id]`. Then the line `const sessions = {};` can go.',
+        'Job 3: first `if (busy <= 70) return count;`. Then `const more = count + 2;`.',
+        'Job 3: last, keep it under the maximum: `if (more > max) return max;` and `return more;`.',
+      ],
+      starterCode: `// 1. A request takes database + ownCode milliseconds.
+//    Now your own code gets faster: 2 times, 4 times, and so on.
+//    Give back how long the whole request takes then.
+function timeAfter(database, ownCode, times) {
+
+}
+
+// 2. Repair this. Every instance keeps its sessions in its own memory.
+//    store is one object that all instances share. Use it instead.
+function createInstance(store) {
+  const sessions = {};
+  return {
+    signIn: function (id, user) { sessions[id] = user; },
+    whoIs: function (id) { return sessions[id]; },
+  };
+}
+
+// 3. An autoscaling rule. busy says how busy the processors are, in %.
+//    More than 70: give back count + 2, but never more than max.
+//    Otherwise: give back count as it is.
+function nextCount(count, busy, max) {
+
+}
+
+console.log(timeAfter(80, 20, 2));
+
+const store = {};
+const a = createInstance(store);
+const b = createInstance(store);
+a.signIn("s42", "Ada");
+console.log("A says: " + a.whoIs("s42"));
+console.log("B says: " + b.whoIs("s42"));
+
+console.log(nextCount(4, 85, 10));
+`,
+      tests: [
+        gives('t1', 'Only the part that gets faster saves time', ['timeAfter(80, 20, 2)', 90], ['timeAfter(80, 20, 4)', 85], ['timeAfter(10, 90, 3)', 40]),
+        beCheck('t2', 'A user who signs in on one instance is known on the other', 'const s = {}; const one = createInstance(s); const two = createInstance(s); one.signIn("s7", "Bo"); same("On the first instance, whoIs(\\"s7\\")", one.whoIs("s7"), "Bo"); same("On the second instance, whoIs(\\"s7\\")", two.whoIs("s7"), "Bo");'),
+        beCheck('t3', 'An unknown session stays unknown', 'const one = createInstance({}); same("whoIs for a session that nobody made", one.whoIs("s99"), undefined);'),
+        gives('t4', 'Busy processors bring two more instances', ['nextCount(4, 85, 10)', 6], ['nextCount(2, 71, 10)', 4]),
+        gives('t5', 'There are never more instances than the maximum', ['nextCount(9, 95, 10)', 10], ['nextCount(10, 95, 10)', 10]),
+        gives('t6', 'At 70% or less, nothing changes', ['nextCount(4, 70, 10)', 4], ['nextCount(4, 15, 10)', 4]),
+      ],
+      solution: `function timeAfter(database, ownCode, times) {
+  return database + ownCode / times;
+}
+
+function createInstance(store) {
+  return {
+    signIn: function (id, user) { store[id] = user; },
+    whoIs: function (id) { return store[id]; },
+  };
+}
+
+function nextCount(count, busy, max) {
+  if (busy <= 70) return count;
+  const more = count + 2;
+  if (more > max) return max;
+  return more;
+}
+
+console.log(timeAfter(80, 20, 2));
+
+const store = {};
+const a = createInstance(store);
+const b = createInstance(store);
+a.signIn("s42", "Ada");
+console.log("A says: " + a.whoIs("s42"));
+console.log("B says: " + b.whoIs("s42"));
+
+console.log(nextCount(4, 85, 10));
+`,
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'quiz',
@@ -1006,7 +1412,7 @@ let next = 0; // round robin: the index to look at first next time
 `;
 
 const loadBalancing: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Predict which instance round robin, least connections and hash-based balancing will pick.' },
     { id: 'o2', text: 'Explain how health checks take an instance out of rotation, and bring it back.' },
@@ -1053,6 +1459,42 @@ const loadBalancing: Lesson = {
       kind: 'text',
       heading: 'Picking an instance',
       body: '- **[[round robin|Round robin]]**: take turns, a, b, c, a, b, c. Simple and fair when requests are alike. But it ignores how busy each instance is.\n- **[[weighted round robin|Weighted round robin]]**: a machine twice as big gets twice as many turns.\n- **[[least connections|Least connections]]**: send the request to the instance busy with the fewest requests right now. Better when some requests take 5 ms and others take 5 seconds.\n- **Hash-based**: calculate a [[hash]] from something in the request, such as the user id or the client\'s IP address. The same user then always lands on the same instance. That helps when each instance keeps copies of its users\' data in memory.\n\nWith a plain hash, adding a fifth instance to four moves most users to a different instance. **[[consistent hashing|Consistent hashing]]** fixes that: adding or removing one instance moves only a small share of users.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Taking turns, and back to the start',
+      intro: 'Round robin for two instances. The remainder sign % brings the turn back to 0 after the last one: 2 % 2 is 0.',
+      code: `const names = ["a", "b"];
+let next = 0;
+function pick() {
+  const name = names[next];
+  next = (next + 1) % names.length;
+  return name;
+}
+console.log(pick());
+console.log(pick());
+console.log(pick());`,
+      steps: [
+        { line: 1, say: 'Two instances, at index 0 and 1.', vars: { names: '["a", "b"]' } },
+        { line: 2, say: 'next says whose turn it is. Index 0 begins.', vars: { names: '["a", "b"]', next: '0' } },
+        { line: 4, say: 'The first request goes to a.', vars: { names: '["a", "b"]', next: '0', name: '"a"' } },
+        { line: 5, say: '(0 + 1) % 2 is 1, so b is next.', vars: { names: '["a", "b"]', next: '1', name: '"a"' } },
+        { line: 8, say: 'Request 1 is done.', vars: { names: '["a", "b"]', next: '1' }, out: 'a' },
+        { line: 5, say: 'The second request goes to b. (1 + 1) % 2 is 0: back to the start.', vars: { names: '["a", "b"]', next: '0', name: '"b"' } },
+        { line: 9, say: 'Without the %, next would be 2 now, and there is nothing at index 2.', vars: { names: '["a", "b"]', next: '0' }, out: 'b' },
+        { line: 10, say: 'The third request goes to a again.', vars: { names: '["a", "b"]', next: '1' }, out: 'a' },
+      ],
+    },
+    {
+      kind: 'code',
+      heading: 'A hash picks an instance',
+      language: 'text',
+      code: `hash of the user    with 4 instances    with 5 instances
+10                  10 % 4 = 2          10 % 5 = 0
+11                  11 % 4 = 3          11 % 5 = 1
+12                  12 % 4 = 0          12 % 5 = 2
+13                  13 % 4 = 1          13 % 5 = 3`,
+      caption: 'The remainder is the index of the instance. The same user always gets the same one. But a fifth instance changes the answer for all four users here. That is the problem consistent hashing solves.',
     },
     {
       kind: 'text',
@@ -1134,6 +1576,77 @@ const loadBalancing: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'balancer-warmup',
+      title: 'Whose Turn Is It?',
+      brief: 'Four one-line jobs: find the next turn, keep the healthy instances, pick one by a hash, and judge health checks.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: add one, and start again at the end: `return (index + 1) % count;`.',
+        'Job 2: `return list.filter((instance) => instance.healthy);`.',
+        'Job 3: the remainder is the index: `return hash % count;`.',
+        'Job 4: `return failures < 3;`. Two failures are still fine, three are not.',
+      ],
+      starterCode: `// 1. Round robin: it was the turn of this index. Whose turn is next?
+//    There are count instances. After the last one comes index 0.
+function nextTurn(index, count) {
+
+}
+
+// 2. Give back a list with only the healthy instances. Use filter.
+function healthyOnly(list) {
+
+}
+
+// 3. Hash-based: give back the index of the instance for this hash.
+//    It is the remainder of hash divided by count.
+function instanceFor(hash, count) {
+
+}
+
+// 4. failures is the number of failed health checks in a row.
+//    Give back true while the instance counts as healthy.
+//    From 3 failures on, give back false.
+function isHealthy(failures) {
+
+}
+
+console.log(nextTurn(2, 3));
+console.log(healthyOnly([{ name: "a", healthy: true }, { name: "b", healthy: false }]));
+console.log(instanceFor(13, 4));
+console.log(isHealthy(3));
+`,
+      tests: [
+        gives('t1', 'The turn moves on, and goes back to 0 after the last one', ['nextTurn(0, 3)', 1], ['nextTurn(1, 3)', 2], ['nextTurn(2, 3)', 0]),
+        gives('t2', 'Only healthy instances stay in the list', ['healthyOnly([{ name: "a", healthy: true }, { name: "b", healthy: false }])', [{ name: 'a', healthy: true }]], ['healthyOnly([{ name: "b", healthy: false }])', []]),
+        gives('t3', 'The hash decides the instance', ['instanceFor(13, 4)', 1], ['instanceFor(13, 5)', 3], ['instanceFor(12, 4)', 0]),
+        gives('t4', 'Three failures in a row make an instance unhealthy', ['isHealthy(0)', true], ['isHealthy(2)', true], ['isHealthy(3)', false], ['isHealthy(8)', false]),
+      ],
+      solution: `function nextTurn(index, count) {
+  return (index + 1) % count;
+}
+
+function healthyOnly(list) {
+  return list.filter((instance) => instance.healthy);
+}
+
+function instanceFor(hash, count) {
+  return hash % count;
+}
+
+function isHealthy(failures) {
+  return failures < 3;
+}
+
+console.log(nextTurn(2, 3));
+console.log(healthyOnly([{ name: "a", healthy: true }, { name: "b", healthy: false }]));
+console.log(instanceFor(13, 4));
+console.log(isHealthy(3));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'picker-lab',
       title: 'Pick a Healthy Instance',
       brief: 'Write two load-balancing rules, round robin and least connections. Both must skip unhealthy instances, and give back null when none is healthy.',
@@ -1162,12 +1675,12 @@ function pickLeastConnections(list) {
 }
 ${LB_LAB_CHECKS}`,
       tests: [
-        { id: 't1', description: 'Round robin takes turns: a, b, c, then a again', assert: 'results.turns.join(",") === "a,b,c,a"' },
-        { id: 't2', description: 'Round robin skips the unhealthy instance b', assert: 'results.skipping.join(",") === "c,a,c,a"' },
-        { id: 't3', description: 'Round robin gives back null when no instance is healthy', assert: 'results.noneHealthy === null' },
-        { id: 't4', description: 'Least connections picks the healthy instance with the fewest active requests, never an unhealthy one', assert: 'results.least === "b"' },
-        { id: 't5', description: 'On a tie, least connections picks the instance that comes first', assert: 'results.tie === "x"' },
-        { id: 't6', description: 'Least connections gives back null when no instance is healthy', assert: 'results.leastNone === null' },
+        beCheck('t1', 'Round robin takes turns: a, b, c, then a again', 'must(results.turns[0] !== undefined, "pickRoundRobin gave back undefined. Is there a return?"); same("The list of four picks", results.turns, ["a", "b", "c", "a"]);'),
+        beCheck('t2', 'Round robin skips the unhealthy instance b', 'must(results.skipping[0] !== undefined, "pickRoundRobin gave back undefined. Is there a return?"); same("The list of four picks, after b became unhealthy", results.skipping, ["c", "a", "c", "a"]);'),
+        beCheck('t3', 'Round robin gives back null when no instance is healthy', 'gave("Without a healthy instance, pickRoundRobin", results.noneHealthy, null);'),
+        beCheck('t4', 'Least connections picks the healthy instance with the fewest active requests, never an unhealthy one', 'must(results.least !== undefined, "pickLeastConnections gave back undefined. Is there a return?"); same("The pick from a (5), b (2), c (unhealthy) and d (2)", results.least, "b");'),
+        beCheck('t5', 'On a tie, least connections picks the instance that comes first', 'must(results.tie !== undefined, "pickLeastConnections gave back undefined. Is there a return?"); same("The pick from x and y, with 1 request each", results.tie, "x");'),
+        beCheck('t6', 'Least connections gives back null when no instance is healthy', 'gave("Without a healthy instance, pickLeastConnections", results.leastNone, null);'),
       ],
       solution: `${LB_LAB_TOP}
 function pickRoundRobin(list) {
@@ -1301,7 +1814,7 @@ console.log(results);
 `;
 
 const dbScaling: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Put the ways of scaling a database in order, from cheapest to hardest.' },
     { id: 'o2', text: 'Explain replication lag, and predict when a user sees stale data from a replica.' },
@@ -1345,6 +1858,35 @@ const dbScaling: Lesson = {
       body: 'Most apps read far more than they write. A product page is viewed thousands of times for every edit.\n\nSo keep one **[[primary]]** that takes every write, and add one or more **[[replica|replicas]]**. In PostgreSQL, a replica receives a stream of every change from the primary, and replays it. Replicas accept reads only.\n\nBy default, the primary does not wait for its replicas. It saves the change, answers your app, and sends the change on. So a replica is always a little behind: this is **[[replication lag]]**. It is usually well under a second. When a replica is busy, it can grow to seconds or more.\n\nPostgreSQL can be told to wait until a replica confirms each change. Then the copy is safe on two servers, but every write is slower.',
     },
     {
+      kind: 'trace',
+      heading: 'A copy that is a moment behind',
+      intro: 'A model: two objects stand for two database servers. A list holds the changes that are still on their way.',
+      code: `const primary = { name: "Ada" };
+const replica = { name: "Ada" };
+const onTheWay = [];
+function rename(name) {
+  primary.name = name;
+  onTheWay.push(name);
+}
+function catchUp() {
+  replica.name = onTheWay.shift();
+}
+rename("Ada L.");
+console.log("primary: " + primary.name + " | replica: " + replica.name);
+catchUp();
+console.log("primary: " + primary.name + " | replica: " + replica.name);`,
+      steps: [
+        { line: 1, say: 'The primary holds the real data.', vars: { primary: '{ name: "Ada" }' } },
+        { line: 2, say: 'The replica holds a copy. Both agree.', vars: { primary: '{ name: "Ada" }', replica: '{ name: "Ada" }' } },
+        { line: 3, say: 'No change is on its way.', vars: { primary: '{ name: "Ada" }', replica: '{ name: "Ada" }', onTheWay: '[]' } },
+        { line: 5, say: 'A write changes the primary.', vars: { primary: '{ name: "Ada L." }', replica: '{ name: "Ada" }', onTheWay: '[]' } },
+        { line: 6, say: 'The change is sent, but the primary does not wait until it arrives.', vars: { primary: '{ name: "Ada L." }', replica: '{ name: "Ada" }', onTheWay: '["Ada L."]' } },
+        { line: 12, say: 'Who reads from the replica now sees the old name. This moment is the lag.', vars: { primary: '{ name: "Ada L." }', replica: '{ name: "Ada" }', onTheWay: '["Ada L."]' }, out: 'primary: Ada L. | replica: Ada' },
+        { line: 9, say: 'The change arrives, and the replica repeats it.', vars: { primary: '{ name: "Ada L." }', replica: '{ name: "Ada L." }', onTheWay: '[]' } },
+        { line: 14, say: 'Both agree again.', vars: { primary: '{ name: "Ada L." }', replica: '{ name: "Ada L." }', onTheWay: '[]' }, out: 'primary: Ada L. | replica: Ada L.' },
+      ],
+    },
+    {
       kind: 'sequence',
       heading: 'A rename, and a stale read',
       intro: 'The app sends writes to the primary and reads to a replica. Watch what Ada sees.',
@@ -1372,6 +1914,18 @@ const dbScaling: Lesson = {
       body: 'Users expect **[[read-your-writes]]**: after they change something, they see the change. Other users seeing it a second later is usually fine.\n\nA simple way to give users that: remember when each user last wrote. For a few seconds after, send that user\'s reads to the primary. Everyone else reads from replicas.\n\nPick the few seconds to be safely longer than your usual lag. Some data should always come from the primary, such as a balance just before a payment.',
     },
     {
+      kind: 'code',
+      heading: 'Did this user just write?',
+      language: 'js',
+      code: `const WINDOW = 5;     // seconds, safely longer than the usual lag
+const lastWrite = { ada: 100 };    // ada wrote at second 100
+
+console.log(102 - lastWrite["ada"] < WINDOW);   // true: 2 seconds ago, use the primary
+console.log(105 - lastWrite["ada"] < WINDOW);   // false: long enough, use the replica
+console.log(lastWrite["bo"]);                   // undefined: bo never wrote`,
+      caption: 'Now minus the last write gives the seconds in between. A user who never wrote has no entry, so check for undefined first.',
+    },
+    {
       kind: 'text',
       heading: 'Partitioning: one table in pieces',
       body: 'Some tables grow huge, such as a table of events with billions of rows. PostgreSQL can split such a table into **partitions**: smaller tables behind one table name. You choose how:\n\n- **by range**, such as one partition per month;\n- **by list**, such as one partition per country;\n- **by hash**, which spreads rows evenly.\n\nA query that asks for December can skip every other partition. Deleting old data becomes easy too: drop an old month\'s partition instead of deleting millions of rows.\n\nAll partitions still live on **the same server**. Partitioning makes big tables easier to handle. It does not add more machines.',
@@ -1387,6 +1941,21 @@ const dbScaling: Lesson = {
       kind: 'text',
       heading: 'Sharding: rows on many servers',
       body: 'When one server cannot keep up with the writes, even at its biggest, you can split the rows across several servers. Each server is a **shard**, and holds only some of the rows.\n\nThe **[[shard key]]** decides where each row lives, for example `user_id`. A good shard key:\n\n- **spreads the work evenly**, so no shard becomes a **[[hot spot]]**;\n- **keeps related rows together**, so most queries need only one shard. With user_id, all of one user\'s orders sit on the same shard.\n\nSharding is hard to undo:\n\n- A query across all users, such as "total sales today", must ask every shard and add up the answers.\n- Joins between rows on different shards are slow or impossible.\n- Adding a shard means moving rows while the app keeps running.\n\nPostgreSQL does not shard by itself. Tools such as the Citus extension add it.',
+    },
+    {
+      kind: 'code',
+      heading: 'Which shard holds this user?',
+      language: 'js',
+      code: `const shards = 4;
+console.log(42 % shards);    // 2: user 42 lives on shard 2, every time
+console.log(43 % shards);    // 3: the next user lives on another shard
+
+// A question about all users: ask every shard, then add up.
+const salesPerShard = [120, 80, 200, 100];
+let total = 0;
+for (const sales of salesPerShard) total = total + sales;
+console.log(total);          // 500`,
+      caption: 'The remainder % spreads ids over the shards 0 to 3. Real systems often put a hash in front, so that any kind of key spreads well.',
     },
     {
       kind: 'text',
@@ -1423,6 +1992,69 @@ const dbScaling: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'shards-warmup',
+      title: 'Connections, Shards and a Total',
+      brief: 'Three short jobs with numbers: count the connections, find the shard of a user, and add up the answers of all shards.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: multiply, then compare: `return copies * poolSize <= maxConnections;`.',
+        'Job 2: the remainder: `return userId % shards;`.',
+        'Job 3: start with `let total = 0;`. In the loop, `total = total + shard.sales;`. After the loop, `return total;`.',
+      ],
+      starterCode: `// 1. Every copy of the app opens its own pool of connections.
+//    Give back true when all of them together are not more
+//    than maxConnections. Otherwise false.
+function connectionsFit(copies, poolSize, maxConnections) {
+
+}
+
+// 2. Give back the number of the shard that holds this user:
+//    the remainder of userId divided by the number of shards.
+function shardFor(userId, shards) {
+
+}
+
+// 3. No shard knows the sales of all users. Ask every shard.
+//    list looks like [{ sales: 120 }, { sales: 80 }].
+//    Give back all sales together.
+function totalSales(list) {
+  return list[0].sales;
+}
+
+console.log(connectionsFit(12, 10, 100));
+console.log(shardFor(42, 4));
+console.log(totalSales([{ sales: 120 }, { sales: 80 }]));
+`,
+      tests: [
+        gives('t1', 'connectionsFit compares all connections with the limit', ['connectionsFit(12, 10, 100)', false], ['connectionsFit(4, 10, 100)', true], ['connectionsFit(10, 10, 100)', true]),
+        gives('t2', 'shardFor always gives the same shard for the same user', ['shardFor(42, 4)', 2], ['shardFor(8, 4)', 0], ['shardFor(42, 5)', 2], ['shardFor(43, 4)', 3]),
+        gives('t3', 'totalSales adds the sales of every shard', ['totalSales([{ sales: 120 }, { sales: 80 }])', 200], ['totalSales([{ sales: 1 }, { sales: 2 }, { sales: 3 }])', 6]),
+      ],
+      solution: `function connectionsFit(copies, poolSize, maxConnections) {
+  return copies * poolSize <= maxConnections;
+}
+
+function shardFor(userId, shards) {
+  return userId % shards;
+}
+
+function totalSales(list) {
+  let total = 0;
+  for (const shard of list) {
+    total = total + shard.sales;
+  }
+  return total;
+}
+
+console.log(connectionsFit(12, 10, 100));
+console.log(shardFor(42, 4));
+console.log(totalSales([{ sales: 120 }, { sales: 80 }]));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'router-lab',
       title: 'Primary or Replica?',
       brief: 'Write `route`, which decides where each query goes. Writes go to the primary. Reads go to the replica, unless that same user wrote less than WINDOW seconds ago.',
@@ -1448,11 +2080,11 @@ function route(query, now) {
 }
 ${ROUTER_LAB_CHECKS}`,
       tests: [
-        { id: 't1', description: 'A write goes to the primary', assert: 'results.write === "primary"' },
-        { id: 't2', description: 'A read by a user who has not written goes to the replica', assert: 'results.strangerRead === "replica" && results.neverWrote === "replica"' },
-        { id: 't3', description: 'A read 2 seconds after the same user\'s write goes to the primary', assert: 'results.readSoon === "primary"' },
-        { id: 't4', description: 'A read 5 seconds after the write goes back to the replica', assert: 'results.readLater === "replica"' },
-        { id: 't5', description: 'The window counts from the user\'s latest write', assert: 'results.afterSecondWrite === "primary"' },
+        beCheck('t1', 'A write goes to the primary', 'gave("For a write, route", results.write, "primary");'),
+        beCheck('t2', 'A read by a user who has not written goes to the replica', 'gave("For a read by bo, who never wrote, route", results.strangerRead, "replica"); gave("For a read by dee, who never wrote, route", results.neverWrote, "replica");'),
+        beCheck('t3', 'A read 2 seconds after the same user\'s write goes to the primary', 'gave("2 seconds after a write by the same user, route", results.readSoon, "primary");'),
+        beCheck('t4', 'A read 5 seconds after the write goes back to the replica', 'gave("5 seconds after a write by the same user, route", results.readLater, "replica");'),
+        beCheck('t5', 'The window counts from the user\'s latest write', 'gave("After writes at 200 and 210, a read at 212: route", results.afterSecondWrite, "primary");'),
       ],
       solution: `${ROUTER_LAB_TOP}
 function route(query, now) {
@@ -1583,7 +2215,7 @@ const HA_LAB_TOP = `// Availability is written as a fraction: 0.999 means 99.9%.
 `;
 
 const highAvailability: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Turn an availability percentage into minutes of downtime per month and hours per year.' },
     { id: 'o2', text: 'Calculate the availability of parts in series and in parallel.' },
@@ -1629,6 +2261,17 @@ const highAvailability: Lesson = {
       caption: 'A year has 8,760 hours. 0.1% of that is 8.76 hours. A 30-day month has 43,200 minutes, and 0.1% of that is 43.2 minutes.',
     },
     {
+      kind: 'code',
+      heading: 'From a percentage to minutes',
+      language: 'js',
+      code: `const up = 0.999;                         // 99.9% as a fraction: divide by 100
+const down = 1 - up;                      // the rest: about 0.001
+const minutesInMonth = 30 * 24 * 60;      // days, hours, minutes: 43200
+const downtime = down * minutesInMonth;
+console.log(downtime.toFixed(1));         // "43.2"`,
+      caption: 'JavaScript makes tiny rounding errors with decimals, such as 0.0010000000000000009. `toFixed(1)` gives a text with one decimal. The checks in the labs accept such tiny errors.',
+    },
+    {
       kind: 'text',
       heading: 'Parts in series multiply',
       body: 'A request often needs several parts, one after another: the load balancer, the app and the [[database]]. If any one of them is down, the request fails. These parts are **in series**.\n\nTo get the availability of the whole chain, multiply the parts. Three parts at 99.9% each give 0.999 × 0.999 × 0.999 ≈ 0.997, so about 99.7%. That is roughly three times the downtime of one part.\n\nEvery part you add in series makes the whole a little less available, never more.',
@@ -1671,6 +2314,18 @@ const highAvailability: Lesson = {
       body: '- **Lost writes.** By default, a replica is a little behind the primary. Changes the primary saved but had not yet sent are lost when it dies. If that is not acceptable, make the primary wait for a replica to confirm each write. Writes get slower.\n- **[[split brain|Split brain]].** The network between the two servers breaks, but both keep running. The replica thinks the primary is dead and takes over. The old primary is still accepting writes too. Now two servers accept different writes, and the data disagrees. Good setups use a majority vote among three or more members, and make sure the old primary is shut off.\n- **A failover nobody tested.** The standby was misconfigured, or nobody remembers the steps. Practise failover on purpose, on a schedule, so the real one is boring.',
     },
     {
+      kind: 'code',
+      heading: 'Why three members, not two',
+      language: 'js',
+      code: `// A server may be the primary only with more than half of all votes.
+const members = 3;
+console.log(2 > members / 2);   // true: the side with two servers goes on
+console.log(1 > members / 2);   // false: the side with one server must stop
+
+console.log(1 > 2 / 2);         // false: with two members, neither side goes on`,
+      caption: 'The network breaks a group into two sides. Only one side can have more than half, so there is never a second primary. With two members, each side has exactly half.',
+    },
+    {
       kind: 'callout',
       tone: 'warning',
       title: 'Two copies that fail together count as one',
@@ -1698,6 +2353,63 @@ const highAvailability: Lesson = {
     'Some companies switch off parts of their own systems on purpose, to prove the backups really take over.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'weak-links-warmup',
+      title: 'Find the Weak Link',
+      brief: 'Three short jobs: how long is a part down, which parts have no backup, and who may be the primary?',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return 1 - up;`.',
+        'Job 2: `return parts.filter((part) => part.copies === 1);`.',
+        'Job 3: more than half, so `>` and not `>=`: `return votes > members / 2;`.',
+      ],
+      starterCode: `// 1. up is a fraction: 0.99 means the part works 99% of the time.
+//    Give back the fraction of the time that it is down.
+function downShare(up) {
+
+}
+
+// 2. Give back a list of the single points of failure:
+//    the parts that have exactly 1 copy. Use filter.
+function singlePoints(parts) {
+  return parts;
+}
+
+// 3. The network is broken, and a server counts its votes.
+//    Give back true when it has more than half of all members.
+function mayBePrimary(votes, members) {
+
+}
+
+console.log(downShare(0.75));
+console.log(singlePoints([{ name: "app", copies: 3 }, { name: "database", copies: 1 }]));
+console.log(mayBePrimary(1, 2));
+`,
+      tests: [
+        near('t1', 'downShare gives the rest of the time', ['downShare(0.75)', 'downShare(0.75)', 0.25], ['downShare(0.99)', 'downShare(0.99)', 0.01]),
+        beCheck('t2', 'singlePoints lists the parts with one copy', 'const names = (list) => { must(Array.isArray(list), "singlePoints gave back " + show(list) + ". It should be a list."); return list.map((p) => p.name); }; same("The list of single points of failure", names(singlePoints([{ name: "load balancer", copies: 1 }, { name: "app", copies: 3 }, { name: "database", copies: 1 }])), ["load balancer", "database"]); same("The list for a system with two of everything", names(singlePoints([{ name: "app", copies: 2 }])), []);'),
+        gives('t3', 'Only more than half of the votes is enough', ['mayBePrimary(2, 3)', true], ['mayBePrimary(1, 3)', false], ['mayBePrimary(1, 2)', false], ['mayBePrimary(3, 5)', true]),
+      ],
+      solution: `function downShare(up) {
+  return 1 - up;
+}
+
+function singlePoints(parts) {
+  return parts.filter((part) => part.copies === 1);
+}
+
+function mayBePrimary(votes, members) {
+  return votes > members / 2;
+}
+
+console.log(downShare(0.75));
+console.log(singlePoints([{ name: "app", copies: 3 }, { name: "database", copies: 1 }]));
+console.log(mayBePrimary(1, 2));
+`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'code',
       id: 'availability-lab',
@@ -1728,12 +2440,12 @@ function downtimeMinutesPerMonth(a) {
 }
 ${HA_LAB_CHECKS}`,
       tests: [
-        { id: 't1', description: 'Three parts at 99.9% in series give about 99.7%', assert: 'Math.abs(results.chain - 0.997002999) < 1e-9' },
-        { id: 't2', description: 'One part alone in series keeps its own availability', assert: 'Math.abs(results.single - 0.99) < 1e-9' },
-        { id: 't3', description: 'Two parts at 99% in parallel give 99.99%', assert: 'Math.abs(results.pair - 0.9999) < 1e-9' },
-        { id: 't4', description: 'Three parts at 90% in parallel give 99.9%', assert: 'Math.abs(results.three - 0.999) < 1e-9' },
-        { id: 't5', description: '99.9% allows 43.2 minutes of downtime in a 30-day month', assert: 'Math.abs(results.monthly - 43.2) < 1e-9' },
-        { id: 't6', description: 'A whole system of two load balancers, three instances and one database comes out right', assert: 'Math.abs(results.system - 0.999999 * 0.999999 * 0.9995) < 1e-9' },
+        near('t1', 'Three parts at 99.9% in series give about 99.7%', ['series([0.999, 0.999, 0.999])', 'results.chain', 0.997002999]),
+        near('t2', 'One part alone in series keeps its own availability', ['series([0.99])', 'results.single', 0.99]),
+        near('t3', 'Two parts at 99% in parallel give 99.99%', ['parallel([0.99, 0.99])', 'results.pair', 0.9999]),
+        near('t4', 'Three parts at 90% in parallel give 99.9%', ['parallel([0.9, 0.9, 0.9])', 'results.three', 0.999]),
+        near('t5', '99.9% allows 43.2 minutes of downtime in a 30-day month', ['downtimeMinutesPerMonth(0.999)', 'results.monthly', 43.2]),
+        near('t6', 'A whole system of two load balancers, three instances and one database comes out right', ['The availability of the whole system', 'results.system', 0.999999 * 0.999999 * 0.9995]),
       ],
       solution: `${HA_LAB_TOP}
 function series(list) {

@@ -1,4 +1,5 @@
 import type { Lesson } from '../types';
+import { codeHas } from './java-kit';
 import { application, mainDir, pom, testDir } from './spring-kit';
 
 /**
@@ -13,7 +14,7 @@ import { application, mainDir, pom, testDir } from './spring-kit';
 /* ================================================================== */
 
 const createProject: Lesson = {
-  estimatedMinutes: 45,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Say what Spring Boot does for you, and what stays your job.' },
     { id: 'o2', text: 'Make a new project on start.spring.io and open it in your editor.' },
@@ -51,7 +52,7 @@ const createProject: Lesson = {
       heading: 'Make a project on start.spring.io',
       steps: [
         { title: 'Open start.spring.io in your browser', detail: 'This is the official page. It makes a Maven project for you and packs it into a zip file.' },
-        { title: 'Choose Maven, Java and the version', detail: 'Pick Maven under Project, and Java under Language. For Spring Boot, keep the version that is already chosen. Pick Java 25, and Properties if you are asked for a configuration format.' },
+        { title: 'Choose Maven, Java and the version', detail: 'Pick Maven under Project, and Java under Language. For Spring Boot, keep the version that is already chosen. Leave Jar under Packaging. Pick Java 25, and Properties if you are asked for a configuration format.' },
         { title: 'Fill in the names', detail: 'Group: `com.example`. Artifact: `library`. The page fills in the other names. The package name must be `com.example.library`.' },
         { title: 'Add the web part', detail: 'Press "Add dependencies" and choose **Spring Web**.' },
         { title: 'Generate and unpack', detail: 'Press Generate. Unpack the zip file, for example in Documents. On Windows: right-click it, then Extract All.' },
@@ -75,6 +76,16 @@ const createProject: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'The lines that make it a web app',
+      language: 'text',
+      code: `<dependency>
+  <groupId>org.springframework.boot</groupId>
+  <artifactId>spring-boot-starter-webmvc</artifactId>
+</dependency>`,
+      caption: 'You find this in pom.xml, because you chose Spring Web. It is a [[starter]]: one dependency that brings a whole group of libraries, and [[Tomcat]] is one of them. Webmvc is just the name of Spring\'s web part. Nobody had to write a version, because the plan takes versions that fit together.',
+    },
+    {
+      kind: 'code',
       heading: 'The class that starts everything',
       language: 'java',
       code: `@SpringBootApplication
@@ -85,6 +96,11 @@ public class LibraryApplication {
     }
 }`,
       caption: 'It is an ordinary main method. The one line in it hands control to Spring Boot.',
+    },
+    {
+      kind: 'text',
+      heading: 'Reading it piece by piece',
+      body: '- `@SpringBootApplication` is an annotation, a note that a tool reads. This one says: here begins a Spring Boot app.\n- `SpringApplication.run(...)` starts Spring Boot.\n- `LibraryApplication.class` tells it which class carries the note. Spring Boot begins its search there.\n- `args` passes on what somebody typed after the command. Usually that is nothing.\n\nThe page start.spring.io wrote this class for you. You will rarely change it.',
     },
     {
       kind: 'pipeline',
@@ -101,7 +117,26 @@ public class LibraryApplication {
     {
       kind: 'text',
       heading: 'Is it running?',
-      body: 'Look at the last lines in your editor. When you read `Started LibraryApplication`, it is running.\n\nNow open `http://localhost:8080` in your browser. [[localhost]] is your own computer, and 8080 is the port where the app listens.\n\nYou see an error page with the number 404. That is good news! A page came back, so the app is there. It only says: "I have no code for this address." Let us change that.',
+      body: 'Click the green arrow next to the main method, as with every Java program. Then look at the last lines in your editor. When you read `Started LibraryApplication`, it is running.\n\nNow open `http://localhost:8080` in your browser. [[localhost]] is your own computer, and 8080 is the port where the app listens.\n\nYou see an error page with the number 404. That is good news! A page came back, so the app is there. It only says: "I have no code for this address." Let us change that.',
+    },
+    {
+      kind: 'code',
+      heading: 'Three things the browser can show you',
+      language: 'text',
+      code: `"This site can't be reached"     nobody answered: the app is not running
+a page with 404                  the app answered: I do not know this address
+your own text                    the app found your method`,
+      caption: 'Remember the first two. When something does not work later, they tell you where to look.',
+    },
+    {
+      kind: 'steps',
+      heading: 'Make a class for your answers',
+      steps: [
+        { title: 'Find the right place', detail: 'In src/main/java, find the package `com.example.library`. `LibraryApplication` is in it.' },
+        { title: 'Make a new class there', detail: 'In IntelliJ IDEA: right-click the package, then New, then Java Class. In VS Code: right-click the folder, then New File, and end the name with .java.' },
+        { title: 'Call it HelloController', detail: 'A class whose methods answer requests is called a [[controller]]. So its name usually ends with Controller.' },
+        { title: 'Keep the first line', detail: 'The file begins with `package com.example.library;`. If your editor did not write it, type it yourself.' },
+      ],
     },
     {
       kind: 'code',
@@ -116,6 +151,11 @@ public class HelloController {
     }
 }`,
       caption: 'Two annotations do the work. `@RestController` says: methods in here answer requests. `@GetMapping("/hello")` says: this method answers GET requests for /hello.',
+    },
+    {
+      kind: 'text',
+      heading: 'The red lines, and the address',
+      body: 'Your editor may underline the two annotations in red. It does not know yet where they come from. Two imports below the package line solve that:\n\n- `import org.springframework.web.bind.annotation.GetMapping;`\n- `import org.springframework.web.bind.annotation.RestController;`\n\nYou do not have to type them. Click the red word. Then press Alt+Enter in IntelliJ IDEA, or Ctrl+. in VS Code, and choose the import. On a Mac, it is Option+Enter or Cmd+.\n\nThe text in the brackets is the part of the address after `localhost:8080`. So this method answers `http://localhost:8080/hello`. For a second address, write a second method below the first one, with its own `@GetMapping`.',
     },
     {
       kind: 'sequence',
@@ -200,6 +240,91 @@ public class HelloController {
       ],
     },
     {
+      kind: 'java',
+      id: 'tiny-backend',
+      title: 'Warm-Up: A Very Small Backend',
+      brief: 'Before you use the real thing, be Spring for a moment. This model gets an address as text and gives back the answer. There is no web in it yet.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'For job 1, write the text between the quotes: `return "Welcome to the museum!";`.',
+        'Job 2 looks like the `if` above it, only with another address and another text.',
+        'If no `if` fits, Java reaches the last line of the method. So job 3 is `return "404";`.',
+      ],
+      starter: [
+        {
+          name: 'Museum.java',
+          source: `class Museum {
+
+    /** Gives back the answer for an address, such as "/hello". */
+    String answer(String address) {
+        if (address.equals("/hello")) {
+            // 1. Give back this text: Welcome to the museum!
+            return "";
+        }
+
+        // 2. For the address "/price", give back: A ticket costs 8 euros
+
+        // 3. Nobody knows this address. Give back: 404
+        return "";
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        // Three requests come in. You do not need to change anything here.
+        Museum museum = new Museum();
+        System.out.println("/hello   " + museum.answer("/hello"));
+        System.out.println("/price   " + museum.answer("/price"));
+        System.out.println("/garden  " + museum.answer("/garden"));
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'Museum.java',
+          source: `class Museum {
+
+    /** Gives back the answer for an address, such as "/hello". */
+    String answer(String address) {
+        if (address.equals("/hello")) {
+            return "Welcome to the museum!";
+        }
+        if (address.equals("/price")) {
+            return "A ticket costs 8 euros";
+        }
+        return "404";
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        // Three requests come in. You do not need to change anything here.
+        Museum museum = new Museum();
+        System.out.println("/hello   " + museum.answer("/hello"));
+        System.out.println("/price   " + museum.answer("/price"));
+        System.out.println("/garden  " + museum.answer("/garden"));
+    }
+}
+`,
+        },
+      ],
+      tests: [
+        { id: 't1', description: 'The address /hello gives the welcome text', assert: 'Check.same("Welcome to the museum!", new Museum().answer("/hello"))' },
+        { id: 't2', description: 'The address /price gives the price', assert: 'Check.same("A ticket costs 8 euros", new Museum().answer("/price"))' },
+        { id: 't3', description: 'An address that nobody knows gives 404', assert: 'Check.same("404", new Museum().answer("/garden"))' },
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'project',
       id: 'hello-library',
       title: 'Your Library Says Hello',
@@ -241,23 +366,30 @@ class HelloCheck {
     @Autowired
     MockMvcTester app;
 
+    /** Sends a GET request and gives back the text of the answer. */
+    private String ask(String address) throws Exception {
+        var answer = app.get().uri(address).exchange().getResponse();
+        assertThat(answer.getStatus()).withFailMessage("GET %s gives the status code %s, but it should be 200. Is there a method with @GetMapping(\\"%s\\"), in a class with @RestController?", address, answer.getStatus(), address).isEqualTo(200);
+        return answer.getContentAsString();
+    }
+
     @Test
     void starts() {
     }
 
     @Test
-    void saysHello() {
-        assertThat(app.get().uri("/hello")).as("GET /hello").hasStatusOk().bodyText().isEqualTo("Welcome to the library!");
+    void saysHello() throws Exception {
+        assertThat(ask("/hello")).as("The answer to GET /hello").isEqualTo("Welcome to the library!");
     }
 
     @Test
-    void tellsTheHours() {
-        assertThat(app.get().uri("/hours")).as("GET /hours").hasStatusOk().bodyText().isEqualTo("Open from 9 to 17");
+    void tellsTheHours() throws Exception {
+        assertThat(ask("/hours")).as("The answer to GET /hours").isEqualTo("Open from 9 to 17");
     }
 
     @Test
     void onlyKnownAddresses() {
-        assertThat(app.get().uri("/goodbye")).as("GET /goodbye, an address that you did not write").hasStatus(404);
+        assertThat(app.get().uri("/goodbye").exchange().getResponse().getStatus()).as("The status code for GET /goodbye, an address that you did not write").isEqualTo(404);
     }
 }
 `,
@@ -372,7 +504,7 @@ public class PriceController {
 /* ================================================================== */
 
 const beans: Lesson = {
-  estimatedMinutes: 60,
+  estimatedMinutes: 65,
   objectives: [
     { id: 'o1', text: 'Say which other objects a class needs, and hand them over through its constructor.' },
     { id: 'o2', text: 'Let Spring make your objects with `@Component` and `@Service`.' },
@@ -496,6 +628,37 @@ public class ShelfController {
       ],
     },
     {
+      kind: 'code',
+      heading: 'A class that needs two things',
+      language: 'java',
+      code: `// File: Door.java
+@Component
+public class Door {
+
+    public String state() {
+        return "The door is open";
+    }
+}
+// File: DeskController.java
+@RestController
+public class DeskController {
+
+    private final Shelf shelf;
+    private final Door door;
+
+    public DeskController(Shelf shelf, Door door) {
+        this.shelf = shelf;
+        this.door = door;
+    }
+
+    @GetMapping("/desk")
+    public String desk() {
+        return door.state() + ", and there are " + shelf.size() + " books";
+    }
+}`,
+      caption: 'Two things are needed, so the one constructor has two parameters, and there are two fields. Spring looks at the types, Shelf and Door, and hands over the bean that fits each one.',
+    },
+    {
       kind: 'text',
       heading: 'Three small rules',
       body: '**One constructor is enough.** When a class has one constructor, Spring uses it. In older code you see `@Autowired` above it, or above a field. You do not need it for one constructor.\n\n**Keep the object in a `private final` field.** Then it is always there, and nobody can swap it later.\n\n**`@Service` is a `@Component` with a clearer name.** Spring treats both the same way. Use `@Service` for a class that does the thinking of your app, such as "may this member borrow a book?". Use `@Component` for other helpers. `@RestController` makes a bean as well.',
@@ -551,6 +714,11 @@ public class Greeter {
       tone: 'warning',
       title: 'What may be in a field of a bean?',
       body: 'Other beans, and values that never change after the start. Both are fine, and both can be `final`.\n\nThe name, the basket or the search words of one visitor do not belong there. Hand them from method to method as parameters.',
+    },
+    {
+      kind: 'text',
+      heading: 'Not every object is a bean',
+      body: 'A bean is one shared object that **does work** for the whole app, such as counting fees or writing letters.\n\nA book is different. A library has thousands of them, and each one holds its own data. The same is true for the search results of one visitor. They belong to one request, and nobody else should see them.\n\nFor such objects nothing changes. Your code makes them with `new` whenever it needs one.',
     },
     {
       kind: 'text',
@@ -1197,7 +1365,7 @@ public class Search {
 /* ================================================================== */
 
 const controllers: Lesson = {
-  estimatedMinutes: 65,
+  estimatedMinutes: 80,
   objectives: [
     { id: 'o1', text: 'Plan clear addresses for the things in your app.' },
     { id: 'o2', text: 'Read values from the address with `@PathVariable` and `@RequestParam`.' },
@@ -1252,6 +1420,56 @@ GET     /books?from=1900      all books, but only from 1900 or later`,
     },
     {
       kind: 'code',
+      heading: 'A gap in the address',
+      language: 'java',
+      code: `@RestController
+public class ShelfSigns {
+
+    @GetMapping("/shelves/{number}")
+    public String sign(@PathVariable int number) {
+        return "This is shelf " + number;
+    }
+}`,
+      caption: 'The curly brackets mark a gap: anything may stand there. `@PathVariable` takes the text from the gap with the same name. GET /shelves/4 answers "This is shelf 4", and GET /shelves/12 reaches the same method.',
+    },
+    {
+      kind: 'code',
+      heading: 'A value after the question mark',
+      language: 'java',
+      code: `@RestController
+public class GreetingController {
+
+    @GetMapping("/greet")
+    public String greet(@RequestParam String name) {
+        return "Hello " + name;
+    }
+}`,
+      caption: 'GET /greet?name=Mia answers "Hello Mia". The name in front of the equals sign must be the name of the parameter. Notice that the question mark is not written in @GetMapping.',
+    },
+    {
+      kind: 'code',
+      heading: 'Choose the status code yourself',
+      language: 'java',
+      code: `@RestController
+public class PianoController {
+
+    @GetMapping("/pianos/{number}")
+    public ResponseEntity<String> piano(@PathVariable int number) {
+        if (number > 3) {
+            return ResponseEntity.notFound().build();          // 404, no text
+        }
+        return ResponseEntity.ok("Piano " + number + " is free"); // 200, with a text
+    }
+}`,
+      caption: 'If a method gives back plain text, the code is always 200. A `ResponseEntity` is a whole answer: the status code and, if you like, a text.',
+    },
+    {
+      kind: 'text',
+      heading: 'Reading ResponseEntity',
+      body: '- `ResponseEntity<String>` says: an answer that can carry a text.\n- `ResponseEntity<Void>` says: an answer that never carries anything.\n- `ok(...)` makes an answer with 200. The brackets hold what you send.\n- `notFound()` chooses 404. Nothing is sent along, so you finish it with `build()`. That means: the answer is complete.\n\nNow you know the three parts. Next, they work together in one class with real books.',
+    },
+    {
+      kind: 'code',
       heading: 'The books in our example',
       language: 'java',
       code: `// File: Book.java
@@ -1290,7 +1508,7 @@ public class BookShelf {
     },
     {
       kind: 'code',
-      heading: 'Reading the address',
+      heading: 'All three in one class',
       language: 'java',
       code: `@RestController
 @RequestMapping("/books")
@@ -1326,8 +1544,8 @@ public class BookReader {
     },
     {
       kind: 'text',
-      heading: 'What the new parts mean',
-      body: '- `@RequestMapping("/books")` above the class is the start of every address in it.\n- `"/{id}"` has a gap called id. `@PathVariable int id` takes the text from that gap. The two names must be the same.\n- `@RequestParam int from` takes the value of `from` after the question mark.\n- `ResponseEntity` is an answer where you choose the status code yourself. If a method gives back plain text, the code is 200.\n\nSpring turns the text into the type that you ask for. You ask for an `int`, and you get an `int`.',
+      heading: 'What is new in this class',
+      body: '- `@RequestMapping("/books")` above the class is the start of every address in it. So `@GetMapping` alone means GET /books, and `@GetMapping("/{id}")` means GET /books/7.\n- `defaultValue = "0"` is used when the request has no `from`. Then every book is new enough.\n- `shelf.find(id)` gives back an Optional. Is it empty? Then there is no such book, and the answer is 404.\n\nSpring turns the text into the type that you ask for. You ask for an `int`, and you get an `int`.',
     },
     {
       kind: 'trace',
@@ -1394,7 +1612,29 @@ public class BookChanger {
         }
     }
 }`,
-      caption: '`ResponseEntity<Void>` is an answer without a text. If a method always ends the same way, `@ResponseStatus` above it is shorter. `@PutMapping("/{id}")` works just like the others.',
+      caption: '`ResponseEntity<Void>` is an answer without a text. If a method always ends the same way, `@ResponseStatus` above it is shorter. `created(address)` needs a `URI`, which is the Java type for an address.',
+    },
+    {
+      kind: 'code',
+      heading: 'Changing something with PUT',
+      language: 'java',
+      code: `import java.util.concurrent.ConcurrentHashMap;
+
+@RestController
+@RequestMapping("/members")
+public class MemberNames {
+
+    private final Map<Integer, String> names = new ConcurrentHashMap<>(Map.of(1, "Mia", 2, "Ben"));
+
+    @PutMapping("/{id}")                 // PUT /members/1?name=Mina
+    public ResponseEntity<Void> rename(@PathVariable int id, @RequestParam String name) {
+        if (names.replace(id, name) == null) {
+            return ResponseEntity.notFound().build();            // 404
+        }
+        return ResponseEntity.noContent().build();               // 204
+    }
+}`,
+      caption: 'The path says who, and the value after the question mark says what is new. One method can read both. `replace` changes an entry only if it is there. If not, it gives back null.',
     },
     {
       kind: 'code',
@@ -1517,6 +1757,146 @@ Content-Length: 0`,
         { id: 'c5', label: 'GET /books/99', targetId: 's404', wrongFeedback: 'The request is fine. But there is no book 99.' },
         { id: 'c6', label: 'POST /books/2, but no method in the app fits', targetId: 's405', wrongFeedback: 'The app knows the address, for example for GET. It only does not accept POST there.' },
       ],
+    },
+    {
+      kind: 'java',
+      id: 'flower-desk',
+      title: 'Warm-Up: The Flower Desk',
+      brief: 'A model without the web: each method plays one kind of request and gives back the answer as text. Read the number from an address, and choose honest status codes.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'After the split, `parts` holds three texts: "", "flowers" and "2". The number is in `parts[2]`.',
+        'The number is still text. `Integer.parseInt(parts[2])` turns it into an int.',
+        'An unknown flower gives `"404"`. A flower that was removed gives `"204"`: done, nothing to show.',
+        'The new address is made from the number: `"201 /flowers/" + lastNumber`.',
+      ],
+      starter: [
+        {
+          name: 'FlowerDesk.java',
+          source: `import java.util.Map;
+import java.util.TreeMap;
+
+class FlowerDesk {
+    private final Map<Integer, String> flowers = new TreeMap<>(Map.of(1, "Rose", 2, "Tulip"));
+    private int lastNumber = 2;
+
+    /** "/flowers/2" has the number 2. */
+    int numberIn(String address) {
+        String[] parts = address.split("/");
+        // 1. Give back the last part, as an int.
+        return 0;
+    }
+
+    /** GET /flowers/2 */
+    String show(int number) {
+        if (!flowers.containsKey(number)) {
+            // 2. There is no such flower. Give back the right code.
+            return "200";
+        }
+        return "200 " + flowers.get(number);
+    }
+
+    /** DELETE /flowers/2 */
+    String remove(int number) {
+        if (flowers.remove(number) == null) {
+            return "404";
+        }
+        // 3. The flower is gone, and there is nothing to show. Give back the right code.
+        return "200";
+    }
+
+    /** POST /flowers?name=Lily */
+    String add(String name) {
+        lastNumber = lastNumber + 1;
+        flowers.put(lastNumber, name);
+        // 4. Something new was made. Give back the code, a space and its address,
+        //    such as: 201 /flowers/3
+        return "200";
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        // Five requests. You do not need to change anything here.
+        FlowerDesk desk = new FlowerDesk();
+        System.out.println("GET    /flowers/2          " + desk.show(desk.numberIn("/flowers/2")));
+        System.out.println("GET    /flowers/9          " + desk.show(desk.numberIn("/flowers/9")));
+        System.out.println("POST   /flowers?name=Lily  " + desk.add("Lily"));
+        System.out.println("DELETE /flowers/1          " + desk.remove(desk.numberIn("/flowers/1")));
+        System.out.println("DELETE /flowers/1 again    " + desk.remove(desk.numberIn("/flowers/1")));
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'FlowerDesk.java',
+          source: `import java.util.Map;
+import java.util.TreeMap;
+
+class FlowerDesk {
+    private final Map<Integer, String> flowers = new TreeMap<>(Map.of(1, "Rose", 2, "Tulip"));
+    private int lastNumber = 2;
+
+    /** "/flowers/2" has the number 2. */
+    int numberIn(String address) {
+        String[] parts = address.split("/");
+        return Integer.parseInt(parts[2]);
+    }
+
+    /** GET /flowers/2 */
+    String show(int number) {
+        if (!flowers.containsKey(number)) {
+            return "404";
+        }
+        return "200 " + flowers.get(number);
+    }
+
+    /** DELETE /flowers/2 */
+    String remove(int number) {
+        if (flowers.remove(number) == null) {
+            return "404";
+        }
+        return "204";
+    }
+
+    /** POST /flowers?name=Lily */
+    String add(String name) {
+        lastNumber = lastNumber + 1;
+        flowers.put(lastNumber, name);
+        return "201 /flowers/" + lastNumber;
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        // Five requests. You do not need to change anything here.
+        FlowerDesk desk = new FlowerDesk();
+        System.out.println("GET    /flowers/2          " + desk.show(desk.numberIn("/flowers/2")));
+        System.out.println("GET    /flowers/9          " + desk.show(desk.numberIn("/flowers/9")));
+        System.out.println("POST   /flowers?name=Lily  " + desk.add("Lily"));
+        System.out.println("DELETE /flowers/1          " + desk.remove(desk.numberIn("/flowers/1")));
+        System.out.println("DELETE /flowers/1 again    " + desk.remove(desk.numberIn("/flowers/1")));
+    }
+}
+`,
+        },
+      ],
+      tests: [
+        { id: 't1', description: 'The address /flowers/12 has the number 12', assert: 'Check.same(12, new FlowerDesk().numberIn("/flowers/12"))' },
+        { id: 't2', description: 'A known flower gives 200 with its name, and an unknown one gives 404', assert: 'Check.same("200 Rose", new FlowerDesk().show(1)) && Check.same("404", new FlowerDesk().show(9))' },
+        { id: 't3', description: 'Removing a flower gives 204. The second time, it gives 404', assert: '{ FlowerDesk desk = new FlowerDesk(); return Check.same("204, then 404", desk.remove(1) + ", then " + desk.remove(1)); }' },
+        { id: 't4', description: 'Two new flowers give 201 with their own addresses', assert: '{ FlowerDesk desk = new FlowerDesk(); return Check.same("201 /flowers/3, then 201 /flowers/4", desk.add("Lily") + ", then " + desk.add("Daisy")); }' },
+      ],
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'project',
@@ -1696,7 +2076,8 @@ class FilmsCheck {
         Film shortOne = board.add("Exactly a hundred", 100);
         Film longOne = board.add("One minute more", 101);
         String answer = text(send(app.get().uri("/films?maxMinutes=100"), 200, "GET /films?maxMinutes=100"));
-        assertThat(answer).as("The answer to GET /films?maxMinutes=100").contains(shortOne.line()).doesNotContain(longOne.line());
+        assertThat(answer.contains(shortOne.line())).withFailMessage("GET /films?maxMinutes=100 should show a film of exactly 100 minutes too, but the answer is:%n%s", answer).isTrue();
+        assertThat(answer.contains(longOne.line())).withFailMessage("GET /films?maxMinutes=100 should leave out a film of 101 minutes, but the answer is:%n%s", answer).isFalse();
     }
 
     @Test
@@ -1926,7 +2307,7 @@ public String list(@____ String author) {
 /* ================================================================== */
 
 const json: Lesson = {
-  estimatedMinutes: 60,
+  estimatedMinutes: 70,
   objectives: [
     { id: 'o1', text: 'Send Java objects and lists as JSON.' },
     { id: 'o2', text: 'Read a JSON body into a record with `@RequestBody`.' },
@@ -1954,6 +2335,18 @@ const json: Lesson = {
         { icon: '📌', everyday: 'The note on the public board, without the remarks', idea: 'A smaller record, made only for the answer' },
       ],
       limits: 'A clerk can guess what a messy form means. Jackson does not guess much. If a value does not fit, the answer is 400.',
+    },
+    {
+      kind: 'code',
+      heading: 'JSON in one look',
+      language: 'text',
+      code: `{
+  "title": "Emma",
+  "year": 1815,
+  "lentOut": false,
+  "topics": ["love", "village life"]
+}`,
+      caption: 'Curly brackets hold one thing, with names and values. Square brackets hold a list. Names and texts stand in double quotes. Numbers, true and false do not. Between two parts there is a comma, but none after the last one.',
     },
     {
       kind: 'text',
@@ -2149,7 +2542,7 @@ public class PublicBookController {
         return books.stream().map(BookView::from).toList();
     }
 }`,
-      caption: 'One look at the type `List<BookView>` tells you what the world can see.',
+      caption: 'The line in `list` is a short loop: take each book, call `BookView.from` with it, and collect the views in a new list. One look at the type `List<BookView>` tells you what the world can see.',
     },
     {
       kind: 'callout',
@@ -2218,6 +2611,121 @@ public record Visit(
         { id: 'c5', label: '{"name": "Mia", "age": "nine"}', targetId: 'bad', wrongFeedback: 'The word nine cannot become an int.' },
         { id: 'c6', label: '{"Name": "Mia", "age": 9}', targetId: 'null', wrongFeedback: 'Big and small letters matter. Name is unknown here, so name stays empty.' },
       ],
+    },
+    {
+      kind: 'java',
+      id: 'member-cards',
+      title: 'Warm-Up: What Others May See',
+      brief: 'A sports club keeps the phone numbers of its members. Nobody outside may read them. Work with the records first, without Spring and without JSON.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'In `MemberCard`, two places hold the phone number: the list of parts, and the line with `new`. Take it out of both.',
+        'In the loop, make one card and add it: `cards.add(MemberCard.from(member));`.',
+        'The values of the new member come from `input`, such as `input.name()`. Only the id comes from the app.',
+      ],
+      starter: [
+        {
+          name: 'MemberCard.java',
+          source: `/** What the world may see of a member. */
+// 1. The phone number is private. Take it out of this record, and out of "from".
+record MemberCard(int id, String name, String phone) {
+
+    static MemberCard from(Member member) {
+        return new MemberCard(member.id(), member.name(), member.phone());
+    }
+}
+`,
+        },
+        {
+          name: 'Club.java',
+          source: `import java.util.ArrayList;
+import java.util.List;
+
+class Club {
+
+    /** One card for each member. */
+    static List<MemberCard> cards(List<Member> members) {
+        List<MemberCard> cards = new ArrayList<>();
+        for (Member member : members) {
+            // 2. Make a card from this member and add it to the list.
+        }
+        return cards;
+    }
+
+    /** Somebody sent us a NewMember. The club chooses the id. */
+    static Member accept(int id, NewMember input) {
+        // 3. Use the id, and the name and phone number from the input.
+        return new Member(0, "", "");
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'MemberCard.java',
+          source: `/** What the world may see of a member. */
+record MemberCard(int id, String name) {
+
+    static MemberCard from(Member member) {
+        return new MemberCard(member.id(), member.name());
+    }
+}
+`,
+        },
+        {
+          name: 'Club.java',
+          source: `import java.util.ArrayList;
+import java.util.List;
+
+class Club {
+
+    /** One card for each member. */
+    static List<MemberCard> cards(List<Member> members) {
+        List<MemberCard> cards = new ArrayList<>();
+        for (Member member : members) {
+            cards.add(MemberCard.from(member));
+        }
+        return cards;
+    }
+
+    /** Somebody sent us a NewMember. The club chooses the id. */
+    static Member accept(int id, NewMember input) {
+        return new Member(id, input.name(), input.phone());
+    }
+}
+`,
+        },
+      ],
+      support: [
+        { name: 'Member.java', source: `/** What the club keeps. */
+record Member(int id, String name, String phone) {
+}
+` },
+        { name: 'NewMember.java', source: `/** What somebody may send. There is no id. */
+record NewMember(String name, String phone) {
+}
+` },
+        { name: 'Main.java', source: `import java.util.List;
+
+public class Main {
+    public static void main(String[] args) {
+        Member mia = new Member(1, "Mia", "0660 123");
+        Member ben = new Member(2, "Ben", "0660 456");
+        System.out.println("One card:   " + MemberCard.from(mia));
+        System.out.println("All cards:  " + Club.cards(List.of(mia, ben)));
+        System.out.println("New member: " + Club.accept(3, new NewMember("Ida", "0660 789")));
+    }
+}
+` },
+      ],
+      tests: [
+        { id: 't1', description: 'A card shows the id and the name, but no phone number', assert: 'Check.same("MemberCard[id=1, name=Mia]", MemberCard.from(new Member(1, "Mia", "0660 123")).toString())' },
+        { id: 't2', description: 'Two members give two cards', assert: 'Check.same(2, Club.cards(List.of(new Member(1, "Mia", "0660 123"), new Member(2, "Ben", "0660 456"))).size())' },
+        { id: 't3', description: 'A new member gets the id from the club, and the other values from the input', assert: 'Check.same(new Member(3, "Ida", "0660 789"), Club.accept(3, new NewMember("Ida", "0660 789")))' },
+      ],
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'project',
@@ -2623,7 +3131,7 @@ public Member add(@____ NewMember input) {
 /* ================================================================== */
 
 const layers: Lesson = {
-  estimatedMinutes: 65,
+  estimatedMinutes: 80,
   objectives: [
     { id: 'o1', text: 'Say which job belongs to a controller, a service and a repository.' },
     { id: 'o2', text: 'Split a class that does everything into three.' },
@@ -2686,7 +3194,7 @@ public class EverythingController {
         return ResponseEntity.status(HttpStatus.CREATED).body(card);     // HTTP
     }
 }`,
-      caption: 'CONFLICT is the status code 409. It means: your request is fine, but it does not fit with what is already there.',
+      caption: '`putIfAbsent` puts the card in only if the name is free. If not, it gives back the old card instead of null. CONFLICT is the status code 409. It means: your request is fine, but it does not fit with what is already there.',
     },
     {
       kind: 'text',
@@ -2741,7 +3249,7 @@ public class MemoryCardRepository implements CardRepository {
         return Optional.ofNullable(cards.get(name));
     }
 }`,
-      caption: '`putIfAbsent` puts the card in only if the name is free. It gives back null if it was free, and the old card if not.',
+      caption: '`putIfAbsent` gives back null if the name was free. So `== null` turns its answer into true (saved) or false (taken).',
     },
     {
       kind: 'code',
@@ -2911,7 +3419,57 @@ public class SafeSteps {
     {
       kind: 'text',
       heading: 'How does a service say no?',
-      body: 'A service must not answer with 404 or 409. It does not know that there is a web. It says **what** happened, and the controller chooses the code.\n\nThere are simple ways to say it:\n\n- `Optional` for "here it is, or there is none";\n- `boolean` for "done, or not";\n- an `enum` when there are several reasons, such as `LENT`, `UNKNOWN_BOOK` and `ALREADY_LENT`.\n\nThe controller then uses `switch` to turn each reason into a status code. A later lesson shows a way with exceptions.',
+      body: 'A service must not answer with 404 or 409. It does not know that there is a web. It says **what** happened, and the controller chooses the code.\n\nThere are simple ways to say it:\n\n- `Optional` for "here it is, or there is none";\n- `boolean` for "done, or not";\n- an `enum` when there are several reasons, such as `LENT`, `UNKNOWN_BOOK` and `ALREADY_LENT`.\n\nThe controller then uses `switch` to turn each reason into a status code. The next example shows that. A later lesson shows a way with exceptions.',
+    },
+    {
+      kind: 'code',
+      heading: 'From a reason to a status code',
+      language: 'java',
+      code: `// File: BorrowResult.java
+public enum BorrowResult {
+    ALLOWED, NO_CARD, TOO_MANY_BOOKS
+}
+// File: BorrowService.java
+@Service
+public class BorrowService {
+
+    private final CardRepository cards;
+
+    public BorrowService(CardRepository cards) {
+        this.cards = cards;
+    }
+
+    public BorrowResult check(String name, int booksAtHome) {
+        Optional<Card> card = cards.find(name);
+        if (card.isEmpty()) {
+            return BorrowResult.NO_CARD;
+        }
+        if (booksAtHome >= card.get().maxBooks()) {
+            return BorrowResult.TOO_MANY_BOOKS;
+        }
+        return BorrowResult.ALLOWED;
+    }
+}
+// File: BorrowController.java
+@RestController
+public class BorrowController {
+
+    private final BorrowService service;
+
+    public BorrowController(BorrowService service) {
+        this.service = service;
+    }
+
+    @PostMapping("/borrow/{name}")
+    public ResponseEntity<Void> borrow(@PathVariable String name, @RequestParam int booksAtHome) {
+        return switch (service.check(name, booksAtHome)) {
+            case ALLOWED -> ResponseEntity.noContent().build();
+            case NO_CARD -> ResponseEntity.notFound().build();
+            case TOO_MANY_BOOKS -> ResponseEntity.status(HttpStatus.CONFLICT).build();
+        };
+    }
+}`,
+      caption: 'The service names the reason. The controller has one line for each reason and picks the code. If you forget a reason in this switch, the code does not build. So nothing slips through.',
     },
     {
       kind: 'steps',
@@ -2972,6 +3530,149 @@ public class SafeSteps {
         { id: 'c5', label: 'A late book costs 20 cents a day', targetId: 's', wrongFeedback: 'A price is a rule. The storage should not know it, and neither should the web part.' },
         { id: 'c6', label: 'Save a new loan', targetId: 'r', wrongFeedback: 'Keeping data is the one job of this layer.' },
       ],
+    },
+    {
+      kind: 'java',
+      id: 'bike-rental',
+      title: 'Warm-Up: The Bike Rental',
+      brief: 'Three small classes in plain Java: a desk, a service and a repository. The repository is finished. Connect the service to it, write its rule, and let the desk choose the codes.',
+      difficulty: 2,
+      xp: 60,
+      hints: [
+        'In the constructor, `this.bikes = bikes;` puts the repository into the field.',
+        'The rule is an `if`: when `age < 14`, give back `RentResult.TOO_YOUNG`.',
+        '`bikes.saveIfFree(bike, rider)` gives back false when somebody has this bike. So write `if (!bikes.saveIfFree(bike, rider))`, and give back `RentResult.TAKEN`.',
+        'In the desk, both problems are a conflict: `case TAKEN -> "409";`, and the same for `TOO_YOUNG`.',
+      ],
+      starter: [
+        {
+          name: 'BikeService.java',
+          source: `/** Knows the rules. There is no status code in here. */
+class BikeService {
+    private BikeRepository bikes;
+
+    BikeService(BikeRepository bikes) {
+        // 1. Keep the repository in the field.
+    }
+
+    RentResult rent(int bike, String rider, int age) {
+        // 2. The rule: riders under 14 are TOO_YOUNG.
+
+        // 3. Ask the repository to save the rider, if the bike is free.
+        //    If it is not free, give back TAKEN.
+
+        return RentResult.RENTED;
+    }
+}
+`,
+        },
+        {
+          name: 'BikeDesk.java',
+          source: `/** Plays the controller: it turns each result into a status code. */
+class BikeDesk {
+    private final BikeService service;
+
+    BikeDesk(BikeService service) {
+        this.service = service;
+    }
+
+    String post(int bike, String rider, int age) {
+        return switch (service.rent(bike, rider, age)) {
+            case RENTED -> "201";
+            // 4. These two did not work, so 200 is not honest. Both are a conflict.
+            case TAKEN -> "200";
+            case TOO_YOUNG -> "200";
+        };
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'BikeService.java',
+          source: `/** Knows the rules. There is no status code in here. */
+class BikeService {
+    private BikeRepository bikes;
+
+    BikeService(BikeRepository bikes) {
+        this.bikes = bikes;
+    }
+
+    RentResult rent(int bike, String rider, int age) {
+        if (age < 14) {
+            return RentResult.TOO_YOUNG;
+        }
+        if (!bikes.saveIfFree(bike, rider)) {
+            return RentResult.TAKEN;
+        }
+        return RentResult.RENTED;
+    }
+}
+`,
+        },
+        {
+          name: 'BikeDesk.java',
+          source: `/** Plays the controller: it turns each result into a status code. */
+class BikeDesk {
+    private final BikeService service;
+
+    BikeDesk(BikeService service) {
+        this.service = service;
+    }
+
+    String post(int bike, String rider, int age) {
+        return switch (service.rent(bike, rider, age)) {
+            case RENTED -> "201";
+            case TAKEN -> "409";
+            case TOO_YOUNG -> "409";
+        };
+    }
+}
+`,
+        },
+      ],
+      support: [
+        { name: 'RentResult.java', source: `enum RentResult {
+    RENTED, TAKEN, TOO_YOUNG
+}
+` },
+        { name: 'BikeRepository.java', source: `interface BikeRepository {
+
+    /** Gives back false if somebody has this bike already. */
+    boolean saveIfFree(int bike, String rider);
+}
+` },
+        { name: 'MemoryBikeRepository.java', source: `import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+class MemoryBikeRepository implements BikeRepository {
+    private final Map<Integer, String> riders = new ConcurrentHashMap<>();
+
+    @Override
+    public boolean saveIfFree(int bike, String rider) {
+        return riders.putIfAbsent(bike, rider) == null;
+    }
+}
+` },
+        { name: 'Main.java', source: `public class Main {
+    public static void main(String[] args) {
+        // In a real app, Spring makes these objects and connects them.
+        BikeDesk desk = new BikeDesk(new BikeService(new MemoryBikeRepository()));
+        System.out.println("Ana, 30, wants bike 7: " + desk.post(7, "Ana", 30));
+        System.out.println("Ben, 41, wants bike 7: " + desk.post(7, "Ben", 41));
+        System.out.println("Mia, 9, wants bike 8:  " + desk.post(8, "Mia", 9));
+    }
+}
+` },
+      ],
+      tests: [
+        { id: 't1', description: 'The service keeps the repository it was given', assert: codeHas('BikeService.java', ['this.bikes=bikes;'], 'this.bikes = bikes; in the constructor', 'a constructor that forgets the repository') },
+        { id: 't2', description: 'A rider of 13 is TOO_YOUNG, and a rider of 14 may rent', assert: '{ BikeService s = new BikeService(new MemoryBikeRepository()); return Check.same("TOO_YOUNG, then RENTED", s.rent(1, "Mia", 13) + ", then " + s.rent(1, "Tom", 14)); }' },
+        { id: 't3', description: 'The second rider of the same bike gets TAKEN', assert: '{ BikeService s = new BikeService(new MemoryBikeRepository()); return Check.same("RENTED, then TAKEN", s.rent(7, "Ana", 30) + ", then " + s.rent(7, "Ben", 41)); }' },
+        { id: 't4', description: 'The desk answers 201 for a free bike, and 409 for both problems', assert: '{ BikeDesk d = new BikeDesk(new BikeService(new MemoryBikeRepository())); return Check.same("201 409 409", d.post(7, "Ana", 30) + " " + d.post(7, "Ben", 41) + " " + d.post(8, "Mia", 9)); }' },
+      ],
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'project',

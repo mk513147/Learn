@@ -1,4 +1,6 @@
 import type { Lesson, TopicId } from '../types';
+import { givesBack } from './fund-kit';
+import { check, drawn, fail } from './proj-kit';
 
 /**
  * HTML, CSS & Frontend Fundamentals: fe.responsive, fe.compat, fe.performance.
@@ -16,7 +18,7 @@ import type { Lesson, TopicId } from '../types';
 /* ================================================================== */
 
 const responsive: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain why a page needs to fit screens from a small phone to a wide monitor.' },
     { id: 'o2', text: 'Use fluid sizes and max-width so boxes shrink instead of spilling off the screen.' },
@@ -28,6 +30,7 @@ const responsive: Lesson = {
     { term: 'viewport', plain: 'The part of the browser window that shows the page. On a phone it is narrow; on a laptop it is wide.' },
     { term: 'viewport tag', plain: 'A `<meta>` tag in the head that tells phones to use their real width, instead of pretending to be a wide screen.' },
     { term: 'fluid', plain: 'A size given as a share of the space, such as `100%` or `1fr`. It stretches and shrinks with the screen.' },
+    { term: 'max-width', plain: 'A CSS property that sets the widest a box may be. The box may still be narrower.' },
     { term: 'media query', plain: 'A CSS block of rules that only apply when the screen matches a condition, such as "at least 700px wide".', concept: 'responsive' },
     { term: 'breakpoint', plain: 'The width at which a media query starts to apply, so the layout changes there. For example, 700px.', concept: 'breakpoints' },
     { term: 'mobile first', plain: 'Writing the phone layout as the normal rules, then adding media queries for wider screens.' },
@@ -55,14 +58,32 @@ const responsive: Lesson = {
     {
       kind: 'text',
       heading: 'Fluid sizes',
-      body: 'A box with `width: 600px` is always 600px wide. On a 360px phone it spills off the screen, and the reader has to scroll sideways.\n\nSay how big a box may be, not how big it must be. `max-width: 100%` means "never wider than the space you are in". Grid columns sized with `fr` share the space, so they shrink too.',
+      body: 'A box with `width: 600px` is always 600px wide. On a 360px phone it spills off the screen, and the reader has to scroll sideways.\n\nA percentage is a share of the box around it. `50%` is half of that space, and `100%` is all of it.\n\nSo say how big a box **may** be, not how big it **must** be. That is the job of [[max-width]]. `max-width: 100%` means "never wider than the space you are in".\n\nGrid columns sized with `fr` share the space, so they shrink too.',
+    },
+    {
+      kind: 'preview',
+      heading: 'The same banner on a small phone',
+      intro: 'The dashed box stands for a phone screen, 260px wide. The orange banner has `width: 400px`.',
+      html: '<div class="phone">\n  <div class="banner">Walks every Saturday</div>\n  <p>Meet us at the old mill.</p>\n</div>',
+      css: 'body { font-family: system-ui, sans-serif; margin: 12px 16px; }\n.phone { width: 260px; border: 2px dashed #868e96; }\n.banner { width: 400px; box-sizing: border-box; padding: 20px 12px; background: #ffa94d; }\np { margin: 8px; }',
+      variants: [
+        { label: 'width only', css: '', note: 'The banner must be 400px wide, so it sticks out of the phone. On a real phone, the page would scroll sideways.' },
+        { label: 'with max-width: 100%', css: '.banner { max-width: 100%; }', note: 'The banner still wants 400px, but it may not be wider than the phone. So it stops at the edge.' },
+      ],
     },
     {
       kind: 'code',
       heading: 'Boxes that shrink',
       language: 'css',
-      code: '/* At most 600px, but never wider than the screen */\n.banner {\n  width: 600px;\n  max-width: 100%;\n}\n\n/* Pictures shrink to fit, and keep their shape */\nimg {\n  max-width: 100%;\n  height: auto;\n}',
-      caption: 'On a wide screen the banner is 600px. On a phone, `max-width: 100%` wins, so the banner shrinks to fit. `height: auto` keeps a picture from being squashed.',
+      code: '/* At most 600px, but never wider than the screen */\n.banner {\n  width: 600px;\n  max-width: 100%;\n  box-sizing: border-box; /* the padding counts too */\n}\n\n/* Pictures shrink to fit, and keep their shape */\nimg {\n  max-width: 100%;\n  height: auto;\n}',
+      caption: 'On a wide screen the banner is 600px. On a phone, `max-width: 100%` wins, so the banner shrinks to fit. Without `border-box`, its padding would be added on top, and it would still stick out. `height: auto` keeps a picture from being squashed.',
+    },
+    {
+      kind: 'code',
+      heading: 'Not too wide on a big monitor',
+      language: 'css',
+      code: 'main {\n  max-width: 700px;  /* lines stay short enough to read */\n  margin: 0 auto;    /* the same space left and right */\n}',
+      caption: 'Very long lines are tiring to read. `margin: 0 auto` means no margin at the top and bottom. The space left over is shared between the left and the right, so the box sits in the middle.',
     },
     {
       kind: 'text',
@@ -79,14 +100,28 @@ const responsive: Lesson = {
     {
       kind: 'text',
       heading: 'Media queries',
-      body: 'A [[media query]] wraps some rules in a condition. `@media (min-width: 700px) { … }` means "use these rules only when the screen is at least 700px wide".\n\nWork [[mobile first]]. Write the phone layout as your normal rules, with one simple column. Then add a media query that rearranges things for wider screens. Phones get the simple rules, and wide screens get extra ones.',
+      body: 'Shrinking is not always enough. Three cards side by side are fine on a monitor, but far too thin on a phone. There you want another layout.\n\nA [[media query]] wraps some rules in a condition. The rules are only used when the condition is true.',
+    },
+    {
+      kind: 'steps',
+      heading: 'A media query, piece by piece: @media (min-width: 700px) { … }',
+      steps: [
+        { title: '@media', detail: 'Says: "here comes a condition about the screen".' },
+        { title: '(min-width: 700px)', detail: 'The condition. Min is short for minimum, the smallest width that counts. So it is true at 700px, 701px, 1400px and so on. It is false at 699px.' },
+        { title: '{ … }', detail: 'Whole CSS rules go between these brackets, each with its own selector and its own brackets. So there are two closing brackets at the end.' },
+      ],
+    },
+    {
+      kind: 'text',
+      heading: 'Start with the phone',
+      body: 'Work [[mobile first]]. Write the phone layout as your normal rules, with one simple column. Then add a media query that rearranges things for wider screens. Phones get the simple rules, and wide screens get extra ones.',
     },
     {
       kind: 'code',
       heading: 'One column, then three',
       language: 'css',
       code: '/* Phones first: one column */\n.cards {\n  display: grid;\n  grid-template-columns: 1fr;\n  gap: 12px;\n}\n\n/* From 700px wide: three columns */\n@media (min-width: 700px) {\n  .cards {\n    grid-template-columns: 1fr 1fr 1fr;\n  }\n}',
-      caption: 'Below 700px the media query does not match, so the cards stack in one column. At 700px and wider its rule is used too, and it comes later, so three columns win.',
+      caption: 'Below 700px the media query does not match, so the cards stack in one column. At 700px and wider its rule is used too, and it comes later, so three columns win. Put a media query after the normal rule it changes: when both apply, the later one wins.',
     },
     {
       kind: 'pipeline',
@@ -106,7 +141,7 @@ const responsive: Lesson = {
     {
       kind: 'text',
       heading: 'Container queries',
-      body: 'A media query asks about the whole screen. But the same card might sit in a narrow sidebar on one page and a wide main area on another.\n\nA [[container query]] asks about the box the card sits in. Give that box `container-type: inline-size`. Then `@container (min-width: 400px) { … }` applies when the box is at least 400px wide.',
+      body: 'A media query asks about the whole screen. But the same card might sit in a narrow sidebar on one page and a wide main area on another.\n\nA [[container query]] asks about the box around the card. It takes two steps:\n\n1. Give the box around it `container-type: inline-size`. This tells the browser to watch how wide that box is. (Inline size is another name for the width.)\n2. Write `@container (min-width: 400px) { … }`. Its rules apply when that box is at least 400px wide.\n\nThe rules can change what is **inside** the box, but not the box itself.',
     },
     {
       kind: 'preview',
@@ -133,22 +168,53 @@ const responsive: Lesson = {
         'Put the viewport tag in the head of every page, so phones use their real width.',
         'Work mobile first: phone rules first, then `@media (min-width: …)` for wider screens.',
         'Choose breakpoints where your content starts to look wrong, not from a list of phones.',
-        'A container query sizes a component by the box it sits in, not by the screen.',
+        'A container query looks at the box around a card, not at the screen.',
       ],
     },
   ],
   commonMistakes: [
     { mistake: 'Giving boxes fixed widths, such as `width: 800px`.', why: 'On a screen narrower than 800px, the box spills off the side and the reader must scroll sideways.', fix: 'Add `max-width: 100%`, or size the box with `%` or `fr` so it can shrink.' },
     { mistake: 'Forgetting the viewport tag.', why: 'Without it, phones pretend to be about 980px wide. Your media queries for phones never match, and the text is tiny.', fix: 'Add `<meta name="viewport" content="width=device-width, initial-scale=1">` to the head of every page.' },
-    { mistake: 'Building the wide layout first, then undoing it for phones.', why: 'You end up writing rules that undo other rules. Phones load the most rules and do the most work.', fix: 'Write the simple phone layout first, then add `min-width` media queries for wider screens.' },
+    { mistake: 'Writing the media query above the normal rule.', why: 'At a wide screen both rules apply, and the later one wins. So the phone layout wins everywhere.', fix: 'Write the normal rule first, and the media query below it.' },
+    { mistake: 'Building the wide layout first, then undoing it for phones.', why: 'You end up writing rules that undo other rules. That is more to write, and easy to get wrong.', fix: 'Write the simple phone layout first, then add `min-width` media queries for wider screens.' },
     { mistake: 'Picking breakpoints from the widths of popular phones.', why: 'Screen sizes change every year. Your page breaks at widths you never tested.', fix: 'Widen the window slowly and add a breakpoint where your own content starts to look wrong.' },
   ],
   realWorld: [
     'More than half of all visits to websites now come from phones, so most teams design the phone layout first.',
     'Online shops often show one column of products on a phone and four or five on a monitor, all from the same HTML.',
-    'Design systems build cards and menus with container queries, so each piece works in a sidebar or in the main area.',
+    'Large teams share one set of ready-made cards and menus. With container queries, each piece works in a sidebar and in the main area.',
   ],
   activities: [
+    {
+      kind: 'page',
+      id: 'fit-the-phone',
+      title: 'Make It Fit',
+      brief: 'Three small jobs in the CSS, one or two lines each. Drag the preview narrower and wider to see what they do.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: add `max-width: 100%;` below `width: 500px;`. Leave the width as it is.',
+        'Job 2: add two lines to the `main` rule: `max-width: 700px;` and `margin: 0 auto;`.',
+        'Job 3: inside the media query, `.cards` needs `grid-template-columns: 1fr 1fr;`.',
+      ],
+      starter: {
+        html: '<main>\n  <h1>Book Club</h1>\n  <div class="notice">We meet on Monday at seven.</div>\n  <div class="cards">\n    <div class="card">This month: a story about the sea</div>\n    <div class="card">Next month: a book of poems</div>\n  </div>\n</main>\n',
+        css: 'body { font-family: system-ui, sans-serif; margin: 16px; }\n\n/* 1. This box is wider than a phone.\n      Add one line, so that it is never wider than its space. */\n.notice {\n  width: 500px;\n  box-sizing: border-box;\n  padding: 16px;\n  background: #ffe066;\n}\n\n/* 2. On a big monitor the page is too wide.\n      Let main be at most 700px wide, and put it in the middle. */\nmain {\n\n}\n\n.cards {\n  display: grid;\n  grid-template-columns: 1fr;\n  gap: 12px;\n  margin-top: 12px;\n}\n\n/* 3. From 600px wide, show the cards in two equal columns.\n      The media query is ready. Write the missing line. */\n@media (min-width: 600px) {\n  .cards {\n\n  }\n}\n\n.card { padding: 12px; background: #e7f5ff; }\n',
+      },
+      solution: {
+        html: '<main>\n  <h1>Book Club</h1>\n  <div class="notice">We meet on Monday at seven.</div>\n  <div class="cards">\n    <div class="card">This month: a story about the sea</div>\n    <div class="card">Next month: a book of poems</div>\n  </div>\n</main>\n',
+        css: 'body { font-family: system-ui, sans-serif; margin: 16px; }\n\n.notice {\n  width: 500px;\n  max-width: 100%;\n  box-sizing: border-box;\n  padding: 16px;\n  background: #ffe066;\n}\n\nmain {\n  max-width: 700px;\n  margin: 0 auto;\n}\n\n.cards {\n  display: grid;\n  grid-template-columns: 1fr;\n  gap: 12px;\n  margin-top: 12px;\n}\n\n@media (min-width: 600px) {\n  .cards {\n    grid-template-columns: 1fr 1fr;\n  }\n}\n\n.card { padding: 12px; background: #e7f5ff; }\n',
+      },
+      tests: [
+        drawn('fits', 'On a 360px phone, nothing sticks out at the side', { check: 'fits' }, 360),
+        drawn('wanted', 'On a wide screen, the yellow box is still 500px wide', { check: 'size', selector: '.notice', width: 500 }, 1000),
+        drawn('limit', 'On a 1200px monitor, main is 700px wide', { check: 'size', selector: 'main', width: 700 }, 1200),
+        drawn('middle', 'On a 1200px monitor, main sits in the middle', { check: 'centred', selector: 'main' }, 1200),
+        drawn('one', 'On a 360px phone, the cards sit in one column', { check: 'columns', selector: '.card', equals: 1 }, 360),
+        drawn('two', 'On an 800px screen, the cards sit in two columns', { check: 'columns', selector: '.card', equals: 2 }, 800),
+      ],
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'page',
       id: 'responsive-cards',
@@ -163,15 +229,15 @@ const responsive: Lesson = {
       ],
       starter: {
         html: '<!DOCTYPE html>\n<html lang="en">\n  <head>\n    <!-- 1. Add the viewport tag here -->\n    <title>Trail Club</title>\n  </head>\n  <body>\n    <h1>Trail Club</h1>\n    <div class="banner">Walks every Saturday</div>\n    <div class="cards">\n      <div class="card"><h2>Pine ridge</h2><p>An easy walk through tall pines.</p></div>\n      <div class="card"><h2>Lake path</h2><p>Flat and quiet, with a picnic spot.</p></div>\n      <div class="card"><h2>Summit</h2><p>A steep climb with a great view.</p></div>\n    </div>\n  </body>\n</html>\n',
-        css: 'body { font-family: system-ui, sans-serif; margin: 16px; }\n\n/* 2. The banner spills off small screens. Let it shrink. */\n.banner {\n  width: 600px;\n  padding: 32px 16px;\n  margin-bottom: 12px;\n  background: #ffa94d;\n  border-radius: 8px;\n  font-weight: bold;\n}\n\n/* 3. Phones first: one column here.\n      Then add a media query for three columns from 700px wide. */\n.cards {\n  display: grid;\n  grid-template-columns: 1fr 1fr 1fr;\n  gap: 12px;\n}\n\n.card { padding: 12px; background: #e7f5ff; border-radius: 8px; }\n.card h2 { margin: 0 0 4px; font-size: 18px; }\n.card p { margin: 0; }\n',
+        css: 'body { font-family: system-ui, sans-serif; margin: 16px; }\n\n/* 2. The banner spills off small screens. Let it shrink. */\n.banner {\n  width: 600px;\n  box-sizing: border-box;\n  padding: 32px 16px;\n  margin-bottom: 12px;\n  background: #ffa94d;\n  border-radius: 8px;\n  font-weight: bold;\n}\n\n/* 3. Phones first: one column here.\n      Then add a media query for three columns from 700px wide. */\n.cards {\n  display: grid;\n  grid-template-columns: 1fr 1fr 1fr;\n  gap: 12px;\n}\n\n.card { padding: 12px; background: #e7f5ff; border-radius: 8px; }\n.card h2 { margin: 0 0 4px; font-size: 18px; }\n.card p { margin: 0; }\n',
       },
       solution: {
         html: '<!DOCTYPE html>\n<html lang="en">\n  <head>\n    <meta name="viewport" content="width=device-width, initial-scale=1">\n    <title>Trail Club</title>\n  </head>\n  <body>\n    <h1>Trail Club</h1>\n    <div class="banner">Walks every Saturday</div>\n    <div class="cards">\n      <div class="card"><h2>Pine ridge</h2><p>An easy walk through tall pines.</p></div>\n      <div class="card"><h2>Lake path</h2><p>Flat and quiet, with a picnic spot.</p></div>\n      <div class="card"><h2>Summit</h2><p>A steep climb with a great view.</p></div>\n    </div>\n  </body>\n</html>\n',
-        css: 'body { font-family: system-ui, sans-serif; margin: 16px; }\n\n/* At most 600px, but never wider than the screen */\n.banner {\n  width: 600px;\n  max-width: 100%;\n  padding: 32px 16px;\n  margin-bottom: 12px;\n  background: #ffa94d;\n  border-radius: 8px;\n  font-weight: bold;\n  box-sizing: border-box;\n}\n\n/* Phones first: one column */\n.cards {\n  display: grid;\n  grid-template-columns: 1fr;\n  gap: 12px;\n}\n\n/* From 700px wide: three columns */\n@media (min-width: 700px) {\n  .cards {\n    grid-template-columns: 1fr 1fr 1fr;\n  }\n}\n\n.card { padding: 12px; background: #e7f5ff; border-radius: 8px; }\n.card h2 { margin: 0 0 4px; font-size: 18px; }\n.card p { margin: 0; }\n',
+        css: 'body { font-family: system-ui, sans-serif; margin: 16px; }\n\n/* At most 600px, but never wider than the screen */\n.banner {\n  width: 600px;\n  max-width: 100%;\n  box-sizing: border-box;\n  padding: 32px 16px;\n  margin-bottom: 12px;\n  background: #ffa94d;\n  border-radius: 8px;\n  font-weight: bold;\n}\n\n/* Phones first: one column */\n.cards {\n  display: grid;\n  grid-template-columns: 1fr;\n  gap: 12px;\n}\n\n/* From 700px wide: three columns */\n@media (min-width: 700px) {\n  .cards {\n    grid-template-columns: 1fr 1fr 1fr;\n  }\n}\n\n.card { padding: 12px; background: #e7f5ff; border-radius: 8px; }\n.card h2 { margin: 0 0 4px; font-size: 18px; }\n.card p { margin: 0; }\n',
       },
       tests: [
-        { id: 'viewport', description: 'The head has a viewport tag with width=device-width', assert: '/width=device-width/.test($t.attr(\'meta[name="viewport"]\', "content") || "")' },
-        { id: 'media', description: 'The CSS has a mobile-first media query, using min-width', assert: '/@media[^{]*min-width/.test($t.css.replace(/\\/\\*[\\s\\S]*?\\*\\//g, ""))' },
+        check('viewport', 'The head has a viewport tag with width=device-width', `const tag = $t.q('meta[name="viewport"]'); ${fail('!tag', '"There is no meta tag with name=\\"viewport\\" yet."')} const content = tag.getAttribute("content") || ""; ${fail('!/width=device-width/.test(content)', '"The content of the tag is: " + (content || "empty") + ". It needs width=device-width."')}`),
+        check('media', 'The CSS has a mobile-first media query, using min-width', `const css = $t.css.replace(/\\/\\*[\\s\\S]*?\\*\\//g, ""); ${fail('!/@media/.test(css)', '"There is no @media in the CSS yet."')} ${fail('!/@media[^{]*min-width/.test(css)', '"The media query does not use min-width."')}`),
         { id: 'phone', description: 'On a 400px phone, the cards sit in one column', render: { check: 'columns', selector: '.card', equals: 1 }, viewport: 400 },
         { id: 'wide', description: 'On a 1000px screen, the cards sit in three columns', render: { check: 'columns', selector: '.card', equals: 3 }, viewport: 1000 },
         { id: 'banner', description: 'On a 400px phone, the banner fits inside the screen', render: { check: 'size', selector: '.banner', maxWidth: 368 }, viewport: 400 },
@@ -270,7 +336,7 @@ const responsive: Lesson = {
 /* ================================================================== */
 
 const compat: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain why the same page can work in one browser and not in another.' },
     { id: 'o2', text: 'Build pages in layers: a basic version that works everywhere, then extras on top.' },
@@ -278,6 +344,8 @@ const compat: Lesson = {
     { id: 'o4', text: 'Check for a JavaScript feature before using it, and know what a polyfill does.' },
   ],
   newTerms: [
+    { term: 'engine', plain: 'The part of a browser that reads the HTML, CSS and JavaScript, and draws the page.' },
+    { term: 'navigator', plain: 'A ready-made object that describes the browser, such as its language and what it can do.' },
     { term: 'browser support', plain: 'Which browsers, and which versions of them, understand a feature.' },
     { term: 'progressive enhancement', plain: 'Building a basic page that works everywhere first, then adding extras for browsers that can use them.', concept: 'compat' },
     { term: 'fallback', plain: 'A simpler choice that is used when the better one is not available.' },
@@ -292,8 +360,8 @@ const compat: Lesson = {
       title: 'Stairs first, then a lift',
       intro: 'Think of a building with stairs and a lift. The lift is quicker, but the stairs always work, even when the lift is broken or was never built.',
       pairs: [
-        { icon: '🪜', everyday: 'Stairs that every building has', idea: 'The basic page: plain HTML and simple CSS that every browser understands' },
-        { icon: '🛗', everyday: 'A lift, added where it can be', idea: 'Newer features, added on top for browsers that have them' },
+        { icon: '👣', everyday: 'Stairs that every building has', idea: 'The basic page: plain HTML and simple CSS that every browser understands' },
+        { icon: '🔼', everyday: 'A lift, added where it can be', idea: 'Newer features, added on top for browsers that have them' },
         { icon: '🔍', everyday: 'Looking for a lift button before pressing it', idea: '[[feature detection|Feature detection]]: checking before using' },
         { icon: '🔧', everyday: 'A ramp brought in where there is no lift', idea: 'A [[polyfill]]: code that adds the missing feature' },
         { icon: '🏗️', everyday: 'Planning the stairs before the lift', idea: '[[progressive enhancement|Progressive enhancement]]: basics first, extras second' },
@@ -303,12 +371,12 @@ const compat: Lesson = {
     {
       kind: 'text',
       heading: 'Why browsers differ',
-      body: 'Each browser draws pages with its own engine. Chrome and Edge share one, Safari uses another and Firefox a third. Each adds new features at its own pace.\n\nPeople also keep old versions. An office computer or an old phone may run a browser from years ago. So a brand-new feature might work for you and not for your visitors.',
+      body: 'Each browser draws pages with an [[engine]]. Chrome and Edge share one, Safari uses another and Firefox a third. Each adds new features at its own pace.\n\nPeople also keep old versions. An office computer or an old phone may run a browser from years ago. So a brand-new feature might work for you and not for your visitors.',
     },
     {
       kind: 'text',
       heading: 'Checking browser support',
-      body: 'Before you use a newer feature, look up its [[browser support]]. The site caniuse.com shows which browser versions have it.\n\nMDN, the big reference site for web developers, marks features as "Baseline" once every major browser has them. Baseline features are safe to use without a [[fallback]].',
+      body: 'Before you use a newer feature, look up its [[browser support]]. The site caniuse.com shows which browser versions have it.\n\nMDN, the big reference site for web developers, has a label called "Baseline". It comes in two steps:\n\n- **Newly available**: the newest version of every major browser has the feature. Older versions may not.\n- **Widely available**: all major browsers have had it for two and a half years or more. You can normally use it without a [[fallback]].',
     },
     {
       kind: 'text',
@@ -336,7 +404,7 @@ const compat: Lesson = {
       heading: 'A fallback, then the extra layer',
       language: 'css',
       code: '/* The basic layer: works in almost every browser */\n.gallery {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n.tile { flex: 1 1 40%; }\n\n/* The extra layer: only where grid works */\n@supports (display: grid) {\n  .gallery {\n    display: grid;\n    grid-template-columns: 1fr 1fr;\n  }\n}',
-      caption: 'Every browser gets a two-across layout. Browsers that know grid get neater, even columns.',
+      caption: '`flex: 1 1 40%` is three flex settings in one line. The tile may grow (1), may shrink (1) and starts at 40% of the row. So two tiles fit next to each other. Browsers that know grid get neater, even columns.',
     },
     {
       kind: 'preview',
@@ -351,15 +419,36 @@ const compat: Lesson = {
     },
     {
       kind: 'text',
-      heading: 'Feature detection in JavaScript',
-      body: 'JavaScript is different. Using a missing feature stops your script with an error, so everything after it never runs.\n\nSo check first. Browser features live on objects such as `window` and `navigator`. The `in` operator asks whether an object has a property, and gives true or false.',
+      heading: 'JavaScript does not skip',
+      body: 'JavaScript is different. Calling a feature that is missing stops your script with an error. Everything after that line never runs.\n\nSo check first. Many browser features are properties of an object called [[navigator]]. You only need a way to ask whether an object has a property.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Asking an object with "in"',
+      intro: 'Two plain objects stand in for two browsers. Only the new one can share pages.',
+      code: 'const oldBrowser = { print: true };\nconst newBrowser = { print: true, share: true };\n\nconsole.log("share" in oldBrowser);\nconsole.log("share" in newBrowser);\n\nif ("share" in oldBrowser) {\n  console.log("Show the Share button");\n} else {\n  console.log("Show the address to copy");\n}',
+      steps: [
+        { line: 1, say: 'The old browser has one property: print.', vars: { oldBrowser: '{ print: true }' } },
+        { line: 2, say: 'The new browser has two properties.', vars: { oldBrowser: '{ print: true }', newBrowser: '{ print: true, share: true }' } },
+        { line: 4, say: 'Read it like a question: is there a property called "share" in this object? No. The name goes in quotes.', vars: { oldBrowser: '{ print: true }', newBrowser: '{ print: true, share: true }' }, out: 'false' },
+        { line: 5, say: 'The same question for the new browser. Yes.', vars: { oldBrowser: '{ print: true }', newBrowser: '{ print: true, share: true }' }, out: 'true' },
+        { line: 7, say: 'The answer is true or false, so it fits into an `if`. Here it is false.', vars: { oldBrowser: '{ print: true }', newBrowser: '{ print: true, share: true }' } },
+        { line: 10, say: 'The `else` part runs: the choice that works in every browser.', vars: { oldBrowser: '{ print: true }', newBrowser: '{ print: true, share: true }' }, out: 'Show the address to copy' },
+      ],
     },
     {
       kind: 'code',
-      heading: 'Check, then choose a path',
+      heading: 'The same check on a real page',
       language: 'js',
       code: 'const message = document.querySelector("#status");\n\nif ("share" in navigator) {\n  // The extra layer: this browser can share pages.\n  message.textContent = "Tap Share to send this page.";\n} else {\n  // The basic layer: works everywhere.\n  message.textContent = "Copy the address bar to share this page.";\n}',
       caption: 'This is [[feature detection]]. Every visitor gets a sensible message, and nobody hits an error.',
+    },
+    {
+      kind: 'code',
+      heading: 'A button that waits for its feature',
+      language: 'js',
+      code: '// The HTML: <button id="share" hidden>Share this page</button>\nconst button = document.querySelector("#share");\n\nif ("share" in navigator) {\n  button.hidden = false; // now people can see it\n}',
+      caption: 'The `hidden` attribute keeps an element off the screen. Setting `hidden` to false shows it. The button starts hidden, so nobody ever sees a button that cannot work.',
     },
     {
       kind: 'text',
@@ -370,8 +459,19 @@ const compat: Lesson = {
       kind: 'code',
       heading: 'A tiny polyfill',
       language: 'js',
-      code: '// Math.trunc cuts off the part after the decimal point.\n// Very old browsers do not have it, so add a version.\nif (!Math.trunc) {\n  Math.trunc = function (n) {\n    return n < 0 ? Math.ceil(n) : Math.floor(n);\n  };\n}\n\nconsole.log(Math.trunc(4.7));  // 4\nconsole.log(Math.trunc(-4.7)); // -4',
-      caption: 'In a modern browser the `if` is false, so nothing changes. In an old one, the polyfill adds `Math.trunc` before any code needs it.',
+      code: '// Math.trunc cuts off the part after the decimal point.\n// Very old browsers do not have it, so add a version.\nif (!Math.trunc) {\n  Math.trunc = (n) => {\n    if (n < 0) {\n      return Math.ceil(n); // -4.7 goes up to -4\n    }\n    return Math.floor(n);  // 4.7 goes down to 4\n  };\n}\n\nconsole.log(Math.trunc(4.7));  // 4\nconsole.log(Math.trunc(-4.7)); // -4',
+      caption: 'Read `!Math.trunc` as "there is no Math.trunc". A modern browser has it, so the `if` is skipped. In an old browser, the polyfill stores a function under that name, before any code needs it.',
+    },
+    {
+      kind: 'pipeline',
+      heading: 'The same file in two browsers',
+      intro: 'Step through what the polyfill does in an old browser, and then in a new one.',
+      stages: [
+        { name: 'Old browser: look', detail: 'The script asks whether `Math.trunc` is there. It is not, so the `if` part runs.', view: 'Math:  floor ✓   ceil ✓   trunc ✗' },
+        { name: 'Old browser: add', detail: 'The polyfill builds `trunc` from `floor` and `ceil`, which this browser already has.', view: 'Math:  floor ✓   ceil ✓   trunc ✓ (ours)' },
+        { name: 'New browser: look', detail: 'Here `Math.trunc` is already there. The `if` part is skipped, so the browser\'s own fast version stays.', view: 'Math:  floor ✓   ceil ✓   trunc ✓ (built in)' },
+        { name: 'The rest of the script', detail: 'From here on, the code is the same for both. It can use `Math.trunc` and never has to ask again.', view: 'old browser → 4\nnew browser → 4' },
+      ],
     },
     {
       kind: 'callout',
@@ -382,7 +482,7 @@ const compat: Lesson = {
     {
       kind: 'text',
       heading: 'Vendor prefixes',
-      body: 'In older CSS you may see lines such as `-webkit-user-select: none`. That `-webkit-` is a [[vendor prefix]]. Browsers once used prefixes for features that were still experiments.\n\nToday browsers add features without prefixes. You only need one when a support table tells you to.',
+      body: 'In older CSS you may see lines such as `-webkit-user-select: none`, which stops people from selecting text. That `-webkit-` is a [[vendor prefix]]. Browsers once used prefixes for features that were still experiments.\n\nToday browsers rarely add new ones. You only need a prefix when a support table tells you to.',
     },
     {
       kind: 'summary',
@@ -404,7 +504,7 @@ const compat: Lesson = {
   ],
   realWorld: [
     'Large sites check caniuse.com and the Baseline labels on MDN before they use a new CSS or JavaScript feature.',
-    'Government and bank websites often must work on very old browsers, so they lean hard on progressive enhancement.',
+    'Websites of governments and banks must work for everybody, also on old phones. So they build the basic layer first.',
     'Share buttons on news sites use the phone\'s own share menu where it exists, and show a "copy link" button where it does not.',
   ],
   activities: [
@@ -430,6 +530,79 @@ const compat: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      id: 'ask-the-browser',
+      title: 'Ask Before You Use',
+      brief: 'In this small model, each browser is a plain object, and its features are properties. Write the two checks and one polyfill.',
+      difficulty: 2,
+      xp: 60,
+      hints: [
+        'Job 1 is one line: `return "share" in browser;`. Share goes in quotes, because it is the name of a property.',
+        'Job 2: use the same check in an `if`. Give back "Tap Share" inside it, and "Copy the address" after it.',
+        'Job 3: the condition is `if (!browser.double)`. Inside it, store a function: `browser.double = (n) => n * 2;`.',
+      ],
+      starterCode: `const oldBrowser = { print: true };
+const newBrowser = { print: true, share: true };
+
+// 1. Give back true when the browser has a property called "share",
+//    and false when it has none. Use: in
+function canShare(browser) {
+
+}
+
+// 2. Give back "Tap Share" when the browser can share.
+//    Otherwise give back "Copy the address".
+function shareText(browser) {
+
+}
+
+// 3. A polyfill. When the browser has no double, add it:
+//    a function that takes n and gives back n * 2.
+//    When the browser has its own double, leave it alone.
+function addDouble(browser) {
+
+}
+
+console.log(canShare(newBrowser));
+console.log(shareText(oldBrowser));
+addDouble(oldBrowser);
+console.log("double" in oldBrowser);
+`,
+      tests: [
+        givesBack('t1', 'canShare({ print: true, share: true })', true, 'canShare says true for a browser that can share'),
+        givesBack('t2', 'canShare({ print: true })', false, 'canShare says false for a browser that cannot share'),
+        givesBack('t3', 'shareText({ share: true })', 'Tap Share', 'A browser that can share gets "Tap Share"'),
+        givesBack('t4', 'shareText({ print: true })', 'Copy the address', 'Every other browser gets "Copy the address"'),
+        { id: 't5', description: 'After addDouble, an old browser can double 4', assert: '(() => { const b = { print: true }; addDouble(b); if (typeof b.double !== "function") throw new Error("The old browser still has no function called double."); const got = b.double(4); if (got !== 8) throw new Error("double(4) gave back " + got + "."); return true; })()' },
+        { id: 't6', description: 'A browser with its own double keeps it', assert: '(() => { const own = (n) => n + n; const b = { double: own }; addDouble(b); if (b.double !== own) throw new Error("The browser had its own double, and it was replaced."); return true; })()' },
+      ],
+      solution: `const oldBrowser = { print: true };
+const newBrowser = { print: true, share: true };
+
+function canShare(browser) {
+  return "share" in browser;
+}
+
+function shareText(browser) {
+  if (canShare(browser)) {
+    return "Tap Share";
+  }
+  return "Copy the address";
+}
+
+function addDouble(browser) {
+  if (!browser.double) {
+    browser.double = (n) => n * 2;
+  }
+}
+
+console.log(canShare(newBrowser));
+console.log(shareText(oldBrowser));
+addDouble(oldBrowser);
+console.log("double" in oldBrowser);`,
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'page',
       id: 'safe-gallery',
       title: 'Build a Gallery That Works Everywhere',
@@ -452,13 +625,13 @@ const compat: Lesson = {
         js: 'const button = document.querySelector("#share");\nconst message = document.querySelector("#status");\n\nif ("share" in navigator) {\n  // The extra layer: this browser can share pages.\n  button.hidden = false;\n  message.textContent = "Tap the button to share this page.";\n} else {\n  // The basic layer: works everywhere.\n  message.textContent = "Copy the address bar to share this page.";\n}\n',
       },
       tests: [
-        { id: 'fallback', description: 'Before any @supports, .gallery has a flex layout as the fallback', assert: '/\\.gallery\\s*\\{[^}]*display:\\s*flex/.test($t.css.replace(/\\/\\*[\\s\\S]*?\\*\\//g, "").split("@supports")[0])' },
-        { id: 'supports', description: 'The grid rules sit inside @supports (display: grid)', assert: '/@supports\\s*\\(\\s*display:\\s*grid\\s*\\)\\s*\\{[\\s\\S]*display:\\s*grid/.test($t.css.replace(/\\/\\*[\\s\\S]*?\\*\\//g, ""))' },
+        check('fallback', 'Before any @supports, .gallery has a flex layout as the fallback', `const before = $t.css.replace(/\\/\\*[\\s\\S]*?\\*\\//g, "").split("@supports")[0]; ${fail('!/\\.gallery\\s*\\{[^}]*display:\\s*flex/.test(before)', '"The first .gallery rule has no display: flex yet."')}`),
+        check('supports', 'The grid rules sit inside @supports (display: grid)', `const css = $t.css.replace(/\\/\\*[\\s\\S]*?\\*\\//g, ""); ${fail('!/@supports/.test(css)', '"There is no @supports in the CSS yet."')} ${fail('!/@supports\\s*\\(\\s*display:\\s*grid\\s*\\)\\s*\\{[\\s\\S]*display:\\s*grid/.test(css)', '"It should start with @supports (display: grid) and have display: grid inside."')}`),
         { id: 'grid', description: 'A browser that knows grid still draws the gallery as a grid', render: { check: 'style', selector: '.gallery', property: 'display', equals: 'grid' } },
         { id: 'two', description: 'The tiles sit in two columns', render: { check: 'columns', selector: '.tile', equals: 2 } },
-        { id: 'detect', description: 'The script checks that "share" is in navigator before showing the button', assert: '/["\']share["\']\\s+in\\s+navigator/.test($t.js)' },
-        { id: 'hidden', description: 'Here, where sharing is missing, the button stays hidden', assert: '$t.q("#share").hidden === true' },
-        { id: 'message', description: 'The message says "Copy the address bar to share this page."', assert: '$t.text("#status") === "Copy the address bar to share this page."' },
+        check('detect', 'The script checks that "share" is in navigator before showing the button', fail('!/["\']share["\']\\s+in\\s+navigator/.test($t.js.replace(/\\/\\/.*$/gm, ""))', '"The script does not ask \\"share\\" in navigator yet."')),
+        check('hidden', 'Here, where sharing is missing, the button stays hidden', fail('$t.q("#share").hidden !== true', '"The button is shown, but it cannot work here."')),
+        check('message', 'The message says "Copy the address bar to share this page."', `const got = $t.text("#status"); ${fail('got !== "Copy the address bar to share this page."', '"The message says: " + (got || "nothing")')}`),
         { id: 'not-drawn', description: 'The browser does not draw the hidden button', render: { check: 'visible', selector: '#share', visible: false } },
       ],
       solutionAfterAttempts: 3,
@@ -553,7 +726,7 @@ const compat: Lesson = {
 /* ================================================================== */
 
 const frontendPerformance: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Name the three Core Web Vitals and what each one measures.' },
     { id: 'o2', text: 'Stop scripts from holding up the page, with the defer attribute.' },
@@ -562,9 +735,9 @@ const frontendPerformance: Lesson = {
   ],
   newTerms: [
     { term: 'Core Web Vitals', plain: 'Three scores that measure how a page feels to use: how fast it shows, how still it stays and how quickly it reacts.', concept: 'web-vitals' },
-    { term: 'LCP', plain: 'Largest Contentful Paint: how long until the biggest thing near the top, often a picture or heading, appears. Aim for under 2.5 seconds.', concept: 'web-vitals' },
-    { term: 'CLS', plain: 'Cumulative Layout Shift: how much things jump around while the page loads. Aim for under 0.1.', concept: 'web-vitals' },
-    { term: 'INP', plain: 'Interaction to Next Paint: how long the page takes to show a change after a tap, click or key press. Aim for under 200 milliseconds.', concept: 'web-vitals' },
+    { term: 'LCP', plain: 'Largest Contentful Paint: how long until the biggest thing near the top, often a picture or heading, appears. Aim for 2.5 seconds or less.', concept: 'web-vitals' },
+    { term: 'CLS', plain: 'Cumulative Layout Shift: how much things jump around without the reader asking for it. Aim for 0.1 or less.', concept: 'web-vitals' },
+    { term: 'INP', plain: 'Interaction to Next Paint: how long the page takes to show a change after a tap, click or key press. Aim for 200 milliseconds or less.', concept: 'web-vitals' },
     { term: 'render-blocking', plain: 'Something the browser must finish before it can draw the page, such as a plain script tag in the head.', concept: 'web-vitals' },
     { term: 'defer', plain: 'An attribute for script tags: download the script while the page is read, and run it once the HTML is finished.' },
     { term: 'lazy loading', plain: 'Waiting to download a picture until the reader scrolls near it. In HTML: `loading="lazy"`.', concept: 'web-vitals' },
@@ -578,7 +751,7 @@ const frontendPerformance: Lesson = {
       intro: 'A good host does not make guests stare at an empty table. They bring food quickly, keep everyone in one seat and answer the moment someone asks.',
       pairs: [
         { icon: '🍞', everyday: 'Bread on the table as guests sit down', idea: '[[LCP]]: the main content shows up fast' },
-        { icon: '🪧', everyday: 'Name cards that save each seat', idea: '[[CLS]]: space is saved, so nothing gets pushed around' },
+        { icon: '📇', everyday: 'Name cards that save each seat', idea: '[[CLS]]: space is saved, so nothing gets pushed around' },
         { icon: '🛎️', everyday: 'A waiter who comes the moment you wave', idea: '[[INP]]: the page reacts quickly to a tap' },
         { icon: '🍰', everyday: 'Dessert made only when someone orders it', idea: '[[lazy loading|Lazy loading]]: lower pictures load when needed' },
         { icon: '📝', everyday: 'Taking the whole table\'s order in one trip', idea: 'Building elements off the page and adding them in one go' },
@@ -588,7 +761,21 @@ const frontendPerformance: Lesson = {
     {
       kind: 'text',
       heading: 'What "fast" means',
-      body: 'A page can feel slow in three different ways, and Google measures all three as the [[Core Web Vitals]]:\n\n- [[LCP]]: how long until the main content appears.\n- [[CLS]]: how much things jump around as the page loads.\n- [[INP]]: how long the page takes to react to a tap or click.\n\nSearch results favour pages that score well, so teams watch these numbers closely.',
+      body: 'A page can feel slow in three different ways, and Google measures all three as the [[Core Web Vitals]]:\n\n- [[LCP]]: how long until the main content appears.\n- [[CLS]]: how much things jump around as the page loads.\n- [[INP]]: how long the page takes to react to a tap or click.\n\nGoogle also uses these scores, a little, when it sorts its search results.',
+    },
+    {
+      kind: 'steps',
+      heading: 'Three scores, and what is good enough',
+      steps: [
+        { title: 'LCP: 2.5 seconds or less', detail: 'The clock starts when the reader opens the page. It stops when the biggest picture or piece of text is on the screen.' },
+        { title: 'CLS: 0.1 or less', detail: 'This is not a time. It is a score for how far things moved, and how much of the screen moved. 0 means that nothing jumped.' },
+        { title: 'INP: 200 milliseconds or less', detail: 'That is a fifth of a second. The clock runs from a tap until the screen shows a change.' },
+      ],
+    },
+    {
+      kind: 'text',
+      heading: 'The plan for this lesson',
+      body: 'Each score has its own usual cause, so each needs its own repair:\n\n- Slow to appear? Look at the scripts, and at the picture at the top.\n- Things jump? Look for pictures without a size.\n- Slow to react? Look for scripts that do too much at once.',
     },
     {
       kind: 'text',
@@ -640,12 +827,34 @@ const frontendPerformance: Lesson = {
       heading: 'Sized, and lazy where it helps',
       language: 'html',
       code: '<!-- The main picture: sized, and loaded straight away -->\n<img src="trail.jpg" alt="The trail at sunrise" width="800" height="450">\n\n<!-- Further down: sized, and loaded only when needed -->\n<img src="lake.jpg" alt="A still lake below the trail" width="800" height="450" loading="lazy">',
-      caption: 'The numbers are the picture\'s real size in pixels. The browser uses them for the shape, even if CSS makes the picture smaller.',
+      caption: 'The numbers are the picture\'s real size in pixels, written without px. The browser uses them for the shape, even if CSS makes the picture smaller.',
+    },
+    {
+      kind: 'text',
+      heading: 'Keep the page quick to react',
+      body: 'A page has one worker for your script, for taps and for drawing. While your script is busy, a tap has to wait. That waiting is what [[INP]] measures.\n\n- Do less at once. Show the first 50 results, not all 5,000.\n- Do not repeat work in a loop that you can do once before it.\n- Change the live page in one go, as the next part shows.',
     },
     {
       kind: 'text',
       heading: 'Changing the page in one go',
-      body: 'Each change to the live page can make the browser work out the layout again. Adding 100 list items one by one can mean 100 small changes.\n\nInstead, build the items in a [[DocumentFragment]]. It is not on the page, so filling it costs little. Then add the fragment to the page once. Its items move in, and the fragment is left empty.',
+      body: 'Adding 100 list items one by one means 100 changes to the live page. Often the browser waits and works out the layout once, when your script is done. But if the script asks for a size in between, the layout runs again each time.\n\nYou avoid that trap when you build everything first. A [[DocumentFragment]] is a holder that is not on the page, so filling it costs little. Then you add the fragment once. Its items move onto the page, and the fragment is left empty.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Counting the changes',
+      intro: 'A model with plain lists. `page` stands for the live page, and `basket` for the fragment. Every call of `addToPage` is one change.',
+      code: 'const page = [];\nlet changes = 0;\nfunction addToPage(items) {\n  changes++;\n  page.push(items);\n}\n\nfor (const name of ["Lake", "Hill"]) {\n  addToPage(name);\n}\nconsole.log("One by one: " + changes);\n\nchanges = 0;\nconst basket = [];\nfor (const name of ["Mill", "Bridge"]) {\n  basket.push(name);\n}\naddToPage(basket);\nconsole.log("In one go: " + changes);',
+      steps: [
+        { line: 2, say: 'The page is empty, and nothing has changed yet.', vars: { page: '[ ]', changes: '0' } },
+        { line: 9, say: 'The first way: put "Lake" straight onto the page. That is one change.', vars: { page: '[ "Lake" ]', changes: '1' } },
+        { line: 9, say: 'The next round puts "Hill" on the page. Another change.', vars: { page: '[ "Lake", "Hill" ]', changes: '2' } },
+        { line: 11, say: 'Two items, two changes. With 100 items, it would be 100.', vars: { changes: '2' }, out: 'One by one: 2' },
+        { line: 14, say: 'Now the second way. Start counting again, with an empty basket that is not on the page.', vars: { changes: '0', basket: '[ ]' } },
+        { line: 16, say: '"Mill" goes into the basket. The page has not changed.', vars: { changes: '0', basket: '[ "Mill" ]' } },
+        { line: 16, say: '"Bridge" goes into the basket too. Still no change.', vars: { changes: '0', basket: '[ "Mill", "Bridge" ]' } },
+        { line: 18, say: 'Put the whole basket on the page. That is the only change.', vars: { changes: '1', basket: '[ "Mill", "Bridge" ]' } },
+        { line: 19, say: 'However many items there are, it stays at one change.', vars: { changes: '1' }, out: 'In one go: 1' },
+      ],
     },
     {
       kind: 'code',
@@ -655,10 +864,14 @@ const frontendPerformance: Lesson = {
       caption: 'The loop fills the fragment, which nobody can see. The last line moves every item onto the page at once.',
     },
     {
-      kind: 'callout',
-      tone: 'tip',
-      title: 'Measure before you fix',
-      body: 'Open DevTools and run Lighthouse, or record in the Performance panel. They show your Core Web Vitals and what slowed the page. Fix the biggest problem first, then measure again.',
+      kind: 'steps',
+      heading: 'Measure before you fix',
+      steps: [
+        { title: 'Open DevTools', detail: 'Open your page in Chrome or Edge and press F12.' },
+        { title: 'Run Lighthouse', detail: 'Choose the Lighthouse tab and press "Analyze page load". It loads the page, gives it a score and lists what slowed it down. You see LCP and CLS there.' },
+        { title: 'Tap around in the Performance panel', detail: 'Lighthouse does not tap anything, so it cannot tell you the INP. The Performance panel shows it while you use the page yourself.' },
+        { title: 'Fix one thing, then measure again', detail: 'Start with the biggest problem. A second measurement shows whether it helped.' },
+      ],
     },
     {
       kind: 'summary',
@@ -676,14 +889,89 @@ const frontendPerformance: Lesson = {
     { mistake: 'Putting a plain `<script src>` in the head.', why: 'The browser stops reading the page until the script has downloaded and run, so the page appears late.', fix: 'Add `defer` to the script tag.' },
     { mistake: 'Leaving out width and height on pictures.', why: 'The browser cannot save space for them, so text jumps when they arrive. That raises CLS.', fix: 'Add `width` and `height` with the picture\'s real size. CSS can still make it smaller.' },
     { mistake: 'Adding `loading="lazy"` to the main picture at the top.', why: 'The browser waits before loading it, so the most important content appears later. LCP gets worse.', fix: 'Load the top picture straight away. Use lazy loading only for pictures further down.' },
-    { mistake: 'Adding many elements to the live page one at a time.', why: 'Each addition can make the browser redo the layout, which adds up when there are hundreds.', fix: 'Build them in a DocumentFragment, then add the fragment to the page once.' },
+    { mistake: 'Adding many elements to the live page one at a time.', why: 'If the script also asks for sizes in between, the browser redoes the layout after every addition. With hundreds of elements, that adds up.', fix: 'Build them in a DocumentFragment, then add the fragment to the page once.' },
   ],
   realWorld: [
-    'Google uses Core Web Vitals as one of the signals for ranking search results.',
-    'Online shops have found that pages that show a second sooner sell noticeably more.',
+    'News sites save the space for an advert before it arrives, so the article does not jump while you read.',
+    'Online shops have found that people buy more when pages appear sooner.',
     'Lighthouse is built into DevTools in Chrome and Edge, and teams run it before every release.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'read-the-scores',
+      title: 'Read the Three Scores',
+      brief: 'A report holds the three scores of a page. Write small functions that say what is good enough and what needs work.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return lcp <= 2.5;`. The sign `<=` means "less than or equal to".',
+        'Jobs 2 and 3 look the same, with 0.1 and with 200.',
+        'Job 4: start with `const list = [];`. Then, for example, `if (!goodLcp(report.lcp)) { list.push("LCP"); }`. Give back the list at the end.',
+      ],
+      starterCode: `// 1. LCP is good at 2.5 seconds or less. Give back true or false.
+function goodLcp(lcp) {
+
+}
+
+// 2. CLS is good at 0.1 or less.
+function goodCls(cls) {
+
+}
+
+// 3. INP is good at 200 milliseconds or less.
+function goodInp(inp) {
+
+}
+
+// 4. Give back a list with the names of the scores that are NOT good,
+//    in this order: "LCP", "CLS", "INP". All good? Give back an empty list.
+function needsWork(report) {
+
+}
+
+console.log(needsWork({ lcp: 4.2, cls: 0.02, inp: 350 })); // should be LCP and INP
+`,
+      tests: [
+        givesBack('t1', 'goodLcp(1.8)', true),
+        givesBack('t2', 'goodLcp(4.2)', false),
+        givesBack('t3', 'goodCls(0.1)', true, 'goodCls(0.1) gives back true: exactly 0.1 is still good'),
+        givesBack('t4', 'goodCls(0.3)', false),
+        givesBack('t5', 'goodInp(90)', true),
+        givesBack('t6', 'goodInp(350)', false),
+        givesBack('t7', 'needsWork({ lcp: 4.2, cls: 0.02, inp: 350 })', ['LCP', 'INP'], 'A page with a slow LCP and a slow INP needs work on both'),
+        givesBack('t8', 'needsWork({ lcp: 1.5, cls: 0.4, inp: 80 })', ['CLS'], 'A page that only jumps needs work on CLS'),
+        givesBack('t9', 'needsWork({ lcp: 1.5, cls: 0, inp: 80 })', [], 'A good page gives back an empty list'),
+      ],
+      solution: `function goodLcp(lcp) {
+  return lcp <= 2.5;
+}
+
+function goodCls(cls) {
+  return cls <= 0.1;
+}
+
+function goodInp(inp) {
+  return inp <= 200;
+}
+
+function needsWork(report) {
+  const list = [];
+  if (!goodLcp(report.lcp)) {
+    list.push("LCP");
+  }
+  if (!goodCls(report.cls)) {
+    list.push("CLS");
+  }
+  if (!goodInp(report.inp)) {
+    list.push("INP");
+  }
+  return list;
+}
+
+console.log(needsWork({ lcp: 4.2, cls: 0.02, inp: 350 }));`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'page',
       id: 'speed-up-page',
@@ -707,12 +995,12 @@ const frontendPerformance: Lesson = {
         js: 'const names = ["Pine ridge", "Lake path", "Old bridge", "Summit", "Waterfall", "Meadow"];\nconst list = document.querySelector("#photos");\n\nconst fragment = document.createDocumentFragment();\nfor (const name of names) {\n  const li = document.createElement("li");\n  li.textContent = name;\n  fragment.append(li); // not on the page yet\n}\nlist.append(fragment); // one change to the live page\n',
       },
       tests: [
-        { id: 'defer', description: 'The script tag has the defer attribute', assert: '$t.count("script[src]") === 1 && $t.q("script[src]").hasAttribute("defer")' },
-        { id: 'sizes', description: 'Every picture has a width and a height in pixels', assert: '$t.count("img") === 3 && $t.all("img").every((img) => /^\\d+$/.test(img.getAttribute("width") || "") && /^\\d+$/.test(img.getAttribute("height") || ""))' },
-        { id: 'lazy', description: 'The two lower pictures have loading="lazy"', assert: '$t.all("img").slice(1).every((img) => img.getAttribute("loading") === "lazy")' },
-        { id: 'top', description: 'The main picture at the top is not lazy, so it loads straight away', assert: '$t.count("img") >= 1 && $t.all("img")[0].getAttribute("loading") !== "lazy"' },
-        { id: 'list', description: 'The list shows all six names, in order', assert: '$t.all("#photos > li").map((li) => li.textContent).join(",") === "Pine ridge,Lake path,Old bridge,Summit,Waterfall,Meadow"' },
-        { id: 'fragment', description: 'The script builds the items in a DocumentFragment', assert: '/createDocumentFragment\\s*\\(/.test($t.js.replace(/\\/\\/.*$/gm, ""))' },
+        check('defer', 'The script tag has the defer attribute', `${fail('$t.count("script[src]") !== 1', '"The page needs exactly one script tag with a src."')} ${fail('!$t.q("script[src]").hasAttribute("defer")', '"The script tag has no defer yet."')}`),
+        check('sizes', 'Every picture has a width and a height in pixels', `${fail('$t.count("img") !== 3', '"There should be three pictures. Found: " + $t.count("img")')} for (const img of $t.all("img")) for (const name of ["width", "height"]) { const v = img.getAttribute(name); ${fail('v === null', 'img.getAttribute("src") + " has no " + name + " yet."')} ${fail('!/^\\d+$/.test(v)', 'img.getAttribute("src") + " has the " + name + " " + v + ". Write only the number."')} }`),
+        check('lazy', 'The two lower pictures have loading="lazy"', `for (const img of $t.all("img").slice(1)) ${fail('img.getAttribute("loading") !== "lazy"', 'img.getAttribute("src") + " does not have loading=\\"lazy\\" yet."')}`),
+        check('top', 'The main picture at the top is not lazy, so it loads straight away', `${fail('$t.count("img") < 1', '"There is no picture on the page."')} ${fail('$t.all("img")[0].getAttribute("loading") === "lazy"', '"The picture at the top is lazy, so it would start too late."')}`),
+        check('list', 'The list shows all six names, in order', `const got = $t.all("#photos > li").map((li) => li.textContent).join(", "); ${fail('got !== "Pine ridge, Lake path, Old bridge, Summit, Waterfall, Meadow"', '"The list shows: " + (got || "nothing")')}`),
+        check('fragment', 'The script builds the items in a DocumentFragment', fail('!/createDocumentFragment\\s*\\(/.test($t.js.replace(/\\/\\/.*$/gm, ""))', '"The script does not call document.createDocumentFragment() yet."')),
       ],
       solutionAfterAttempts: 3,
     },

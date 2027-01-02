@@ -1,4 +1,5 @@
-import type { Lesson, TopicId } from '../types';
+import type { CodeTest, Lesson, TopicId } from '../types';
+import { beCheck } from './be-kit';
 
 /**
  * Lessons for: qa.unit-testing, qa.test-doubles, qa.integration-testing, qa.e2e-testing, qa.regression, qa.negative-testing.
@@ -7,9 +8,9 @@ import type { Lesson, TopicId } from '../types';
  * lesson only uses ideas from its own topic and its prerequisites; `npm test`
  * checks this, and runs every trace and code lab.
  *
- * Most labs here are about *writing tests*. The starter code carries a tiny
- * test runner (RUNNER below) that imitates Vitest and Jest. The hidden checks
- * run the learner's tests against the correct code and against broken
+ * Most labs here are about *writing tests*. Below the learner's part, the starter
+ * code carries a tiny test runner (RUNNER below) that imitates Vitest and Jest. The
+ * hidden checks run the learner's tests against the correct code and against broken
  * versions of it: good tests pass on the first and fail on every broken one.
  */
 
@@ -18,7 +19,7 @@ const js = (...lines: string[]) => lines.join('\n');
 
 /** The tiny test runner shared by the labs. Plain JavaScript; imitates Vitest/Jest. */
 const RUNNER = js(
-  '// ---- A tiny test runner (do not change it) ----',
+  '// ---- A tiny test runner. You do not have to read it or change it. ----',
   '// It imitates Vitest and Jest: test(name, fn) and expect(value).',
   '// Note: an empty test passes, as in real runners. Only the checks inside make it useful.',
   'let results = [];',
@@ -29,7 +30,7 @@ const RUNNER = js(
   '    results.push({ name: name, passed: true });',
   '    console.log("PASS", name);',
   '  } catch (error) {',
-  '    results.push({ name: name, passed: false });',
+  '    results.push({ name: name, passed: false, message: error.message });',
   '    console.log("FAIL", name, "-", error.message);',
   '  }',
   '}',
@@ -46,19 +47,33 @@ const RUNNER = js(
   '  return true;',
   '}',
   '',
+  '// Writes a value the way you type it in code.',
+  'function showValue(value) {',
+  '  if (typeof value === "function") return "a function";',
+  '  if (typeof value === "string") return "\\"" + value + "\\"";',
+  '  if (typeof value !== "object" || value === null) return String(value);',
+  '  if (Array.isArray(value)) return "[" + value.map(showValue).join(", ") + "]";',
+  '  return "{ " + Object.keys(value).map((key) => key + ": " + showValue(value[key])).join(", ") + " }";',
+  '}',
+  '',
   'function expect(actual) {',
   '  return {',
   '    toBe: (expected) => {',
   '      if (actual !== expected) {',
-  '        throw new Error("expected " + expected + ", received " + actual);',
+  '        const hint = typeof expected === "object" && sameContents(actual, expected)',
+  '          ? " (the same contents, but not the same object: use toEqual)" : "";',
+  '        throw new Error("expected " + showValue(expected) + ", received " + showValue(actual) + hint);',
   '      }',
   '    },',
   '    toEqual: (expected) => {',
   '      if (!sameContents(actual, expected)) {',
-  '        throw new Error("expected the same contents as " + expected + ", received " + actual);',
+  '        throw new Error("expected " + showValue(expected) + ", received " + showValue(actual));',
   '      }',
   '    },',
   '    toThrow: (text) => {',
+  '      if (typeof actual !== "function") {',
+  '        throw new Error("toThrow needs a function: expect(() => ...).toThrow()");',
+  '      }',
   '      try {',
   '        actual();',
   '      } catch (error) {',
@@ -79,6 +94,24 @@ const RUNNER = js(
   '// ---- end of the test runner ----',
   '',
 );
+
+/* Checks for labs in which the learner writes tests. Each says in plain words what it found.
+   `suite` is the name of the learner's function with the tests; `right` and `broken` are code. */
+
+/** Runs a suite against one version of the code, without printing anything. */
+const QUIET = 'const quiet = (suite, version) => { const log = console.log; console.log = () => {}; try { return runTests(suite, version); } finally { console.log = log; } };';
+
+/** There are at least `min` tests, and each passes against the right code. */
+const passesRight = (id: string, description: string, suite: string, right: string, min: number): CodeTest =>
+  beCheck(id, description, `${QUIET} const r = quiet(${suite}, ${right}); must(r.length >= ${min}, "The number of tests found is " + r.length + ". There should be at least ${min}."); const sad = r.filter((x) => !x.passed)[0]; if (sad) must(false, 'The code is right, but the test "' + sad.name + '" fails: ' + sad.message);`);
+
+/** At least one test that passes against the right code fails against the broken one. */
+const catches = (id: string, description: string, suite: string, right: string, broken: string): CodeTest =>
+  beCheck(id, description, `${QUIET} const ok = quiet(${suite}, ${right}); const r = quiet(${suite}, ${broken}); if (r.some((x, i) => !x.passed && ok[i] && ok[i].passed)) return true; const sad = ok.filter((x) => !x.passed)[0]; must(!sad, "Repair your test first. It fails on the right code too: " + (sad ? sad.message : "")); must(false, "Every test passed on this broken version, so nobody would notice the mistake.");`);
+
+/** The code `call` stops with an error whose message contains `words`; `after` is more code. */
+const refused = (id: string, description: string, setup: string, call: string, words: string, after = ''): CodeTest =>
+  beCheck(id, description, `${setup} let message = null; try { ${call}; } catch (e) { message = e.message; } must(message !== null, "It was not refused: no error was thrown."); must(message.includes(${JSON.stringify(words)}), 'The error message is "' + message + '".'); ${after}`);
 
 /* ================================================================== */
 /* qa.unit-testing                                                      */
@@ -101,8 +134,31 @@ const AVERAGE = js(
   '',
 );
 
+const FIRST_CHECKS = js(
+  '// The code to test. All three functions are right (do not change them).',
+  'function double(n) {',
+  '  return n * 2;',
+  '}',
+  'function firstTwo(list) {',
+  '  return [list[0], list[1]];',
+  '}',
+  'function divide(a, b) {',
+  '  if (b === 0) throw new Error("Cannot divide by zero");',
+  '  return a / b;',
+  '}',
+  '',
+);
+
+const FIRST_CHECKS_RUN = js(
+  '// Runs your tests against the code above:',
+  'runTests(doubleTests, double);',
+  'runTests(firstTwoTests, firstTwo);',
+  'runTests(divideTests, divide);',
+  '',
+);
+
 const unitTesting: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Write a unit test in three parts (Arrange, Act, Assert) with `test` and `expect`.' },
     { id: 'o2', text: 'Choose between `toBe`, `toEqual` and `toThrow` for a given check.' },
@@ -150,6 +206,15 @@ const unitTesting: Lesson = {
         '});',
       ),
       caption: '`test` takes a name and a function. `expect(value)` wraps the result, and the [[matcher]] `.toBe(120)` checks it. If the check fails, this test fails, and the runner says so.',
+    },
+    {
+      kind: 'steps',
+      heading: 'Reading the check, from the inside out',
+      steps: [
+        { title: 'priceWithVat(100)', detail: 'Runs first. It calls your function, just like any other code would. It gives back 120.' },
+        { title: 'expect(120)', detail: '`expect` takes that result, and gives back an object with checking functions in it.' },
+        { title: '.toBe(120)', detail: 'One of those functions. It compares the result with the value you wrote. The same? Then nothing happens, and the test passes. Different? Then it throws an error, and the test fails.' },
+      ],
     },
     {
       kind: 'text',
@@ -271,6 +336,29 @@ const unitTesting: Lesson = {
       body: 'A test can pass for the wrong reason. It may check the wrong value, or never really run the check. So when you write a test, make it fail once on purpose. Change the expected value for a moment, and see the runner go red. Then put it back.',
     },
     {
+      kind: 'code',
+      heading: 'Are these tests any good? Try them on broken code',
+      language: 'js',
+      code: js(
+        '// All tests for one function, kept together in a function.',
+        '// Its parameter is the version of the code to test.',
+        'function doubleTests(double) {',
+        '  test("doubles 2", () => {',
+        '    expect(double(2)).toBe(4);',
+        '  });',
+        '}',
+        '',
+        'runTests(doubleTests, (n) => n * 2);  // right code: PASS',
+        'runTests(doubleTests, (n) => n + 2);  // broken code: PASS too!',
+      ),
+      caption: 'The second version adds 2 instead of doubling. The test misses it, because 2 + 2 happens to be 4 as well. A test with 5 would catch it: 10 is not 7.',
+    },
+    {
+      kind: 'text',
+      heading: 'How the exercises here check your tests',
+      body: 'The exercises work the same way. You write the tests, inside a function such as `averageTests`. A small test runner is already there, below your part.\n\nThen the checker runs your tests several times. With the right code, they must all pass. With each broken version, at least one must fail.\n\nA test with nothing inside always passes, in real test runners too. So it catches nothing.',
+    },
+    {
       kind: 'summary',
       points: [
         'A unit test calls one small piece of code with known inputs and checks the result automatically.',
@@ -294,6 +382,68 @@ const unitTesting: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'first-checks',
+      title: 'Warm-Up: Three Checks',
+      brief: 'Three small functions, and one line to write for each. Pick the right matcher every time.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: the result is a number, so use `toBe`: `expect(double(5)).toBe(10);`.',
+        'Job 2: the result is an array, so use `toEqual`: `expect(firstTwo(["a", "b", "c"])).toEqual(["a", "b"]);`.',
+        'Job 3: put the call inside an arrow function: `expect(() => divide(1, 0)).toThrow();`.',
+      ],
+      starterCode: FIRST_CHECKS + js(
+        'function doubleTests(double) {',
+        '  test("doubles 5", () => {',
+        '    // 1. Check that double(5) is 10.',
+        '',
+        '  });',
+        '}',
+        '',
+        'function firstTwoTests(firstTwo) {',
+        '  test("gives back the first two items", () => {',
+        '    // 2. Check that firstTwo(["a", "b", "c"]) gives back ["a", "b"].',
+        '',
+        '  });',
+        '}',
+        '',
+        'function divideTests(divide) {',
+        '  test("refuses to divide by zero", () => {',
+        '    // 3. Check that divide(1, 0) throws an error.',
+        '',
+        '  });',
+        '}',
+        '',
+      ) + RUNNER + FIRST_CHECKS_RUN,
+      solution: FIRST_CHECKS + js(
+        'function doubleTests(double) {',
+        '  test("doubles 5", () => {',
+        '    expect(double(5)).toBe(10);',
+        '  });',
+        '}',
+        '',
+        'function firstTwoTests(firstTwo) {',
+        '  test("gives back the first two items", () => {',
+        '    expect(firstTwo(["a", "b", "c"])).toEqual(["a", "b"]);',
+        '  });',
+        '}',
+        '',
+        'function divideTests(divide) {',
+        '  test("refuses to divide by zero", () => {',
+        '    expect(() => divide(1, 0)).toThrow();',
+        '  });',
+        '}',
+        '',
+      ) + RUNNER + FIRST_CHECKS_RUN,
+      tests: [
+        catches('t1', 'Your first check notices a double that adds 2 instead', 'doubleTests', 'double', '(n) => n + 2'),
+        catches('t2', 'Your second check notices a firstTwo that gives back three items', 'firstTwoTests', 'firstTwo', '(list) => list.slice(0, 3)'),
+        catches('t3', 'Your third check notices a divide that throws no error', 'divideTests', 'divide', '(a, b) => a / b'),
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'average-tests',
       title: 'Tests That Catch Bugs',
       brief: 'Write three tests for `average`. The checker runs your tests against the real `average` and against three broken versions. Your tests must pass on the real one and catch every broken one.',
@@ -304,7 +454,7 @@ const unitTesting: Lesson = {
         'One broken version always divides by 3. Which of your tests would notice? A list of one number would.',
         'For the error, wrap the call in an arrow function: `expect(() => average([])).toThrow();`. Without the arrow, the error escapes before `expect` can catch it.',
       ],
-      starterCode: RUNNER + AVERAGE + js(
+      starterCode: AVERAGE + js(
         '// Your tests. Inside here, `average` is the version being checked.',
         '// The checker also hands in broken versions, and your tests must catch them.',
         'function averageTests(average) {',
@@ -324,10 +474,12 @@ const unitTesting: Lesson = {
         '  });',
         '}',
         '',
+      ) + RUNNER + js(
+        '// Runs your tests against the code above:',
         'runTests(averageTests, average);',
         '',
       ),
-      solution: RUNNER + AVERAGE + js(
+      solution: AVERAGE + js(
         'function averageTests(average) {',
         '  test("averages three numbers", () => {',
         '    const result = average([2, 4, 6]);',
@@ -343,14 +495,16 @@ const unitTesting: Lesson = {
         '  });',
         '}',
         '',
+      ) + RUNNER + js(
+        '// Runs your tests against the code above:',
         'runTests(averageTests, average);',
         '',
       ),
       tests: [
-        { id: 't1', description: 'There are at least three tests, and they all pass against the real average', assert: '(() => { const r = runTests(averageTests, average); return r.length >= 3 && r.every((x) => x.passed); })()' },
-        { id: 't2', description: 'Your tests catch a version that forgets the first number', assert: '(() => { const bad = (numbers) => { if (numbers.length === 0) throw new Error("Cannot average an empty list"); let total = 0; for (let i = 1; i < numbers.length; i++) total = total + numbers[i]; return total / numbers.length; }; return runTests(averageTests, bad).some((x) => !x.passed); })()' },
-        { id: 't3', description: 'Your tests catch a version that always divides by 3', assert: '(() => { const bad = (numbers) => { if (numbers.length === 0) throw new Error("Cannot average an empty list"); let total = 0; for (const n of numbers) total = total + n; return total / 3; }; return runTests(averageTests, bad).some((x) => !x.passed); })()' },
-        { id: 't4', description: 'Your tests catch a version that gives back NaN for an empty list instead of throwing', assert: '(() => { const bad = (numbers) => { let total = 0; for (const n of numbers) total = total + n; return total / numbers.length; }; return runTests(averageTests, bad).some((x) => !x.passed); })()' },
+        passesRight('t1', 'There are at least three tests, and they all pass against the real average', 'averageTests', 'average', 3),
+        catches('t2', 'Your tests catch a version that forgets the first number', 'averageTests', 'average', '(numbers) => { if (numbers.length === 0) throw new Error("Cannot average an empty list"); let total = 0; for (let i = 1; i < numbers.length; i++) total = total + numbers[i]; return total / numbers.length; }'),
+        catches('t3', 'Your tests catch a version that always divides by 3', 'averageTests', 'average', '(numbers) => { if (numbers.length === 0) throw new Error("Cannot average an empty list"); let total = 0; for (const n of numbers) total = total + n; return total / 3; }'),
+        catches('t4', 'Your tests catch a version that gives back NaN for an empty list instead of throwing', 'averageTests', 'average', '(numbers) => { let total = 0; for (const n of numbers) total = total + n; return total / numbers.length; }'),
       ],
       solutionAfterAttempts: 3,
     },
@@ -453,8 +607,31 @@ const REMINDER = js(
   '',
 );
 
+const STAND_IN_PARTS = js(
+  '// The code that uses your stand-ins (do not change it).',
+  'function greeting(clock) {',
+  '  return clock.hour() < 12 ? "Good morning" : "Good afternoon";',
+  '}',
+  'function playLottery(random) {',
+  '  return random() < 0.1 ? "You win!" : "Try again";',
+  '}',
+  'function welcome(mailer, address) {',
+  '  mailer.send(address, "Welcome!");',
+  '}',
+  '',
+);
+
+const STAND_IN_RUN = js(
+  '',
+  'console.log(greeting(morningClock));   // should be: Good morning',
+  'console.log(playLottery(luckyRandom)); // should be: You win!',
+  'welcome(mailer, "ada@example.com");',
+  'console.log(sent.length);              // should be: 1',
+  '',
+);
+
 const testDoubles: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Explain why a test replaces the clock, email sending or random numbers with a stand-in.' },
     { id: 'o2', text: 'Tell apart a dummy, a stub, a spy, a mock and a fake.' },
@@ -582,6 +759,23 @@ const testDoubles: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'A spy that keeps both values',
+      language: 'js',
+      code: js(
+        'const sent = [];',
+        'const mailer = {',
+        '  send: (to, text) => { sent.push({ to: to, text: text }); },',
+        '};',
+        '',
+        'mailer.send("ada@example.com", "Hello");',
+        '',
+        'console.log(sent.length);  // 1',
+        'console.log(sent[0].to);   // ada@example.com',
+      ),
+      caption: 'This spy stores an object for each call, with the address and the text apart. Then a test can check just one of them.',
+    },
+    {
+      kind: 'code',
       heading: 'A fake: a store that really works',
       language: 'js',
       code: js(
@@ -593,7 +787,7 @@ const testDoubles: Lesson = {
         '  };',
         '}',
       ),
-      caption: 'It behaves like the real store: what you save, you can find again. A test can save a user, run the code under test, then look the user up. That checks the result, not the exact calls.',
+      caption: '`find` is like `filter`, but gives back only the first match, or undefined. The fake behaves like the real store: what you save, you can find again. So a test can save a user, run the code under test, then look the user up. That checks the result, not the exact calls.',
     },
     {
       kind: 'text',
@@ -654,6 +848,53 @@ const testDoubles: Lesson = {
     },
     {
       kind: 'code',
+      id: 'first-stand-ins',
+      title: 'Warm-Up: Build Three Stand-Ins',
+      brief: 'Make two stubs and a spy by hand. Each takes one line, or a part of one.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: a stub gives back a fixed answer, so change the number: `{ hour: () => 9 }`. Any hour before 12 will do.',
+        'Job 2: `playLottery` wins when the number is below 0.1. So use `() => 0.05`.',
+        'Job 3: inside the curly brackets of `send`, write `sent.push({ to: to, text: text });`.',
+      ],
+      starterCode: STAND_IN_PARTS + js(
+        '// 1. A stub clock. Change it, so that it is always morning.',
+        'const morningClock = { hour: () => 15 };',
+        '',
+        '// 2. A stub for random numbers. Change it, so that playLottery always wins.',
+        'const luckyRandom = () => 0.9;',
+        '',
+        '// 3. A spy mailer. For every call, send must push one object',
+        '//    into the array: { to: to, text: text }.',
+        'const sent = [];',
+        'const mailer = {',
+        '  send: (to, text) => {',
+        '',
+        '  },',
+        '};',
+      ) + STAND_IN_RUN,
+      solution: STAND_IN_PARTS + js(
+        'const morningClock = { hour: () => 9 };',
+        '',
+        'const luckyRandom = () => 0.05;',
+        '',
+        'const sent = [];',
+        'const mailer = {',
+        '  send: (to, text) => {',
+        '    sent.push({ to: to, text: text });',
+        '  },',
+        '};',
+      ) + STAND_IN_RUN,
+      tests: [
+        beCheck('t1', 'With your clock, the greeting is "Good morning"', 'gave("greeting(morningClock)", greeting(morningClock), "Good morning");'),
+        beCheck('t2', 'With your random stub, playLottery wins every time', 'for (let i = 0; i < 20; i++) gave("playLottery(luckyRandom)", playLottery(luckyRandom), "You win!");'),
+        beCheck('t3', 'The spy writes down who got an email, and its text', 'const before = sent.length; mailer.send("bo@example.com", "Hi"); must(sent.length === before + 1, "After one more email, sent should have one more item. It has " + (sent.length - before) + " more."); same("The newest item in sent", sent[sent.length - 1], { to: "bo@example.com", text: "Hi" });'),
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'reminder-doubles',
       title: 'Stub the Clock, Spy on the Mailer',
       brief: 'Write two tests for `sendReminder` with a hand-made stub clock and spy mailer. The checker runs your tests against the real code and three broken versions; they must catch all three.',
@@ -665,7 +906,7 @@ const testDoubles: Lesson = {
         'Then call `sendReminder(ada, clock, mailer)` and check `sent.length` and `sent[0].to` with `toBe`.',
         'One broken version sends the email twice. Check that exactly one email was sent, not just "at least one".',
       ],
-      starterCode: RUNNER + REMINDER + js(
+      starterCode: REMINDER + js(
         '// Your tests. Inside here, `sendReminder` is the version being checked.',
         'function reminderTests(sendReminder) {',
         '  // 1. Two days before the end (today is day 98):',
@@ -682,10 +923,12 @@ const testDoubles: Lesson = {
         '  });',
         '}',
         '',
+      ) + RUNNER + js(
+        '// Runs your tests against the code above:',
         'runTests(reminderTests, sendReminder);',
         '',
       ),
-      solution: RUNNER + REMINDER + js(
+      solution: REMINDER + js(
         'function reminderTests(sendReminder) {',
         '  test("sends one reminder two days before the end", () => {',
         '    const clock = { today: () => 98 };',
@@ -705,14 +948,16 @@ const testDoubles: Lesson = {
         '  });',
         '}',
         '',
+      ) + RUNNER + js(
+        '// Runs your tests against the code above:',
         'runTests(reminderTests, sendReminder);',
         '',
       ),
       tests: [
-        { id: 't1', description: 'There are at least two tests, and they all pass against the real sendReminder', assert: '(() => { const r = runTests(reminderTests, sendReminder); return r.length >= 2 && r.every((x) => x.passed); })()' },
-        { id: 't2', description: 'Your tests catch a version that ignores the clock and always sends', assert: '(() => { const bad = (user, clock, mailer) => { mailer.send(user.email, "Your plan ends soon"); }; return runTests(reminderTests, bad).some((x) => !x.passed); })()' },
-        { id: 't3', description: 'Your tests catch a version that sends the email to the wrong address', assert: '(() => { const bad = (user, clock, mailer) => { const d = user.endsOnDay - clock.today(); if (d >= 0 && d <= 3) mailer.send("admin@example.com", "Your plan ends in " + d + " days"); }; return runTests(reminderTests, bad).some((x) => !x.passed); })()' },
-        { id: 't4', description: 'Your tests catch a version that sends the reminder twice', assert: '(() => { const bad = (user, clock, mailer) => { const d = user.endsOnDay - clock.today(); if (d >= 0 && d <= 3) { mailer.send(user.email, "Your plan ends in " + d + " days"); mailer.send(user.email, "Your plan ends in " + d + " days"); } }; return runTests(reminderTests, bad).some((x) => !x.passed); })()' },
+        passesRight('t1', 'There are at least two tests, and they all pass against the real sendReminder', 'reminderTests', 'sendReminder', 2),
+        catches('t2', 'Your tests catch a version that ignores the clock and always sends', 'reminderTests', 'sendReminder', '(user, clock, mailer) => { mailer.send(user.email, "Your plan ends soon"); }'),
+        catches('t3', 'Your tests catch a version that sends the email to the wrong address', 'reminderTests', 'sendReminder', '(user, clock, mailer) => { const d = user.endsOnDay - clock.today(); if (d >= 0 && d <= 3) mailer.send("admin@example.com", "Your plan ends in " + d + " days"); }'),
+        catches('t4', 'Your tests catch a version that sends the reminder twice', 'reminderTests', 'sendReminder', '(user, clock, mailer) => { const d = user.endsOnDay - clock.today(); if (d >= 0 && d <= 3) { mailer.send(user.email, "Your plan ends in " + d + " days"); mailer.send(user.email, "Your plan ends in " + d + " days"); } }'),
       ],
       solutionAfterAttempts: 3,
     },
@@ -880,8 +1125,25 @@ const NOTES_APP = js(
   '',
 );
 
+const TINY_APP = js(
+  '// A tiny model of an app, with two real parts (do not change it).',
+  'function signIn(req) {',
+  '  return req.token === "good-token" ? "ada" : null;',
+  '}',
+  'function addNote(store, owner, title) {',
+  '  store.push({ owner: owner, title: title });',
+  '}',
+  'function app(req, store) {',
+  '  const user = signIn(req);',
+  '  if (user === null) return { status: 401 };',
+  '  addNote(store, user, req.title);',
+  '  return { status: 201 };',
+  '}',
+  '',
+);
+
 const integrationTesting: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Explain which bugs integration tests catch that unit tests miss.' },
     { id: 'o2', text: 'Write a test that sends a request through a whole Express app and checks the status, the body and the stored data.' },
@@ -917,6 +1179,31 @@ const integrationTesting: Lesson = {
       kind: 'text',
       heading: 'What unit tests cannot see',
       body: 'Unit tests check each part alone. But many bugs live **between** the parts:\n\n- [[middleware]] added in the wrong order, so the sign-in check runs too late;\n- the JSON body never read, so `req.body` is undefined;\n- a handler that saves `name` while the [[database]] expects `title`;\n- a database query with a wrong column name, which no unit test ever runs.\n\nAn [[integration test]] runs several real parts together, in the same way the live app does. It catches exactly these wiring bugs.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Two good parts that do not fit',
+      intro: 'One function saves notes, the other shows them. Each does its own job well. Watch what happens when they meet.',
+      code: js(
+        'const store = [];',
+        'function saveNote(body) {',
+        '  store.push({ name: body.title });',
+        '}',
+        'function showNote(note) {',
+        '  return "Note: " + note.title;',
+        '}',
+        'saveNote({ title: "Buy milk" });',
+        'console.log(store.length);',
+        'console.log(showNote(store[0]));',
+      ),
+      steps: [
+        { line: 1, say: 'An empty store. An array plays the part of the database.', vars: { store: '[]' } },
+        { line: 8, say: 'Save a note with the title "Buy milk".', vars: { store: '[]' } },
+        { line: 3, say: '`saveNote` stores the text under the name `name`.', vars: { store: '[ { name: "Buy milk" } ]' } },
+        { line: 9, say: 'One note is stored. A unit test that only counts the notes is happy.', vars: { store: '[ { name: "Buy milk" } ]' }, out: '1' },
+        { line: 6, say: '`showNote` looks for `title`. With a note made by hand in a unit test, that works. But this note has only a `name`.', vars: { store: '[ { name: "Buy milk" } ]' } },
+        { line: 10, say: 'The parts do not agree on the name. Only a test that saves and then shows the same note can see it.', vars: { store: '[ { name: "Buy milk" } ]' }, out: 'Note: undefined' },
+      ],
     },
     {
       kind: 'text',
@@ -1012,6 +1299,75 @@ const integrationTesting: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'send-and-look',
+      title: 'Warm-Up: Send, Then Look',
+      brief: 'Finish two integration tests for a tiny model of an app. Send a request, check the answer, and look in the store.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `expect(res.status).toBe(201);`.',
+        'Job 2: `expect(store.length).toBe(1);`.',
+        'Job 3: copy the line from the first test, but with an empty token: `const res = app({ token: "", title: "Buy milk" }, store);`.',
+        'Job 4: `expect(res.status).toBe(401);` and `expect(store.length).toBe(0);`.',
+      ],
+      starterCode: TINY_APP + js(
+        'function appTests(app) {',
+        '  test("a signed-in user can save a note", () => {',
+        '    const store = [];                                                  // Arrange',
+        '    const res = app({ token: "good-token", title: "Buy milk" }, store); // Act',
+        '    // 1. Check that res.status is 201.',
+        '',
+        '    // 2. Look in the store: it must hold one note.',
+        '',
+        '  });',
+        '',
+        '  test("without a token, nothing is saved", () => {',
+        '    const store = [];   // a fresh, empty store for this test',
+        '    // 3. Send the same request, but with the token "".',
+        '',
+        '    // 4. Check that the status is 401, and that the store is still empty.',
+        '',
+        '  });',
+        '}',
+        '',
+      ) + RUNNER + js(
+        '// Runs your tests against the app above:',
+        'runTests(appTests, app);',
+        '',
+      ),
+      solution: TINY_APP + js(
+        'function appTests(app) {',
+        '  test("a signed-in user can save a note", () => {',
+        '    const store = [];',
+        '    const res = app({ token: "good-token", title: "Buy milk" }, store);',
+        '    expect(res.status).toBe(201);',
+        '    expect(store.length).toBe(1);',
+        '  });',
+        '',
+        '  test("without a token, nothing is saved", () => {',
+        '    const store = [];',
+        '    const res = app({ token: "", title: "Buy milk" }, store);',
+        '    expect(res.status).toBe(401);',
+        '    expect(store.length).toBe(0);',
+        '  });',
+        '}',
+        '',
+      ) + RUNNER + js(
+        '// Runs your tests against the app above:',
+        'runTests(appTests, app);',
+        '',
+      ),
+      tests: [
+        passesRight('t1', 'Both tests pass with the right app', 'appTests', 'app', 2),
+        catches('t2', 'Your tests notice an app that answers 500 after saving the note', 'appTests', 'app', '(req, store) => { const a = app(req, store); return a.status === 201 ? { status: 500 } : a; }'),
+        catches('t3', 'Your tests notice an app that answers 201 but saves nothing', 'appTests', 'app', '(req, store) => app(req, [])'),
+        catches('t4', 'Your tests notice an app that lets everybody in', 'appTests', 'app', '(req, store) => app({ token: "good-token", title: req.title }, store)'),
+        catches('t5', 'Your tests notice an app that answers 401 but still saves the note', 'appTests', 'app', '(req, store) => { addNote(store, "ada", req.title); return { status: signIn(req) === null ? 401 : 201 }; }'),
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'wiring-tests',
       title: 'Catch the Wiring Bug',
       brief: 'Every part of this small notes app passes its own unit tests. Write two integration tests that send requests through the whole app. The checker runs them against the correct app and two wrongly wired ones: they must catch both.',
@@ -1023,11 +1379,12 @@ const integrationTesting: Lesson = {
         'For the second test, send the same request with `headers: {}`. Expect 401, and `store.length` to be 0.',
         'One wrong app adds the sign-in check after the route. Your second test catches it, but only if it checks the status or the store.',
       ],
-      starterCode: RUNNER + NOTES_APP + js(
+      starterCode: NOTES_APP + js(
         '// Your integration tests. Inside here, `makeApp` builds the app being checked.',
         '// Send requests shaped like this one:',
         '//   { method: "POST", path: "/notes", headers: { token: "good-token" },',
         '//     rawBody: \'{"title":"Buy milk"}\' }',
+        '// rawBody is the JSON as text, so it stands between single quotes.',
         'function noteTests(makeApp) {',
         '  // 1. A signed-in user sends a note.',
         '  //    Check the status is 201, and the store now holds',
@@ -1047,10 +1404,12 @@ const integrationTesting: Lesson = {
         '  });',
         '}',
         '',
+      ) + RUNNER + js(
+        '// Runs your tests against the code above:',
         'runTests(noteTests, makeApp);',
         '',
       ),
-      solution: RUNNER + NOTES_APP + js(
+      solution: NOTES_APP + js(
         'function noteTests(makeApp) {',
         '  test("a signed-in user can save a note", () => {',
         '    const store = [];',
@@ -1080,13 +1439,15 @@ const integrationTesting: Lesson = {
         '  });',
         '}',
         '',
+      ) + RUNNER + js(
+        '// Runs your tests against the code above:',
         'runTests(noteTests, makeApp);',
         '',
       ),
       tests: [
-        { id: 't1', description: 'There are at least two tests, and they all pass against the correctly wired app', assert: '(() => { const r = runTests(noteTests, makeApp); return r.length >= 2 && r.every((x) => x.passed); })()' },
-        { id: 't2', description: 'Your tests catch an app where the sign-in check was added after the route', assert: '(() => { const wrong = (store) => { const app = createApp(); app.use(readJson); app.post("/notes", createNote(store)); app.use(requireUser); return app; }; return runTests(noteTests, wrong).some((x) => !x.passed); })()' },
-        { id: 't3', description: 'Your tests catch an app where the JSON reader was added after the route', assert: '(() => { const wrong = (store) => { const app = createApp(); app.use(requireUser); app.post("/notes", createNote(store)); app.use(readJson); return app; }; return runTests(noteTests, wrong).some((x) => !x.passed); })()' },
+        passesRight('t1', 'There are at least two tests, and they all pass against the correctly wired app', 'noteTests', 'makeApp', 2),
+        catches('t2', 'Your tests catch an app where the sign-in check was added after the route', 'noteTests', 'makeApp', '(store) => { const app = createApp(); app.use(readJson); app.post("/notes", createNote(store)); app.use(requireUser); return app; }'),
+        catches('t3', 'Your tests catch an app where the JSON reader was added after the route', 'noteTests', 'makeApp', '(store) => { const app = createApp(); app.use(requireUser); app.post("/notes", createNote(store)); app.use(readJson); return app; }'),
       ],
       solutionAfterAttempts: 3,
     },
@@ -1212,8 +1573,28 @@ const MAKE_PAGE = js(
   '',
 );
 
+const NOTES_PAGE = js(
+  '// A small model of a page (do not change it): a list of elements.',
+  '// Each one has a role, and the name that a user sees or hears.',
+  'const page = [',
+  '  { role: "heading", name: "My notes" },',
+  '  { role: "textbox", name: "Title" },',
+  '  { role: "button", name: "Save" },',
+  '  { role: "button", name: "Delete" },',
+  '  { role: "button", name: "Delete" },',
+  '];',
+  '',
+);
+
+const NOTES_PAGE_RUN = js(
+  '',
+  'console.log(findAll(page, "button", "Save"));',
+  'console.log(findOne(page, "heading", "My notes"));',
+  '',
+);
+
 const e2eTesting: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Explain what an end-to-end test drives, and choose which user journeys deserve one.' },
     { id: 'o2', text: 'Find elements by role, label and text instead of by the page\'s layout.' },
@@ -1300,6 +1681,11 @@ const e2eTesting: Lesson = {
     },
     {
       kind: 'text',
+      heading: 'Exactly one match',
+      body: 'A click needs one element, not several. Say a page has two buttons named "Delete". Then `getByRole("button", { name: "Delete" })` matches both, and `click()` stops with an error.\n\nThat is helpful. A test that clicks "some Delete button" could delete the wrong note. Be more exact instead: look for the button inside one particular note, for example.\n\nNo match at all is different. Playwright keeps looking for a while, because the element may still appear. Then it gives up, and the test fails.',
+    },
+    {
+      kind: 'text',
       heading: 'Flaky tests',
       body: 'A [[flaky]] test sometimes passes and sometimes fails, with no change to the code. People soon ignore it, and then it hides real bugs. The usual causes:\n\n- **Fixed waits.** "Wait 2 seconds, then check" fails on a slow day and wastes time on a fast one.\n- **Shared data.** Two tests use the same account, and one deletes what the other needs.\n- **Timing of the network.** The test checks before the server has answered.\n- **Animations.** The test clicks a button while it is still sliding into place.\n- **Order.** A test only passes if another test ran before it.',
     },
@@ -1318,6 +1704,40 @@ const e2eTesting: Lesson = {
         'await expect(page.getByText("Saved")).toBeVisible();',
       ),
       caption: '`isVisible()` answers once, right now. `toBeVisible()` retries until the text appears. Playwright\'s actions wait too: `click()` first waits until the button is visible, steady and enabled.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Ask again until it is true',
+      intro: 'A model of a check that retries. The text "Saved" appears after 250 milliseconds. The program does not know that, so it asks every 100.',
+      code: js(
+        'let saved = false;',
+        'setTimeout(() => { saved = true; }, 250);',
+        'function look(tries) {',
+        '  if (saved) {',
+        '    console.log("Saved! Looks needed:", tries);',
+        '  } else {',
+        '    console.log("Not yet");',
+        '    setTimeout(() => look(tries + 1), 100);',
+        '  }',
+        '}',
+        'look(1);',
+      ),
+      steps: [
+        { line: 1, say: 'The text is not on the page yet.', vars: { saved: 'false' } },
+        { line: 2, say: 'The pretend server will be ready after 250 milliseconds.', vars: { saved: 'false' } },
+        { line: 11, say: 'Look for the first time, at once.', vars: { saved: 'false', tries: '1' } },
+        { line: 7, say: 'Nothing there.', vars: { saved: 'false', tries: '1' }, out: 'Not yet' },
+        { line: 8, say: 'So plan another look in 100 milliseconds. Meanwhile, the program is free.', vars: { saved: 'false', tries: '1' } },
+        { line: 7, say: 'The second look, after 100 milliseconds: still nothing.', vars: { saved: 'false', tries: '2' }, out: 'Not yet' },
+        { line: 7, say: 'The third look, after 200 milliseconds: still nothing.', vars: { saved: 'false', tries: '3' }, out: 'Not yet' },
+        { line: 2, say: 'After 250 milliseconds, the text appears.', vars: { saved: 'true', tries: '3' } },
+        { line: 5, say: 'The fourth look, after 300 milliseconds, finds it. No new look is planned, so the waiting ends. A fixed wait of 200 would have failed, and one of 2,000 would have wasted time.', vars: { saved: 'true', tries: '4' }, out: 'Saved! Looks needed: 4' },
+      ],
+    },
+    {
+      kind: 'text',
+      heading: 'And a time limit',
+      body: 'One thing is missing in this model. If the text never appears, it asks forever. A real check also counts how long it has waited. When the limit is reached, it gives up and reports a failure.\n\nSo each look has three possible endings: it is true, the time is up, or try again later.',
     },
     {
       kind: 'text',
@@ -1382,6 +1802,52 @@ const e2eTesting: Lesson = {
     },
     {
       kind: 'code',
+      id: 'find-by-role',
+      title: 'Warm-Up: Find It Like a User',
+      brief: 'The page here is a small model: a list of elements with a role and a name. Write the two functions that a browser test needs to find one of them.',
+      difficulty: 2,
+      xp: 60,
+      hints: [
+        'Job 1: `filter` keeps the elements for which your function gives back true: `page.filter((el) => el.role === role && el.name === name)`. Do not forget `return`.',
+        'Job 2: start with `const found = findAll(page, role, name);`. How many there are is `found.length`.',
+        'Then: `if (found.length !== 1) throw new Error("Found " + found.length);`, and below it `return found[0];`.',
+      ],
+      starterCode: NOTES_PAGE + js(
+        '// 1. Give back an array with every element',
+        '//    that has this role AND this name.',
+        'function findAll(page, role, name) {',
+        '  return page;',
+        '}',
+        '',
+        '// 2. Give back the one element with this role and this name.',
+        '//    If there is not exactly one, throw an Error that says',
+        '//    how many there are: "Found 0", or "Found 2".',
+        'function findOne(page, role, name) {',
+        '  return page[0];',
+        '}',
+      ) + NOTES_PAGE_RUN,
+      solution: NOTES_PAGE + js(
+        'function findAll(page, role, name) {',
+        '  return page.filter((el) => el.role === role && el.name === name);',
+        '}',
+        '',
+        'function findOne(page, role, name) {',
+        '  const found = findAll(page, role, name);',
+        '  if (found.length !== 1) throw new Error("Found " + found.length);',
+        '  return found[0];',
+        '}',
+      ) + NOTES_PAGE_RUN,
+      tests: [
+        beCheck('t1', 'findAll finds the one Save button', 'gave(\'findAll(page, "button", "Save")\', findAll(page, "button", "Save"), [{ role: "button", name: "Save" }]);'),
+        beCheck('t2', 'findAll finds both Delete buttons, and no heading named Save', 'const two = findAll(page, "button", "Delete"); must(Array.isArray(two), "It did not give back an array."); same("The number of Delete buttons", two.length, 2); same("The number of headings named Save", findAll(page, "heading", "Save").length, 0);'),
+        beCheck('t3', 'findOne gives back the Save button itself, not an array', 'gave(\'findOne(page, "button", "Save")\', findOne(page, "button", "Save"), { role: "button", name: "Save" });'),
+        refused('t4', 'With no match, findOne throws "Found 0"', '', 'findOne(page, "button", "Print")', 'Found 0'),
+        refused('t5', 'With two matches, findOne throws "Found 2"', '', 'findOne(page, "button", "Delete")', 'Found 2'),
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'wait-until',
       title: 'Wait, Don\'t Guess',
       brief: 'The starter waits a fixed 500 ms, like a flaky test. Rewrite `waitUntil` so it checks every 100 ms until the check is true, and gives up after the time limit. This is a small model of how Playwright waits for you.',
@@ -1424,11 +1890,11 @@ const e2eTesting: Lesson = {
         '',
       ) + WAIT_PAGES,
       tests: [
-        { id: 't1', description: 'It waits long enough for a message that appears after 700 ms', assert: 'slowPage.result === true' },
-        { id: 't2', description: 'It checks about every 100 ms: between 7 and 10 checks for the 700 ms page', assert: 'slowPage.checks >= 7 && slowPage.checks <= 10' },
-        { id: 't3', description: 'It notices the 50 ms message after a check or two, not much later', assert: 'fastPage.result === true && fastPage.checks <= 3' },
-        { id: 't4', description: 'It keeps trying until the time limit, then gives up with false', assert: 'brokenPage.result === false && brokenPage.checks >= 10 && brokenPage.checks <= 12' },
-        { id: 't5', description: 'It calls done exactly once for every page', assert: 'slowPage.doneCalls === 1 && fastPage.doneCalls === 1 && brokenPage.doneCalls === 1' },
+        beCheck('t1', 'It waits long enough for a message that appears after 700 ms', 'must(slowPage.doneCalls > 0, "done was never called."); must(slowPage.result === true, "done got " + show(slowPage.result) + ". It gave up before the message appeared.");'),
+        beCheck('t2', 'It checks about every 100 ms: between 7 and 10 checks for the 700 ms page', 'must(slowPage.checks >= 7 && slowPage.checks <= 10, "The number of checks is " + slowPage.checks + ".");'),
+        beCheck('t3', 'It notices the 50 ms message after a check or two, not much later', 'must(fastPage.doneCalls > 0, "done was never called."); must(fastPage.result === true, "done got " + show(fastPage.result) + "."); must(fastPage.checks <= 3, "The number of checks is " + fastPage.checks + "."); must(fastPage.checks > 1, "It checked only once, so it cannot have checked at the start as well.");'),
+        beCheck('t4', 'It keeps trying until the time limit, then gives up with false', 'must(brokenPage.doneCalls > 0, "done was never called, so the test would wait forever."); must(brokenPage.result === false, "done got " + show(brokenPage.result) + "."); must(brokenPage.checks >= 10 && brokenPage.checks <= 12, "With checks every 100 ms and a limit of 1000 ms there should be 10 to 12 checks. There were " + brokenPage.checks + ".");'),
+        beCheck('t5', 'It calls done exactly once for every page', 'for (const [name, p] of [["slowPage", slowPage], ["fastPage", fastPage], ["brokenPage", brokenPage]]) must(p.doneCalls === 1, "For " + name + ", the number of calls of done is " + p.doneCalls + ".");'),
       ],
       solutionAfterAttempts: 3,
     },
@@ -1529,6 +1995,11 @@ const BUGGY_PRICE = js(
   '',
 );
 
+/** A right version of formatPrice, for the hidden checks. */
+const GOOD_PRICE = '(cents) => { const r = cents % 100; return "$" + Math.floor(cents / 100) + "." + (r < 10 ? "0" + r : "" + r); }';
+const GOOD_COUNT = '(text) => text.split(" ").filter((w) => w !== "").length';
+const ONE_LINE_COUNT = '(text) => text.split(" ").length';
+
 const WORD_TESTS = js(
   '// The team\'s tests. The last two guard bugs that were fixed months ago.',
   'function wordTests(countWords) {',
@@ -1543,12 +2014,22 @@ const WORD_TESTS = js(
   '  });',
   '}',
   '',
+) + RUNNER + js(
+  '// Runs the tests against the code above:',
   'runTests(wordTests, countWords);',
   '',
 );
 
+const TICKET_PRICE_TESTS = js(
+  'function ticketTests(ticketPrice) {',
+  '  test("an adult pays 9", () => {',
+  '    expect(ticketPrice(30)).toBe(9);',
+  '  });',
+  '',
+);
+
 const regression: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain what a regression is, and why one slips in after a change.' },
     { id: 'o2', text: 'Write a test that reproduces a reported bug, and see it fail, before fixing the code.' },
@@ -1645,6 +2126,18 @@ const regression: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'A classic trap: counting words',
+      language: 'js',
+      code: js(
+        'console.log("two words".split(" "));    // [ "two", "words" ]',
+        'console.log("two  words".split(" "));   // [ "two", "", "words" ]',
+        'console.log("".split(" "));             // [ "" ]',
+        'console.log("".split(" ").length);      // 1, not 0',
+      ),
+      caption: '`split(" ")` cuts a text at every space, and gives back an array of the pieces. Two spaces in a row have nothing between them, so one piece is empty. Empty text gives one empty piece. So the number of pieces is not always the number of words. Each such case deserves a regression test.',
+    },
+    {
       kind: 'text',
       heading: 'Run the whole suite on every change',
       body: 'A regression test only helps if it runs. So run the **whole** suite after every change, before you share your work. A fix in one place can break another, and only the full suite shows that.\n\nMost teams also have a machine run every test automatically for each change. A change that breaks an old test is stopped before it reaches users.',
@@ -1700,6 +2193,65 @@ const regression: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'ticket-price',
+      title: 'Warm-Up: One Test, One Fix',
+      brief: 'The cinema\'s rule: children of 12 or younger pay 4, everybody else pays 9. But a child of exactly 12 is charged 9. Write one line that proves it, then repair the code.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `expect(ticketPrice(12)).toBe(4);`. It expects what is right, not what the code does now.',
+        'Job 2: press Run. The output should show FAIL for bug #77, with "expected 4, received 9".',
+        'Job 3: 12 < 12 is false. The rule says "12 or younger", so you need `<=`.',
+      ],
+      starterCode: js(
+        'function ticketPrice(age) {',
+        '  if (age < 12) {       // 3. Repair this line, but only after jobs 1 and 2.',
+        '    return 4;',
+        '  }',
+        '  return 9;',
+        '}',
+        '',
+      ) + TICKET_PRICE_TESTS + js(
+        '  test("a child of exactly 12 pays 4 (bug #77)", () => {',
+        '    // 1. Write the check here.',
+        '    // 2. Run the code. This test must FAIL now.',
+        '',
+        '  });',
+        '}',
+        '',
+      ) + RUNNER + js(
+        '// Runs your tests against the code above:',
+        'runTests(ticketTests, ticketPrice);',
+        '',
+      ),
+      solution: js(
+        'function ticketPrice(age) {',
+        '  if (age <= 12) {',
+        '    return 4;',
+        '  }',
+        '  return 9;',
+        '}',
+        '',
+      ) + TICKET_PRICE_TESTS + js(
+        '  test("a child of exactly 12 pays 4 (bug #77)", () => {',
+        '    expect(ticketPrice(12)).toBe(4);',
+        '  });',
+        '}',
+        '',
+      ) + RUNNER + js(
+        '// Runs your tests against the code above:',
+        'runTests(ticketTests, ticketPrice);',
+        '',
+      ),
+      tests: [
+        catches('t1', 'Your new test fails on the old code, so it really catches bug #77', 'ticketTests', '(age) => age <= 12 ? 4 : 9', '(age) => age < 12 ? 4 : 9'),
+        beCheck('t2', 'A child of exactly 12 now pays 4', 'gave("ticketPrice(12)", ticketPrice(12), 4);'),
+        beCheck('t3', 'A child of 5 still pays 4, and somebody of 13 still pays 9', 'gave("ticketPrice(5)", ticketPrice(5), 4); gave("ticketPrice(13)", ticketPrice(13), 9);'),
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'reproduce-first',
       title: 'Reproduce, Then Fix',
       brief: 'A user reported bug #318. First write a test that reproduces it and fails. Then fix `formatPrice` so every test passes. The checker also runs your test against the original buggy code: it must fail there.',
@@ -1711,7 +2263,7 @@ const regression: Lesson = {
         'Make the cents text first: `const restText = rest < 10 ? "0" + rest : "" + rest;`.',
         'Then return `"$" + dollars + "." + restText`.',
       ],
-      starterCode: RUNNER + js(
+      starterCode: js(
         '// ---- Bug report #318 ----',
         '// "A coffee costs $1.05, but the menu shows $1.5."',
         '//',
@@ -1731,10 +2283,12 @@ const regression: Lesson = {
         '  });',
         '}',
         '',
+      ) + RUNNER + js(
+        '// Runs your tests against the code above:',
         'runTests(priceTests, formatPrice);',
         '',
       ),
-      solution: RUNNER + js(
+      solution: js(
         '// formatPrice(cents) turns a price in cents into text, such as "$19.99".',
         'function formatPrice(cents) {',
         '  const dollars = Math.floor(cents / 100);',
@@ -1753,15 +2307,17 @@ const regression: Lesson = {
         '  });',
         '}',
         '',
+      ) + RUNNER + js(
+        '// Runs your tests against the code above:',
         'runTests(priceTests, formatPrice);',
         '',
       ),
       tests: [
-        { id: 't1', description: 'Your tests fail against the original, buggy formatPrice', assert: '(() => { const buggy = (cents) => "$" + Math.floor(cents / 100) + "." + (cents % 100); return runTests(priceTests, buggy).some((x) => !x.passed); })()' },
-        { id: 't2', description: 'There are at least two tests, and they all pass against a correct formatPrice', assert: '(() => { const good = (cents) => { const r = cents % 100; return "$" + Math.floor(cents / 100) + "." + (r < 10 ? "0" + r : "" + r); }; const res = runTests(priceTests, good); return res.length >= 2 && res.every((x) => x.passed); })()' },
-        { id: 't3', description: 'formatPrice(105) now gives "$1.05"', assert: 'formatPrice(105) === "$1.05"' },
-        { id: 't4', description: 'formatPrice(5) gives "$0.05"', assert: 'formatPrice(5) === "$0.05"' },
-        { id: 't5', description: 'formatPrice(1999) still gives "$19.99", and formatPrice(2000) gives "$20.00"', assert: 'formatPrice(1999) === "$19.99" && formatPrice(2000) === "$20.00"' },
+        catches('t1', 'Your tests fail against the original, buggy formatPrice', 'priceTests', GOOD_PRICE, '(cents) => "$" + Math.floor(cents / 100) + "." + (cents % 100)'),
+        passesRight('t2', 'There are at least two tests, and they all pass against a correct formatPrice', 'priceTests', GOOD_PRICE, 2),
+        beCheck('t3', 'formatPrice(105) now gives "$1.05"', 'gave("formatPrice(105)", formatPrice(105), "$1.05");'),
+        beCheck('t4', 'formatPrice(5) gives "$0.05"', 'gave("formatPrice(5)", formatPrice(5), "$0.05");'),
+        beCheck('t5', 'formatPrice(1999) still gives "$19.99", and formatPrice(2000) gives "$20.00"', 'gave("formatPrice(1999)", formatPrice(1999), "$19.99"); gave("formatPrice(2000)", formatPrice(2000), "$20.00");'),
       ],
       solutionAfterAttempts: 3,
     },
@@ -1789,7 +2345,7 @@ const regression: Lesson = {
         { label: 'countWords before the tidy-up', content: 'let count = 0;\nfor (const word of text.split(" ")) {\n  if (word !== "") count = count + 1;\n}\nreturn count;' },
         { label: 'Old bug #41, fixed in March', content: 'A user wrote: "My new, empty note says it has 1 word."' },
       ],
-      buggyCode: RUNNER + js(
+      buggyCode: js(
         '// countWords(text) counts the words in a note.',
         '// The tidy-up made it one line.',
         'function countWords(text) {',
@@ -1798,14 +2354,14 @@ const regression: Lesson = {
         '',
       ) + WORD_TESTS,
       tests: [
-        { id: 't1', description: 'countWords("") is 0', assert: 'countWords("") === 0' },
-        { id: 't2', description: 'countWords("hello brave new world") is 4', assert: 'countWords("hello brave new world") === 4' },
-        { id: 't3', description: 'countWords("  two   words ") is 2', assert: 'countWords("  two   words ") === 2' },
-        { id: 't4', description: 'The regression tests for bugs #41 and #57 are still there, and pass', assert: '(() => { const r = runTests(wordTests, countWords); return r.length >= 3 && r.every((x) => x.passed) && r.some((x) => x.name.includes("bug #41")) && r.some((x) => x.name.includes("bug #57")); })()' },
-        { id: 't5', description: 'The regression tests still catch the one-line version', assert: '(() => { const oneLine = (text) => text.split(" ").length; return runTests(wordTests, oneLine).filter((x) => !x.passed).length >= 2; })()' },
+        beCheck('t1', 'countWords("") is 0', 'gave(\'countWords("")\', countWords(""), 0);'),
+        beCheck('t2', 'countWords("hello brave new world") is 4', 'gave(\'countWords("hello brave new world")\', countWords("hello brave new world"), 4);'),
+        beCheck('t3', 'countWords("  two   words ") is 2', 'gave(\'countWords("  two   words ")\', countWords("  two   words "), 2);'),
+        beCheck('t4', 'The regression tests for bugs #41 and #57 are still there, and pass', `${QUIET} const r = quiet(wordTests, countWords); for (const bug of ["bug #41", "bug #57"]) { const t = r.filter((x) => x.name.includes(bug))[0]; must(t, "The test for " + bug + " is gone."); must(t.passed, "The test for " + bug + " fails: " + t.message); } must(r.length >= 3 && r.every((x) => x.passed), "A test is missing, or still fails.");`),
+        beCheck('t5', 'The regression tests still catch the one-line version', `${QUIET} const right = quiet(wordTests, ${GOOD_COUNT}); const sad = right.filter((x) => !x.passed)[0]; must(!sad, "The team's test \\"" + (sad ? sad.name : "") + "\\" was changed. Put it back as it was."); must(quiet(wordTests, ${ONE_LINE_COUNT}).filter((x) => !x.passed).length >= 2, "The one-line version passes a test that should catch it. Put the team's tests back as they were.");`),
       ],
       rootCause: 'The one-line version counts the pieces between spaces, not the words. `"".split(" ")` gives one empty piece, so an empty note had 1 word. Extra spaces make empty pieces too.\n\nThose were exactly bugs #41 and #57, so their regression tests failed at once. The tests did their job. Changing them to expect 1 and 7 would have brought both bugs back. The fix counts only the pieces that are not empty, and the tests stay as they were.',
-      solution: RUNNER + js(
+      solution: js(
         '// countWords(text) counts the words in a note.',
         'function countWords(text) {',
         '  let count = 0;',
@@ -1943,10 +2499,12 @@ const BROKEN = {
   takesFirst: '(from, to, amount) => { if (typeof amount !== "number" || amount <= 0) throw new Error("Amount must be a positive number"); if (from === to) throw new Error("Cannot transfer to the same account"); from.balance = from.balance - amount; if (from.balance < 0) throw new Error("Insufficient funds"); to.balance = to.balance + amount; }',
   wrongMessage: '(from, to, amount) => { if (typeof amount !== "number" || amount <= 0) throw new Error("Insufficient funds"); if (from === to) throw new Error("Cannot transfer to the same account"); if (from.balance < amount) throw new Error("Insufficient funds"); from.balance = from.balance - amount; to.balance = to.balance + amount; }',
 };
-const caught = (broken: string) => `(() => { const bad = ${broken}; return runTests(transferTests, bad).some((x) => !x.passed); })()`;
+
+const OLD_WITHDRAW = '(account, amount) => { account.balance = account.balance - amount; if (account.balance < 0) throw new Error("Insufficient funds"); }';
+const GOOD_WITHDRAW = '(account, amount) => { if (amount <= 0) throw new Error("Amount must be above 0"); if (amount > account.balance) throw new Error("Insufficient funds"); account.balance = account.balance - amount; }';
 
 const negativeTesting: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain what a negative test checks, and why it matters as much as a normal test.' },
     { id: 'o2', text: 'Use `toThrow` with part of the message, to check that bad input is refused for the right reason.' },
@@ -2040,6 +2598,22 @@ const negativeTesting: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'Check first, change after',
+      language: 'js',
+      code: js(
+        'function withdraw(account, amount) {',
+        '  // All the checks come first...',
+        '  if (amount > account.balance) {',
+        '    throw new Error("Insufficient funds");',
+        '  }',
+        '  // ...so this line only runs when everything is fine.',
+        '  account.balance = account.balance - amount;',
+        '}',
+      ),
+      caption: 'The check compares the amount with the balance, before anything changes. If it throws, the last line never runs. More checks go at the top, one after the other.',
+    },
+    {
       kind: 'text',
       heading: 'Not allowed: the security tests',
       body: 'Some of the most important negative tests are about who may do what. For each action, ask: what if someone else tries it?\n\n- Bo tries to delete Ada\'s note.\n- A normal user tries something only an admin may do.\n- Someone acts with no [[token]], or with one that expired yesterday.\n\nEach must be refused, and nothing may change. If you do not write these tests, an attacker may find the gap for you.',
@@ -2111,6 +2685,78 @@ const negativeTesting: Lesson = {
     },
     {
       kind: 'code',
+      id: 'check-first',
+      title: 'Warm-Up: Check First, Change After',
+      brief: 'This `withdraw` takes the money and only then notices that there was not enough. Repair it, add a check, and finish a negative test.',
+      difficulty: 2,
+      xp: 60,
+      hints: [
+        'Job 1: compare before you take: `if (amount > account.balance) { throw new Error("Insufficient funds"); }`. Move the line that changes the balance below it.',
+        'Job 2: at the very top: `if (amount <= 0) { throw new Error("Amount must be above 0"); }`.',
+        'Job 3, the refusal: `expect(() => withdraw(account, 50)).toThrow("Insufficient");`.',
+        'Job 3, nothing changed: `expect(account.balance).toBe(30);`.',
+      ],
+      starterCode: js(
+        '// 1. Repair: do the check first, and take the money after it.',
+        '// 2. Add a check at the top: an amount of 0 or less is refused,',
+        '//    with the message "Amount must be above 0".',
+        'function withdraw(account, amount) {',
+        '  account.balance = account.balance - amount;',
+        '  if (account.balance < 0) {',
+        '    throw new Error("Insufficient funds");',
+        '  }',
+        '}',
+        '',
+        'function withdrawTests(withdraw) {',
+        '  test("refuses more than the balance, and takes nothing", () => {',
+        '    const account = { balance: 30 };',
+        '    // 3. Check that taking 50 is refused with "Insufficient",',
+        '    //    and that the balance is still 30.',
+        '',
+        '  });',
+        '}',
+        '',
+      ) + RUNNER + js(
+        '// Runs your test against the code above:',
+        'runTests(withdrawTests, withdraw);',
+        '',
+      ),
+      solution: js(
+        'function withdraw(account, amount) {',
+        '  if (amount <= 0) {',
+        '    throw new Error("Amount must be above 0");',
+        '  }',
+        '  if (amount > account.balance) {',
+        '    throw new Error("Insufficient funds");',
+        '  }',
+        '  account.balance = account.balance - amount;',
+        '}',
+        '',
+        'function withdrawTests(withdraw) {',
+        '  test("refuses more than the balance, and takes nothing", () => {',
+        '    const account = { balance: 30 };',
+        '    expect(() => withdraw(account, 50)).toThrow("Insufficient");',
+        '    expect(account.balance).toBe(30);',
+        '  });',
+        '}',
+        '',
+      ) + RUNNER + js(
+        '// Runs your test against the code above:',
+        'runTests(withdrawTests, withdraw);',
+        '',
+      ),
+      tests: [
+        refused('t1', 'Taking 50 from 30 is refused, and the balance stays 30', 'const account = { balance: 30 };', 'withdraw(account, 50)', 'Insufficient', 'same("The balance afterwards", account.balance, 30);'),
+        refused('t2', 'An amount of -5 is refused with "Amount must be above 0"', 'const account = { balance: 30 };', 'withdraw(account, -5)', 'above 0', 'same("The balance afterwards", account.balance, 30);'),
+        refused('t3', 'An amount of 0 is refused too', 'const account = { balance: 30 };', 'withdraw(account, 0)', 'above 0'),
+        beCheck('t4', 'Taking 10, and then the last 20, still works', 'const account = { balance: 30 }; withdraw(account, 10); same("The balance after taking 10", account.balance, 20); withdraw(account, 20); same("The balance after taking the last 20", account.balance, 0);'),
+        catches('t5', 'Your test notices the old version, which took the money first', 'withdrawTests', GOOD_WITHDRAW, OLD_WITHDRAW),
+        catches('t6', 'Your test notices a version that never refuses', 'withdrawTests', GOOD_WITHDRAW, '(account, amount) => {}'),
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'transfer-negative',
       title: 'Refuse Properly',
       brief: 'Write three negative tests for `transfer`. Each must check the error message and that no balance changed. The checker runs your tests against the real `transfer` and four broken versions: they must catch all four.',
@@ -2123,7 +2769,7 @@ const negativeTesting: Lesson = {
         'One broken version takes the money first and then refuses. Only a balance check catches it.',
         'For the same-account test, pass the same object twice: `transfer(ada, ada, 30)`.',
       ],
-      starterCode: RUNNER + TRANSFER + TRANSFER_HAPPY + js(
+      starterCode: TRANSFER + TRANSFER_HAPPY + js(
         '  // 1. A negative amount (-50) is refused with a message containing',
         '  //    "positive", and both balances stay the same.',
         '  test("refuses a negative amount", () => {',
@@ -2143,10 +2789,12 @@ const negativeTesting: Lesson = {
         '  });',
         '}',
         '',
+      ) + RUNNER + js(
+        '// Runs your tests against the code above:',
         'runTests(transferTests, transfer);',
         '',
       ),
-      solution: RUNNER + TRANSFER + TRANSFER_HAPPY + js(
+      solution: TRANSFER + TRANSFER_HAPPY + js(
         '  test("refuses a negative amount", () => {',
         '    const ada = { balance: 100 };',
         '    const bo = { balance: 0 };',
@@ -2170,15 +2818,17 @@ const negativeTesting: Lesson = {
         '  });',
         '}',
         '',
+      ) + RUNNER + js(
+        '// Runs your tests against the code above:',
         'runTests(transferTests, transfer);',
         '',
       ),
       tests: [
-        { id: 't1', description: 'There are at least four tests, and they all pass against the real transfer', assert: '(() => { const r = runTests(transferTests, transfer); return r.length >= 4 && r.every((x) => x.passed); })()' },
-        { id: 't2', description: 'Your tests catch a version that accepts negative amounts', assert: caught(BROKEN.noAmountCheck) },
-        { id: 't3', description: 'Your tests catch a version that allows a transfer to the same account', assert: caught(BROKEN.noSameCheck) },
-        { id: 't4', description: 'Your tests catch a version that takes the money first, then refuses', assert: caught(BROKEN.takesFirst) },
-        { id: 't5', description: 'Your tests catch a version that says "Insufficient funds" for a negative amount', assert: caught(BROKEN.wrongMessage) },
+        passesRight('t1', 'There are at least four tests, and they all pass against the real transfer', 'transferTests', 'transfer', 4),
+        catches('t2', 'Your tests catch a version that accepts negative amounts', 'transferTests', 'transfer', BROKEN.noAmountCheck),
+        catches('t3', 'Your tests catch a version that allows a transfer to the same account', 'transferTests', 'transfer', BROKEN.noSameCheck),
+        catches('t4', 'Your tests catch a version that takes the money first, then refuses', 'transferTests', 'transfer', BROKEN.takesFirst),
+        catches('t5', 'Your tests catch a version that says "Insufficient funds" for a negative amount', 'transferTests', 'transfer', BROKEN.wrongMessage),
       ],
       solutionAfterAttempts: 3,
     },

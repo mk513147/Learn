@@ -1,4 +1,5 @@
-import type { Lesson, TopicId } from '../types';
+import type { CodeTest, Lesson, TopicId } from '../types';
+import { beCheck } from './be-kit';
 
 /**
  * Lessons for: be.validation, be.error-handling, be.authn, be.authz, be.jwt, be.pagination.
@@ -24,12 +25,43 @@ import type { Lesson, TopicId } from '../types';
  * `res` written in plain JavaScript. The lessons say so.
  */
 
+/* Checks for the labs of this file. Each says in plain words what it found. */
+
+/** validateNewNote refuses each of these bodies (code), with a message for this field. */
+const refuses = (id: string, description: string, field: string, bodies: string[]): CodeTest =>
+  beCheck(id, description, `for (const b of [${bodies.join(', ')}]) { const call = "For the body " + show(b) + ", "; const r = validateNewNote(b); must(r !== undefined, "It gave back undefined. Is there a return?"); must(r.ok === false, call + "ok is " + show(r.ok) + ". It should be false."); must(r.errors && typeof r.errors.${field} === "string", call + "there is no message in errors.${field}."); }`);
+
+/** handleOrder answers each quantity (code) with this status. */
+const orderStatus = (id: string, description: string, cases: [string, number][]): CodeTest =>
+  beCheck(id, description, cases.map(([q, status]) => `same("The status for the quantity " + show(${q}), handleOrder({ productId: "p1", quantity: ${q} }, { p1: 250 }).status, ${status});`).join(' '));
+
+/** requireUser answers 401 and does not call next. `setup` makes the request r; `more` checks the rest. */
+const stopped = (id: string, description: string, setup: string, more = ''): CodeTest =>
+  beCheck(id, description, `${setup} const s = makeRes(); let calls = 0; requireUser(r, s, () => { calls++; }); must(calls === 0, "next() was called, so the request got in."); answered(s, 401, { error: "Please sign in" }); ${more}`);
+
+/** can(user, action, note) for several actions. */
+const mayDo = (id: string, description: string, user: string, note: string, answers: Record<string, boolean>): CodeTest =>
+  beCheck(id, description, Object.entries(answers).map(([action, want]) => `gave('can(user, "${action}", note)', can(${user}, "${action}", ${note}), ${want});`).join(' '));
+
+/** deleteNote with one note, number 42, that belongs to user 7. */
+const deletes = (id: string, description: string, request: string, status: number, left: number): CodeTest =>
+  beCheck(id, description, `const notes = [{ id: "42", ownerId: 7, title: "Shopping" }]; const r = deleteNote(${request}, notes); same("The status", r.status, ${status}); same("The number of notes left", notes.length, ${left});`);
+
+/** One page of two notes, after this cursor (code). */
+const pageIs = (id: string, description: string, after: string, ids: number[], cursor: number): CodeTest =>
+  beCheck(id, description, `const r = pageAfter([{ id: 9 }, { id: 8 }, { id: 7 }, { id: 6 }, { id: 5 }], ${after}, 2); must(r !== undefined, "It gave back undefined. Is there a return?"); same("The list of ids", r.items.map((n) => n.id), ${JSON.stringify(ids)}); same("nextCursor", r.nextCursor, ${cursor});`);
+
+const SHOP = '[{ id: 1, price: 5 }, { id: 2, price: 5 }, { id: 3, price: 5 }, { id: 4, price: 8 }, { id: 5, price: 8 }, { id: 6, price: 12 }]';
+/** Somebody who pages through the shop sees every product. */
+const seesAll = (id: string, description: string, limit: number): CodeTest =>
+  beCheck(id, description, `const seen = []; let c = null; for (let i = 0; i < 20; i++) { const r = nextPage(${SHOP}, c, ${limit}); for (const p of r.items) seen.push(p.id); if (r.nextCursor === null) break; c = r.nextCursor; } must(seen.join() === "1,2,3,4,5,6", "Somebody who pages through the shop sees only these products: " + seen.join(", ") + ".");`);
+
 /* ================================================================== */
 /* be.validation                                                        */
 /* ================================================================== */
 
 const validation: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain why a server must check every request itself, even when the browser form already checks it.' },
     { id: 'o2', text: 'Write a check that turns a request body into either a clean value or a list of errors, one per field.' },
@@ -101,7 +133,26 @@ const validation: Lesson = {
       heading: 'A route that checks first',
       language: 'js',
       code: 'app.post("/notes", (req, res) => {\n  const result = validateNewNote(req.body);  // check at the edge\n  if (!result.ok) {\n    return res.status(400).json({ errors: result.errors });  // say what is wrong\n  }\n  const note = notesService.create(result.value);  // only clean data goes on\n  res.status(201).json(note);\n});',
-      caption: 'The controller stops at the first sign of bad data. The service never sees the raw body. Some servers reply 422 instead of 400 for data that is well formed but breaks a rule. Pick one and use it everywhere.',
+      caption: '400 means "your request is wrong". The controller stops there, so the service never sees the raw body. Some servers reply 422 instead of 400 for data that is well formed but breaks a rule. Pick one and use it everywhere.',
+    },
+    {
+      kind: 'text',
+      heading: 'First: is the body an object at all?',
+      body: 'JSON can hold any kind of value. So the whole body may be a number, a list or `null`. Then `body.title` makes no sense, and for `null` it even crashes.\n\nYou know from runtime validation that `typeof` alone is not enough. It says "object" for a list and for `null` too. So a careful check asks three things:\n\n- `typeof body !== "object"`: it is a text, a number, true or false.\n- `body === null`: it is empty.\n- `Array.isArray(body)`: it is a list.\n\nIf any of them is true, refuse the body and stop there.',
+    },
+    {
+      kind: 'code',
+      heading: 'Collecting errors under the name of each field',
+      language: 'js',
+      code: `const errors = {};                        // no problems so far
+errors.title = "must be text";            // a problem with title
+
+const key = "isAdmin";
+errors[key] = "is not allowed";           // the name comes from a variable
+
+console.log(Object.keys(errors));         // [ "title", "isAdmin" ]
+console.log(Object.keys(errors).length);  // 2, so the body is refused`,
+      caption: '`Object.keys(...)` gives back a list with the names in an object. Here it does two jobs. It counts the errors, and it can also list every field that somebody sent.',
     },
     {
       kind: 'trace',
@@ -128,6 +179,23 @@ const validation: Lesson = {
       kind: 'text',
       heading: 'Query strings are always text',
       body: 'For `GET /notes?limit=20`, `req.query.limit` is the text "20", not the number 20. Route parameters such as `req.params.id` are always text too. A repeated key, such as `?tag=a&tag=b`, even gives you a list.\n\nSo convert once, at the edge, and check the result. `Number("20")` gives 20. But `Number("abc")` gives NaN, and `Number("")` gives 0. `Number.isInteger(n)` is true only for whole numbers, so it catches NaN and 2.5. A range check, such as `n >= 1`, catches the 0.\n\nThis idea is called **parse, don\'t just check**. Turn the text into the value you need, once. Then pass on the number, not the text.',
+    },
+    {
+      kind: 'code',
+      heading: 'From text to a safe number',
+      language: 'js',
+      code: `function readLimit(text) {
+  const n = Number(text);
+  if (!Number.isInteger(n)) return null;   // "abc", "2.5" or missing
+  if (n < 1 || n > 100) return null;       // outside the range
+  return n;
+}
+
+console.log(readLimit("20"));    // 20, a number now
+console.log(readLimit("abc"));   // null
+console.log(readLimit(""));      // null, because Number("") is 0
+console.log(readLimit("-5"));    // null`,
+      caption: 'The caller gets a number that is safe to use, or `null`. For `null`, the controller answers 400.',
     },
     {
       kind: 'code',
@@ -175,6 +243,73 @@ const validation: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'small-checks',
+      title: 'Warm-Up: Three Small Checks',
+      brief: 'Write three short checks. In the next exercise you will join checks like these into one.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `if (typeof title !== "string") return "must be text";`. Next: `if (title.trim() === "") return "must not be empty";`. At the end: `return null;`.',
+        'Job 2: `const n = Number(text);`. Then `if (!Number.isInteger(n) || n < 1 || n > 10) return null;`, and below it `return n;`.',
+        'Job 3: make a new object with one field: `return { title: body.title.trim() };`.',
+      ],
+      starterCode: `// 1. Check a title. Give back what is wrong, as a text:
+//    - not a string: "must be text"
+//    - only spaces, or nothing at all: "must not be empty"
+//    - all is well: null
+function titleProblem(title) {
+
+}
+
+// 2. text comes from the query string, such as "3".
+//    Give back a number if it is a whole number from 1 to 10.
+//    Otherwise give back null.
+function readQuantity(text) {
+
+}
+
+// 3. Give back a NEW object that holds only the title,
+//    without the spaces at its ends. Other fields are left out.
+function cleanNote(body) {
+
+}
+
+console.log(titleProblem("   "));
+console.log(readQuantity("3"));
+console.log(cleanNote({ title: " Milk ", isAdmin: true }));
+`,
+      tests: [
+        beCheck('t1', 'The title 42 "must be text"', 'gave("titleProblem(42)", titleProblem(42), "must be text");'),
+        beCheck('t2', 'A title of nothing but spaces "must not be empty"', 'gave("titleProblem with three spaces", titleProblem("   "), "must not be empty");'),
+        beCheck('t3', 'For the title "Milk" there is no problem: null', 'gave("titleProblem(\\"Milk\\")", titleProblem("Milk"), null);'),
+        beCheck('t4', 'The quantity "3" becomes the number 3', 'const got = readQuantity("3"); must(got !== "3", "It gave back the text \\"3\\". Turn it into a number."); gave("readQuantity(\\"3\\")", got, 3);'),
+        beCheck('t5', 'The quantities "0", "11", "2.5" and "abc" give null', 'for (const t of ["0", "11", "2.5", "abc"]) gave("readQuantity(" + show(t) + ")", readQuantity(t), null);'),
+        beCheck('t6', 'cleanNote keeps only the title, without extra spaces', 'gave("cleanNote", cleanNote({ title: " Milk ", isAdmin: true }), { title: "Milk" });'),
+      ],
+      solution: `function titleProblem(title) {
+  if (typeof title !== "string") return "must be text";
+  if (title.trim() === "") return "must not be empty";
+  return null;
+}
+
+function readQuantity(text) {
+  const n = Number(text);
+  if (!Number.isInteger(n) || n < 1 || n > 10) return null;
+  return n;
+}
+
+function cleanNote(body) {
+  return { title: body.title.trim() };
+}
+
+console.log(titleProblem("   "));
+console.log(readQuantity("3"));
+console.log(cleanNote({ title: " Milk ", isAdmin: true }));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'validate-note-lab',
       title: 'Guard the Door',
       brief: 'Write `validateNewNote(body)`. It gives back a clean value for a good body, or every problem at once for a bad one.',
@@ -189,15 +324,15 @@ const validation: Lesson = {
       ],
       starterCode: '// validateNewNote(body): body is the parsed JSON of POST /notes.\n// Give back { ok: true, value } or { ok: false, errors }.\n//\n// 1. If body is not a plain object (null, a list, a number...),\n//    give back { ok: false, errors: { body: "must be a JSON object" } }.\n// 2. title: required text. After trimming the spaces at both ends,\n//    it must be 1 to 100 characters long.\n// 3. done: optional. If it is there, it must be true or false.\n//    When it is missing, use false.\n// 4. Any other field gets the error "is not allowed".\n// 5. Collect every problem in errors, under the field\'s name.\n// 6. With no problems, value is a NEW object: { title, done },\n//    with the trimmed title. Nothing else goes in it.\nfunction validateNewNote(body) {\n  // your code here\n  return { ok: true, value: body };\n}\n\nconsole.log(validateNewNote({ title: "  Buy milk  " }));\nconsole.log(validateNewNote({ title: "", isAdmin: true }));\n',
       tests: [
-        { id: 't1', description: 'A good body gives ok: true, a trimmed title and done: false', assert: '(() => { const r = validateNewNote({ title: "  Buy milk  " }); return r.ok === true && r.value.title === "Buy milk" && r.value.done === false; })()' },
-        { id: 't2', description: 'done: true is kept, and the value holds only title and done', assert: '(() => { const r = validateNewNote({ title: "Call Bob", done: true }); return r.ok === true && r.value.done === true && Object.keys(r.value).length === 2; })()' },
-        { id: 't3', description: 'A missing title, or one made only of spaces, is an error on title', assert: '(() => { const a = validateNewNote({}); const b = validateNewNote({ title: "    " }); return a.ok === false && typeof a.errors.title === "string" && b.ok === false && typeof b.errors.title === "string"; })()' },
-        { id: 't4', description: 'A title that is not text is an error on title', assert: '(() => { const r = validateNewNote({ title: 42 }); return r.ok === false && typeof r.errors.title === "string"; })()' },
-        { id: 't5', description: 'A 100-character title passes, a 101-character title fails', assert: 'validateNewNote({ title: "a".repeat(100) }).ok === true && validateNewNote({ title: "a".repeat(101) }).ok === false' },
-        { id: 't6', description: 'done must be true or false when it is there', assert: '(() => { const r = validateNewNote({ title: "Milk", done: "yes" }); return r.ok === false && typeof r.errors.done === "string"; })()' },
-        { id: 't7', description: 'An unknown field such as isAdmin is refused', assert: '(() => { const r = validateNewNote({ title: "Milk", isAdmin: true }); return r.ok === false && r.errors.isAdmin === "is not allowed"; })()' },
-        { id: 't8', description: 'Every problem is reported at once', assert: '(() => { const r = validateNewNote({ title: 5, done: "x", owner: 3 }); return r.ok === false && Object.keys(r.errors).length === 3; })()' },
-        { id: 't9', description: 'null, a list or a number as the body gives an error on body', assert: '[null, [], 7].every((b) => { const r = validateNewNote(b); return r.ok === false && r.errors.body === "must be a JSON object"; })' },
+        beCheck('t1', 'A good body gives ok: true, a trimmed title and done: false', 'gave("The call", validateNewNote({ title: "  Buy milk  " }), { ok: true, value: { title: "Buy milk", done: false } });'),
+        beCheck('t2', 'done: true is kept, and the value holds only title and done', 'gave("The call", validateNewNote({ title: "Call Bob", done: true }), { ok: true, value: { title: "Call Bob", done: true } });'),
+        refuses('t3', 'A missing title, or one made only of spaces, is an error on title', 'title', ['{}', '{ title: "    " }']),
+        refuses('t4', 'A title that is not text is an error on title', 'title', ['{ title: 42 }']),
+        beCheck('t5', 'A 100-character title passes, a 101-character title fails', 'const at = (n) => { const r = validateNewNote({ title: "a".repeat(n) }); must(r !== undefined, "It gave back undefined. Is there a return?"); return r.ok; }; same("ok for 100 characters", at(100), true); same("ok for 101 characters", at(101), false);'),
+        refuses('t6', 'done must be true or false when it is there', 'done', ['{ title: "Milk", done: "yes" }']),
+        beCheck('t7', 'An unknown field such as isAdmin is refused', 'gave("The call", validateNewNote({ title: "Milk", isAdmin: true }), { ok: false, errors: { isAdmin: "is not allowed" } });'),
+        beCheck('t8', 'Every problem is reported at once', 'const r = validateNewNote({ title: 5, done: "x", owner: 3 }); must(r !== undefined, "It gave back undefined. Is there a return?"); same("ok", r.ok, false); const names = Object.keys(r.errors || {}); must(names.length === 3, "There are 3 bad fields, but errors has: " + (names.join(", ") || "nothing") + ".");'),
+        beCheck('t9', 'null, a list or a number as the body gives an error on body', 'for (const b of [null, [], 7]) gave("The call with the body " + show(b), validateNewNote(b), { ok: false, errors: { body: "must be a JSON object" } });'),
       ],
       solution: 'function validateNewNote(body) {\n  if (typeof body !== "object" || body === null || Array.isArray(body)) {\n    return { ok: false, errors: { body: "must be a JSON object" } };\n  }\n  const errors = {};\n\n  if (typeof body.title !== "string") {\n    errors.title = "is required and must be text";\n  } else {\n    const length = body.title.trim().length;\n    if (length < 1 || length > 100) {\n      errors.title = "must be 1 to 100 characters";\n    }\n  }\n\n  if (body.done !== undefined && typeof body.done !== "boolean") {\n    errors.done = "must be true or false";\n  }\n\n  for (const key of Object.keys(body)) {\n    if (key !== "title" && key !== "done") {\n      errors[key] = "is not allowed";\n    }\n  }\n\n  if (Object.keys(errors).length > 0) {\n    return { ok: false, errors };\n  }\n  const done = body.done === true;\n  return { ok: true, value: { title: body.title.trim(), done } };\n}\n\nconsole.log(validateNewNote({ title: "  Buy milk  " }));\nconsole.log(validateNewNote({ title: "", isAdmin: true }));\n',
       solutionAfterAttempts: 3,
@@ -228,11 +363,11 @@ const validation: Lesson = {
       ],
       buggyCode: '// prices: product id -> price in cents, such as { p1: 250, p2: 1200 }\n// body: the parsed JSON body of POST /orders\n// The browser form only allows quantities from 1 to 10.\nfunction handleOrder(body, prices) {\n  const price = prices[body.productId];\n  const total = price * body.quantity;\n  return { status: 201, total };\n}\n',
       tests: [
-        { id: 't1', description: 'A good order (2 of p1 at 250) gives 201 and a total of 500', assert: '(() => { const r = handleOrder({ productId: "p1", quantity: 2 }, { p1: 250 }); return r.status === 201 && r.total === 500; })()' },
-        { id: 't2', description: 'A quantity of -3 gives 400, with an error on quantity and no total', assert: '(() => { const r = handleOrder({ productId: "p1", quantity: -3 }, { p1: 250 }); return r.status === 400 && typeof r.errors.quantity === "string" && r.total === undefined; })()' },
-        { id: 't3', description: 'Quantities 0 and 11 are refused; 1 and 10 are fine', assert: '[0, 11].every((q) => handleOrder({ productId: "p1", quantity: q }, { p1: 250 }).status === 400) && [1, 10].every((q) => handleOrder({ productId: "p1", quantity: q }, { p1: 250 }).status === 201)' },
-        { id: 't4', description: 'A quantity of 1.5, the text "2" or a missing quantity is refused', assert: '[1.5, "2", undefined].every((q) => handleOrder({ productId: "p1", quantity: q }, { p1: 250 }).status === 400)' },
-        { id: 't5', description: 'A product the shop does not sell is refused, with an error on productId', assert: '(() => { const r = handleOrder({ productId: "p9", quantity: 1 }, { p1: 250 }); return r.status === 400 && typeof r.errors.productId === "string"; })()' },
+        beCheck('t1', 'A good order (2 of p1 at 250) gives 201 and a total of 500', 'gave("The call", handleOrder({ productId: "p1", quantity: 2 }, { p1: 250 }), { status: 201, total: 500 });'),
+        beCheck('t2', 'A quantity of -3 gives 400, with an error on quantity and no total', 'const r = handleOrder({ productId: "p1", quantity: -3 }, { p1: 250 }); same("The status", r.status, 400); must(r.errors && typeof r.errors.quantity === "string", "There is no message in errors.quantity."); must(r.total === undefined, "There is still a total: " + r.total + ".");'),
+        orderStatus('t3', 'Quantities 0 and 11 are refused; 1 and 10 are fine', [['0', 400], ['11', 400], ['1', 201], ['10', 201]]),
+        orderStatus('t4', 'A quantity of 1.5, the text "2" or a missing quantity is refused', [['1.5', 400], ['"2"', 400], ['undefined', 400]]),
+        beCheck('t5', 'A product the shop does not sell is refused, with an error on productId', 'const r = handleOrder({ productId: "p9", quantity: 1 }, { p1: 250 }); same("The status", r.status, 400); must(r.errors && typeof r.errors.productId === "string", "There is no message in errors.productId.");'),
       ],
       rootCause: 'The server trusted the browser. The form says `min="1"`, but that check only runs in the browser. Someone sent the order with curl, so no form was involved, and the server multiplied the price by -3.\n\nThe fix checks the body on the server: the product must exist, and the quantity must be a whole number from 1 to 10. Anything else gets a 400 with an error per field, and no total is ever worked out.',
       solution: '// prices: product id -> price in cents, such as { p1: 250, p2: 1200 }\n// body: the parsed JSON body of POST /orders\nfunction handleOrder(body, prices) {\n  const errors = {};\n  if (typeof prices[body.productId] !== "number") {\n    errors.productId = "is not a product we sell";\n  }\n  const q = body.quantity;\n  if (!Number.isInteger(q) || q < 1 || q > 10) {\n    errors.quantity = "must be a whole number from 1 to 10";\n  }\n  if (Object.keys(errors).length > 0) {\n    return { status: 400, errors };\n  }\n  const total = prices[body.productId] * q;\n  return { status: 201, total };\n}\n',
@@ -326,7 +461,7 @@ const validation: Lesson = {
 /* ================================================================== */
 
 const errorHandling: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Write an Express error handler with four inputs, and register it after every route.' },
     { id: 'o2', text: 'Turn any error into a safe reply: a 4xx code and a clear message for expected errors, a 500 and a general message for bugs.' },
@@ -373,7 +508,7 @@ const errorHandling: Lesson = {
       heading: 'The error handler, registered last',
       language: 'js',
       code: '// After every route. Express knows it is an error handler by its 4 inputs.\napp.use((err, req, res, next) => {\n  if (res.headersSent) return next(err);  // already answering: let Express end it\n  if (err.status >= 400 && err.status < 500) {\n    return res.status(err.status).json({ error: err.message });  // expected\n  }\n  const id = crypto.randomUUID();             // unexpected: a bug\n  console.error(id, err.stack);               // full details, on the server only\n  res.status(500).json({ error: "Something went wrong", id });\n});',
-      caption: 'You must write all four inputs, even if you never use `next`. With only three, Express treats the function as ordinary middleware, and skips it for errors. The first line covers a rare case: the reply had already started when the error happened.',
+      caption: '`crypto.randomUUID()` makes a long random code, which is our error id. You must write all four inputs, even if you never use `next`. With only three, Express treats the function as ordinary middleware, and skips it for errors. The first line covers a rare case: the reply had already started when the error happened.',
     },
     {
       kind: 'steps',
@@ -384,6 +519,22 @@ const errorHandling: Lesson = {
         { title: 'An async function', detail: 'Express 5 also catches errors from an [[async function|async function]] route. Express 4 did not: there you had to catch them and call next(err) yourself.' },
         { title: 'Code that runs later', detail: 'A throw inside a timer callback happens after the route has finished, so Express cannot catch it. It crashes the process. Call next(err) there instead.' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'In a callback that runs later: next(err)',
+      language: 'js',
+      code: `app.get("/report", (req, res, next) => {
+  setTimeout(() => {
+    const report = findReport();
+    if (!report) {
+      next(httpError(404, "No report yet"));  // not throw: hand it over
+      return;                                 // and stop here
+    }
+    res.json(report);
+  }, 100);
+});`,
+      caption: 'A route may ask for `next` as its third input, like any middleware. With `next(err)`, the problem reaches the error handler, even from a callback.',
     },
     {
       kind: 'trace',
@@ -481,6 +632,68 @@ const errorHandling: Lesson = {
     },
     {
       kind: 'code',
+      id: 'first-errors',
+      title: 'Warm-Up: Make, Spot and Throw',
+      brief: 'Three short jobs with error objects. They are the parts of every error handler.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `const err = new Error("Note not found");`, then `err.status = 404;`, then `return err;`.',
+        'Job 2: `return err.status >= 400 && err.status < 500;`. With no status, both comparisons are false.',
+        'Job 3: find the note with `notes.find((n) => n.id === id)`. Then `if (!note) throw noteMissing();`, and below it `return note;`.',
+      ],
+      starterCode: `// 1. Make a normal error with the message "Note not found".
+//    Set its status to 404, and give the error back (do not throw it).
+function noteMissing() {
+
+}
+
+// 2. Is this an expected error? Give back true when err.status is
+//    400 or more, and below 500. Otherwise give back false.
+function isExpected(err) {
+
+}
+
+// 3. Give back the note with this id.
+//    If there is none, throw the error that noteMissing() makes.
+function getNote(notes, id) {
+
+}
+
+// Try it:
+console.log(isExpected(new TypeError("a bug")));
+console.log(getNote([{ id: 1, title: "Milk" }], 1));
+`,
+      tests: [
+        beCheck('t1', 'noteMissing gives back an error with the message and the status 404', 'const e = noteMissing(); must(e !== undefined, "It gave back undefined. Is there a return?"); must(e instanceof Error, "It gave back " + show(e) + ", not an error made with new Error(...)."); same("The message", e.message, "Note not found"); same("The status", e.status, 404);'),
+        beCheck('t2', 'An error with status 400 or 404 is expected', 'for (const status of [400, 404]) { const e = new Error("x"); e.status = status; gave("isExpected for status " + status, isExpected(e), true); }'),
+        beCheck('t3', 'An error with status 500, or with no status, is not expected', 'const e = new Error("x"); gave("isExpected with no status", isExpected(e), false); e.status = 500; gave("isExpected for status 500", isExpected(e), false);'),
+        beCheck('t4', 'getNote gives back a note that exists', 'gave("getNote", getNote([{ id: 1, title: "Milk" }, { id: 2, title: "Eggs" }], 2), { id: 2, title: "Eggs" });'),
+        beCheck('t5', 'getNote throws the 404 error for a note that does not exist', 'let caught; try { getNote([{ id: 1, title: "Milk" }], 9); } catch (e) { caught = e; } must(caught !== undefined, "Nothing was thrown."); must(caught instanceof Error, "It threw " + show(caught) + ", not an error."); same("The status of the error", caught.status, 404);'),
+      ],
+      solution: `function noteMissing() {
+  const err = new Error("Note not found");
+  err.status = 404;
+  return err;
+}
+
+function isExpected(err) {
+  return err.status >= 400 && err.status < 500;
+}
+
+function getNote(notes, id) {
+  const note = notes.find((n) => n.id === id);
+  if (!note) throw noteMissing();
+  return note;
+}
+
+console.log(isExpected(new TypeError("a bug")));
+console.log(getNote([{ id: 1, title: "Milk" }], 1));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'error-response-lab',
       title: 'The Front Desk',
       brief: 'Write `httpError` to make errors with a status, and `errorToResponse` to turn any error into a safe reply.',
@@ -493,13 +706,13 @@ const errorHandling: Lesson = {
       ],
       starterCode: '// 1. httpError(status, message): make a normal error with new Error(message),\n//    add a status property to it, and give it back.\nfunction httpError(status, message) {\n  return new Error(message);\n}\n\n// 2. errorToResponse(err, id): choose the reply for any error.\n//    - err.status from 400 to 499 (an expected error):\n//        { status: err.status, body: { error: err.message } }\n//    - anything else (no status, or a status of 500 and up: a bug):\n//        { status: 500, body: { error: "Something went wrong", id } }\n//    - Never put err.stack, or the message of a bug, in the body.\nfunction errorToResponse(err, id) {\n  return { status: 500, body: { error: err.message, stack: err.stack } };\n}\n\nconsole.log(errorToResponse(httpError(404, "Note not found"), "e1"));\nconsole.log(errorToResponse(new TypeError("x is undefined"), "e2"));\n',
       tests: [
-        { id: 't1', description: 'httpError makes a real error with the message and the status', assert: '(() => { const e = httpError(404, "Note not found"); return e.message === "Note not found" && e.status === 404 && typeof e.stack === "string"; })()' },
-        { id: 't2', description: 'A 404 error gives exactly status 404 and its own message', assert: 'JSON.stringify(errorToResponse(httpError(404, "Note not found"), "e1")) === \'{"status":404,"body":{"error":"Note not found"}}\'' },
-        { id: 't3', description: '400 and 409 errors keep their status and message too', assert: 'errorToResponse(httpError(400, "Title is missing"), "e1").status === 400 && errorToResponse(httpError(409, "Title already used"), "e1").body.error === "Title already used"' },
-        { id: 't4', description: 'A TypeError gives exactly a 500, the general message and the error id', assert: 'JSON.stringify(errorToResponse(new TypeError("x is undefined"), "e2")) === \'{"status":500,"body":{"error":"Something went wrong","id":"e2"}}\'' },
-        { id: 't5', description: 'An error with status 500 does not leak its message', assert: '(() => { const r = errorToResponse(httpError(500, "Cannot reach 10.0.0.5 with key k-123"), "e3"); return r.status === 500 && r.body.error === "Something went wrong" && !JSON.stringify(r).includes("10.0.0.5"); })()' },
-        { id: 't6', description: 'The stack trace is never in the body', assert: '[httpError(404, "Nope"), new Error("boom"), httpError(503, "Down")].every((e) => !("stack" in errorToResponse(e, "e4").body))' },
-        { id: 't7', description: 'A strange status such as 200 is treated as a bug: 500', assert: 'errorToResponse(httpError(200, "Odd"), "e5").status === 500' },
+        beCheck('t1', 'httpError makes a real error with the message and the status', 'const e = httpError(404, "Note not found"); must(e instanceof Error, "It gave back " + show(e) + ", not an error."); same("The message", e.message, "Note not found"); same("The status", e.status, 404);'),
+        beCheck('t2', 'A 404 error gives exactly status 404 and its own message', 'const r = errorToResponse(httpError(404, "Note not found"), "e1"); must(!(r && r.body && "stack" in r.body), "The body shows the stack trace."); gave("The call", r, { status: 404, body: { error: "Note not found" } });'),
+        beCheck('t3', '400 and 409 errors keep their status and message too', 'const r = errorToResponse(httpError(400, "Title is missing"), "e1"); must(!(r && r.body && "stack" in r.body), "The body shows the stack trace."); gave("The call with a 400 error", r, { status: 400, body: { error: "Title is missing" } }); gave("The call with a 409 error", errorToResponse(httpError(409, "Title already used"), "e1"), { status: 409, body: { error: "Title already used" } });'),
+        beCheck('t4', 'A TypeError gives exactly a 500, the general message and the error id', 'const r = errorToResponse(new TypeError("x is undefined"), "e2"); must(r !== undefined, "It gave back undefined. Is there a return?"); same("The status", r.status, 500); must(!("stack" in r.body), "The body shows the stack trace."); same("The body", r.body, { error: "Something went wrong", id: "e2" });'),
+        beCheck('t5', 'An error with status 500 does not leak its message', 'const r = errorToResponse(httpError(500, "Cannot reach 10.0.0.5 with key k-123"), "e3"); same("The status", r.status, 500); must(!JSON.stringify(r).includes("10.0.0.5"), "The reply shows the private address 10.0.0.5."); same("The message", r.body.error, "Something went wrong");'),
+        beCheck('t6', 'The stack trace is never in the body', 'for (const e of [httpError(404, "Nope"), new Error("boom"), httpError(503, "Down")]) { must(!("stack" in errorToResponse(e, "e4").body), "For the error \\"" + e.message + "\\", the body shows the stack trace."); }'),
+        beCheck('t7', 'A strange status such as 200 is treated as a bug: 500', 'same("The status", errorToResponse(httpError(200, "Odd"), "e5").status, 500);'),
       ],
       solution: 'function httpError(status, message) {\n  const err = new Error(message);\n  err.status = status;\n  return err;\n}\n\nfunction errorToResponse(err, id) {\n  if (err.status >= 400 && err.status < 500) {\n    return { status: err.status, body: { error: err.message } };\n  }\n  return { status: 500, body: { error: "Something went wrong", id } };\n}\n\nconsole.log(errorToResponse(httpError(404, "Note not found"), "e1"));\nconsole.log(errorToResponse(new TypeError("x is undefined"), "e2"));\n',
       solutionAfterAttempts: 3,
@@ -597,7 +810,7 @@ const errorHandling: Lesson = {
 /* ================================================================== */
 
 const authn: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Follow a sign-in from the password check to the session cookie, in the right order.' },
     { id: 'o2', text: 'Write a middleware that finds the session for a request, sets req.user, and replies 401 when there is none.' },
@@ -636,11 +849,45 @@ const authn: Lesson = {
       body: 'When someone signs up, do not store their password. Store a [[hash]] of it, made by a slow password library such as Argon2id or bcrypt.\n\nAt sign-in, the library checks the typed password against the stored hash. It says yes or no. If attackers ever copy your user records, they get hashes, not passwords. The security module covers how these libraries work.',
     },
     {
+      kind: 'trace',
+      heading: 'A session list in a Map',
+      intro: 'In the sessions lesson, the list was an array. Servers often use a [[Map]] instead: it finds a session by its id, without a loop.',
+      code: `const sessions = new Map();
+sessions.set("7f3a", { userId: 7, expiresAt: 5000 });
+const found = sessions.get("7f3a");
+console.log(found.userId);
+console.log(found.expiresAt <= 6000);
+console.log(sessions.get("made-up"));
+sessions.delete("7f3a");
+console.log(sessions.get("7f3a"));`,
+      steps: [
+        { line: 1, say: 'An empty Map. It will hold pairs: a session id, and what belongs to it.', vars: { sessions: 'empty' } },
+        { line: 2, say: '`set` stores a session under the id "7f3a". It belongs to user 7, and it ends at time 5000.', vars: { sessions: '"7f3a" → user 7, ends at 5000' } },
+        { line: 3, say: '`get` looks up an id and gives back what is stored there.', vars: { sessions: '"7f3a" → user 7, ends at 5000', found: '{ userId: 7, expiresAt: 5000 }' } },
+        { line: 4, say: 'So the server knows who is asking.', vars: { sessions: '"7f3a" → user 7, ends at 5000', found: '{ userId: 7, expiresAt: 5000 }' }, out: '7' },
+        { line: 5, say: 'Say it is time 6000 now. The end, 5000, lies in the past, so this session has ended.', vars: { sessions: '"7f3a" → user 7, ends at 5000', found: '{ userId: 7, expiresAt: 5000 }' }, out: 'true' },
+        { line: 6, say: 'An id that nobody stored gives undefined. A made-up cookie gets you nowhere.', vars: { sessions: '"7f3a" → user 7, ends at 5000' }, out: 'undefined' },
+        { line: 7, say: '`delete` takes the session out. This is what signing out does.', vars: { sessions: 'empty' } },
+        { line: 8, say: 'The old id now finds nothing.', vars: { sessions: 'empty' }, out: 'undefined' },
+      ],
+    },
+    {
       kind: 'code',
       heading: 'The sign-in route',
       language: 'js',
       code: 'import crypto from "node:crypto";\n\nconst WEEK = 7 * 24 * 60 * 60 * 1000;  // one week, in milliseconds\n\napp.post("/sign-in", (req, res) => {\n  const user = users.findByEmail(req.body.email);\n  if (!user || !checkPassword(req.body.password, user.passwordHash)) {\n    return res.status(401).json({ error: "Email or password is wrong" });\n  }\n  const sid = crypto.randomBytes(32).toString("hex");  // long and random\n  sessions.set(sid, { userId: user.id, expiresAt: Date.now() + WEEK });\n  res.cookie("sid", sid, { httpOnly: true, secure: true, sameSite: "lax", maxAge: WEEK });\n  res.json({ name: user.name });\n});',
-      caption: '`checkPassword` stands for your password library\'s check, such as argon2.verify. The session list is a [[Map]] here; real servers often keep it in a shared store. `secure: true` means the cookie only travels over encrypted connections.',
+      caption: 'Real servers often keep the session list in a shared store instead of a Map. `secure: true` means the cookie only travels over encrypted connections.',
+    },
+    {
+      kind: 'steps',
+      heading: 'The sign-in route, piece by piece',
+      steps: [
+        { title: 'users.findByEmail(...)', detail: 'Looks for the person in the stored users. It gives back nothing when there is no such email.' },
+        { title: 'checkPassword(...)', detail: 'Stands for the check of your password library, such as argon2.verify. It compares the typed password with the stored hash.' },
+        { title: 'crypto.randomBytes(32).toString("hex")', detail: 'Makes 32 random bytes and writes them as 64 letters and digits. Nobody can guess such an id.' },
+        { title: 'Date.now() + WEEK', detail: '[[Date.now()]] is the time now, in milliseconds. One week later, the session ends.' },
+        { title: 'res.cookie("sid", sid, { ... })', detail: 'Adds a Set-Cookie header to the reply, with the settings you know from the cookies lesson.' },
+      ],
     },
     {
       kind: 'text',
@@ -682,7 +929,7 @@ const authn: Lesson = {
       heading: 'Signing out',
       language: 'js',
       code: 'app.post("/sign-out", requireUser, (req, res) => {\n  sessions.delete(req.cookies.sid);  // the server forgets the session\n  res.clearCookie("sid");            // the browser forgets the id\n  res.status(204).end();\n});',
-      caption: 'Deleting the session on the server is the part that matters. A copy of the old cookie now finds nothing, and gets a 401.',
+      caption: '204 means "done, and there is nothing to send back". `end()` finishes the reply without a body. Deleting the session on the server is the part that matters. A copy of the old cookie now finds nothing, and gets a 401.',
     },
     {
       kind: 'steps',
@@ -756,6 +1003,72 @@ const authn: Lesson = {
     },
     {
       kind: 'code',
+      id: 'session-book',
+      title: 'Warm-Up: The Session Book',
+      brief: 'Open a session, look it up and delete it again. Each job takes one to three short lines, with the Map from the lesson.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `sessions.set(id, { userId: userId });`.',
+        'Job 2: `const session = sessions.get(id);`. Then `if (!session) return null;`, and below it `return session.userId;`.',
+        'Job 3: `sessions.delete(id);`.',
+      ],
+      starterCode: `// The server's session list: session id -> { userId }
+const sessions = new Map();
+
+// 1. Somebody signed in. Store { userId: userId } under this id.
+function openSession(id, userId) {
+
+}
+
+// 2. Who is asking? Look up the id, and give back the userId of the session.
+//    If there is no such session, give back null.
+function whoIs(id) {
+
+}
+
+// 3. Somebody signed out. Delete the session with this id.
+function signOut(id) {
+
+}
+
+// Try it:
+openSession("7f3a", 7);
+console.log(whoIs("7f3a"));
+signOut("7f3a");
+console.log(whoIs("7f3a"));
+`,
+      tests: [
+        beCheck('t1', 'openSession stores the user under the id', 'openSession("check-1", 12); must(sessions.has("check-1"), "There is no session under the id \\"check-1\\"."); same("The stored session", sessions.get("check-1"), { userId: 12 });'),
+        beCheck('t2', 'whoIs gives back the userId', 'sessions.set("check-2", { userId: 5 }); gave("whoIs", whoIs("check-2"), 5);'),
+        beCheck('t3', 'whoIs gives back null for a made-up id', 'gave("whoIs(\\"made-up\\")", whoIs("made-up"), null);'),
+        beCheck('t4', 'After signOut, the session is gone, and other sessions stay', 'sessions.set("check-3", { userId: 1 }); sessions.set("check-4", { userId: 2 }); signOut("check-3"); must(!sessions.has("check-3"), "The session is still in the list."); must(sessions.has("check-4"), "The session of somebody else was deleted too.");'),
+      ],
+      solution: `const sessions = new Map();
+
+function openSession(id, userId) {
+  sessions.set(id, { userId: userId });
+}
+
+function whoIs(id) {
+  const session = sessions.get(id);
+  if (!session) return null;
+  return session.userId;
+}
+
+function signOut(id) {
+  sessions.delete(id);
+}
+
+openSession("7f3a", 7);
+console.log(whoIs("7f3a"));
+signOut("7f3a");
+console.log(whoIs("7f3a"));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'require-user-lab',
       title: 'The Guard at the Door',
       brief: 'Write `requireUser`: let a request through only when its cookie names a session that has not ended. This is a small model of the real thing, with a stand-in for Express\'s `res`.',
@@ -769,12 +1082,12 @@ const authn: Lesson = {
       ],
       starterCode: '// The server\'s session list: session id -> { userId, expiresAt }.\n// Times are in milliseconds, like Date.now() gives.\nconst sessions = new Map();\nsessions.set("s-good", { userId: 7, expiresAt: 5000 });\nsessions.set("s-old", { userId: 9, expiresAt: 1000 });\n\n// The current time. A real server would use Date.now() instead.\nconst now = 2000;\n\n// A tiny stand-in for Express\'s res. It only records what you send.\nfunction makeRes() {\n  const res = { statusCode: 200, body: undefined };\n  res.status = (code) => { res.statusCode = code; return res; };\n  res.json = (body) => { res.body = body; return res; };\n  return res;\n}\n\n// requireUser(req, res, next): only let a request through with a live session.\n// 1. Read the session id from req.cookies.sid.\n// 2. Look it up with sessions.get(...).\n// 3. No session? Reply with res.status(401).json({ error: "Please sign in" })\n//    and do NOT call next.\n// 4. Session ended (expiresAt <= now)? Delete it with sessions.delete(...),\n//    then reply 401 in the same way.\n// 5. Otherwise set req.user = { id: session.userId } and call next().\nfunction requireUser(req, res, next) {\n  next(); // lets everyone in: replace this\n}\n\n// Try it:\nconst req = { cookies: { sid: "s-old" } };\nconst res = makeRes();\nrequireUser(req, res, () => console.log("next() was called"));\nconsole.log(res.statusCode, res.body);\n',
       tests: [
-        { id: 't1', description: 'A live session lets the request through, with req.user set to user 7', assert: '(() => { const r = { cookies: { sid: "s-good" } }; const s = makeRes(); let called = false; requireUser(r, s, () => { called = true; }); return called && r.user.id === 7 && s.body === undefined; })()' },
-        { id: 't2', description: 'No cookie at all gives 401 "Please sign in", and next is not called', assert: '(() => { const r = { cookies: {} }; const s = makeRes(); let called = false; requireUser(r, s, () => { called = true; }); return !called && s.statusCode === 401 && s.body.error === "Please sign in"; })()' },
-        { id: 't3', description: 'A made-up session id gives 401, and req.user stays unset', assert: '(() => { const r = { cookies: { sid: "made-up" } }; const s = makeRes(); let called = false; requireUser(r, s, () => { called = true; }); return !called && s.statusCode === 401 && r.user === undefined; })()' },
-        { id: 't4', description: 'An ended session gives 401 and is deleted from the list', assert: '(() => { sessions.set("s-t4", { userId: 4, expiresAt: 1500 }); const r = { cookies: { sid: "s-t4" } }; const s = makeRes(); let called = false; requireUser(r, s, () => { called = true; }); return !called && s.statusCode === 401 && !sessions.has("s-t4"); })()' },
-        { id: 't5', description: 'A session that ends exactly now has ended', assert: '(() => { sessions.set("s-t5", { userId: 5, expiresAt: now }); const r = { cookies: { sid: "s-t5" } }; const s = makeRes(); let called = false; requireUser(r, s, () => { called = true; }); return !called && s.statusCode === 401; })()' },
-        { id: 't6', description: 'A live session is not deleted', assert: '(() => { const r = { cookies: { sid: "s-good" } }; requireUser(r, makeRes(), () => {}); return sessions.has("s-good"); })()' },
+        beCheck('t1', 'A live session lets the request through, with req.user set to user 7', 'const r = { cookies: { sid: "s-good" } }; const s = makeRes(); let calls = 0; requireUser(r, s, () => { calls++; }); must(s.body === undefined, "It sent an answer, although the session is fine."); must(calls > 0, "next() was not called, so the request is stuck."); same("req.user", r.user, { id: 7 });'),
+        stopped('t2', 'No cookie at all gives 401 "Please sign in", and next is not called', 'const r = { cookies: {} };'),
+        stopped('t3', 'A made-up session id gives 401, and req.user stays unset', 'const r = { cookies: { sid: "made-up" } };', 'must(r.user === undefined, "req.user was set to " + show(r.user) + ".");'),
+        stopped('t4', 'An ended session gives 401 and is deleted from the list', 'sessions.set("s-t4", { userId: 4, expiresAt: 1500 }); const r = { cookies: { sid: "s-t4" } };', 'must(!sessions.has("s-t4"), "The ended session is still in the list.");'),
+        stopped('t5', 'A session that ends exactly now has ended', 'sessions.set("s-t5", { userId: 5, expiresAt: now }); const r = { cookies: { sid: "s-t5" } };'),
+        beCheck('t6', 'A live session is not deleted', 'requireUser({ cookies: { sid: "s-good" } }, makeRes(), () => {}); must(sessions.has("s-good"), "The session \\"s-good\\" was deleted, although it has not ended.");'),
       ],
       solution: 'const sessions = new Map();\nsessions.set("s-good", { userId: 7, expiresAt: 5000 });\nsessions.set("s-old", { userId: 9, expiresAt: 1000 });\n\nconst now = 2000;\n\nfunction makeRes() {\n  const res = { statusCode: 200, body: undefined };\n  res.status = (code) => { res.statusCode = code; return res; };\n  res.json = (body) => { res.body = body; return res; };\n  return res;\n}\n\nfunction requireUser(req, res, next) {\n  const sid = req.cookies.sid;\n  const session = sessions.get(sid);\n  if (!session) {\n    return res.status(401).json({ error: "Please sign in" });\n  }\n  if (session.expiresAt <= now) {\n    sessions.delete(sid);\n    return res.status(401).json({ error: "Please sign in" });\n  }\n  req.user = { id: session.userId };\n  next();\n}\n\nconst req = { cookies: { sid: "s-old" } };\nconst res = makeRes();\nrequireUser(req, res, () => console.log("next() was called"));\nconsole.log(res.statusCode, res.body);\n',
       solutionAfterAttempts: 3,
@@ -869,7 +1182,7 @@ const authn: Lesson = {
 /* ================================================================== */
 
 const authz: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain the difference between authentication and authorization, and choose between 401 and 403.' },
     { id: 'o2', text: 'Write one rule function that decides whether a user may do an action on a note, refusing anything not allowed.' },
@@ -915,6 +1228,22 @@ const authz: Lesson = {
       caption: 'The user comes from `req.user`, which requireUser set from the session. The decision comes from one [[rule function]], `can`, that every route shares.',
     },
     {
+      kind: 'code',
+      heading: 'The smallest rule: is it yours?',
+      language: 'js',
+      code: `function isOwner(user, note) {
+  return note.ownerId === user.id;
+}
+
+const ada = { id: 7 };
+const bob = { id: 9 };
+const note = { id: 42, ownerId: 7 };
+
+console.log(isOwner(ada, note));   // true
+console.log(isOwner(bob, note));   // false`,
+      caption: 'Every note stores the id of its owner. The rule compares that id with the id of the person who is asking.',
+    },
+    {
       kind: 'trace',
       heading: 'One rule function, four questions',
       intro: 'Here is a small `can`. Admins may do anything. Anyone may read a public note. Owners may read, edit and delete their own notes. Everything else is refused.',
@@ -938,6 +1267,21 @@ const authz: Lesson = {
         { line: 5, say: 'She is the owner, but "share" is not in the list of allowed actions.', vars: { user: 'ada (id 7, member)', action: '"share"' } },
         { line: 16, say: 'Refused. A missing rule means no: deny by default.', out: 'false' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'Sharing: a list of people who may come in',
+      language: 'js',
+      code: `const ada = { id: 7 };
+const bob = { id: 9 };
+const note = { id: 42, ownerId: 7, sharedWith: [9, 12] };
+
+console.log(note.sharedWith.includes(bob.id));   // true: 9 is in the list
+console.log(note.sharedWith.includes(ada.id));   // false: she is the owner
+
+const mayRead = note.ownerId === bob.id || note.sharedWith.includes(bob.id);
+console.log(mayRead);                            // true`,
+      caption: '`list.includes(value)` asks whether the value is in the list. So a shared note needs only one more rule: the owner, or anybody in `sharedWith`.',
     },
     {
       kind: 'text',
@@ -989,6 +1333,75 @@ const authz: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'one-door',
+      title: 'Warm-Up: Rules for One Door',
+      brief: 'Write two small rules for a note, and choose the status code for the answer.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return note.ownerId === user.id;`.',
+        'Job 2 joins two questions with ||: `return note.isPublic || isOwner(user, note);`.',
+        'Job 3: `if (user === null) return 401;`. Then `if (allowed) return 200;`. The last line is `return 403;`.',
+      ],
+      starterCode: `// user: { id }, such as { id: 7 }
+// note: { ownerId, isPublic }, such as { ownerId: 7, isPublic: false }
+
+// 1. Does this note belong to this user? Give back true or false.
+function isOwner(user, note) {
+
+}
+
+// 2. May this user read the note? Yes if the note is public,
+//    and yes if the user is its owner. Otherwise no.
+function canRead(user, note) {
+
+}
+
+// 3. Choose the status code.
+//    - user is null (nobody is signed in): 401
+//    - allowed is true: 200
+//    - otherwise: 403
+function statusFor(user, allowed) {
+
+}
+
+const ada = { id: 7 };
+const bob = { id: 9 };
+const diary = { ownerId: 7, isPublic: false };
+console.log(canRead(ada, diary), canRead(bob, diary));
+console.log(statusFor(bob, canRead(bob, diary)));
+`,
+      tests: [
+        beCheck('t1', 'A note with ownerId 7 belongs to user 7, and not to user 9', 'const n = { ownerId: 7, isPublic: false }; gave("isOwner for user 7", isOwner({ id: 7 }, n), true); gave("isOwner for user 9", isOwner({ id: 9 }, n), false);'),
+        beCheck('t2', 'The owner can read a private note, and somebody else cannot', 'const n = { ownerId: 7, isPublic: false }; gave("canRead for the owner", canRead({ id: 7 }, n), true); gave("canRead for somebody else", canRead({ id: 9 }, n), false);'),
+        beCheck('t3', 'Everybody can read a public note', 'gave("canRead for somebody else", canRead({ id: 9 }, { ownerId: 7, isPublic: true }), true);'),
+        beCheck('t4', 'statusFor: nobody signed in gives 401', 'gave("statusFor(null, false)", statusFor(null, false), 401);'),
+        beCheck('t5', 'statusFor: allowed gives 200, and not allowed gives 403', 'gave("statusFor for allowed", statusFor({ id: 7 }, true), 200); gave("statusFor for not allowed", statusFor({ id: 9 }, false), 403);'),
+      ],
+      solution: `function isOwner(user, note) {
+  return note.ownerId === user.id;
+}
+
+function canRead(user, note) {
+  return note.isPublic || isOwner(user, note);
+}
+
+function statusFor(user, allowed) {
+  if (user === null) return 401;
+  if (allowed) return 200;
+  return 403;
+}
+
+const ada = { id: 7 };
+const bob = { id: 9 };
+const diary = { ownerId: 7, isPublic: false };
+console.log(canRead(ada, diary), canRead(bob, diary));
+console.log(statusFor(bob, canRead(bob, diary)));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'can-lab',
       title: 'The Door Rules',
       brief: 'Write `can`, one rule function for notes, and `authorize`, which turns its answer into a status code.',
@@ -1002,15 +1415,15 @@ const authz: Lesson = {
       ],
       starterCode: '// note: { id, ownerId, isPublic, sharedWith }\n//   sharedWith is a list of user ids, such as [9, 12].\n// user: { id, role } from req.user, or null when nobody is signed in.\n\n// 1. can(user, action, note): may this user do this action on this note?\n//    - nobody signed in (user is null): false\n//    - role "admin": true for every action\n//    - "read": the owner, anyone in sharedWith, or anyone if isPublic\n//    - "edit": the owner, or anyone in sharedWith\n//    - "delete": only the owner\n//    - any other action: false (deny by default)\nfunction can(user, action, note) {\n  return true;\n}\n\n// 2. authorize(user, action, note): the status code a route should send.\n//    - user is null: 401\n//    - note is null (no such note): 404\n//    - can(...) says yes: 200\n//    - otherwise: 403\nfunction authorize(user, action, note) {\n  return 200;\n}\n\nconst ada = { id: 7, role: "member" };\nconst bob = { id: 9, role: "member" };\nconst list = { id: 42, ownerId: 7, isPublic: false, sharedWith: [] };\nconsole.log(can(bob, "read", list));\nconsole.log(authorize(bob, "delete", list));\n',
       tests: [
-        { id: 't1', description: 'The owner may read, edit and delete their own note', assert: '(() => { const u = { id: 7, role: "member" }; const n = { id: 1, ownerId: 7, isPublic: false, sharedWith: [] }; return can(u, "read", n) && can(u, "edit", n) && can(u, "delete", n); })()' },
-        { id: 't2', description: 'Another member may do nothing with a private note that is not shared', assert: '(() => { const u = { id: 9, role: "member" }; const n = { id: 1, ownerId: 7, isPublic: false, sharedWith: [] }; return !can(u, "read", n) && !can(u, "edit", n) && !can(u, "delete", n); })()' },
-        { id: 't3', description: 'Anyone signed in may read a public note, but not edit or delete it', assert: '(() => { const u = { id: 9, role: "member" }; const n = { id: 1, ownerId: 7, isPublic: true, sharedWith: [] }; return can(u, "read", n) && !can(u, "edit", n) && !can(u, "delete", n); })()' },
-        { id: 't4', description: 'Someone in sharedWith may read and edit, but not delete', assert: '(() => { const u = { id: 9, role: "member" }; const n = { id: 1, ownerId: 7, isPublic: false, sharedWith: [9] }; return can(u, "read", n) && can(u, "edit", n) && !can(u, "delete", n); })()' },
-        { id: 't5', description: 'An admin may do any action, even on someone else\'s note', assert: '(() => { const u = { id: 1, role: "admin" }; const n = { id: 1, ownerId: 7, isPublic: false, sharedWith: [] }; return can(u, "delete", n) && can(u, "archive", n); })()' },
-        { id: 't6', description: 'An action with no rule is refused, even for the owner', assert: '(() => { const u = { id: 7, role: "member" }; const n = { id: 1, ownerId: 7, isPublic: false, sharedWith: [] }; return can(u, "share", n) === false && can(u, "archive", n) === false; })()' },
-        { id: 't7', description: 'Nobody signed in may do nothing, not even read a public note', assert: 'can(null, "read", { id: 1, ownerId: 7, isPublic: true, sharedWith: [] }) === false' },
-        { id: 't8', description: 'authorize gives 401, 404, 200 and 403 in the right cases', assert: '(() => { const ada = { id: 7, role: "member" }; const bob = { id: 9, role: "member" }; const n = { id: 1, ownerId: 7, isPublic: false, sharedWith: [] }; return authorize(null, "read", n) === 401 && authorize(ada, "read", null) === 404 && authorize(ada, "delete", n) === 200 && authorize(bob, "delete", n) === 403; })()' },
-        { id: 't9', description: 'authorize says 401 before 404, so strangers learn nothing', assert: 'authorize(null, "read", null) === 401' },
+        mayDo('t1', 'The owner may read, edit and delete their own note', '{ id: 7, role: "member" }', '{ id: 1, ownerId: 7, isPublic: false, sharedWith: [] }', { read: true, edit: true, delete: true }),
+        mayDo('t2', 'Another member may do nothing with a private note that is not shared', '{ id: 9, role: "member" }', '{ id: 1, ownerId: 7, isPublic: false, sharedWith: [] }', { read: false, edit: false, delete: false }),
+        mayDo('t3', 'Anyone signed in may read a public note, but not edit or delete it', '{ id: 9, role: "member" }', '{ id: 1, ownerId: 7, isPublic: true, sharedWith: [] }', { read: true, edit: false, delete: false }),
+        mayDo('t4', 'Someone in sharedWith may read and edit, but not delete', '{ id: 9, role: "member" }', '{ id: 1, ownerId: 7, isPublic: false, sharedWith: [9] }', { read: true, edit: true, delete: false }),
+        mayDo('t5', 'An admin may do any action, even on someone else\'s note', '{ id: 1, role: "admin" }', '{ id: 1, ownerId: 7, isPublic: false, sharedWith: [] }', { delete: true, archive: true }),
+        mayDo('t6', 'An action with no rule is refused, even for the owner', '{ id: 7, role: "member" }', '{ id: 1, ownerId: 7, isPublic: false, sharedWith: [] }', { share: false, archive: false }),
+        mayDo('t7', 'Nobody signed in may do nothing, not even read a public note', 'null', '{ id: 1, ownerId: 7, isPublic: true, sharedWith: [] }', { read: false }),
+        beCheck('t8', 'authorize gives 401, 404, 200 and 403 in the right cases', 'const owner = { id: 7, role: "member" }; const other = { id: 9, role: "member" }; const n = { id: 1, ownerId: 7, isPublic: false, sharedWith: [] }; gave("authorize with nobody signed in", authorize(null, "read", n), 401); gave("authorize with no such note", authorize(owner, "read", null), 404); gave("authorize for the owner who deletes", authorize(owner, "delete", n), 200); gave("authorize for somebody else who deletes", authorize(other, "delete", n), 403);'),
+        beCheck('t9', 'authorize says 401 before 404, so strangers learn nothing', 'gave("authorize with no user and no note", authorize(null, "read", null), 401);'),
       ],
       solution: 'function can(user, action, note) {\n  if (user === null) return false;\n  if (user.role === "admin") return true;\n\n  const isOwner = note.ownerId === user.id;\n  const isShared = note.sharedWith.includes(user.id);\n\n  if (action === "read") return isOwner || isShared || note.isPublic === true;\n  if (action === "edit") return isOwner || isShared;\n  if (action === "delete") return isOwner;\n  return false;\n}\n\nfunction authorize(user, action, note) {\n  if (user === null) return 401;\n  if (note === null) return 404;\n  if (can(user, action, note)) return 200;\n  return 403;\n}\n\nconst ada = { id: 7, role: "member" };\nconst bob = { id: 9, role: "member" };\nconst list = { id: 42, ownerId: 7, isPublic: false, sharedWith: [] };\nconsole.log(can(bob, "read", list));\nconsole.log(authorize(bob, "delete", list));\n',
       solutionAfterAttempts: 3,
@@ -1039,10 +1452,10 @@ const authz: Lesson = {
       ],
       buggyCode: '// notes: a list of { id, ownerId, title }. Ids in the address are text, such as "42".\n// req.user was set by requireUser from the session, such as { id: 7 }.\nfunction deleteNote(req, notes) {\n  const note = notes.find((n) => n.id === req.params.id);\n  if (!note) return { status: 404 };\n  if (note.ownerId !== req.body.userId) return { status: 403 };\n  notes.splice(notes.indexOf(note), 1);\n  return { status: 204 };\n}\n',
       tests: [
-        { id: 't1', description: 'Ada (user 7) can delete her own note, with an empty body', assert: '(() => { const notes = [{ id: "43", ownerId: 7, title: "Recipes" }]; const r = deleteNote({ params: { id: "43" }, body: {}, user: { id: 7 } }, notes); return r.status === 204 && notes.length === 0; })()' },
-        { id: 't2', description: 'Bob (user 9) cannot delete Ada\'s note, even when the body claims userId 7', assert: '(() => { const notes = [{ id: "42", ownerId: 7, title: "Shopping" }]; const r = deleteNote({ params: { id: "42" }, body: { userId: 7 }, user: { id: 9 } }, notes); return r.status === 403 && notes.length === 1; })()' },
-        { id: 't3', description: 'Bob cannot delete Ada\'s note with an empty body either', assert: '(() => { const notes = [{ id: "42", ownerId: 7, title: "Shopping" }]; const r = deleteNote({ params: { id: "42" }, body: {}, user: { id: 9 } }, notes); return r.status === 403 && notes.length === 1; })()' },
-        { id: 't4', description: 'A note that does not exist gives 404', assert: '(() => { const notes = [{ id: "42", ownerId: 7, title: "Shopping" }]; return deleteNote({ params: { id: "99" }, body: {}, user: { id: 7 } }, notes).status === 404; })()' },
+        deletes('t1', 'Ada (user 7) can delete her own note, with an empty body', '{ params: { id: "42" }, body: {}, user: { id: 7 } }', 204, 0),
+        deletes('t2', 'Bob (user 9) cannot delete Ada\'s note, even when the body claims userId 7', '{ params: { id: "42" }, body: { userId: 7 }, user: { id: 9 } }', 403, 1),
+        deletes('t3', 'Bob cannot delete Ada\'s note with an empty body either', '{ params: { id: "42" }, body: {}, user: { id: 9 } }', 403, 1),
+        deletes('t4', 'A note that does not exist gives 404', '{ params: { id: "99" }, body: {}, user: { id: 7 } }', 404, 1),
       ],
       rootCause: 'The route compared the owner with `req.body.userId`. The body is written by the sender, so Bob just wrote `"userId": 7` and passed the check as Ada. Ada\'s own app sent no userId at all, so undefined never matched 7, and she was refused.\n\nThe only trustworthy id is `req.user.id`, which requireUser took from the session on the server. The fix compares `note.ownerId` with that.',
       solution: '// notes: a list of { id, ownerId, title }. Ids in the address are text, such as "42".\n// req.user was set by requireUser from the session, such as { id: 7 }.\nfunction deleteNote(req, notes) {\n  const note = notes.find((n) => n.id === req.params.id);\n  if (!note) return { status: 404 };\n  if (note.ownerId !== req.user.id) return { status: 403 };\n  notes.splice(notes.indexOf(note), 1);\n  return { status: 204 };\n}\n',
@@ -1138,7 +1551,7 @@ const ADA_TOKEN = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI3IiwibmFtZSI6
 const BO_TOKEN = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMiIsIm5hbWUiOiJCbz4-IiwiaWF0IjoxNzY3MjI1NjAwLCJleHAiOjE3NjcyMjU5MDB9.coStuUfJY8uXchsCt2mwPBp1GXpuWQy-IfszKkmua0k';
 
 const jwtLesson: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 60,
   objectives: [
     { id: 'o1', text: 'Take a JWT apart into its header, payload and signature, and read its claims.' },
     { id: 'o2', text: 'Explain what the signature proves, and why anyone can still read the payload.' },
@@ -1213,6 +1626,30 @@ const jwtLesson: Lesson = {
       body: 'Reading a token is easy. Changing it is not.\n\nThe server made the [[signature]] from the header, the payload and its secret key. On every request, it makes the signature again and compares. Suppose someone edits "sub":"7" into "sub":"1". The new payload no longer fits the old signature, so the server refuses the token. Without the key, nobody can make a signature that fits.\n\nSo a signature proves two things: the server made this token, and nobody changed it since. It does **not** hide anything.',
     },
     {
+      kind: 'trace',
+      heading: 'A toy signature, line by line',
+      intro: 'Real signatures use hard mathematics. This toy uses a simple sum, so it is **not safe**. But it follows the same rule: the same text and key always give the same code.',
+      code: `function sign(text, key) {
+  let sum = 0;
+  for (const letter of text + key) {
+    sum = (sum * 31 + letter.charCodeAt(0)) % 9973;
+  }
+  return String(sum);
+}
+const signature = sign("sub=7", "our-secret");
+console.log(signature === sign("sub=7", "our-secret"));
+console.log(signature === sign("sub=1", "our-secret"));
+console.log(signature === sign("sub=1", "a-guess"));`,
+      steps: [
+        { line: 8, say: 'At sign-in, the server signs the text "sub=7" with its secret key.', vars: { text: '"sub=7"', key: '"our-secret"' } },
+        { line: 4, say: 'Every letter of the text and of the key is mixed into one sum. `charCodeAt(0)` gives the number of a letter.', vars: { text: '"sub=7"', key: '"our-secret"' } },
+        { line: 6, say: 'The sum, written as text, is the signature. `String(...)` turns a number into text.', vars: { text: '"sub=7"', key: '"our-secret"' } },
+        { line: 9, say: 'Later the token comes back. The server signs the text again and compares. Nothing was changed, so the two are the same.', vars: {}, out: 'true' },
+        { line: 10, say: 'Now somebody changed 7 to 1, and kept the old signature. The server\'s new signature is different, so the change is noticed.', vars: {}, out: 'false' },
+        { line: 11, say: 'Could the attacker make a new signature? They would need the key. With a guess, it does not fit.', vars: {}, out: 'false' },
+      ],
+    },
+    {
       kind: 'steps',
       heading: 'Checking a token on every request',
       steps: [
@@ -1227,7 +1664,20 @@ const jwtLesson: Lesson = {
       heading: 'Making and checking tokens with a library',
       language: 'js',
       code: 'import jwt from "jsonwebtoken";\n\n// At sign-in: a token that ends in 15 minutes.\nconst token = jwt.sign({ sub: String(user.id) }, SECRET_KEY, { algorithm: "HS256", expiresIn: "15m" });\n\n// On each request: checks the signature and exp, or stops with an error.\nconst payload = jwt.verify(token, SECRET_KEY, { algorithms: ["HS256"] });\nreq.user = { id: Number(payload.sub) };',
-      caption: 'The jsonwebtoken library does the hard parts. The `algorithms` list says which signing method you accept, so a token cannot choose its own. Never use `jwt.decode` to decide who someone is: it reads the payload without checking the signature.',
+      caption: 'The jsonwebtoken library does the hard parts. When `verify` finds a problem, it stops with an error. Your guard then replies 401. The `algorithms` list says which signing method you accept, so a token cannot choose its own. Never use `jwt.decode` to decide who someone is: it reads the payload without checking the signature.',
+    },
+    {
+      kind: 'code',
+      heading: 'Has it expired? Compare two numbers',
+      language: 'js',
+      code: `const exp = 1767226500;                         // from the payload, in seconds
+
+const now = Math.floor(Date.now() / 1000);      // the time now, in seconds
+console.log(now >= exp);                        // true: that moment has passed
+
+console.log(1767226499 >= exp);                 // false: one second before, still valid
+console.log(1767226500 >= exp);                 // true: exactly at exp, expired`,
+      caption: '`Date.now()` counts in milliseconds, and exp counts in seconds. So divide by 1000, and round down with `Math.floor`. Forget this, and every token looks expired.',
     },
     {
       kind: 'text',
@@ -1294,6 +1744,87 @@ const jwtLesson: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'toy-signature',
+      title: 'Warm-Up: Sign It, Then Catch a Forger',
+      brief: 'Make a small signed token and check it. This is a model: the toy `sign` is easy to break, and the text is not in base64url.',
+      difficulty: 2,
+      xp: 70,
+      hints: [
+        'Job 1: `return text + "." + sign(text, KEY);`.',
+        'Job 2: `const parts = token.split(".");`. The text is `parts[0]`, and the signature is `parts[1]`.',
+        'Job 2 ends with a comparison: `return parts[1] === sign(parts[0], KEY);`.',
+        'Job 3: `if (!isGenuine(token)) return null;`. Below it, `return token.split(".")[0];`.',
+      ],
+      starterCode: `// A toy signature (do not change it). Never use this in a real program.
+function sign(text, key) {
+  let sum = 0;
+  for (const letter of text + key) {
+    sum = (sum * 31 + letter.charCodeAt(0)) % 9973;
+  }
+  return String(sum);
+}
+const KEY = "our-secret";   // only the server knows this
+
+// 1. Give back the text, then a dot, then the signature of the text:
+//    makeToken("sub=7") is "sub=7." followed by sign("sub=7", KEY).
+function makeToken(text) {
+
+}
+
+// 2. Is the token genuine? Split it at the dot. Sign the first part again,
+//    and compare the result with the second part. Give back true or false.
+function isGenuine(token) {
+
+}
+
+// 3. Give back the text of a genuine token, such as "sub=7".
+//    Give back null for any other token.
+function readToken(token) {
+
+}
+
+const token = makeToken("sub=7");
+console.log(token);
+console.log(readToken(token));
+`,
+      tests: [
+        beCheck('t1', 'makeToken joins the text and its signature with a dot', 'gave("makeToken(\\"sub=7\\")", makeToken("sub=7"), "sub=7." + sign("sub=7", KEY));'),
+        beCheck('t2', 'A token that nobody changed is genuine', 'gave("isGenuine", isGenuine("sub=7." + sign("sub=7", KEY)), true);'),
+        beCheck('t3', 'A token with a changed text is not genuine', 'gave("isGenuine for the changed token", isGenuine("sub=1." + sign("sub=7", KEY)), false);'),
+        beCheck('t4', 'A token signed with a guessed key is not genuine', 'gave("isGenuine for the forged token", isGenuine("sub=1." + sign("sub=1", "a-guess")), false);'),
+        beCheck('t5', 'readToken gives the text of a genuine token, and null for a changed one', 'gave("readToken for a genuine token", readToken("sub=7." + sign("sub=7", KEY)), "sub=7"); gave("readToken for a changed token", readToken("sub=1." + sign("sub=7", KEY)), null);'),
+      ],
+      solution: `function sign(text, key) {
+  let sum = 0;
+  for (const letter of text + key) {
+    sum = (sum * 31 + letter.charCodeAt(0)) % 9973;
+  }
+  return String(sum);
+}
+const KEY = "our-secret";
+
+function makeToken(text) {
+  return text + "." + sign(text, KEY);
+}
+
+function isGenuine(token) {
+  const parts = token.split(".");
+  return parts[1] === sign(parts[0], KEY);
+}
+
+function readToken(token) {
+  if (!isGenuine(token)) return null;
+  return token.split(".")[0];
+}
+
+const token = makeToken("sub=7");
+console.log(token);
+console.log(readToken(token));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'jwt-read-lab',
       title: 'Read the Wristband',
       brief: 'Write the code that takes a JWT apart, reads its payload, and decides whether it has expired. Signature checks are left to a library, as in real servers.',
@@ -1306,14 +1837,14 @@ const jwtLesson: Lesson = {
       ],
       starterCode: `// A JWT is three base64url parts joined by dots: header.payload.signature.\n\n// 1. decodePart(part): turn one base64url part back into an object.\n//    - base64url uses "-" and "_" where atob expects "+" and "/":\n//      change every "-" to "+" and every "_" to "/" (replaceAll does it)\n//    - atob(text) turns base64 text into the JSON text\n//    - JSON.parse turns the JSON text into an object\nfunction decodePart(part) {\n  return JSON.parse(atob(part));\n}\n\n// 2. isExpired(payload, nowSeconds): nowSeconds is the current Unix time.\n//    A token is valid only BEFORE exp, so it has expired when nowSeconds\n//    is equal to payload.exp or later.\n//    Our server refuses tokens with no exp at all: treat them as expired.\nfunction isExpired(payload, nowSeconds) {\n  return false;\n}\n\n// 3. tokenStatus(token, nowSeconds): give back one word.\n//    - "malformed" if the token does not have exactly 3 parts\n//    - "expired" if its payload (the middle part) has expired\n//    - "ok" otherwise\n//    A real server checks the signature first, with a library.\n//    This lab only reads the payload.\nfunction tokenStatus(token, nowSeconds) {\n  return "ok";\n}\n\nconst ada = "${ADA_TOKEN}";\nconsole.log(decodePart(ada.split(".")[1]));\nconsole.log(tokenStatus(ada, 1767226000));\n`,
       tests: [
-        { id: 't1', description: 'Ada\'s payload decodes to sub "7" and exp 1767226500', assert: `(() => { const p = decodePart("${ADA_TOKEN}".split(".")[1]); return p.sub === "7" && p.exp === 1767226500; })()` },
-        { id: 't2', description: 'A payload whose base64url has a "-" in it decodes too', assert: `decodePart("${BO_TOKEN}".split(".")[1]).sub === "12"` },
-        { id: 't3', description: 'The header decodes to alg "HS256"', assert: `decodePart("${ADA_TOKEN}".split(".")[0]).alg === "HS256"` },
-        { id: 't4', description: 'Before exp a token has not expired; after exp it has', assert: 'isExpired({ exp: 1000 }, 999) === false && isExpired({ exp: 1000 }, 1500) === true' },
-        { id: 't5', description: 'Exactly at exp, the token has expired', assert: 'isExpired({ exp: 1000 }, 1000) === true' },
-        { id: 't6', description: 'A payload with no exp counts as expired', assert: 'isExpired({ sub: "7" }, 5) === true' },
-        { id: 't7', description: 'tokenStatus says "ok" before exp and "expired" from exp on', assert: `tokenStatus("${ADA_TOKEN}", 1767226000) === "ok" && tokenStatus("${ADA_TOKEN}", 1767226500) === "expired"` },
-        { id: 't8', description: 'tokenStatus says "malformed" for two parts or four parts', assert: 'tokenStatus("abc.def", 5) === "malformed" && tokenStatus("a.b.c.d", 5) === "malformed"' },
+        beCheck('t1', 'Ada\'s payload decodes to sub "7" and exp 1767226500', `const p = decodePart("${ADA_TOKEN}".split(".")[1]); must(p !== undefined, "decodePart gave back undefined. Is there a return?"); same("sub", p.sub, "7"); same("exp", p.exp, 1767226500);`),
+        beCheck('t2', 'A payload whose base64url has a "-" in it decodes too', `let p; try { p = decodePart("${BO_TOKEN}".split(".")[1]); } catch { throw new Error("atob could not read it. Did you change every - to + first?"); } must(p !== undefined, "decodePart gave back undefined. Is there a return?"); same("sub", p.sub, "12");`),
+        beCheck('t3', 'The header decodes to alg "HS256"', `const p = decodePart("${ADA_TOKEN}".split(".")[0]); must(p !== undefined, "decodePart gave back undefined. Is there a return?"); same("alg", p.alg, "HS256");`),
+        beCheck('t4', 'Before exp a token has not expired; after exp it has', 'gave("isExpired for exp 1000 at time 999", isExpired({ exp: 1000 }, 999), false); gave("isExpired for exp 1000 at time 1500", isExpired({ exp: 1000 }, 1500), true);'),
+        beCheck('t5', 'Exactly at exp, the token has expired', 'gave("isExpired for exp 1000 at time 1000", isExpired({ exp: 1000 }, 1000), true);'),
+        beCheck('t6', 'A payload with no exp counts as expired', 'gave("isExpired with no exp", isExpired({ sub: "7" }, 5), true);'),
+        beCheck('t7', 'tokenStatus says "ok" before exp and "expired" from exp on', `gave("tokenStatus before exp", tokenStatus("${ADA_TOKEN}", 1767226000), "ok"); gave("tokenStatus at exp", tokenStatus("${ADA_TOKEN}", 1767226500), "expired");`),
+        beCheck('t8', 'tokenStatus says "malformed" for two parts or four parts', 'for (const t of ["abc.def", "a.b.c.d"]) { let got; try { got = tokenStatus(t, 5); } catch { throw new Error("It crashed for " + show(t) + ". Count the parts before you decode anything."); } gave("tokenStatus(" + show(t) + ")", got, "malformed"); }'),
       ],
       solution: `function decodePart(part) {\n  const base64 = part.replaceAll("-", "+").replaceAll("_", "/");\n  return JSON.parse(atob(base64));\n}\n\nfunction isExpired(payload, nowSeconds) {\n  if (payload.exp === undefined) return true;\n  return nowSeconds >= payload.exp;\n}\n\nfunction tokenStatus(token, nowSeconds) {\n  const parts = token.split(".");\n  if (parts.length !== 3) return "malformed";\n  const payload = decodePart(parts[1]);\n  if (isExpired(payload, nowSeconds)) return "expired";\n  return "ok";\n}\n\nconst ada = "${ADA_TOKEN}";\nconsole.log(decodePart(ada.split(".")[1]));\nconsole.log(tokenStatus(ada, 1767226000));\n`,
       solutionAfterAttempts: 3,
@@ -1404,7 +1935,7 @@ const jwtLesson: Lesson = {
 /* ================================================================== */
 
 const pagination: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain why a list route must always send a limited page, with a default and a maximum size.' },
     { id: 'o2', text: 'Predict the duplicate that offset pages show when a new item arrives, and how a cursor avoids it.' },
@@ -1445,6 +1976,20 @@ const pagination: Lesson = {
       body: 'The simplest way is to number the pages. `GET /notes?page=3&limit=20` skips the first 40 notes, and sends the next 20. That is [[offset pagination]].\n\nIt is easy to build, and people can jump straight to page 7. But it has two weak spots:\n\n- **Deep pages are slow.** To skip 100,000 notes, the database still has to step over every one of them.\n- **Items shift.** If a new note arrives while someone reads page 1, every note moves down one place. Page 2 then starts with a note they have already seen. If a note is deleted instead, one is skipped.',
     },
     {
+      kind: 'code',
+      heading: 'Cutting out a page with slice',
+      language: 'js',
+      code: `const notes = ["a", "b", "c", "d", "e"];
+const page = 2;
+const limit = 2;
+
+const skip = (page - 1) * limit;              // page 2 skips 2 notes
+console.log(notes.slice(skip, skip + limit)); // [ "c", "d" ]
+console.log(notes.slice(0, 2));               // [ "a", "b" ]: page 1
+console.log(notes.slice(4, 6));               // [ "e" ]: the last page is short`,
+      caption: '`list.slice(start, end)` gives back a new list. It begins at index `start` and stops before index `end`. The old list stays as it is.',
+    },
+    {
       kind: 'trace',
       heading: 'A new item arrives between two pages',
       intro: 'The feed is a list of note ids, newest first. Watch offset pages show a note twice, then a cursor get it right.',
@@ -1452,7 +1997,7 @@ const pagination: Lesson = {
       steps: [
         { line: 1, say: 'Six notes, newest first.', vars: { feed: '[ 9, 8, 7, 6, 5, 4 ]' } },
         { line: 2, say: 'Page 1, offset 0, limit 3: the first three notes.', vars: { feed: '[ 9, 8, 7, 6, 5, 4 ]' }, out: '[ 9, 8, 7 ]' },
-        { line: 3, say: 'Someone posts note 10. It goes on top, and every other note moves down one place.', vars: { feed: '[ 10, 9, 8, 7, 6, 5, 4 ]' } },
+        { line: 3, say: 'Someone posts note 10. `unshift` puts it at the front of the list, and every other note moves down one place.', vars: { feed: '[ 10, 9, 8, 7, 6, 5, 4 ]' } },
         { line: 4, say: 'Page 2, offset 3: skip three notes. But the first three are now 10, 9 and 8. Note 7 comes round again.', vars: { feed: '[ 10, 9, 8, 7, 6, 5, 4 ]' }, out: '[ 7, 6, 5 ]' },
         { line: 5, say: 'Now with a cursor. The client sends back the id of the last note it saw: 7.', vars: { feed: '[ 10, 9, 8, 7, 6, 5, 4 ]', after: '7' } },
         { line: 6, say: 'Keep only notes older than 7. Note 10 being added at the top makes no difference.', vars: { feed: '[ 10, 9, 8, 7, 6, 5, 4 ]', after: '7', older: '[ 6, 5, 4 ]' } },
@@ -1472,9 +2017,43 @@ const pagination: Lesson = {
       caption: 'The second request sends back nextCursor as after. It also repeats the same filter: a cursor only makes sense with the same filter and the same order.',
     },
     {
+      kind: 'code',
+      heading: 'Is there a next page?',
+      language: 'js',
+      code: `const rest = [6, 5, 4];             // the ids that come after the cursor
+const limit = 2;
+
+const page = rest.slice(0, limit);  // [ 6, 5 ]
+let nextCursor = null;              // null means: nothing more
+if (rest.length > limit) {          // 3 ids were left, and only 2 fit
+  nextCursor = page[page.length - 1];
+}
+
+console.log(page, nextCursor);      // [ 6, 5 ] 5`,
+      caption: 'The last item on the page becomes the next cursor. But only when something is left after it. Otherwise the client would ask for one more page, and get an empty one.',
+    },
+    {
       kind: 'text',
       heading: 'Always sort by something exact',
       body: 'Suppose you sort notes by `createdAt`, and two notes were created in the same millisecond. Their order is not fixed. The database may return them either way round, and a page boundary between them can skip one or repeat one.\n\nThe fix is a [[tie-breaker]]: sort by `createdAt`, then by `id`. Ids are unique, so the order is now exact. The cursor then holds both values: the `createdAt` and the `id` of the last item.',
+    },
+    {
+      kind: 'code',
+      heading: 'What comes after the cursor, with a tie-breaker',
+      language: 'js',
+      code: `// Oldest first. Same time: lower id first.
+const cursor = { createdAt: 500, id: 2 };   // the last note we saw
+
+function comesAfter(note) {
+  if (note.createdAt > cursor.createdAt) return true;      // later: yes
+  if (note.createdAt < cursor.createdAt) return false;     // earlier: no
+  return note.id > cursor.id;                              // same time: ask the id
+}
+
+console.log(comesAfter({ createdAt: 500, id: 1 }));   // false: already seen
+console.log(comesAfter({ createdAt: 500, id: 3 }));   // true
+console.log(comesAfter({ createdAt: 900, id: 1 }));   // true`,
+      caption: 'The id is only asked when the times are equal. Without that last line, note 3 would count as seen, and nobody would ever find it.',
     },
     {
       kind: 'text',
@@ -1518,6 +2097,68 @@ const pagination: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'page-numbers',
+      title: 'Warm-Up: Pages by Number',
+      brief: 'Write the parts of an offset page, and a check for the sort field. Each job is one or two lines.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: page 1 skips nothing, so `return (page - 1) * limit;`.',
+        'Job 2: `const skip = skipFor(page, limit);`. Then `return list.slice(skip, skip + limit);`.',
+        'Job 3: `return SORTABLE.includes(field);`.',
+      ],
+      starterCode: `// 1. How many items come before this page?
+//    Page 1 skips 0. Page 3 with a limit of 20 skips 40.
+function skipFor(page, limit) {
+
+}
+
+// 2. Give back the items of this page. Use skipFor and slice.
+function pageOf(list, page, limit) {
+
+}
+
+// 3. May people sort by this field? Give back true only for
+//    the names in the allow-list.
+const SORTABLE = ["createdAt", "title"];
+function isSortable(field) {
+
+}
+
+const letters = ["a", "b", "c", "d", "e"];
+console.log(pageOf(letters, 1, 2));
+console.log(pageOf(letters, 3, 2));
+console.log(isSortable("password"));
+`,
+      tests: [
+        beCheck('t1', 'Page 1 skips 0 items, and page 3 with a limit of 20 skips 40', 'gave("skipFor(1, 20)", skipFor(1, 20), 0); gave("skipFor(3, 20)", skipFor(3, 20), 40);'),
+        beCheck('t2', 'With 2 per page, page 1 is a, b and page 2 is c, d', 'const l = ["a", "b", "c", "d", "e"]; gave("pageOf for page 1", pageOf(l, 1, 2), ["a", "b"]); gave("pageOf for page 2", pageOf(l, 2, 2), ["c", "d"]);'),
+        beCheck('t3', 'The last page holds what is left: e', 'gave("pageOf for page 3", pageOf(["a", "b", "c", "d", "e"], 3, 2), ["e"]);'),
+        beCheck('t4', '"title" can be sorted by, and "password" cannot', 'gave("isSortable(\\"title\\")", isSortable("title"), true); gave("isSortable(\\"password\\")", isSortable("password"), false);'),
+      ],
+      solution: `function skipFor(page, limit) {
+  return (page - 1) * limit;
+}
+
+function pageOf(list, page, limit) {
+  const skip = skipFor(page, limit);
+  return list.slice(skip, skip + limit);
+}
+
+const SORTABLE = ["createdAt", "title"];
+function isSortable(field) {
+  return SORTABLE.includes(field);
+}
+
+const letters = ["a", "b", "c", "d", "e"];
+console.log(pageOf(letters, 1, 2));
+console.log(pageOf(letters, 3, 2));
+console.log(isSortable("password"));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'cursor-page-lab',
       title: 'One Page at a Time',
       brief: 'Write `clampLimit` to turn ?limit= into a safe number, and `pageAfter` to give one cursor page and the next cursor.',
@@ -1531,15 +2172,15 @@ const pagination: Lesson = {
       ],
       starterCode: '// 1. clampLimit(raw): raw is the text from ?limit=, or undefined if it is missing.\n//    - missing (undefined) or empty (""): 20, the default\n//    - not a whole number, or below 1: null (the route will reply 400)\n//    - above 100: 100, the maximum\n//    - otherwise: the number\nfunction clampLimit(raw) {\n  return Number(raw);\n}\n\n// 2. pageAfter(items, after, limit): one page of a feed.\n//    items: notes sorted by id, highest (newest) first.\n//    after: the cursor, the id of the last note already seen, or null for page 1.\n//    Give back { items, nextCursor }:\n//    - only notes with an id below after (all of them when after is null)\n//    - at most limit of them\n//    - nextCursor: the id of the last note on this page,\n//      or null when no more notes come after it\n//    Do not change the items list itself.\nfunction pageAfter(items, after, limit) {\n  return { items: items.slice(0, limit), nextCursor: null };\n}\n\nconst notes = [{ id: 9 }, { id: 8 }, { id: 7 }, { id: 6 }, { id: 5 }];\nconsole.log(clampLimit("abc"));\nconsole.log(pageAfter(notes, null, 2));\nconsole.log(pageAfter(notes, 8, 2));\n',
       tests: [
-        { id: 't1', description: 'A missing or empty limit gives the default, 20', assert: 'clampLimit(undefined) === 20 && clampLimit("") === 20' },
-        { id: 't2', description: 'Limits from 1 to 100 come back as numbers', assert: 'clampLimit("1") === 1 && clampLimit("50") === 50 && clampLimit("100") === 100' },
-        { id: 't3', description: 'A limit above 100 becomes 100', assert: 'clampLimit("500") === 100' },
-        { id: 't4', description: '"abc", "2.5", "0" and "-3" give null', assert: '["abc", "2.5", "0", "-3"].every((raw) => clampLimit(raw) === null)' },
-        { id: 't5', description: 'The first page holds the two newest notes, and the cursor is 8', assert: '(() => { const r = pageAfter([{ id: 9 }, { id: 8 }, { id: 7 }, { id: 6 }, { id: 5 }], null, 2); return JSON.stringify(r.items.map((n) => n.id)) === "[9,8]" && r.nextCursor === 8; })()' },
-        { id: 't6', description: 'After cursor 8 come notes 7 and 6, with cursor 6', assert: '(() => { const r = pageAfter([{ id: 9 }, { id: 8 }, { id: 7 }, { id: 6 }, { id: 5 }], 8, 2); return JSON.stringify(r.items.map((n) => n.id)) === "[7,6]" && r.nextCursor === 6; })()' },
-        { id: 't7', description: 'The last page has a null cursor, even when it is exactly full', assert: '(() => { const ns = [{ id: 9 }, { id: 8 }, { id: 7 }, { id: 6 }, { id: 5 }]; const a = pageAfter(ns, 6, 2); const b = pageAfter(ns, 7, 2); return JSON.stringify(a.items.map((n) => n.id)) === "[5]" && a.nextCursor === null && JSON.stringify(b.items.map((n) => n.id)) === "[6,5]" && b.nextCursor === null; })()' },
-        { id: 't8', description: 'Following the cursors visits every note exactly once', assert: '(() => { const ns = [{ id: 12 }, { id: 10 }, { id: 9 }, { id: 4 }, { id: 3 }, { id: 1 }, { id: 0 }]; const seen = []; let c = null; for (let i = 0; i < 20; i++) { const r = pageAfter(ns, c, 3); for (const n of r.items) seen.push(n.id); if (r.nextCursor === null) break; c = r.nextCursor; } return seen.join(",") === "12,10,9,4,3,1,0"; })()' },
-        { id: 't9', description: 'The items list itself is not changed', assert: '(() => { const ns = [{ id: 3 }, { id: 2 }, { id: 1 }]; pageAfter(ns, null, 2); pageAfter(ns, 3, 1); return ns.length === 3 && ns[0].id === 3; })()' },
+        beCheck('t1', 'A missing or empty limit gives the default, 20', 'gave("clampLimit(undefined)", clampLimit(undefined), 20); gave("clampLimit(\\"\\")", clampLimit(""), 20);'),
+        beCheck('t2', 'Limits from 1 to 100 come back as numbers', 'for (const n of [1, 50, 100]) gave("clampLimit(\\"" + n + "\\")", clampLimit(String(n)), n);'),
+        beCheck('t3', 'A limit above 100 becomes 100', 'gave("clampLimit(\\"500\\")", clampLimit("500"), 100);'),
+        beCheck('t4', '"abc", "2.5", "0" and "-3" give null', 'for (const raw of ["abc", "2.5", "0", "-3"]) gave("clampLimit(" + show(raw) + ")", clampLimit(raw), null);'),
+        pageIs('t5', 'The first page holds the two newest notes, and the cursor is 8', 'null', [9, 8], 8),
+        pageIs('t6', 'After cursor 8 come notes 7 and 6, with cursor 6', '8', [7, 6], 6),
+        beCheck('t7', 'The last page has a null cursor, even when it is exactly full', 'const ns = [{ id: 9 }, { id: 8 }, { id: 7 }, { id: 6 }, { id: 5 }]; gave("pageAfter with cursor 6", pageAfter(ns, 6, 2), { items: [{ id: 5 }], nextCursor: null }); gave("pageAfter with cursor 7", pageAfter(ns, 7, 2), { items: [{ id: 6 }, { id: 5 }], nextCursor: null });'),
+        beCheck('t8', 'Following the cursors visits every note exactly once', 'const ids = [12, 10, 9, 4, 3, 1, 0]; const ns = ids.map((id) => ({ id })); const seen = []; let c = null; for (let i = 0; i < 20; i++) { const r = pageAfter(ns, c, 3); for (const n of r.items) seen.push(n.id); if (r.nextCursor === null) break; c = r.nextCursor; } must(seen.join() === ids.join(), "The notes are " + ids.join(", ") + ". Somebody who pages through them sees: " + seen.join(", ") + ".");'),
+        beCheck('t9', 'The items list itself is not changed', 'const ns = [{ id: 3 }, { id: 2 }, { id: 1 }]; pageAfter(ns, null, 2); pageAfter(ns, 3, 1); same("The list after two calls", ns, [{ id: 3 }, { id: 2 }, { id: 1 }]);'),
       ],
       solution: 'function clampLimit(raw) {\n  if (raw === undefined || raw === "") return 20;\n  const n = Number(raw);\n  if (!Number.isInteger(n) || n < 1) return null;\n  if (n > 100) return 100;\n  return n;\n}\n\nfunction pageAfter(items, after, limit) {\n  const rest = items.filter((note) => after === null || note.id < after);\n  const page = rest.slice(0, limit);\n  const more = rest.length > limit;\n  const nextCursor = more ? page[page.length - 1].id : null;\n  return { items: page, nextCursor };\n}\n\nconst notes = [{ id: 9 }, { id: 8 }, { id: 7 }, { id: 6 }, { id: 5 }];\nconsole.log(clampLimit("abc"));\nconsole.log(pageAfter(notes, null, 2));\nconsole.log(pageAfter(notes, 8, 2));\n',
       solutionAfterAttempts: 3,
@@ -1568,10 +2209,10 @@ const pagination: Lesson = {
       ],
       buggyCode: '// products are sorted by price, lowest first. Same price: lower id first.\n// cursor: { price, id } of the last product the client saw, or null for page 1.\nfunction nextPage(products, cursor, limit) {\n  const rest = products.filter((p) => cursor === null || p.price > cursor.price);\n  const page = rest.slice(0, limit);\n  const last = page[page.length - 1];\n  const more = rest.length > limit;\n  return { items: page, nextCursor: more ? { price: last.price, id: last.id } : null };\n}\n',
       tests: [
-        { id: 't1', description: 'Paging two at a time shows all six products, in order', assert: '(() => { const ps = [{ id: 1, price: 5 }, { id: 2, price: 5 }, { id: 3, price: 5 }, { id: 4, price: 8 }, { id: 5, price: 8 }, { id: 6, price: 12 }]; const seen = []; let c = null; for (let i = 0; i < 20; i++) { const r = nextPage(ps, c, 2); for (const p of r.items) seen.push(p.id); if (r.nextCursor === null) break; c = r.nextCursor; } return seen.join(",") === "1,2,3,4,5,6"; })()' },
-        { id: 't2', description: 'Paging one at a time also shows all six', assert: '(() => { const ps = [{ id: 1, price: 5 }, { id: 2, price: 5 }, { id: 3, price: 5 }, { id: 4, price: 8 }, { id: 5, price: 8 }, { id: 6, price: 12 }]; const seen = []; let c = null; for (let i = 0; i < 20; i++) { const r = nextPage(ps, c, 1); for (const p of r.items) seen.push(p.id); if (r.nextCursor === null) break; c = r.nextCursor; } return seen.join(",") === "1,2,3,4,5,6"; })()' },
-        { id: 't3', description: 'After the cursor { price: 5, id: 2 } come products 3, 4, 5 and 6', assert: '(() => { const ps = [{ id: 1, price: 5 }, { id: 2, price: 5 }, { id: 3, price: 5 }, { id: 4, price: 8 }, { id: 5, price: 8 }, { id: 6, price: 12 }]; return nextPage(ps, { price: 5, id: 2 }, 10).items.map((p) => p.id).join(",") === "3,4,5,6"; })()' },
-        { id: 't4', description: 'The first page is still products 1 and 2', assert: '(() => { const ps = [{ id: 1, price: 5 }, { id: 2, price: 5 }, { id: 3, price: 5 }, { id: 4, price: 8 }]; const r = nextPage(ps, null, 2); return r.items.map((p) => p.id).join(",") === "1,2" && r.nextCursor.id === 2; })()' },
+        seesAll('t1', 'Paging two at a time shows all six products, in order', 2),
+        seesAll('t2', 'Paging one at a time also shows all six', 1),
+        beCheck('t3', 'After the cursor { price: 5, id: 2 } come products 3, 4, 5 and 6', `const r = nextPage(${SHOP}, { price: 5, id: 2 }, 10); same("The list of ids", r.items.map((p) => p.id), [3, 4, 5, 6]);`),
+        beCheck('t4', 'The first page is still products 1 and 2', `const r = nextPage(${SHOP}, null, 2); same("The list of ids", r.items.map((p) => p.id), [1, 2]); same("The next cursor", r.nextCursor, { price: 5, id: 2 });`),
       ],
       rootCause: 'Three products share the price 5. Page 1 ended on product 2, so the cursor said "price 5". The filter then kept only products **more expensive** than 5, which silently dropped product 3: same price, higher id.\n\nThe order was "price, then id", but the filter only looked at the price. The fix compares both, in the same order as the sort: a higher price, or the same price and a higher id. The id is the tie-breaker that makes every position exact.',
       solution: '// products are sorted by price, lowest first. Same price: lower id first.\n// cursor: { price, id } of the last product the client saw, or null for page 1.\nfunction nextPage(products, cursor, limit) {\n  const rest = products.filter((p) =>\n    cursor === null ||\n    p.price > cursor.price ||\n    (p.price === cursor.price && p.id > cursor.id)\n  );\n  const page = rest.slice(0, limit);\n  const last = page[page.length - 1];\n  const more = rest.length > limit;\n  return { items: page, nextCursor: more ? { price: last.price, id: last.id } : null };\n}\n',

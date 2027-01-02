@@ -2,7 +2,7 @@
 
 > Generated from `src/content/curriculum.ts` by `node scripts/gen-curriculum-map.ts`. Do not edit by hand.
 
-**17 modules · 283 topics · 283 fully authored lessons.**
+**18 modules · 312 topics · 312 fully authored lessons.**
 
 Tiers: **F** foundation · **C** core · **A** advanced · **X** capstone. ✅ = lesson, exercises and assessment authored; ◌ = outlined (title, summary, prerequisites) and shown honestly as "outline only" in the app.
 
@@ -90,28 +90,64 @@ Follow a request from the address bar to a server and back again.
 
 ## 4. HTML, CSS & Frontend Fundamentals
 
-Structure, layout, accessibility and the DOM.
+Build pages with HTML, style them with CSS, and make them react when somebody uses them.
 
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
-| ✅ | HTML Structure | F | — | Elements, attributes and the document tree. |
-| ✅ | Semantic HTML | F | HTML Structure | Elements that describe meaning, not appearance. |
-| ✅ | CSS Selectors | F | HTML Structure | Targeting elements precisely. |
-| ✅ | Specificity & the Cascade | C | CSS Selectors | Why your style did not apply. |
-| ✅ | The Box Model | C | CSS Selectors | Content, padding, border, margin and box-sizing. |
-| ✅ | CSS Positioning | C | The Box Model | static, relative, absolute, fixed, sticky and stacking contexts. |
-| ✅ | Flexbox | C | The Box Model | One-dimensional layout. |
-| ✅ | CSS Grid | C | The Box Model | Two-dimensional layout. |
-| ✅ | Responsive Design | C | Flexbox, CSS Grid | Fluid layouts, media and container queries. |
-| ✅ | Accessibility | C | Semantic HTML | Keyboard, screen readers, contrast and ARIA used correctly. |
-| ✅ | DOM Manipulation | C | *The DOM*, *Arrays*, CSS Selectors | Querying and updating the page from JavaScript. |
-| ✅ | Browser Events | C | DOM Manipulation | Bubbling, capturing, delegation and default actions. |
-| ✅ | Forms | C | Semantic HTML, Browser Events | Inputs, labels, submission and form data. |
-| ✅ | Form Validation | C | Forms | Constraint validation and good error messages. |
-| ✅ | Frontend Performance | A | *The Rendering Pipeline*, DOM Manipulation | Loading, rendering and interaction cost. |
-| ✅ | Browser Compatibility | A | Responsive Design, DOM Manipulation | Feature detection, progressive enhancement and polyfills. |
+| ✅ | HTML Structure | F | — | Write your first web page, with a heading, a list, a link and a picture. |
+| ✅ | Semantic HTML | F | HTML Structure | Tell the browser what each part of a page is, not only how it looks. |
+| ✅ | CSS Selectors | F | HTML Structure | Give a page its colours and sizes, and choose exactly which parts get them. |
+| ✅ | Specificity & the Cascade | C | CSS Selectors | Find out why a style does not show up, and which one wins when two disagree. |
+| ✅ | The Box Model | C | CSS Selectors | Every part of a page is a box. Control its size, its border and the space around it. |
+| ✅ | CSS Positioning | C | The Box Model | Move a box, pin it to a corner, or keep it on the screen while the page scrolls. |
+| ✅ | Flexbox | C | The Box Model | Line boxes up in a row or a column, and share out the space between them. |
+| ✅ | CSS Grid | C | The Box Model | Place boxes in neat rows and columns, like a photo wall or a calendar. |
+| ✅ | Responsive Design | C | Flexbox, CSS Grid | Make one page that fits every screen, from a small phone to a wide monitor. |
+| ✅ | Accessibility | C | Semantic HTML | Build pages that everybody can use, also without a mouse or without seeing the screen. |
+| ✅ | DOM Manipulation | C | *The DOM*, *Arrays*, CSS Selectors | Find parts of the page from JavaScript, then change them, add new ones or take them away. |
+| ✅ | Browser Events | C | DOM Manipulation | Make a page react when somebody clicks, types or presses a key. |
+| ✅ | Forms | C | Semantic HTML, Browser Events | Ask people for information with boxes, lists and buttons, and use their answers. |
+| ✅ | Form Validation | C | Forms | Catch wrong or missing answers in a form, and say kindly how to fix them. |
+| ✅ | Frontend Performance | A | *The Rendering Pipeline*, DOM Manipulation | Find out why a page feels slow or jumpy, and fix the most common causes. |
+| ✅ | Browser Compatibility | A | Responsive Design, DOM Manipulation | Build pages that still work in old browsers, and use new abilities only where they exist. |
 
-## 5. UI/UX Design
+## 5. Browser Developer Tools
+
+Look inside any page with the tools in Chrome and other browsers: read errors, pause code and find out why something fails.
+
+| | Topic | Tier | Prerequisites | Summary |
+|---|---|---|---|---|
+| ✅ | Opening DevTools | F | *How Source Code Executes*, *HTML Structure* | Open the tools that are hidden in every browser, and find your way around them. |
+| ✅ | The Elements Panel | F | Opening DevTools | Find any part of a page, see its HTML and change it on the spot. |
+| ✅ | Finding Out Why a Style Is Wrong | C | The Elements Panel, *Specificity & the Cascade* | See every CSS rule of an element, which one wins, and why another one is crossed out. |
+| ✅ | Finding Out Why a Layout Is Wrong | C | Finding Out Why a Style Is Wrong, *Flexbox*, *CSS Grid* | See the boxes, gaps and columns of a page, and find the one that is in the way. |
+| ✅ | Testing Phone Sizes | C | Finding Out Why a Layout Is Wrong, *Responsive Design* | See your page as a phone shows it, without leaving your desk. |
+| ✅ | Checking Accessibility | C | Finding Out Why a Style Is Wrong, *Accessibility* | Find out whether everybody can read and use your page. |
+| ✅ | The Console | F | Opening DevTools, *Arrays* | Read the messages of a page, print your own, and try out code. |
+| ✅ | Reading an Error Message | F | The Console, *Error Handling* | Take a red message apart: what went wrong, in which file and on which line. |
+| ✅ | The Errors You Will Meet Most | C | Reading an Error Message, *Debugging Fundamentals* | Recognise the most common red messages, and know where to look first. |
+| ✅ | When Code Cannot Find the Page | C | The Errors You Will Meet Most, The Elements Panel, *Browser Events* | Solve buttons that do nothing and elements that are null. |
+| ✅ | Following a Stack Trace | C | Reading an Error Message, *The Call Stack* | Walk back from the line that failed to the line that caused it. |
+| ✅ | Errors in Code That Waits | A | Following a Stack Trace, *Async / Await* | Find the cause when the error comes from a promise, a timer or a request. |
+| ✅ | More Console Tools | C | The Console, When Code Cannot Find the Page | Tables, groups, timers and filters, for when there are too many messages. |
+| ✅ | Pausing Code with Breakpoints | C | Reading an Error Message, *Debugging Fundamentals* | Stop a running page at any line, and look at what every name holds. |
+| ✅ | Going Line by Line | C | Pausing Code with Breakpoints | Move through paused code one line at a time, into functions and out again. |
+| ✅ | Scope, Watch & Call Stack | C | Going Line by Line, *The Call Stack* | Look at every value while the page is paused, and see who called whom. |
+| ✅ | Breakpoints That Wait for Something | A | Scope, Watch & Call Stack, *Browser Events* | Pause only when it matters: on a value, an error, a click or a change of the page. |
+| ✅ | Reading Squeezed Code | A | Pausing Code with Breakpoints, *Modules* | Find your own code again when a tool has squeezed it into one long line. |
+| ✅ | Keeping What You Try Out | A | Finding Out Why a Style Is Wrong, Pausing Code with Breakpoints | Move a change from DevTools into your files, and save small scripts to use again. |
+| ✅ | The Network Panel | C | The Console, *HTTP Status Codes*, *Headers* | See every request of a page, what was sent and what came back. |
+| ✅ | When a Request Fails | C | The Network Panel, The Errors You Will Meet Most | Find out whether the address, the data, the server or the connection is to blame. |
+| ✅ | When the Browser Blocks a Request | A | When a Request Fails, *CORS* | Understand CORS errors and other answers that the browser keeps from you. |
+| ✅ | Finding Out Why a Page Loads Slowly | A | The Network Panel, *HTTP Caching* | Read the waterfall, switch off the cache and try a slow connection. |
+| ✅ | Looking at Stored Data | C | The Console, *Local & Session Storage* | See, change and clear the cookies and saved data of a site. |
+| ✅ | Recording a Slow Page | A | Going Line by Line, *The Rendering Pipeline*, *The Event Loop*, *DOM Manipulation* | Record what the page does, and find the piece of code that makes it freeze. |
+| ✅ | Finding Memory That Never Goes Away | A | Recording a Slow Page, *Heap Memory & Garbage Collection*, *Browser Events* | Compare pictures of the memory, and find what is never cleared away. |
+| ✅ | A Health Report with Lighthouse | C | Checking Accessibility, Finding Out Why a Page Loads Slowly | Let the browser test your page, and decide what to repair first. |
+| ✅ | Firefox, Safari & Real Phones | C | Testing Phone Sizes, When Code Cannot Find the Page | Find the same tools in other browsers, and look inside a page on your phone. |
+| ✅ | Solve It: The Broken Shop | X | Finding Out Why a Layout Is Wrong, When Code Cannot Find the Page, Scope, Watch & Call Stack, When a Request Fails, Looking at Stored Data | One page with many faults. Choose the right panel for each, and repair them all. |
+
+## 6. UI/UX Design
 
 Plan, lay out and test screens that people find clear and easy to use.
 
@@ -130,76 +166,76 @@ Plan, lay out and test screens that people find clear and easy to use.
 | ✅ | Usability Testing | C | Wireframes & Prototypes | Watch real people try your design, and fix what stops them. |
 | ✅ | Design Systems | X | Typography, Colour & Contrast, Spacing & Alignment, Empty, Loading & Error States, Forms People Can Finish, Usability Testing | Agree on colours, sizes and parts once, then reuse them on every screen. |
 
-## 6. Developer Toolkit
+## 7. Developer Toolkit
 
 Set up your own computer and work with the tools developers use every day.
 
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
-| ✅ | Setting Up Your Computer | F | *The Command Line* | Install an editor, Node.js and Git, and check that each one works. |
-| ✅ | Working in VS Code | F | Setting Up Your Computer, *Variables, Values & Types* | Open a project, move around it quickly and run commands without leaving the editor. |
-| ✅ | Running JavaScript with Node.js | C | Setting Up Your Computer, *Functions*, *Arrays* | Run your own files from the terminal, and give them input. |
+| ✅ | Setting Up Your Computer | F | *The Command Line* | Put the three programs on your computer that every developer needs, and check that each one works. |
+| ✅ | Working in VS Code | F | Setting Up Your Computer, *Variables, Values & Types* | Write code in a program made for it, find files quickly and run your code in the same window. |
+| ✅ | Running JavaScript with Node.js | C | Setting Up Your Computer, *Functions*, *Arrays* | Run your own files on your computer, without a browser, and give them input. |
 | ✅ | Reading Error Messages | C | Running JavaScript with Node.js, *Debugging Fundamentals* | Find the file, the line and the reason in a wall of red text. |
-| ✅ | npm & Packages | C | Running JavaScript with Node.js, *Modules* | Use code other people wrote, and give your project its own commands. |
-| ✅ | Formatters & Linters | C | npm & Packages, Working in VS Code | Let tools tidy your code and point out likely mistakes. |
+| ✅ | npm & Packages | C | Running JavaScript with Node.js, *Modules* | Use code that other people wrote, and give your project its own commands. |
+| ✅ | Formatters & Linters | C | npm & Packages, Working in VS Code | Let one tool tidy your code, and let another point out likely mistakes. |
 | ✅ | Using a Debugger | C | Working in VS Code, Reading Error Messages | Pause a running program and look inside it, one line at a time. |
-| ✅ | Browser DevTools | C | *Browser Events*, *Flexbox*, *HTTP Status Codes*, *Debugging Fundamentals* | Inspect a page, its messages and its network requests. |
-| ✅ | Reading Docs & Asking for Help | C | Reading Error Messages, npm & Packages | Find answers in official documentation, and ask questions people can answer. |
+| ✅ | DevTools: The Quick Tour | C | *Browser Events*, *Flexbox*, *HTTP Status Codes*, *Debugging Fundamentals* | The most useful parts of the browser's own tools, all in one lesson. |
+| ✅ | Reading Docs & Asking for Help | C | Reading Error Messages, npm & Packages | Find answers in the official explanations, and ask questions that people can answer. |
 | ✅ | Start a Project from Zero | X | Formatters & Linters, Using a Debugger, Reading Docs & Asking for Help, *GitHub* | Go from an empty folder to a working project on GitHub. |
 
-## 7. React Engineering
+## 8. React Engineering
 
-Components, rendering, state and the architecture of real React apps.
-
-| | Topic | Tier | Prerequisites | Summary |
-|---|---|---|---|---|
-| ✅ | Components | C | *DOM Manipulation*, *Modules* | UI as functions of data. |
-| ✅ | Props | C | Components | Passing data down the tree. |
-| ✅ | State | C | Props | Data that changes over time and triggers re-renders. |
-| ✅ | Rendering | C | State | What a render is and when it happens. |
-| ✅ | Reconciliation & Keys | A | Rendering | How React decides what to change in the DOM. |
-| ✅ | Hooks | C | State, *Closures* | The rules of hooks and why they exist. |
-| ✅ | Effects | A | Hooks | Synchronising with systems outside React — and cleaning up. |
-| ✅ | Refs | C | Hooks | Mutable values and DOM access that do not trigger renders. |
-| ✅ | Context | C | Props, Hooks | Sharing values without prop drilling. |
-| ✅ | Component Composition | C | Props | children, slots and inversion of control. |
-| ✅ | Routing | C | Components | Mapping URLs to screens. |
-| ✅ | Forms in React | C | State, *Forms* | Controlled and uncontrolled inputs. |
-| ✅ | API Integration | A | Effects, *Async / Await* | Fetching, loading and error states, cancellation. |
-| ✅ | Server State vs Local State | A | API Integration | Cached remote data is not the same as UI state. |
-| ✅ | State Management | A | Context, Server State vs Local State | Where state should live as apps grow. |
-| ✅ | React Query | A | Server State vs Local State | Caching, invalidation and background refetching. |
-| ✅ | Error Boundaries | C | Components, *Error Handling* | Containing render failures. |
-| ✅ | Lazy Loading & Code Splitting | A | Routing | Loading code only when it is needed. |
-| ✅ | React Performance | A | Reconciliation & Keys, Refs | Measuring before memoising. |
-| ✅ | Component Architecture | X | Component Composition, State Management, React Performance, React Query, Lazy Loading & Code Splitting, Error Boundaries | Designing a maintainable React codebase. |
-
-## 8. Backend Engineering
-
-Node.js servers, middleware pipelines, APIs and jobs.
+Build pages from small parts that redraw themselves when their data changes.
 
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
-| ✅ | Node.js Architecture | C | *The Event Loop*, *Modules* | V8, libuv and the server-side event loop. |
-| ✅ | Express | C | Node.js Architecture, *HTTP Methods* | A minimal HTTP framework. |
-| ✅ | Routing | C | Express | Matching method + path to handlers. |
-| ✅ | Middleware Pipelines | C | Routing, *The Life of a Request* | Ordered functions that see every request. |
-| ✅ | Controllers, Services & Repositories | C | Middleware Pipelines | Separating HTTP, business rules and data access. |
-| ✅ | REST API Design | C | Routing, *HTTP Status Codes* | Resources, verbs, status codes and versioning. |
-| ✅ | Request Validation | C | Controllers, Services & Repositories, *Runtime Validation* | Never trust the client. |
-| ✅ | Error Handling | C | Middleware Pipelines, *Error Handling* | Central error middleware and safe error responses. |
-| ✅ | Authentication | C | Middleware Pipelines, *Sessions* | Proving who the caller is. |
-| ✅ | Authorization | C | Authentication | Deciding what the caller may do. |
-| ✅ | JWT | A | Authentication | Signed tokens, expiry and revocation trade-offs. |
-| ✅ | File Uploads | A | Middleware Pipelines | Streaming, limits and storage. |
-| ✅ | Background Jobs | A | Controllers, Services & Repositories, *Async / Await* | Moving slow work out of the request. |
-| ✅ | Scheduled Jobs | A | Background Jobs | Cron-style work and overlapping runs. |
-| ✅ | Rate Limiting | A | Middleware Pipelines | Protecting resources from overuse. |
-| ✅ | Pagination, Filtering & Sorting | C | REST API Design | Returning large collections safely. |
-| ✅ | Logging | C | Middleware Pipelines | Structured logs and correlation ids. |
-| ✅ | API Documentation | C | REST API Design | Contracts that clients can rely on. |
+| ✅ | Components | C | *DOM Manipulation*, *Modules* | Build a page from small functions that each describe one part of the screen. |
+| ✅ | Props | C | Components | Give a component its own text, numbers and lists, so that one part can be used in many places. |
+| ✅ | State | C | Props | Let a component remember things, such as a count, and update the screen when they change. |
+| ✅ | Rendering | C | State | Find out when React looks at your components again, and what really changes on the page. |
+| ✅ | Reconciliation & Keys | A | Rendering | How React compares the old screen with the new one, and why every list item needs its own id. |
+| ✅ | Hooks | C | State, *Closures* | The special functions whose names start with "use", and the two rules that keep them working. |
+| ✅ | Effects | A | Hooks | Start timers and connections at the right moment, and always stop them again. |
+| ✅ | Refs | C | Hooks | Remember a value that the screen does not show, and reach a real element, such as a text box. |
+| ✅ | Context | C | Props, Hooks | Give a value, such as the colour theme, to many components without passing it through each one. |
+| ✅ | Component Composition | C | Props | Build components like picture frames: whoever uses them decides what goes inside. |
+| ✅ | Routing | C | Components | Show a different screen for each web address, without loading a new page. |
+| ✅ | Forms in React | C | State, *Forms* | Text boxes, tick boxes and lists that work together with the memory of your component. |
+| ✅ | API Integration | A | Effects, *Async / Await* | Get data from a server, and show something sensible while you wait or when it fails. |
+| ✅ | Server State vs Local State | A | API Integration | Tell apart the data that belongs to your screen and the data you only borrow from a server. |
+| ✅ | State Management | A | Context, Server State vs Local State | Decide where each piece of changing data should live when an app grows. |
+| ✅ | React Query | A | Server State vs Local State | Let a library fetch data from the server, keep it, and refresh it at the right moment. |
+| ✅ | Error Boundaries | C | Components, *Error Handling* | Keep the rest of the page working when one part of it breaks. |
+| ✅ | Lazy Loading & Code Splitting | A | Routing | Send visitors the code for a screen only when they open it, so the app starts faster. |
+| ✅ | React Performance | A | Reconciliation & Keys, Refs | Find out what makes a screen slow before you repair it, then skip the work nobody needs. |
+| ✅ | Component Architecture | X | Component Composition, State Management, React Performance, React Query, Lazy Loading & Code Splitting, Error Boundaries | Arrange the files and parts of a growing app, so that changing it stays easy. |
 
-## 9. Java
+## 9. Backend Engineering
+
+Write the program on the server: it answers requests, checks them and does the slow work.
+
+| | Topic | Tier | Prerequisites | Summary |
+|---|---|---|---|---|
+| ✅ | Node.js Architecture | C | *The Event Loop*, *Modules* | Run JavaScript without a browser, and see how one program can look after many people at once. |
+| ✅ | Express | C | Node.js Architecture, *HTTP Methods* | Write a small server: read what somebody asks for, and send exactly one answer. |
+| ✅ | Routing | C | Express | Send each address to the right piece of code, and read values such as the 42 in /notes/42. |
+| ✅ | Middleware Pipelines | C | Routing, *The Life of a Request* | Let every request pass a line of small checks and jobs before it gets its answer. |
+| ✅ | Controllers, Services & Repositories | C | Middleware Pipelines | Split server code into three parts with one job each, so that it stays easy to change and test. |
+| ✅ | REST API Design | C | Routing, *HTTP Status Codes* | Plan addresses, methods and status codes that other programmers can guess. |
+| ✅ | Request Validation | C | Controllers, Services & Repositories, *Runtime Validation* | Check everything that arrives at your server, because anybody can send anything. |
+| ✅ | Error Handling | C | Middleware Pipelines, *Error Handling* | Handle every problem in one place, and answer clearly without giving away private details. |
+| ✅ | Authentication | C | Middleware Pipelines, *Sessions* | Find out who is asking: signing in, staying signed in and signing out. |
+| ✅ | Authorization | C | Authentication | Decide what each person may see and do, and say no to everything else. |
+| ✅ | JWT | A | Authentication | Give people a signed pass that a server can check without looking anything up. |
+| ✅ | File Uploads | A | Middleware Pipelines | Receive pictures and other files safely: how big, which kind, and under which name you keep them. |
+| ✅ | Background Jobs | A | Controllers, Services & Repositories, *Async / Await* | Answer the user at once, and let another program do the slow work a moment later. |
+| ✅ | Scheduled Jobs | A | Background Jobs | Start work by the clock, such as every night at three, without doing it twice by accident. |
+| ✅ | Rate Limiting | A | Middleware Pipelines | Stop one visitor from sending so many requests that everybody else has to wait. |
+| ✅ | Pagination, Filtering & Sorting | C | REST API Design | Send long lists one page at a time, without repeating or skipping anything. |
+| ✅ | Logging | C | Middleware Pipelines | Let your server keep a diary, so you can find out later what went wrong. |
+| ✅ | API Documentation | C | REST API Design | Describe what your server can do, so that other people can use it without reading your code. |
+
+## 10. Java
 
 The language behind many company backends, run for real on your own computer.
 
@@ -215,19 +251,19 @@ The language behind many company backends, run for real on your own computer.
 | ✅ | Constructors & Private Data | C | Classes & Objects | Make sure every object starts out right and stays right. |
 | ✅ | Interfaces | C | Constructors & Private Data | Agree on what something can do, and leave the how to each class. |
 | ✅ | Inheritance | C | Interfaces | Build a class on top of another one, and know when not to. |
-| ✅ | Records & Enums | C | Constructors & Private Data | Short classes for plain data, and types with a fixed list of values. |
-| ✅ | Lists, Sets & Maps | C | Interfaces, Records & Enums | Keep groups of things in order, without duplicates, or under a key. |
-| ✅ | Generics | C | Lists, Sets & Maps | Write one class or method that works for many types, and stays checked. |
+| ✅ | Records & Enums | C | Constructors & Private Data | Describe plain data in one line, and allow only the values on a fixed list. |
+| ✅ | Lists, Sets & Maps | C | Interfaces, Records & Enums | Keep a whole group of things together: in order, without doubles, or each one under its own name. |
+| ✅ | Generics | C | Lists, Sets & Maps | Write a class or method once, use it for many types, and let Java still check every use. |
 | ✅ | Equality, Hashing & Sorting | C | Lists, Sets & Maps | Decide when two objects count as the same, and which one comes first. |
 | ✅ | null & Optional | C | Generics | Deal with a value that may be missing, without crashing. |
 | ✅ | Exceptions & Files | C | Lists, Sets & Maps, Inheritance, *Error Handling* | Read and write files, and handle the things that go wrong. |
 | ✅ | Lambdas & Streams | A | null & Optional, Equality, Hashing & Sorting | Pass a small piece of work around, and process a list in clear steps. |
 | ✅ | Annotations | C | Generics, Exceptions & Files | Notes on your code that Java and other tools read and act on. |
-| ✅ | Packages & Maven | C | Exceptions & Files | Organise a real project, and let one tool build it and fetch what it needs. |
+| ✅ | Packages & Maven | C | Exceptions & Files | Sort a growing project into folders, and let one tool build it and fetch what it needs. |
 | ✅ | Testing with JUnit | C | Packages & Maven, Annotations, Lambdas & Streams | Write small programs that prove your code works, every time you change it. |
 | ✅ | Build a Library App | X | Testing with JUnit, null & Optional, Equality, Hashing & Sorting | Put it all together: a small app that lends books, saves them and is tested. |
 
-## 10. Spring Boot
+## 11. Spring Boot
 
 Build real Java backends in your own editor, and let the app check your projects.
 
@@ -243,163 +279,163 @@ Build real Java backends in your own editor, and let the app check your projects
 | ✅ | Settings & Profiles | C | Controllers, Services & Repositories, *Environment Variables* | Keep addresses, limits and passwords out of the code, with another set for each place. |
 | ✅ | Connect to PostgreSQL | C | Settings & Profiles, Clear Error Answers, *PostgreSQL*, *Tables, Columns & Keys* | Keep your data when the app stops, and ask the database with SQL from Java. |
 | ✅ | Entities & Repositories | C | Connect to PostgreSQL | Save objects as rows without writing the SQL for every step. |
-| ✅ | Related Entities | C | Entities & Repositories, *Foreign Keys & Relationships* | Connect books, authors and loans, and know when the other side is loaded. |
+| ✅ | Related Entities | C | Entities & Repositories, *Foreign Keys & Relationships* | Connect books with their authors in your code, and decide when the author is loaded. |
 | ✅ | Paging & the N+1 Problem | A | Related Entities, *Joins* | Send long lists in pages, and find the hidden queries that make them slow. |
 | ✅ | Transactions in Spring | A | Entities & Repositories, *Transactions & ACID* | Make several changes succeed or fail together, also when two people are quick. |
 | ✅ | Changing the Database with Flyway | C | Related Entities, *Migrations* | Change tables in small numbered steps that every copy of the app runs by itself. |
 | ✅ | Login & Passwords | C | Changing the Database with Flyway, *Password Hashing* | Let only known people in, and store their passwords safely. |
 | ✅ | Roles & Ownership | C | Login & Passwords | Decide who may do what, and make sure people reach only their own things. |
-| ✅ | Tokens with JWT | A | Roles & Ownership | Log in once, then prove who you are with a signed token. |
+| ✅ | Tokens with JWT | A | Roles & Ownership | Log in once, and get a signed pass that proves who you are from then on. |
 | ✅ | Testing Services & Controllers | C | Entities & Repositories | Test your rules without a server, and your addresses without a network. |
 | ✅ | Testing with a Real Database | A | Testing Services & Controllers, Changing the Database with Flyway | Run your queries against a real PostgreSQL in a test. |
 | ✅ | Background Jobs & Other APIs | A | Testing Services & Controllers, Transactions in Spring | Do work on a timetable, and ask other servers without waiting forever. |
 | ✅ | Logs, Health & Docker | A | Background Jobs & Other APIs | See what a running app is doing, and pack it so it runs anywhere. |
 | ✅ | Build a Library Loans API | X | Logs, Health & Docker, Tokens with JWT, Paging & the N+1 Problem, Testing with a Real Database | Put it all together: a tested backend with a database, login and clear errors. |
 
-## 11. Database Engineering
+## 12. Database Engineering
 
-Relational design, SQL, indexes, transactions and recovery.
+Keep data safe in tables, ask questions about it with SQL, and keep it correct when many people use it.
 
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
-| ✅ | Relational Databases | F | *Objects*, *Arrays* | Tables, rows and why relations beat ad-hoc files. |
-| ✅ | SQL Fundamentals | F | Relational Databases | SELECT, INSERT, UPDATE, DELETE and WHERE. |
-| ✅ | PostgreSQL | C | SQL Fundamentals | A production relational database and its tooling. |
-| ✅ | Tables, Columns & Keys | C | SQL Fundamentals | Choosing types, constraints and primary keys. |
-| ✅ | Foreign Keys & Relationships | C | Tables, Columns & Keys | One-to-many, many-to-many and referential integrity. |
-| ✅ | Normalisation | A | Foreign Keys & Relationships | Removing duplication that causes anomalies. |
-| ✅ | Joins | C | Foreign Keys & Relationships | Combining rows across tables. |
-| ✅ | Indexes | A | Joins | B-trees, selectivity and write cost. |
-| ✅ | Query Execution Plans | A | Indexes | Reading EXPLAIN output. |
-| ✅ | Transactions & ACID | A | SQL Fundamentals, *Error Handling* | All-or-nothing changes. |
-| ✅ | Concurrency & Locks | A | Transactions & ACID | Row locks, deadlocks and contention. |
-| ✅ | Isolation Levels | A | Concurrency & Locks | Read committed, repeatable read, serializable. |
-| ✅ | Race Conditions | A | Isolation Levels | Lost updates and how to prevent them. |
-| ✅ | Migrations | C | Tables, Columns & Keys | Versioned, reviewable schema changes. |
-| ✅ | Connection Pooling | A | PostgreSQL, *Node.js Architecture* | Reusing scarce database connections. |
-| ✅ | Backups & Recovery | C | PostgreSQL | Dumps, point-in-time recovery and restore drills. |
+| ✅ | Relational Databases | F | *Objects*, *Arrays* | Keep an app's data safe and tidy in tables, and link the tables to each other. |
+| ✅ | SQL Fundamentals | F | Relational Databases | Ask a database questions, and add, change and remove what it keeps. |
+| ✅ | PostgreSQL | C | SQL Fundamentals | Meet a popular free database: connect to it, look around and pick the right kind of value. |
+| ✅ | Tables, Columns & Keys | C | SQL Fundamentals | Plan a table so that wrong or missing values cannot get in. |
+| ✅ | Foreign Keys & Relationships | C | Tables, Columns & Keys | Link tables so that every link is checked, and decide what happens when something is deleted. |
+| ✅ | Normalisation | A | Foreign Keys & Relationships | Store each fact in one place only, so that your data never disagrees with itself. |
+| ✅ | Joins | C | Foreign Keys & Relationships | Get one answer from several tables at once, such as each note with the name of its writer. |
+| ✅ | Indexes | A | Joins | Help the database find a few rows among millions, and know what that help costs. |
+| ✅ | Query Execution Plans | A | Indexes | See how the database found your answer, and repair a question that takes too long. |
+| ✅ | Transactions & ACID | A | SQL Fundamentals, *Error Handling* | Make several changes count as one: all of them happen, or none of them does. |
+| ✅ | Concurrency & Locks | A | Transactions & ACID | What a database does when many people want to change the same row at the same moment. |
+| ✅ | Isolation Levels | A | Concurrency & Locks | Choose how much one piece of work may notice of others that run at the same time. |
+| ✅ | Race Conditions | A | Isolation Levels | Find and repair bugs that only appear when two people are quick, such as a cake sold twice. |
+| ✅ | Migrations | C | Tables, Columns & Keys | Change your tables in small numbered steps, so that every copy of the database stays the same. |
+| ✅ | Connection Pooling | A | PostgreSQL, *Node.js Architecture* | Let many visitors share a few open lines to the database, instead of opening one for each. |
+| ✅ | Backups & Recovery | C | PostgreSQL | Keep copies of your data, and practise getting it back before you need to. |
 
-## 12. Authentication & Security
+## 13. Authentication & Security
 
-How systems are attacked, and the controls that stop it.
+How attackers break into apps, and what you do to stop them.
 
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
 | ✅ | Authentication vs Authorization | F | *Sessions*, *Arrays*, *Error Handling* | Who you are versus what you may do. |
-| ✅ | Password Hashing | C | Authentication vs Authorization | Slow, salted hashes — never encryption, never plain text. |
-| ✅ | Secure Cookies & Sessions | C | Authentication vs Authorization, *Cookies* | HttpOnly, Secure, SameSite and session fixation. |
-| ✅ | JWT Security | C | Secure Cookies & Sessions | Algorithm confusion, expiry and storage. |
-| ✅ | SQL Injection | C | *SQL Fundamentals*, *Request Validation* | Why parameterised queries are non-negotiable. |
-| ✅ | Cross-Site Scripting (XSS) | C | *DOM Manipulation* | Untrusted data rendered as code. |
-| ✅ | CSRF | A | Secure Cookies & Sessions | Requests forged from another site using your cookies. |
-| ✅ | IDOR | A | *Authorization* | Guessing another user's ids. |
-| ✅ | Broken Access Control | A | IDOR | Authorization checked in the wrong place, or not at all. |
-| ✅ | Brute Force & Rate Limiting | C | Password Hashing | Throttling, lockouts and credential stuffing. |
-| ✅ | Input Validation | C | *Request Validation* | Allow-lists, canonicalisation and size limits. |
-| ✅ | Secure File Uploads | A | *File Uploads* | Content sniffing, path traversal and storage isolation. |
-| ✅ | Secrets Management | C | *Environment Variables* | Keeping keys out of code and logs. |
-| ✅ | Permission Models | A | Broken Access Control | RBAC, ABAC and least privilege. |
-| ✅ | Audit Logs | A | *Logging* | Tamper-evident records of who did what. |
-| ✅ | Security Headers | C | *Headers* | CSP, HSTS, X-Content-Type-Options and friends. |
-| ✅ | Data Retention | A | Audit Logs | Keeping only what you need, for only as long as you need it. |
+| ✅ | Password Hashing | C | Authentication vs Authorization | Store passwords so that even somebody who steals your data cannot read them. |
+| ✅ | Secure Cookies & Sessions | C | Authentication vs Authorization, *Cookies* | Keep strangers from taking over the account of somebody who is signed in. |
+| ✅ | JWT Security | C | Secure Cookies & Sessions | Check a signed pass properly, so that nobody gets in with a forged or stolen one. |
+| ✅ | SQL Injection | C | *SQL Fundamentals*, *Request Validation* | Stop strangers from changing your database questions by what they type into a box. |
+| ✅ | Cross-Site Scripting (XSS) | C | *DOM Manipulation* | Show what strangers typed as plain text, so that it can never run as code in your page. |
+| ✅ | CSRF | A | Secure Cookies & Sessions | Stop other sites from sending requests in the name of your signed-in visitors. |
+| ✅ | IDOR | A | *Authorization* | Make sure that nobody sees somebody else's data by changing a number in the address. |
+| ✅ | Broken Access Control | A | IDOR | Find the places where an app forgets to ask who may do what, and close them. |
+| ✅ | Brute Force & Rate Limiting | C | Password Hashing | Slow down attackers who guess passwords, without locking out the real users. |
+| ✅ | Input Validation | C | *Request Validation* | Say exactly what you accept, see through disguises, and set a limit on everything. |
+| ✅ | Secure File Uploads | A | *File Uploads* | Accept files from strangers safely: check what is inside, rename them and keep them apart. |
+| ✅ | Secrets Management | C | *Environment Variables* | Keep passwords and keys out of your code, and know what to do when one gets out. |
+| ✅ | Permission Models | A | Broken Access Control | Decide who may do what, with rules that stay easy to understand as the app grows. |
+| ✅ | Audit Logs | A | *Logging* | Keep a record of who did what and when, in which every later change shows. |
+| ✅ | Security Headers | C | *Headers* | Send rules along with your pages that make the browser more careful. |
+| ✅ | Data Retention | A | Audit Logs | Keep only the data you need, only as long as you need it, and really delete the rest. |
 
-## 13. Testing & Software Quality
+## 14. Testing & Software Quality
 
-Proving software works, and finding out quickly when it does not.
-
-| | Topic | Tier | Prerequisites | Summary |
-|---|---|---|---|---|
-| ✅ | Unit Testing | C | *Functions*, *Arrays*, *Error Handling* | Fast tests for small units of behaviour. |
-| ✅ | Mocking & Test Doubles | C | Unit Testing | Stubs, spies, fakes — and over-mocking. |
-| ✅ | Integration Testing | C | Unit Testing, *Express* | Testing components together with real boundaries. |
-| ✅ | End-to-End Testing | A | Integration Testing | Driving the real app like a user. |
-| ✅ | Regression Testing | C | Unit Testing | Bugs that stay fixed. |
-| ✅ | Negative Testing | C | Unit Testing | Testing what must fail. |
-| ✅ | Edge-Case Identification | C | Negative Testing | Boundaries, empties, duplicates and time. |
-| ✅ | Test Coverage | C | Unit Testing | What coverage measures — and what it does not. |
-| ✅ | Logging for Diagnosis | C | *Debugging Fundamentals* | Logs that answer questions. |
-| ✅ | Systematic Debugging | A | *Debugging Fundamentals*, Logging for Diagnosis | Bisecting, tracing and proving the root cause. |
-| ✅ | Monitoring | A | Logging for Diagnosis | Metrics, dashboards and alerts. |
-| ✅ | Error Reporting | A | Monitoring | Capturing, grouping and triaging errors. |
-
-## 14. Deployment & Infrastructure
-
-The command line, Git, builds, servers and shipping safely.
+Show that your program works, and find out quickly when it does not.
 
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
-| ✅ | The Command Line | F | — | Navigating and changing a filesystem with a shell. |
-| ✅ | Git Fundamentals | F | The Command Line | Snapshots, the staging area and history. |
-| ✅ | GitHub | C | Git Fundamentals | Remotes, pushing and collaboration. |
-| ✅ | Branches & Merging | C | Git Fundamentals | Parallel lines of work and conflicts. |
-| ✅ | Pull Requests & Code Review | C | Branches & Merging, GitHub | Proposing, reviewing and merging changes. |
-| ✅ | Build Systems | C | The Command Line, *Modules* | Bundling, transpiling and reproducible builds. |
-| ✅ | Environment Variables | C | The Command Line | Configuration that changes per environment. |
-| ✅ | Development vs Production | C | Environment Variables, Build Systems | Why "works on my machine" is not enough. |
-| ✅ | Domains & DNS Configuration | C | *DNS* | A, CNAME and TXT records in practice. |
-| ✅ | Hosting | C | Development vs Production | Where code runs: VMs, containers and platforms. |
-| ✅ | SSL/TLS Certificates | C | *TLS & HTTPS*, Domains & DNS Configuration | Issuing, renewing and terminating TLS. |
-| ✅ | Reverse Proxies | A | Hosting, *Headers* | Routing, TLS termination and buffering. |
-| ✅ | Docker | A | Hosting, The Command Line | Images, containers and reproducible environments. |
-| ✅ | CI/CD | A | Pull Requests & Code Review, Build Systems, *Unit Testing* | Automated checks and deployments. |
-| ✅ | Deployment Strategies | A | CI/CD | Rolling, blue-green and canary releases. |
-| ✅ | Migrations During Deployment | A | Deployment Strategies, *Migrations* | Expand–contract and zero-downtime schema changes. |
-| ✅ | Rollbacks | A | Deployment Strategies | Getting back to a known-good state quickly. |
-| ✅ | Production Monitoring & Backups | A | *Monitoring*, Hosting, *Backups & Recovery* | Health checks, alerts and backup verification. |
+| ✅ | Unit Testing | C | *Functions*, *Arrays*, *Error Handling* | Write small programs that check your functions for you, in a second, after every change. |
+| ✅ | Mocking & Test Doubles | C | Unit Testing | Use stand-ins for the clock, for emails and for chance, so a test gives the same result every time. |
+| ✅ | Integration Testing | C | Unit Testing, *Express* | Check that parts which work alone also work together. |
+| ✅ | End-to-End Testing | A | Integration Testing | Let a program open a real browser and use your app the way a person would. |
+| ✅ | Regression Testing | C | Unit Testing | Make sure that a mistake you repaired once never comes back unnoticed. |
+| ✅ | Negative Testing | C | Unit Testing | Check that your code says no to bad input, for the right reason, and changes nothing. |
+| ✅ | Edge-Case Identification | C | Negative Testing | Find the unusual inputs that break programs, such as an empty list or a value exactly at a limit. |
+| ✅ | Test Coverage | C | Unit Testing | See which parts of your code no test has ever run, and what that number cannot tell you. |
+| ✅ | Logging for Diagnosis | C | *Debugging Fundamentals* | Let your program write a diary that tells you what went wrong when you were not watching. |
+| ✅ | Systematic Debugging | A | *Debugging Fundamentals*, Logging for Diagnosis | Find the real cause of a bug in a big program by cutting the search in half again and again. |
+| ✅ | Monitoring | A | Logging for Diagnosis | Watch a running system with a few good numbers, and get called only when it matters. |
+| ✅ | Error Reporting | A | Monitoring | Hear about the errors that your users run into, and fix the most harmful ones first. |
 
-## 15. System Design & Architecture
+## 15. Deployment & Infrastructure
 
-Trade-offs at scale: caching, queues, scaling and consistency.
+The command line, Git, servers, and how to bring new versions to people safely.
 
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
-| ✅ | Monolithic Architecture | C | *Controllers, Services & Repositories* | One deployable unit — and why that is often right. |
-| ✅ | Layered Architecture | C | *Controllers, Services & Repositories* | Presentation, domain and data layers. |
-| ✅ | Modular Monolith | A | Monolithic Architecture, Layered Architecture | Strong internal boundaries, one deployment. |
-| ✅ | Microservices | A | Modular Monolith | Independent services and their operational cost. |
-| ✅ | API Gateways | A | Microservices | One front door for many services. |
-| ✅ | Application Caching | A | *HTTP Caching*, Layered Architecture | Cache-aside, invalidation and stampedes. |
-| ✅ | Queues & Background Processing | A | *Background Jobs* | Decoupling work in time. |
-| ✅ | Object Storage | C | *File Uploads* | Storing files outside the database. |
-| ✅ | Vertical vs Horizontal Scaling | C | Monolithic Architecture | Bigger machines or more machines. |
-| ✅ | Load Balancing | A | Vertical vs Horizontal Scaling | Spreading traffic and detecting unhealthy nodes. |
-| ✅ | Database Scaling | A | *Indexes*, *Connection Pooling*, Vertical vs Horizontal Scaling | Replicas, partitioning and connection limits. |
-| ✅ | High Availability | A | Load Balancing | Removing single points of failure. |
-| ✅ | Reliability & Fault Tolerance | A | High Availability | Timeouts, circuit breakers and graceful degradation. |
-| ✅ | Event-Driven Architecture | A | Queues & Background Processing | Publishing facts and reacting to them. |
-| ✅ | Distributed Systems | A | Microservices, Queues & Background Processing | Partial failure, clocks and the network is not reliable. |
-| ✅ | Data Consistency | A | Distributed Systems, *Transactions & ACID* | Strong, eventual and causal consistency. |
-| ✅ | Architectural Trade-offs | X | Data Consistency, Reliability & Fault Tolerance, Modular Monolith | Choosing deliberately and writing down why. |
+| ✅ | The Command Line | F | — | Tell the computer what to do by typing: move between folders, and make, read and delete files. |
+| ✅ | Git Fundamentals | F | The Command Line | Keep every saved version of a project, see what changed, and go back when something breaks. |
+| ✅ | GitHub | C | Git Fundamentals | Keep a shared copy of your project online, so that others can use it and work on it with you. |
+| ✅ | Branches & Merging | C | Git Fundamentals | Try an idea next to the version that works, then bring the two together. |
+| ✅ | Pull Requests & Code Review | C | Branches & Merging, GitHub | Ask your team to read a change and discuss it before it becomes part of the project. |
+| ✅ | Build Systems | C | The Command Line, *Modules* | Use code that other people share, and turn your own files into small, fast ones for visitors. |
+| ✅ | Environment Variables | C | The Command Line | Give a program its settings and passwords from outside, without writing them into the code. |
+| ✅ | Development vs Production | C | Environment Variables, Build Systems | Why something works on your laptop and fails on the live site, and how to prevent it. |
+| ✅ | Domains & DNS Configuration | C | *DNS* | Buy a name for your site, point it at your server, and move it without losing visitors. |
+| ✅ | Hosting | C | Development vs Production | Choose where your app lives, and who starts it again when it stops. |
+| ✅ | SSL/TLS Certificates | C | *TLS & HTTPS*, Domains & DNS Configuration | Get the proof that a site is really yours, and renew it before visitors see a warning. |
+| ✅ | Reverse Proxies | A | Hosting, *Headers* | Put one front door before several apps, which sends every visitor to the right one. |
+| ✅ | Docker | A | Hosting, The Command Line | Pack an app with everything it needs, so that it runs the same way on every computer. |
+| ✅ | CI/CD | A | Pull Requests & Code Review, Build Systems, *Unit Testing* | Let a machine check every change, and put the good ones online in the same way each time. |
+| ✅ | Deployment Strategies | A | CI/CD | Replace a running app with a new version while people keep using it. |
+| ✅ | Migrations During Deployment | A | Deployment Strategies, *Migrations* | Change the shape of stored data in small steps, without stopping the app. |
+| ✅ | Rollbacks | A | Deployment Strategies | Get back to the last version that worked, quickly and calmly. |
+| ✅ | Production Monitoring & Backups | A | *Monitoring*, Hosting, *Backups & Recovery* | Notice trouble in a live app before your users do, and prove that your backups really work. |
 
-## 16. Real-World Engineering
+## 16. System Design & Architecture
 
-How production systems fail — and how engineers prevent it.
+How big systems are put together, and what each choice costs.
+
+| | Topic | Tier | Prerequisites | Summary |
+|---|---|---|---|---|
+| ✅ | Monolithic Architecture | C | *Controllers, Services & Repositories* | Keep the whole app in one program, and see why that is often the right choice. |
+| ✅ | Layered Architecture | C | *Controllers, Services & Repositories* | Give each part of the server one kind of job, and let it talk only to its neighbour. |
+| ✅ | Modular Monolith | A | Monolithic Architecture, Layered Architecture | Keep one program, but put strong walls between its parts. |
+| ✅ | Microservices | A | Modular Monolith | Split an app into small programs that talk over the network, and learn what that costs. |
+| ✅ | API Gateways | A | Microservices | Put one front door in front of many small programs. |
+| ✅ | Application Caching | A | *HTTP Caching*, Layered Architecture | Keep ready answers in memory to save time, and throw them away when they are out of date. |
+| ✅ | Queues & Background Processing | A | *Background Jobs* | Let work wait in line, so that nothing is lost when it gets busy or something breaks. |
+| ✅ | Object Storage | C | *File Uploads* | Keep photos, videos and other files in a store made for them. |
+| ✅ | Vertical vs Horizontal Scaling | C | Monolithic Architecture | Serve more people with a bigger machine or with more machines. |
+| ✅ | Load Balancing | A | Vertical vs Horizontal Scaling | Share the requests between several copies of an app, and skip the ones that are broken. |
+| ✅ | Database Scaling | A | *Indexes*, *Connection Pooling*, Vertical vs Horizontal Scaling | Help a busy database, from cheap fixes to copies and splitting the data. |
+| ✅ | High Availability | A | Load Balancing | Keep an app working when one of its parts breaks. |
+| ✅ | Reliability & Fault Tolerance | A | High Availability | Other services fail. Keep your own app useful when they are slow, busy or gone. |
+| ✅ | Event-Driven Architecture | A | Queues & Background Processing | Let one part of an app announce what happened, so that other parts can react on their own. |
+| ✅ | Distributed Systems | A | Microservices, Queues & Background Processing | What goes wrong when many computers work together, and how to stay correct anyway. |
+| ✅ | Data Consistency | A | Distributed Systems, *Transactions & ACID* | When data has several copies, decide how up to date each answer must be. |
+| ✅ | Architectural Trade-offs | X | Data Consistency, Reliability & Fault Tolerance, Modular Monolith | No design is best for everybody. Choose with numbers, and write down why. |
+
+## 17. Real-World Engineering
+
+Solve the kind of trouble that real apps get into, one case at a time.
 
 | | Topic | Tier | Prerequisites | Summary |
 |---|---|---|---|---|
 | ✅ | Incident: Expired Sessions Accepted | C | *Functions*, *Conditional Statements*, *Objects*, *The Life of a Request* | A login system keeps letting in users whose sessions expired. Find out why. |
-| ✅ | Duplicate Submissions | C | *REST API Design* | Double clicks, retries and idempotency keys. |
-| ✅ | Concurrent User Updates | A | *Race Conditions* | Two users, one record, lost changes. |
-| ✅ | Database Failure | A | *Error Handling*, *Connection Pooling* | What your app does when the database disappears. |
-| ✅ | Network Interruptions | C | *API Integration* | Requests that never finish. |
-| ✅ | Slow APIs | A | Network Interruptions | Timeouts, spinners and cascading slowness. |
-| ✅ | Invalid Tokens | C | *JWT Security* | Tampered, expired and revoked credentials. |
-| ✅ | Permission Violations | A | *Broken Access Control* | Users reaching data they should not. |
-| ✅ | Stale Frontend Data | A | *React Query* | The UI shows something that is no longer true. |
-| ✅ | File Upload Failures | A | *Secure File Uploads* | Half-uploaded files and orphaned records. |
-| ✅ | Corrupted Files | A | File Upload Failures | Checksums and validating what you store. |
-| ✅ | Retries, Backoff & Idempotency | A | Network Interruptions | Retrying safely without making things worse. |
-| ✅ | Partial Transactions | A | *Transactions & ACID* | Half-applied changes across systems. |
-| ✅ | Failed Payments (Simulated) | A | Duplicate Submissions, Retries, Backoff & Idempotency, Partial Transactions | Charging once, exactly once, even when things fail. |
-| ✅ | Data Inconsistency | A | *Data Consistency* | Two sources of truth that disagree. |
-| ✅ | Memory Leaks | A | *Heap Memory & Garbage Collection*, *Effects* | Listeners, timers and caches that never let go. |
-| ✅ | Performance Bottlenecks | A | *Query Execution Plans*, *Monitoring* | Finding the slow part with evidence. |
-| ✅ | Deployment Failures | A | *Rollbacks* | Bad releases and fast recovery. |
-| ✅ | Incorrect Database Migrations | A | *Migrations During Deployment* | Migrations that lock tables or lose data. |
-| ✅ | Backup Restoration Drill | A | *Production Monitoring & Backups* | A backup you have never restored is a hope, not a backup. |
-| ✅ | Data Recovery | X | Backup Restoration Drill, Data Inconsistency | Reconstructing the truth after an incident. |
+| ✅ | Duplicate Submissions | C | *REST API Design* | Customers were charged twice for one order. Find out why, and make it impossible. |
+| ✅ | Concurrent User Updates | A | *Race Conditions* | Two people edit the same product, and one change vanishes. Find out why, and keep both. |
+| ✅ | Database Failure | A | *Error Handling*, *Connection Pooling* | The database goes away for a minute. Keep the app running, and give its users a calm answer. |
+| ✅ | Network Interruptions | C | *API Integration* | On a train, Save spins forever and the note is lost. Find out why, and fix it. |
+| ✅ | Slow APIs | A | Network Interruptions | One slow part makes a whole shop slow. Stop it from holding up everything else. |
+| ✅ | Invalid Tokens | C | *JWT Security* | Some people are signed out at random, while old sign-ins still work. Find the cause. |
+| ✅ | Permission Violations | A | *Broken Access Control* | A customer received the invoices of another company. Stop the leak and close the gap. |
+| ✅ | Stale Frontend Data | A | *React Query* | A note was renamed, but the list still shows the old title. Find the copy nobody updated. |
+| ✅ | File Upload Failures | A | *Secure File Uploads* | The app says "upload complete", but the file is not there. Make uploads that can be trusted. |
+| ✅ | Corrupted Files | A | File Upload Failures | Uploaded pictures and PDFs no longer open. Find what damages them, and refuse broken files. |
+| ✅ | Retries, Backoff & Idempotency | A | Network Interruptions | An app that kept trying again brought its own server down. Teach it to try again with care. |
+| ✅ | Partial Transactions | A | *Transactions & ACID* | Customers get a confirmation for an order that failed. Make sure nothing is ever left half done. |
+| ✅ | Failed Payments (Simulated) | A | Duplicate Submissions, Retries, Backoff & Idempotency, Partial Transactions | Charge a customer once, and send one parcel, even when messages get lost or arrive twice. |
+| ✅ | Data Inconsistency | A | *Data Consistency* | Two parts of an app show different numbers. Find out which one is right, and repair the other. |
+| ✅ | Memory Leaks | A | *Heap Memory & Garbage Collection*, *Effects* | A page gets slower the longer it stays open. Find what it never lets go of, and fix it. |
+| ✅ | Performance Bottlenecks | A | *Query Execution Plans*, *Monitoring* | Checkout suddenly takes four seconds. Measure first, then repair the one slow part. |
+| ✅ | Deployment Failures | A | *Rollbacks* | A new version breaks the shop. Get back to a working one first, then find out why. |
+| ✅ | Incorrect Database Migrations | A | *Migrations During Deployment* | Change the tables of a busy database without stopping the app or losing data. |
+| ✅ | Backup Restoration Drill | A | *Production Monitoring & Backups* | Practise getting your data back, with a stopwatch, before you really need to. |
+| ✅ | Data Recovery | X | Backup Restoration Drill, Data Inconsistency | A faulty job damaged customer data two days ago. Put it right without losing newer changes. |
 
-## 17. Guided Projects
+## 18. Guided Projects
 
 Build whole programs, step by step. Each project opens when you know everything it needs.
 

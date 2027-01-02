@@ -9,6 +9,7 @@ import { GlossaryContext, RichText, inline } from '../../ui/RichText';
 import { ACTIVITY_KIND_LABEL } from '../activities/labels';
 import { Diagram } from './diagrams';
 import { firstOpenActivity, LessonPager } from './FlowNav';
+import { DevtoolsWindow } from './DevtoolsWindow';
 import { AnalogyCard, NewWords, PipelineDiagram, SequenceDiagram, SummaryBox, TraceStepper } from './explainers';
 import { AskAi } from './AskAi';
 import { PreviewSection } from './PreviewSection';
@@ -234,6 +235,8 @@ function Section({ section: s }: { section: LessonSection }) {
       return <PipelineDiagram section={s} />;
     case 'preview':
       return <PreviewSection section={s} />;
+    case 'devtools':
+      return <DevtoolsWindow section={s} />;
   }
 }
 

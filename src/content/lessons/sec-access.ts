@@ -1,4 +1,5 @@
-import type { Lesson, TopicId } from '../types';
+import type { CodeTest, Lesson, TopicId } from '../types';
+import { beCheck } from './be-kit';
 
 /**
  * Lessons for: sec.idor, sec.access-control, sec.permissions, sec.audit-logs, sec.data-retention.
@@ -10,6 +11,32 @@ import type { Lesson, TopicId } from '../types';
 
 /** Joins lines of code with new lines, so long examples stay readable here. */
 const L = (...lines: string[]) => lines.join('\n');
+
+/* Checks for the labs of this file. Each says in plain words what it found. */
+
+/** Each call (code) gives back exactly this value. */
+const gives = (id: string, description: string, ...pairs: [call: string, want: unknown][]): CodeTest =>
+  beCheck(id, description, pairs.map(([call, want]) => `gave(${JSON.stringify(call)}, ${call}, ${JSON.stringify(want)});`).join(' '));
+
+/** For the models of routes: status("Bob", answer, 404) looks at the status of { status, body }. */
+const answers = (id: string, description: string, body: string): CodeTest =>
+  beCheck(id, description, `const status = (who, got, want) => { must(got !== undefined && got !== null, who + " got no answer. Is there a return?"); same("The status for " + who, got.status, want); }; ${body}`);
+
+/** The orders lab: a fresh list with one order of Ada (user 7), and ask(method, user id, body). */
+const orderRoute = (id: string, description: string, body: string): CodeTest =>
+  answers(id, description, `const list = [{ id: "1043", ownerId: 7, address: "A" }]; const ask = (method, userId, body = {}, id = "1043") => handleOrder({ method, params: { id }, body, user: { id: userId } }, list); ${body}`);
+
+/** The files hunt: Bob (9) owns project 5 with plan.txt, Ada (7) owns project 8 with contract.pdf. */
+const fileRoute = (id: string, description: string, body: string): CodeTest =>
+  answers(id, description, `const projects = [{ id: "5", ownerId: 9, name: "Bob" }, { id: "8", ownerId: 7, name: "Ada" }]; const files = [{ id: "77", projectId: "8", name: "contract.pdf" }, { id: "78", projectId: "5", name: "plan.txt" }]; const get = (projectId, fileId, userId) => getFile({ params: { projectId, fileId }, user: { id: userId } }, projects, files); ${body}`);
+
+/** The permissions lab: what one user (code) may do with notes: [action, note (code), its name, answer]. */
+const may = (id: string, description: string, who: string, user: string, ...cases: [action: string, note: string, name: string, want: boolean][]): CodeTest =>
+  beCheck(id, description, `const ask = (action, note, name, want) => { let got; try { got = can(${user}, action, note); } catch (e) { must(false, "can stopped with an error for ${who}: " + e.message); } gave("For ${who}, the action " + action + " and " + name + ", can", got, want); }; ${cases.map(([action, note, name, want]) => `ask("${action}", ${note}, "${name}", ${want});`).join(' ')}`);
+
+/** The audit lab: a fresh log with this many entries. */
+const chain = (id: string, description: string, entries: number, body: string): CodeTest =>
+  beCheck(id, description, `const log = []; for (let i = 0; i < ${entries}; i++) append(log, { time: "t" + i, actor: "a", action: "x", target: "t", result: "success" }); ${body}`);
 
 /* ================================================================== */
 /* sec.idor                                                             */
@@ -31,7 +58,7 @@ const ORDERS_HARNESS = L(
 );
 
 const idor: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Explain how changing an id in a request can expose someone else\'s data, and why being signed in does not stop it.' },
     { id: 'o2', text: 'Find ids that the sender controls in the path, the query string, the body and file names.' },
@@ -62,6 +89,19 @@ const idor: Lesson = {
       kind: 'text',
       heading: 'What IDOR is',
       body: 'Ada opens her order at /orders/1043. Out of curiosity, she changes the address to /orders/1044. She sees a stranger\'s name, address and order.\n\nThe route checked that Ada was signed in. It never checked that order 1044 was **hers**. That gap has a name: **[[IDOR]]**, short for insecure direct object reference. The request points straight at a thing by its id, and the server trusts the pointer.\n\nYou met this problem in the authorization lesson. Here you will learn where these ids hide, why random ids do not save you, and how to test for the problem.',
+    },
+    {
+      kind: 'code',
+      heading: 'The route that hands over any order',
+      language: 'js',
+      code: L(
+        'app.get("/orders/:id", requireUser, (req, res) => {',
+        '  const order = orders.find((o) => o.id === req.params.id);   // compares only the id',
+        '  if (!order) return res.status(404).json({ error: "Not found" });',
+        '  res.json(order);',
+        '});',
+      ),
+      caption: '`find` gives back the first order that fits, or undefined if none does. `requireUser` made sure that somebody is signed in. But no line asks whose order this is.',
     },
     {
       kind: 'sequence',
@@ -151,6 +191,26 @@ const idor: Lesson = {
       ],
     },
     {
+      kind: 'text',
+      heading: 'One helper for every method',
+      body: 'Reading is only one thing people do with an order. They also change it and delete it. Each of those routes needs the same check.\n\nSo put the lookup into one small function, such as `findOwned`. It gives back the thing, or null when it is missing or belongs to somebody else. GET, PATCH and DELETE then all start the same way: ask findOwned, and reply 404 for null. Nobody can forget half of the check.',
+    },
+    {
+      kind: 'code',
+      heading: 'Taking one item out of a list',
+      language: 'js',
+      code: L(
+        'const orders = ["teapot", "bike lamp", "kettle"];',
+        '',
+        'const position = orders.indexOf("bike lamp");   // where is it? Counting starts at 0',
+        'console.log(position);                          // 1',
+        '',
+        'orders.splice(position, 1);                     // from there, take out 1 item',
+        'console.log(orders.length);                     // 2: teapot and kettle',
+      ),
+      caption: 'A DELETE route needs this. `indexOf` says where an item stands. `splice` cuts it out of the list. It works in the same way when the items are objects. Check the owner first, and only then take the order out.',
+    },
+    {
       kind: 'steps',
       heading: 'Test it with two accounts',
       steps: [
@@ -160,6 +220,21 @@ const idor: Lesson = {
         { title: 'Expect a refusal every time', detail: 'Every attempt should get 404 (or 403), and Ada\'s things must be unchanged afterwards.' },
         { title: 'Keep the checks', detail: 'Turn these attempts into automated tests that run on every change. A new route without the check then fails at once.' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'Two ids in one address',
+      language: 'js',
+      code: L(
+        '// Bob asks for /projects/5/files/77',
+        'const bob = { id: 9 };',
+        'const project = { id: "5", ownerId: 9 };     // project 5 is his',
+        'const file = { id: "77", projectId: "8" };   // file 77 lies in project 8',
+        '',
+        'console.log(project.ownerId === bob.id);      // true: he may open project 5',
+        'console.log(file.projectId === project.id);   // false: this file is not in it',
+      ),
+      caption: 'The first answer looks good, so a careless route sends the file. The second question is the one that matters: does this file belong to the project that we checked?',
     },
     {
       kind: 'callout',
@@ -191,6 +266,81 @@ const idor: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'whose-is-it',
+      title: 'Warm-Up: Whose Is It?',
+      brief: 'Three one-line jobs: compare an owner, look up by two things at once, and choose the status.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: compare two ids and give back the answer: `return order.ownerId === user.id;`.',
+        'Job 2: add a second condition with `&&`: `o.id === id && o.ownerId === user.id`.',
+        'Job 3: `if (order === undefined) return 404;`. Below it: `return 200;`.',
+      ],
+      starterCode: L(
+        'const ada = { id: 7 };',
+        'const orders = [',
+        '  { id: "1043", ownerId: 7, item: "Teapot" },',
+        '  { id: "1044", ownerId: 9, item: "Bike lamp" },',
+        '];',
+        '',
+        '// 1. Does this order belong to this user? Give back true or false.',
+        'function isMine(order, user) {',
+        '',
+        '}',
+        '',
+        '// 2. Repair this lookup. It should only find an order with this id',
+        '//    that ALSO belongs to this user.',
+        'function findMine(id, user) {',
+        '  return orders.find((o) => o.id === id);',
+        '}',
+        '',
+        '// 3. order is what findMine gave back: an order, or undefined.',
+        '//    Give back the status: 404 for undefined, otherwise 200.',
+        'function statusFor(order) {',
+        '',
+        '}',
+        '',
+        '// Try it:',
+        'console.log(isMine(orders[0], ada), isMine(orders[1], ada));',
+        'console.log(statusFor(findMine("1043", ada)));',
+        'console.log(statusFor(findMine("1044", ada)));',
+        '',
+      ),
+      tests: [
+        gives('t1', 'isMine is true for your own order, and false for somebody else\'s', ['isMine({ ownerId: 7 }, { id: 7 })', true], ['isMine({ ownerId: 9 }, { id: 7 })', false]),
+        beCheck('t2', 'Ada finds her own order', 'const got = findMine("1043", { id: 7 }); must(got !== undefined, "findMine gave back undefined for Ada\'s own order."); same("The item", got.item, "Teapot");'),
+        beCheck('t3', 'Ada does not find Bob\'s order', 'const got = findMine("1044", { id: 7 }); must(got === undefined, "Ada asked for order 1044 and got Bob\'s: " + show(got) + ".");'),
+        gives('t4', 'A found order gives 200, and undefined gives 404', ['statusFor({ id: "1043" })', 200], ['statusFor(undefined)', 404]),
+      ],
+      solution: L(
+        'const ada = { id: 7 };',
+        'const orders = [',
+        '  { id: "1043", ownerId: 7, item: "Teapot" },',
+        '  { id: "1044", ownerId: 9, item: "Bike lamp" },',
+        '];',
+        '',
+        'function isMine(order, user) {',
+        '  return order.ownerId === user.id;',
+        '}',
+        '',
+        'function findMine(id, user) {',
+        '  return orders.find((o) => o.id === id && o.ownerId === user.id);',
+        '}',
+        '',
+        'function statusFor(order) {',
+        '  if (order === undefined) return 404;',
+        '  return 200;',
+        '}',
+        '',
+        'console.log(isMine(orders[0], ada), isMine(orders[1], ada));',
+        'console.log(statusFor(findMine("1043", ada)));',
+        'console.log(statusFor(findMine("1044", ada)));',
+        '',
+      ),
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'owned-lab',
       title: 'Only Your Own Orders',
       brief: 'Fix `findOwned` so it checks the owner, then make every method of the orders route use it.',
@@ -219,7 +369,8 @@ const idor: Lesson = {
         '//    - GET: { status: 200, body: order }',
         '//    - PATCH: set order.address to req.body.address, then { status: 200, body: order }',
         '//    - DELETE: remove the order from the list, then { status: 204 }',
-        '//    - any other method: { status: 405 }',
+        '//      (204 means: done, and there is nothing to send back)',
+        '//    - any other method: { status: 405 } (method not allowed)',
         'function handleOrder(req, orders) {',
         '  if (req.method === "DELETE") {',
         '    const index = orders.findIndex((o) => o.id === req.params.id);',
@@ -239,13 +390,13 @@ const idor: Lesson = {
         ORDERS_HARNESS,
       ),
       tests: [
-        { id: 't1', description: 'findOwned gives back the owner\'s own order', assert: '(() => { const list = [{ id: "1043", ownerId: 7, address: "A" }]; const o = findOwned(list, "1043", { id: 7 }); return o !== null && o.address === "A"; })()' },
-        { id: 't2', description: 'findOwned gives null for someone else\'s order, and for an id that does not exist', assert: '(() => { const list = [{ id: "1043", ownerId: 7, address: "A" }]; return findOwned(list, "1043", { id: 9 }) === null && findOwned(list, "5555", { id: 7 }) === null; })()' },
-        { id: 't3', description: 'The owner can read, change and then delete their own order', assert: '(() => { const list = [{ id: "1043", ownerId: 7, address: "A" }]; const u = { id: 7 }; const g = handleOrder({ method: "GET", params: { id: "1043" }, body: {}, user: u }, list); const p = handleOrder({ method: "PATCH", params: { id: "1043" }, body: { address: "B" }, user: u }, list); const ok = g.status === 200 && p.status === 200 && list[0].address === "B"; const d = handleOrder({ method: "DELETE", params: { id: "1043" }, body: {}, user: u }, list); return ok && d.status === 204 && list.length === 0; })()' },
-        { id: 't4', description: 'Bob gets 404 when he reads Ada\'s order, and sees nothing of it', assert: '(() => { const list = [{ id: "1043", ownerId: 7, address: "A" }]; const r = handleOrder({ method: "GET", params: { id: "1043" }, body: {}, user: { id: 9 } }, list); return r.status === 404 && r.body === undefined; })()' },
-        { id: 't5', description: 'Bob cannot change Ada\'s address: 404, and the address stays the same', assert: '(() => { const list = [{ id: "1043", ownerId: 7, address: "A" }]; const r = handleOrder({ method: "PATCH", params: { id: "1043" }, body: { address: "Evil" }, user: { id: 9 } }, list); return r.status === 404 && list[0].address === "A"; })()' },
-        { id: 't6', description: 'Bob cannot delete Ada\'s order: 404, and it is still in the list', assert: '(() => { const list = [{ id: "1043", ownerId: 7, address: "A" }]; const r = handleOrder({ method: "DELETE", params: { id: "1043" }, body: {}, user: { id: 9 } }, list); return r.status === 404 && list.length === 1; })()' },
-        { id: 't7', description: 'A missing order gives 404, and an unknown method on your own order gives 405', assert: '(() => { const list = [{ id: "1043", ownerId: 7, address: "A" }]; return handleOrder({ method: "DELETE", params: { id: "9" }, body: {}, user: { id: 7 } }, list).status === 404 && handleOrder({ method: "PUT", params: { id: "1043" }, body: {}, user: { id: 7 } }, list).status === 405; })()' },
+        orderRoute('t1', 'findOwned gives back the owner\'s own order', 'const got = findOwned(list, "1043", { id: 7 }); must(got, "findOwned gave back " + show(got) + " for Ada\'s own order."); same("The address", got.address, "A");'),
+        orderRoute('t2', 'findOwned gives null for someone else\'s order, and for an id that does not exist', 'gave("For Bob and Ada\'s order, findOwned", findOwned(list, "1043", { id: 9 }), null); gave("For an id that does not exist, findOwned", findOwned(list, "5555", { id: 7 }), null);'),
+        orderRoute('t3', 'The owner can read, change and then delete their own order', 'status("Ada\'s GET", ask("GET", 7), 200); status("Ada\'s PATCH", ask("PATCH", 7, { address: "B" }), 200); same("The address after her PATCH", list[0].address, "B"); status("Ada\'s DELETE", ask("DELETE", 7), 204); must(list.length === 0, "After Ada\'s DELETE, her order is still in the list.");'),
+        orderRoute('t4', 'Bob gets 404 when he reads Ada\'s order, and sees nothing of it', 'const got = ask("GET", 9); status("Bob\'s GET of Ada\'s order", got, 404); must(got.body === undefined, "Bob was sent this: " + show(got.body) + ".");'),
+        orderRoute('t5', 'Bob cannot change Ada\'s address: 404, and the address stays the same', 'const got = ask("PATCH", 9, { address: "Evil" }); must(list[0].address === "A", "Bob changed Ada\'s address to " + show(list[0].address) + "."); status("Bob\'s PATCH", got, 404);'),
+        orderRoute('t6', 'Bob cannot delete Ada\'s order: 404, and it is still in the list', 'const got = ask("DELETE", 9); must(list.length === 1, "Bob deleted Ada\'s order."); status("Bob\'s DELETE", got, 404);'),
+        orderRoute('t7', 'A missing order gives 404, and an unknown method on your own order gives 405', 'status("a DELETE of order 9, which does not exist,", ask("DELETE", 7, {}, "9"), 404); status("a PUT by the owner", ask("PUT", 7), 405);'),
       ],
       solution: L(
         '// A small model of an Express route. Instead of calling res, each function',
@@ -312,10 +463,10 @@ const idor: Lesson = {
         '',
       ),
       tests: [
-        { id: 't1', description: 'Bob can download his own file 78 through his project 5', assert: '(() => { const projects = [{ id: "5", ownerId: 9, name: "Bob" }, { id: "8", ownerId: 7, name: "Ada" }]; const files = [{ id: "77", projectId: "8", name: "contract.pdf" }, { id: "78", projectId: "5", name: "plan.txt" }]; const r = getFile({ params: { projectId: "5", fileId: "78" }, user: { id: 9 } }, projects, files); return r.status === 200 && r.body.name === "plan.txt"; })()' },
-        { id: 't2', description: 'Bob gets 404 for Ada\'s file 77 asked through his own project 5', assert: '(() => { const projects = [{ id: "5", ownerId: 9, name: "Bob" }, { id: "8", ownerId: 7, name: "Ada" }]; const files = [{ id: "77", projectId: "8", name: "contract.pdf" }, { id: "78", projectId: "5", name: "plan.txt" }]; const r = getFile({ params: { projectId: "5", fileId: "77" }, user: { id: 9 } }, projects, files); return r.status === 404 && r.body === undefined; })()' },
-        { id: 't3', description: 'Bob gets 404 for file 77 asked through Ada\'s project 8', assert: '(() => { const projects = [{ id: "5", ownerId: 9, name: "Bob" }, { id: "8", ownerId: 7, name: "Ada" }]; const files = [{ id: "77", projectId: "8", name: "contract.pdf" }]; return getFile({ params: { projectId: "8", fileId: "77" }, user: { id: 9 } }, projects, files).status === 404; })()' },
-        { id: 't4', description: 'Ada can still download her contract through her project 8', assert: '(() => { const projects = [{ id: "5", ownerId: 9, name: "Bob" }, { id: "8", ownerId: 7, name: "Ada" }]; const files = [{ id: "77", projectId: "8", name: "contract.pdf" }]; const r = getFile({ params: { projectId: "8", fileId: "77" }, user: { id: 7 } }, projects, files); return r.status === 200 && r.body.name === "contract.pdf"; })()' },
+        fileRoute('t1', 'Bob can download his own file 78 through his project 5', 'const got = get("5", "78", 9); status("Bob and his own file 78", got, 200); same("The file name", got.body.name, "plan.txt");'),
+        fileRoute('t2', 'Bob gets 404 for Ada\'s file 77 asked through his own project 5', 'const got = get("5", "77", 9); must(got && got.body === undefined, "Bob was sent " + show(got && got.body && got.body.name) + ", which is Ada\'s."); status("Bob and Ada\'s file 77", got, 404);'),
+        fileRoute('t3', 'Bob gets 404 for file 77 asked through Ada\'s project 8', 'status("Bob and Ada\'s project 8", get("8", "77", 9), 404);'),
+        fileRoute('t4', 'Ada can still download her contract through her project 8', 'const got = get("8", "77", 7); status("Ada and her own file 77", got, 200); same("The file name", got.body.name, "contract.pdf");'),
       ],
       rootCause: 'The route checked that Bob owned project 5, which he did. Then it loaded file 77 by its id alone, and file 77 lives in Ada\'s project 8. The check was made on one thing, and a different thing was sent back.\n\nThe fix looks the file up by its id **and** its project: `f.projectId === project.id`. Now the file must sit inside the project that was checked.',
       solution: L(
@@ -444,7 +595,7 @@ const PROFILE_HARNESS = L(
 );
 
 const accessControl: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Name the common ways access control breaks, from missing server checks to mass assignment.' },
     { id: 'o2', text: 'Fix a route that copies every field a request sends, by picking only the allowed fields.' },
@@ -492,6 +643,22 @@ const accessControl: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'First, two tools for objects',
+      language: 'js',
+      code: L(
+        'const user = { name: "Bo", role: "member" };',
+        'const changes = { name: "Bo B" };',
+        '',
+        'Object.assign(user, changes);               // copies every field of changes onto user',
+        'console.log(user.name);                     // Bo B',
+        'console.log(user.role);                     // member: changes had no role',
+        '',
+        'console.log(Object.keys(user).length);      // 2: the fields are name and role',
+      ),
+      caption: '`Object.assign(target, source)` copies each field of source onto target. `Object.keys` gives a list with the names of an object\'s fields. Both are handy. The next example shows when the first one is dangerous.',
+    },
+    {
+      kind: 'code',
       heading: 'Mass assignment in three lines',
       language: 'js',
       code: L(
@@ -503,7 +670,7 @@ const accessControl: Lesson = {
         '// Bo sends: { "name": "Bo B", "role": "admin" }',
         '// Now the stored user says Bo is an admin.',
       ),
-      caption: '`Object.assign(target, source)` copies each field of source onto target. The route meant to let people change their name. It also lets them change their role, their id, or anything else the user object has. `saveUser` stands for the line that writes the user back to storage.',
+      caption: 'The route meant to let people change their name. It also lets them change their role, their id, or anything else the user object has. `saveUser` stands for the line that writes the user back to storage.',
     },
     {
       kind: 'trace',
@@ -535,6 +702,24 @@ const accessControl: Lesson = {
         { line: 10, say: 'The name changed.', out: 'Bo B' },
         { line: 11, say: 'The role did not. Bo is still a member.', out: 'member' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'Three questions, in this order',
+      language: 'js',
+      code: L(
+        'function answerFor(user, target) {',
+        '  if (!user) return 401;                   // nobody is signed in',
+        '  if (user.role !== "admin") return 403;   // signed in, but not an admin',
+        '  if (!target) return 404;                 // the thing does not exist',
+        '  return 200;',
+        '}',
+        '',
+        'console.log(answerFor(null, { id: 12 }));               // 401',
+        'console.log(answerFor({ role: "member" }, undefined));  // 403',
+        'console.log(answerFor({ role: "admin" }, undefined));   // 404',
+      ),
+      caption: 'The order matters. If the 404 came first, a member could try every id. The ones that answer 403 exist, and the ones that answer 404 do not. With the role first, a member always gets 403 and learns nothing.',
     },
     {
       kind: 'code',
@@ -593,6 +778,76 @@ const accessControl: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'three-doors',
+      title: 'Warm-Up: Three Unlocked Doors',
+      brief: 'Close three small gaps: copy one field only, ask for the role, and use the server\'s own price.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: copy one field and no more: `user.name = body.name;`.',
+        'Job 2: `if (!user) return 401;`, then `if (user.role !== "admin") return 403;`, then `return 200;`.',
+        'Job 3: the body may say which item, but the price comes from the list: `return PRICES[body.item];`.',
+      ],
+      starterCode: L(
+        '// 1. Repair this. A user may change their name, and nothing else.',
+        'function changeName(user, body) {',
+        '  Object.assign(user, body);',
+        '}',
+        '',
+        '// 2. Who may open the admin page? user is null if nobody is signed in.',
+        '//    Nobody signed in: 401. Not an admin: 403. An admin: 200.',
+        'function adminPage(user) {',
+        '',
+        '}',
+        '',
+        '// 3. Repair this. The price must come from the server\'s own list.',
+        '//    PRICES[body.item] looks up the price of the item.',
+        'const PRICES = { mug: 12, lamp: 30 };',
+        'function priceToPay(body) {',
+        '  return body.price;',
+        '}',
+        '',
+        '// Try it:',
+        'const bo = { name: "Bo", role: "member" };',
+        'changeName(bo, { name: "Bo B", role: "admin" });',
+        'console.log(bo.name, bo.role);',
+        'console.log(adminPage(null), adminPage(bo));',
+        'console.log(priceToPay({ item: "lamp", price: 1 }));',
+        '',
+      ),
+      tests: [
+        beCheck('t1', 'changeName changes the name', 'const u = { name: "Bo", role: "member" }; changeName(u, { name: "Bo B" }); same("The name", u.name, "Bo B");'),
+        beCheck('t2', 'changeName leaves the role alone, even if the body has one', 'const u = { name: "Bo", role: "member" }; changeName(u, { name: "Bo B", role: "admin" }); must(u.role === "member", "Bo sent a role, and now his role is " + show(u.role) + ".");'),
+        gives('t3', 'The admin page gives 401, 403 or 200', ['adminPage(null)', 401], ['adminPage({ role: "member" })', 403], ['adminPage({ role: "admin" })', 200]),
+        beCheck('t4', 'The price comes from the list, whatever the body says', 'const got = priceToPay({ item: "lamp", price: 1 }); must(got !== 1, "The shopper asked to pay 1 for a lamp, and the server agreed."); gave("For a lamp, priceToPay", got, 30); gave("For a mug, priceToPay", priceToPay({ item: "mug" }), 12);'),
+      ],
+      solution: L(
+        'function changeName(user, body) {',
+        '  user.name = body.name;',
+        '}',
+        '',
+        'function adminPage(user) {',
+        '  if (!user) return 401;',
+        '  if (user.role !== "admin") return 403;',
+        '  return 200;',
+        '}',
+        '',
+        'const PRICES = { mug: 12, lamp: 30 };',
+        'function priceToPay(body) {',
+        '  return PRICES[body.item];',
+        '}',
+        '',
+        'const bo = { name: "Bo", role: "member" };',
+        'changeName(bo, { name: "Bo B", role: "admin" });',
+        'console.log(bo.name, bo.role);',
+        'console.log(adminPage(null), adminPage(bo));',
+        'console.log(priceToPay({ item: "lamp", price: 1 }));',
+        '',
+      ),
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'mass-assignment-lab',
       title: 'Only the Fields You Allow',
       brief: 'Write `pick`, use it to stop mass assignment in `updateProfile`, and lock `setRole` to admins.',
@@ -641,15 +896,15 @@ const accessControl: Lesson = {
         PROFILE_HARNESS,
       ),
       tests: [
-        { id: 't1', description: 'pick keeps only allowed fields that the body has', assert: '(() => { const r = pick({ name: "A", role: "admin" }, ["name", "bio"]); return Object.keys(r).join(",") === "name" && r.name === "A"; })()' },
-        { id: 't2', description: 'pick gives back a new object and leaves the body alone', assert: '(() => { const b = { name: "A", role: "admin" }; const r = pick(b, ["name"]); return r !== b && b.role === "admin"; })()' },
-        { id: 't3', description: 'updateProfile changes the name, bio and email', assert: '(() => { const u = { id: "12", name: "Bo", bio: "", email: "a@example.com", role: "member" }; const r = updateProfile({ params: {}, body: { name: "B", bio: "hi", email: "b@example.com" }, user: u }); return r.status === 200 && u.name === "B" && u.bio === "hi" && u.email === "b@example.com"; })()' },
-        { id: 't4', description: 'updateProfile ignores role and id, even when the body sends them', assert: '(() => { const u = { id: "12", name: "Bo", bio: "", email: "a@example.com", role: "member" }; updateProfile({ params: {}, body: { name: "B", role: "admin", id: "1" }, user: u }); return u.role === "member" && u.id === "12" && u.name === "B"; })()' },
-        { id: 't5', description: 'updateProfile gives 401 when nobody is signed in', assert: 'updateProfile({ params: {}, body: { name: "X" }, user: null }).status === 401' },
-        { id: 't6', description: 'A member calling setRole gets 403, and nothing changes', assert: '(() => { const users = [{ id: "1", role: "admin" }, { id: "12", role: "member" }]; const r = setRole({ params: { id: "12" }, body: { role: "admin" }, user: users[1] }, users); return r.status === 403 && users[1].role === "member"; })()' },
-        { id: 't7', description: 'A member gets 403 even for a user id that does not exist, so they learn nothing', assert: '(() => { const users = [{ id: "12", role: "member" }]; return setRole({ params: { id: "999" }, body: { role: "admin" }, user: users[0] }, users).status === 403; })()' },
-        { id: 't8', description: 'An admin can change a role; a missing user gives 404; an unknown role gives 400', assert: '(() => { const users = [{ id: "1", role: "admin" }, { id: "12", role: "member" }]; const a = users[0]; const ok = setRole({ params: { id: "12" }, body: { role: "admin" }, user: a }, users).status === 200 && users[1].role === "admin"; const missing = setRole({ params: { id: "99" }, body: { role: "member" }, user: a }, users).status === 404; const bad = setRole({ params: { id: "12" }, body: { role: "owner" }, user: a }, users).status === 400 && users[1].role === "admin"; return ok && missing && bad; })()' },
-        { id: 't9', description: 'setRole gives 401 when nobody is signed in', assert: 'setRole({ params: { id: "12" }, body: { role: "admin" }, user: null }, [{ id: "12", role: "member" }]).status === 401' },
+        beCheck('t1', 'pick keeps only allowed fields that the body has', 'gave("pick", pick({ name: "A", role: "admin" }, ["name", "bio"]), { name: "A" });'),
+        beCheck('t2', 'pick gives back a new object and leaves the body alone', 'const b = { name: "A", role: "admin" }; const r = pick(b, ["name"]); must(r !== undefined, "pick gave back undefined. Is there a return?"); must(r !== b, "pick gave back the body itself, not a new object."); must(b.role === "admin", "pick changed the body: " + show(b) + ".");'),
+        answers('t3', 'updateProfile changes the name, bio and email', 'const u = { id: "12", name: "Bo", bio: "", email: "a@example.com", role: "member" }; status("Bo\'s change", updateProfile({ params: {}, body: { name: "B", bio: "hi", email: "b@example.com" }, user: u }), 200); same("The name", u.name, "B"); same("The bio", u.bio, "hi"); same("The email", u.email, "b@example.com");'),
+        answers('t4', 'updateProfile ignores role and id, even when the body sends them', 'const u = { id: "12", name: "Bo", bio: "", email: "a@example.com", role: "member" }; updateProfile({ params: {}, body: { name: "B", role: "admin", id: "1" }, user: u }); must(u.role === "member", "Bo sent role: \\"admin\\", and now his role is " + show(u.role) + "."); same("His id", u.id, "12"); same("His name", u.name, "B");'),
+        answers('t5', 'updateProfile gives 401 when nobody is signed in', 'status("nobody", updateProfile({ params: {}, body: { name: "X" }, user: null }), 401);'),
+        answers('t6', 'A member calling setRole gets 403, and nothing changes', 'const users = [{ id: "1", role: "admin" }, { id: "12", role: "member" }]; const r = setRole({ params: { id: "12" }, body: { role: "admin" }, user: users[1] }, users); must(users[1].role === "member", "A member made himself " + show(users[1].role) + "."); status("a member", r, 403);'),
+        answers('t7', 'A member gets 403 even for a user id that does not exist, so they learn nothing', 'const users = [{ id: "12", role: "member" }]; status("a member who asks for user 999", setRole({ params: { id: "999" }, body: { role: "admin" }, user: users[0] }, users), 403);'),
+        answers('t8', 'An admin can change a role; a missing user gives 404; an unknown role gives 400', 'const users = [{ id: "1", role: "admin" }, { id: "12", role: "member" }]; const set = (id, role) => setRole({ params: { id }, body: { role }, user: users[0] }, users); status("an admin and user 12", set("12", "admin"), 200); same("The role of user 12", users[1].role, "admin"); status("an admin and user 99, who does not exist,", set("99", "member"), 404); status("the unknown role \\"owner\\"", set("12", "owner"), 400); same("The role of user 12 after that", users[1].role, "admin");'),
+        answers('t9', 'setRole gives 401 when nobody is signed in', 'status("nobody", setRole({ params: { id: "12" }, body: { role: "admin" }, user: null }, [{ id: "12", role: "member" }]), 401);'),
       ],
       solution: L(
         '// A small model of Express routes. Each function gives back { status, body }.',
@@ -838,7 +1093,7 @@ const PERMS_HARNESS = L(
 );
 
 const permissions: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Explain how RBAC links users to roles and roles to permissions, and when roles stop being enough.' },
     { id: 'o2', text: 'Write a can function that combines role permissions with an ownership rule.' },
@@ -874,6 +1129,43 @@ const permissions: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'One list for each role',
+      language: 'js',
+      code: L(
+        'const ROLES = {',
+        '  viewer: ["notes:read"],',
+        '  editor: ["notes:read", "notes:edit"],',
+        '};',
+        'console.log(ROLES["editor"].includes("notes:edit"));   // true',
+        'console.log(ROLES["viewer"].includes("notes:edit"));   // false',
+        '',
+        'const list = ROLES["intern"] || [];   // no such role, so: an empty list',
+        'console.log(list.includes("notes:read"));              // false',
+      ),
+      caption: '`includes` asks whether a list holds a value. There is no role "intern", so `ROLES["intern"]` is undefined. `|| []` means "or else an empty list". Without it, the last line would stop the program with an error.',
+    },
+    {
+      kind: 'code',
+      heading: 'A user can have several roles',
+      language: 'js',
+      code: L(
+        'const ROLES = { viewer: ["notes:read"], editor: ["notes:read", "notes:edit"] };',
+        '',
+        'function hasPermission(user, permission) {',
+        '  for (const role of user.roles) {',
+        '    const list = ROLES[role] || [];',
+        '    if (list.includes(permission)) return true;   // one role with it is enough',
+        '  }',
+        '  return false;                                   // no role had it',
+        '}',
+        '',
+        'console.log(hasPermission({ roles: ["viewer", "editor"] }, "notes:edit"));   // true',
+        'console.log(hasPermission({ roles: ["viewer"] }, "notes:edit"));             // false',
+      ),
+      caption: 'The function goes through the roles of the user, one by one. It stops at the first role that holds the permission.',
+    },
+    {
+      kind: 'code',
       heading: 'Roles as data, permissions in the code',
       language: 'js',
       code: L(
@@ -886,7 +1178,7 @@ const permissions: Lesson = {
         '  return user.roles.some((role) => (ROLES[role] || []).includes(permission));',
         '}',
       ),
-      caption: 'Routes ask `hasPermission(req.user, "notes:delete")`, never `req.user.role === "admin"`. To let moderators delete, you add the permission to their role. No route changes.',
+      caption: 'This is the same function in short form. `some` runs a test on each item, and is true as soon as one item passes. Routes ask `hasPermission(req.user, "notes:delete")`, never `req.user.role === "admin"`. To let moderators delete, you add the permission to their role. No route changes.',
     },
     {
       kind: 'text',
@@ -897,6 +1189,21 @@ const permissions: Lesson = {
       kind: 'text',
       heading: 'When roles are not enough: attributes',
       body: 'Some rules are not about the job at all. "Writers may edit **their own** notes." "Support staff may see orders **from their own country**." "Refunds over 500 need a manager, **on working days**."\n\nYou could make a role for each case: writer-own-notes, support-france, manager-weekdays. That road leads to **[[role explosion]]**: hundreds of roles nobody understands.\n\n**[[ABAC]]**, attribute-based access control, writes these as rules about facts. The facts can come from the user (department), the thing (owner, status), the action, or the moment (time of day). It is very flexible, but harder to reason about, because the answer depends on many facts at once.',
+    },
+    {
+      kind: 'code',
+      heading: 'A rule about facts, in code',
+      language: 'js',
+      code: L(
+        'function maySeeOrder(staff, order) {',
+        '  return staff.country === order.country;   // compare two facts',
+        '}',
+        '',
+        'const lea = { name: "Lea", country: "FR" };',
+        'console.log(maySeeOrder(lea, { id: 1, country: "FR" }));   // true',
+        'console.log(maySeeOrder(lea, { id: 2, country: "JP" }));   // false',
+      ),
+      caption: 'One short rule does the work of a role for every country. A new country needs no new role and no new code.',
     },
     {
       kind: 'text',
@@ -946,6 +1253,26 @@ const permissions: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'Joining the lists of several roles',
+      language: 'js',
+      code: L(
+        'const viewer = ["notes:read"];',
+        'const editor = ["notes:read", "notes:edit"];',
+        'const all = [];',
+        '',
+        'for (const list of [viewer, editor]) {          // first one list, then the other',
+        '  for (const permission of list) {              // each permission in that list',
+        '    if (!all.includes(permission)) {            // only if it is not there yet',
+        '      all.push(permission);',
+        '    }',
+        '  }',
+        '}',
+        'console.log(all.length);   // 2: notes:read went in only once',
+      ),
+      caption: 'This is a loop inside a loop. It is useful for a page that shows people everything they may do. The lab asks you for a function like this.',
+    },
+    {
       kind: 'steps',
       heading: 'Least privilege in practice',
       steps: [
@@ -985,6 +1312,79 @@ const permissions: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'first-keys',
+      title: 'Warm-Up: Three Small Keys',
+      brief: 'Write one short rule of each kind: a role\'s list, a fact to compare, and power that ends.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: take the list, or an empty one: `const list = ROLES[role] || [];`. Then `return list.includes(permission);`.',
+        'Job 2: `return staff.country === order.country;`.',
+        'Job 3: the time now must come before the end: `return now < endsAt;`.',
+      ],
+      starterCode: L(
+        'const ROLES = {',
+        '  viewer: ["notes:read"],',
+        '  editor: ["notes:read", "notes:edit"],',
+        '};',
+        '',
+        '// 1. RBAC: does this role hold this permission? Give back true or false.',
+        '//    A role that is not in ROLES holds nothing.',
+        'function roleHas(role, permission) {',
+        '',
+        '}',
+        '',
+        '// 2. ABAC: support staff may see an order only if it has their own country.',
+        'function maySeeOrder(staff, order) {',
+        '',
+        '}',
+        '',
+        '// 3. Least privilege: somebody got admin rights until endsAt, a number.',
+        '//    Do they still have them at the time now? At endsAt itself they are over.',
+        'function stillAdmin(endsAt, now) {',
+        '',
+        '}',
+        '',
+        '// Try it:',
+        'console.log(roleHas("editor", "notes:edit"), roleHas("intern", "notes:read"));',
+        'console.log(maySeeOrder({ country: "FR" }, { country: "JP" }));',
+        'console.log(stillAdmin(60, 30), stillAdmin(60, 61));',
+        '',
+      ),
+      tests: [
+        gives('t1', 'roleHas finds a permission in the list of the role', ['roleHas("editor", "notes:edit")', true], ['roleHas("viewer", "notes:edit")', false]),
+        beCheck('t2', 'An unknown role holds nothing, and does not stop the program', 'let got; try { got = roleHas("intern", "notes:read"); } catch (e) { must(false, "roleHas stopped with an error for the role \\"intern\\", which has no list: " + e.message); } gave("For the unknown role \\"intern\\", roleHas", got, false);'),
+        gives('t3', 'Staff see orders from their own country only', ['maySeeOrder({ country: "FR" }, { country: "FR" })', true], ['maySeeOrder({ country: "FR" }, { country: "JP" })', false]),
+        gives('t4', 'Admin rights end at endsAt', ['stillAdmin(60, 59)', true], ['stillAdmin(60, 60)', false], ['stillAdmin(60, 61)', false]),
+      ],
+      solution: L(
+        'const ROLES = {',
+        '  viewer: ["notes:read"],',
+        '  editor: ["notes:read", "notes:edit"],',
+        '};',
+        '',
+        'function roleHas(role, permission) {',
+        '  const list = ROLES[role] || [];',
+        '  return list.includes(permission);',
+        '}',
+        '',
+        'function maySeeOrder(staff, order) {',
+        '  return staff.country === order.country;',
+        '}',
+        '',
+        'function stillAdmin(endsAt, now) {',
+        '  return now < endsAt;',
+        '}',
+        '',
+        'console.log(roleHas("editor", "notes:edit"), roleHas("intern", "notes:read"));',
+        'console.log(maySeeOrder({ country: "FR" }, { country: "JP" }));',
+        'console.log(stillAdmin(60, 30), stillAdmin(60, 61));',
+        '',
+      ),
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'can-permissions-lab',
       title: 'Roles, Permissions and Owners',
       brief: 'Write `permissionsOf` and `can`, which combine role permissions with ownership and one attribute rule.',
@@ -1020,13 +1420,13 @@ const permissions: Lesson = {
         PERMS_HARNESS,
       ),
       tests: [
-        { id: 't1', description: 'permissionsOf joins the lists of all the user\'s roles, each permission once', assert: '(() => { const p = permissionsOf({ id: 1, roles: ["viewer", "editor"] }); return p.length === 4 && p.includes("notes:read") && p.includes("notes:edit") && p.includes("notes:create") && p.includes("notes:delete:own"); })()' },
-        { id: 't2', description: 'A role that does not exist adds nothing', assert: 'permissionsOf({ id: 1, roles: ["intern"] }).length === 0 && permissionsOf({ id: 1, roles: ["viewer", "intern"] }).length === 1' },
-        { id: 't3', description: 'A writer may edit and delete their own notes, but not other people\'s', assert: '(() => { const u = { id: 7, roles: ["writer"] }; const mine = { id: 1, ownerId: 7, archived: false }; const theirs = { id: 2, ownerId: 9, archived: false }; return can(u, "notes:edit", mine) && can(u, "notes:delete", mine) && !can(u, "notes:edit", theirs) && !can(u, "notes:delete", theirs); })()' },
-        { id: 't4', description: 'An editor may edit any note, but delete only their own', assert: '(() => { const u = { id: 3, roles: ["editor"] }; const theirs = { id: 2, ownerId: 9, archived: false }; const mine = { id: 1, ownerId: 3, archived: false }; return can(u, "notes:edit", theirs) && !can(u, "notes:delete", theirs) && can(u, "notes:delete", mine); })()' },
-        { id: 't5', description: 'A viewer may read, and nothing more', assert: '(() => { const u = { id: 4, roles: ["viewer"] }; const n = { id: 1, ownerId: 4, archived: false }; return can(u, "notes:read", n) && !can(u, "notes:edit", n) && !can(u, "notes:create", n); })()' },
-        { id: 't6', description: 'An archived note may only be read, even by an admin', assert: '(() => { const a = { id: 1, roles: ["admin"] }; const n = { id: 5, ownerId: 1, archived: true }; return can(a, "notes:read", n) && !can(a, "notes:edit", n) && !can(a, "notes:delete", n); })()' },
-        { id: 't7', description: 'Nobody signed in may do nothing, and an unknown action is refused', assert: '(() => { const n = { id: 1, ownerId: 7, archived: false }; return can(null, "notes:read", n) === false && can({ id: 1, roles: ["admin"] }, "notes:share", n) === false; })()' },
+        beCheck('t1', 'permissionsOf joins the lists of all the user\'s roles, each permission once', 'const p = permissionsOf({ id: 1, roles: ["viewer", "editor"] }); must(Array.isArray(p), "permissionsOf gave back " + show(p) + ", not a list."); for (const want of ["notes:read", "notes:create", "notes:edit", "notes:delete:own"]) must(p.includes(want), "A viewer and editor should have " + want + ". The list is " + show(p) + "."); must(p.length === 4, "The list should hold 4 permissions, each once. It is " + show(p) + ".");'),
+        gives('t2', 'A role that does not exist adds nothing', ['permissionsOf({ id: 1, roles: ["intern"] })', []], ['permissionsOf({ id: 1, roles: ["viewer", "intern"] })', ['notes:read']]),
+        may('t3', 'A writer may edit and delete their own notes, but not other people\'s', 'a writer', '{ id: 7, roles: ["writer"] }', ['notes:edit', '{ id: 1, ownerId: 7, archived: false }', 'their own note', true], ['notes:delete', '{ id: 1, ownerId: 7, archived: false }', 'their own note', true], ['notes:edit', '{ id: 2, ownerId: 9, archived: false }', 'somebody else\'s note', false], ['notes:delete', '{ id: 2, ownerId: 9, archived: false }', 'somebody else\'s note', false]),
+        may('t4', 'An editor may edit any note, but delete only their own', 'an editor', '{ id: 3, roles: ["editor"] }', ['notes:edit', '{ id: 2, ownerId: 9, archived: false }', 'somebody else\'s note', true], ['notes:delete', '{ id: 2, ownerId: 9, archived: false }', 'somebody else\'s note', false], ['notes:delete', '{ id: 1, ownerId: 3, archived: false }', 'their own note', true]),
+        may('t5', 'A viewer may read, and nothing more', 'a viewer', '{ id: 4, roles: ["viewer"] }', ['notes:read', '{ id: 1, ownerId: 4, archived: false }', 'a note', true], ['notes:edit', '{ id: 1, ownerId: 4, archived: false }', 'a note', false], ['notes:create', '{ id: 1, ownerId: 4, archived: false }', 'a note', false]),
+        may('t6', 'An archived note may only be read, even by an admin', 'an admin', '{ id: 1, roles: ["admin"] }', ['notes:read', '{ id: 5, ownerId: 1, archived: true }', 'an archived note', true], ['notes:edit', '{ id: 5, ownerId: 1, archived: true }', 'an archived note', false], ['notes:delete', '{ id: 5, ownerId: 1, archived: true }', 'an archived note', false]),
+        beCheck('t7', 'Nobody signed in may do nothing, and an unknown action is refused', 'const n = { id: 1, ownerId: 7, archived: false }; let got; try { got = can(null, "notes:read", n); } catch (e) { must(false, "can stopped with an error when user is null: " + e.message); } gave("When user is null, can", got, false); gave("For an admin and the unknown action notes:share, can", can({ id: 1, roles: ["admin"] }, "notes:share", n), false);'),
       ],
       solution: L(
         ROLE_TABLE,
@@ -1211,7 +1611,7 @@ const CHAIN_HARNESS = L(
 );
 
 const auditLogs: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain how an audit log differs from an ordinary log, and list the events it must record.' },
     { id: 'o2', text: 'Write an audit entry with an actor, an action, a target, a time, a place and a result.' },
@@ -1281,6 +1681,25 @@ const auditLogs: Lesson = {
       body: 'An audit log is only useful if you can trust it. If an attacker or a dishonest admin can quietly remove the line that shows what they did, the log proves nothing. So you make it **[[tamper-evident]]**: any change must show.\n\nThree layers work together:\n\n- **Separate rights.** The app\'s account may add entries, but not change or delete them. Only a small, separate group can manage the log storage.\n- **A [[hash chain]].** Each entry stores the [[hash]] of the entry before it. Edit one entry, and its hash no longer matches what the next entry recorded.\n- **Copies elsewhere.** Send entries quickly to a separate system, run by other people, that the app cannot change. Then an attacker on the app\'s server cannot reach every copy.',
     },
     {
+      kind: 'code',
+      heading: 'A toy hash, to see the idea',
+      language: 'js',
+      code: L(
+        '// For learning only. Real audit logs use a hash such as SHA-256.',
+        'function toyHash(text) {',
+        '  let h = 7;',
+        '  for (const ch of text) {                          // each letter in turn',
+        '    h = (h * 31 + ch.charCodeAt(0)) % 1000000007;   // stir it into the number',
+        '  }',
+        '  return "h" + h;',
+        '}',
+        'console.log(toyHash("ada deleted invoice 88"));',
+        'console.log(toyHash("ada deleted invoice 88"));   // same text, same hash',
+        'console.log(toyHash("bob deleted invoice 88"));   // another name, another hash',
+      ),
+      caption: 'You do not have to follow the sum. `charCodeAt(0)` gives the number that stands for a letter, and `%` keeps the result from growing too big. What matters: change the text, and the hash no longer fits.',
+    },
+    {
       kind: 'pipeline',
       heading: 'How a hash chain catches an edit',
       intro: 'The hashes below are short made-up values, to keep the picture readable. Real ones come from a function such as [[SHA-256]].',
@@ -1292,6 +1711,21 @@ const auditLogs: Lesson = {
         { name: 'The check recomputes', detail: 'The check works out entry 2\'s hash again from its fields. It gets 31d2, not the stored 9c07. Entry 2 has been changed.', view: '#2  recomputed 31d2  stored 9c07  MISMATCH' },
         { name: 'Fixing the hash breaks the next link', detail: 'If Bob also stores the new hash 31d2, entry 3 still says prev: 9c07. To hide the edit he must rewrite every later entry, and the copies kept elsewhere.', view: '#2  hash: 31d2\n#3  prev: 9c07  MISMATCH' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'Copy the event before you add to it',
+      language: 'js',
+      code: L(
+        'const event = { actor: "user:7", action: "sign-in" };',
+        '',
+        'const entry = Object.assign({}, event);   // copy every field into a new, empty object',
+        'entry.seq = 1;                            // only the copy gets a number',
+        '',
+        'console.log(entry.actor, entry.seq);      // user:7 1',
+        'console.log(event.seq);                   // undefined: the event is unchanged',
+      ),
+      caption: '`Object.assign(target, source)` copies the fields of source onto target, and gives back target. With `{}` as the target, you get a fresh copy. Other code may still be using the event, so leave it as it was.',
     },
     {
       kind: 'code',
@@ -1310,6 +1744,36 @@ const auditLogs: Lesson = {
       caption: '`hashOf` stands for a real hash function such as SHA-256, applied to the entry\'s fields in a fixed order. The lab uses a toy version so you can see every step.',
     },
     {
+      kind: 'trace',
+      heading: 'Checking the links, one by one',
+      intro: 'This log has the edited entry 2 from above, with its new hash 31d2. The loop compares each prevHash with the hash of the entry before.',
+      code: L(
+        'const log = [',
+        '  { seq: 1, prevHash: "start", hash: "4f1a" },',
+        '  { seq: 2, prevHash: "4f1a", hash: "31d2" },',
+        '  { seq: 3, prevHash: "9c07", hash: "e512" },',
+        '];',
+        'for (let i = 0; i < log.length; i++) {',
+        '  const expected = i === 0 ? "start" : log[i - 1].hash;',
+        '  console.log(log[i].seq, log[i].prevHash === expected);',
+        '}',
+      ),
+      steps: [
+        { line: 1, say: 'Three entries. Their positions in the list are 0, 1 and 2.', vars: { log: '3 entries' } },
+        { line: 7, say: 'The first entry has nothing before it, so we expect the word start.', vars: { i: '0', expected: '"start"' } },
+        { line: 8, say: 'Entry 1 says start. The link fits.', vars: { i: '0', expected: '"start"' }, out: '1 true' },
+        { line: 7, say: 'For entry 2, we expect the hash of the entry before it. That is `log[0].hash`.', vars: { i: '1', expected: '"4f1a"' } },
+        { line: 8, say: 'Entry 2 says 4f1a. The link fits.', vars: { i: '1', expected: '"4f1a"' }, out: '2 true' },
+        { line: 7, say: 'For entry 3, we expect the hash of entry 2, which is now 31d2.', vars: { i: '2', expected: '"31d2"' } },
+        { line: 8, say: 'But entry 3 still says 9c07, the old hash. Somebody changed entry 2.', vars: { i: '2', expected: '"31d2"' }, out: '3 false' },
+      ],
+    },
+    {
+      kind: 'text',
+      heading: 'The one cut that a chain does not show',
+      body: 'Somebody takes an entry out of the middle. Then the next entry points to a hash that is gone, and the check finds it.\n\nBut somebody who removes the **newest** entries leaves a shorter chain in which every link fits. Nothing in the log says that there was more.\n\nThat is another reason for the copies elsewhere. Even a small note is enough: "at midnight there were 1042 entries, and the last hash was a07b". If the log is shorter in the morning, you know.',
+    },
+    {
       kind: 'text',
       heading: 'What to leave out, and how to keep time',
       body: 'An audit log is kept long and read by many people. So it must not become a leak itself:\n\n- **No secrets.** Never store passwords, even wrong ones: a wrong password is often a typo of the real one. No sign-in tokens, no full card numbers.\n- **Little personal data.** Store the user id, not their full name, address and phone number. In many countries an IP address counts as personal data too.\n- **A set lifetime.** Decide how long entries are kept, and write that rule down.\n\nTimes need care too. Write every time in **[[UTC]]**, with the Z at the end. Keep each server\'s clock in step with a time service. Then entries from different servers line up, whatever their time zones.',
@@ -1326,7 +1790,7 @@ const auditLogs: Lesson = {
         'An audit log records who did what, to what, when, from where, and the result. It is complete, lasting and never edited.',
         'Record sign-ins and failures, access changes, data exports, admin actions and refusals.',
         'Make it tamper-evident: add-only rights for the app, a hash chain, and copies on a separate system.',
-        'A hash chain shows an edit, because each entry holds the previous entry\'s hash. It cannot stop someone who controls every copy.',
+        'A hash chain shows an edit, because each entry holds the previous entry\'s hash. It misses newest entries that were cut off, and someone who can rewrite everything. Copies elsewhere catch both.',
         'Leave out passwords and other secrets, keep personal data small, and write every time in UTC.',
       ],
     },
@@ -1342,6 +1806,80 @@ const auditLogs: Lesson = {
     'Some storage services offer a write-once mode, where nobody can change or delete an entry until a set date.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'first-entries',
+      title: 'Warm-Up: Three Lines in Ink',
+      brief: 'Write one audit entry, keep a secret out of another, and check a single link.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: give back an object: `return { time: time, actor: actor, action: action, target: target, result: "success" };`.',
+        'Job 2: remove the line with the password. Everything else can stay.',
+        'Job 3: `return entry.prevHash === previous.hash;`.',
+      ],
+      starterCode: L(
+        '// 1. Give back one entry: an object with time, actor, action, target,',
+        '//    and a result that is always "success".',
+        'function makeEntry(time, actor, action, target) {',
+        '',
+        '}',
+        '',
+        '// 2. Repair this entry for a failed sign-in. It keeps something',
+        '//    that must never be in a log.',
+        'function failedSignIn(time, userId, password) {',
+        '  return {',
+        '    time: time,',
+        '    actor: "user:" + userId,',
+        '    action: "sign-in",',
+        '    password: password,',
+        '    result: "denied",',
+        '  };',
+        '}',
+        '',
+        '// 3. Does entry point back to the entry before it?',
+        '//    Compare entry.prevHash with previous.hash. Give back true or false.',
+        'function linkFits(previous, entry) {',
+        '',
+        '}',
+        '',
+        '// Try it:',
+        'console.log(makeEntry("2026-03-01T09:14:07Z", "user:7", "export", "customers"));',
+        'console.log(failedSignIn("2026-03-01T09:15:00Z", 4, "hunter3"));',
+        'console.log(linkFits({ seq: 1, hash: "4f1a" }, { seq: 2, prevHash: "4f1a" }));',
+        '',
+      ),
+      tests: [
+        beCheck('t1', 'makeEntry says who did what, to what, when, and the result', 'gave("makeEntry", makeEntry("t1", "user:7", "export", "customers"), { time: "t1", actor: "user:7", action: "export", target: "customers", result: "success" });'),
+        beCheck('t2', 'The failed sign-in does not hold the password anywhere', 'const got = failedSignIn("t1", 4, "hunter3"); must(!show(got).includes("hunter3"), "Everybody who reads the log can see the password: " + show(got) + ".");'),
+        beCheck('t3', 'The failed sign-in still says who, when, what and "denied"', 'const got = failedSignIn("t1", 4, "hunter3"); must(got, "failedSignIn gave back " + show(got) + "."); same("The actor", got.actor, "user:4"); same("The time", got.time, "t1"); same("The action", got.action, "sign-in"); same("The result", got.result, "denied");'),
+        beCheck('t4', 'linkFits compares prevHash with the hash before', 'gave("For a link that fits, linkFits", linkFits({ hash: "4f1a" }, { prevHash: "4f1a" }), true); gave("For a broken link, linkFits", linkFits({ hash: "31d2" }, { prevHash: "9c07" }), false);'),
+      ],
+      solution: L(
+        'function makeEntry(time, actor, action, target) {',
+        '  return { time: time, actor: actor, action: action, target: target, result: "success" };',
+        '}',
+        '',
+        'function failedSignIn(time, userId, password) {',
+        '  return {',
+        '    time: time,',
+        '    actor: "user:" + userId,',
+        '    action: "sign-in",',
+        '    result: "denied",',
+        '  };',
+        '}',
+        '',
+        'function linkFits(previous, entry) {',
+        '  return entry.prevHash === previous.hash;',
+        '}',
+        '',
+        'console.log(makeEntry("2026-03-01T09:14:07Z", "user:7", "export", "customers"));',
+        'console.log(failedSignIn("2026-03-01T09:15:00Z", 4, "hunter3"));',
+        'console.log(linkFits({ seq: 1, hash: "4f1a" }, { seq: 2, prevHash: "4f1a" }));',
+        '',
+      ),
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'code',
       id: 'hash-chain-lab',
@@ -1380,13 +1918,13 @@ const auditLogs: Lesson = {
         CHAIN_HARNESS,
       ),
       tests: [
-        { id: 't1', description: 'The first entry gets seq 1, prevHash "start" and the right hash', assert: '(() => { const log = []; const e = append(log, { time: "t1", actor: "user:7", action: "sign-in", target: "user:7", result: "success" }); return log.length === 1 && e.seq === 1 && e.prevHash === "start" && e.hash === toyHash(entryText(e)) && e.actor === "user:7"; })()' },
-        { id: 't2', description: 'The second entry gets seq 2, and points back to the first entry\'s hash', assert: '(() => { const log = []; const a = append(log, { time: "t1", actor: "a", action: "x", target: "t", result: "success" }); const b = append(log, { time: "t2", actor: "b", action: "y", target: "t", result: "denied" }); return b.seq === 2 && b.prevHash === a.hash && b.hash === toyHash(entryText(b)); })()' },
-        { id: 't3', description: 'append makes a new object and leaves the event alone', assert: '(() => { const log = []; const ev = { time: "t1", actor: "a", action: "x", target: "t", result: "success" }; const e = append(log, ev); return e !== ev && ev.seq === undefined && ev.hash === undefined; })()' },
-        { id: 't4', description: 'An untouched chain checks out: verifyChain gives 0, also for an empty log', assert: '(() => { const log = []; for (let i = 0; i < 3; i++) append(log, { time: "t" + i, actor: "a", action: "x", target: "t", result: "success" }); return verifyChain(log) === 0 && verifyChain([]) === 0; })()' },
-        { id: 't5', description: 'Editing entry 2 is found at position 2', assert: '(() => { const log = []; for (let i = 0; i < 3; i++) append(log, { time: "t" + i, actor: "a", action: "x", target: "t", result: "success" }); log[1].actor = "someone else"; return verifyChain(log) === 2; })()' },
-        { id: 't6', description: 'Removing entry 2 from the middle is found at position 2', assert: '(() => { const log = []; for (let i = 0; i < 4; i++) append(log, { time: "t" + i, actor: "a", action: "x", target: "t", result: "success" }); log.splice(1, 1); return verifyChain(log) === 2; })()' },
-        { id: 't7', description: 'Editing entry 1 AND fixing its hash is still found, at entry 2\'s broken link', assert: '(() => { const log = []; for (let i = 0; i < 3; i++) append(log, { time: "t" + i, actor: "a", action: "x", target: "t", result: "success" }); log[0].result = "denied"; log[0].hash = toyHash(entryText(log[0])); return verifyChain(log) === 2; })()' },
+        chain('t1', 'The first entry gets seq 1, prevHash "start" and the right hash', 0, 'const e = append(log, { time: "t1", actor: "user:7", action: "sign-in", target: "user:7", result: "success" }); must(e, "append gave back " + show(e) + ". Is there a return?"); same("The length of the log", log.length, 1); same("The actor", e.actor, "user:7"); same("seq", e.seq, 1); same("prevHash", e.prevHash, "start"); same("hash", e.hash, toyHash(entryText(e)));'),
+        chain('t2', 'The second entry gets seq 2, and points back to the first entry\'s hash', 2, 'same("The length of the log", log.length, 2); same("seq of entry 2", log[1].seq, 2); must(log[0].hash !== undefined, "Entry 1 has no hash yet, so entry 2 cannot point back to it."); same("prevHash of entry 2", log[1].prevHash, log[0].hash); same("hash of entry 2", log[1].hash, toyHash(entryText(log[1])));'),
+        chain('t3', 'append makes a new object and leaves the event alone', 0, 'const event = { time: "t1", actor: "a", action: "x", target: "t", result: "success" }; const e = append(log, event); must(e !== event, "append put the event itself into the log, not a copy."); must(event.seq === undefined && event.hash === undefined, "append changed the event: " + show(event) + ".");'),
+        chain('t4', 'An untouched chain checks out: verifyChain gives 0, also for an empty log', 3, 'gave("For an untouched log, verifyChain", verifyChain(log), 0); gave("For an empty log, verifyChain", verifyChain([]), 0);'),
+        chain('t5', 'Editing entry 2 is found at position 2', 3, 'log[1].actor = "someone else"; gave("After an edit of entry 2, verifyChain", verifyChain(log), 2);'),
+        chain('t6', 'Removing entry 2 from the middle is found at position 2', 4, 'log.splice(1, 1); gave("After entry 2 was removed, verifyChain", verifyChain(log), 2);'),
+        chain('t7', 'Editing entry 1 AND fixing its hash is still found, at entry 2\'s broken link', 3, 'log[0].result = "denied"; log[0].hash = toyHash(entryText(log[0])); gave("After an edit of entry 1 with a new hash, verifyChain", verifyChain(log), 2);'),
       ],
       solution: L(
         TOY_HASH,
@@ -1554,7 +2092,7 @@ const RETENTION_HARNESS = L(
 );
 
 const dataRetention: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Explain why keeping less data, for less time, lowers risk and cost, and what storage limitation asks.' },
     { id: 'o2', text: 'Write a function that picks which records to delete under a retention policy, skipping legal holds.' },
@@ -1625,6 +2163,36 @@ const dataRetention: Lesson = {
       ],
     },
     {
+      kind: 'trace',
+      heading: 'What should the nightly job do?',
+      intro: 'Today is day 100. The job looks at one record at a time and asks three questions.',
+      code: L(
+        'const POLICY = { debugLog: 30, invoice: 3650 };',
+        'const today = 100;',
+        'function decide(record) {',
+        '  const limit = POLICY[record.type];',
+        '  if (limit === undefined) return "ask a person";',
+        '  if (record.hold === true) return "keep: on hold";',
+        '  if (today - record.day > limit) return "delete";',
+        '  return "keep";',
+        '}',
+        'console.log(decide({ type: "debugLog", day: 60 }));',
+        'console.log(decide({ type: "debugLog", day: 70 }));',
+        'console.log(decide({ type: "debugLog", day: 10, hold: true }));',
+        'console.log(decide({ type: "chatExport", day: 5 }));',
+      ),
+      steps: [
+        { line: 1, say: 'Debug logs are kept for 30 days, invoices for 3650 days.', vars: { POLICY: '{ debugLog: 30, invoice: 3650 }' } },
+        { line: 10, say: 'The first record is a debug log from day 60.', vars: { record: '{ type: "debugLog", day: 60 }' } },
+        { line: 4, say: 'The type of the record leads to its rule: 30 days.', vars: { record: '{ type: "debugLog", day: 60 }', limit: '30' } },
+        { line: 7, say: 'Its age is 100 - 60 = 40 days. That is more than 30.', vars: { record: '{ type: "debugLog", day: 60 }', limit: '30' } },
+        { line: 10, say: 'This record goes.', out: 'delete' },
+        { line: 11, say: 'The next one is exactly 30 days old. 30 is not more than 30, so it stays one more day.', vars: { record: '{ type: "debugLog", day: 70 }', limit: '30' }, out: 'keep' },
+        { line: 12, say: 'This one is 90 days old. But it has a legal hold, and that question comes before the age.', vars: { record: '{ type: "debugLog", day: 10, hold: true }', limit: '30' }, out: 'keep: on hold' },
+        { line: 13, say: 'Nobody wrote a rule for chat exports, so limit is undefined. The job does not guess. A person has to decide.', vars: { record: '{ type: "chatExport", day: 5 }', limit: 'undefined' }, out: 'ask a person' },
+      ],
+    },
+    {
       kind: 'steps',
       heading: 'Delete, anonymise or pseudonymise?',
       steps: [
@@ -1633,6 +2201,24 @@ const dataRetention: Lesson = {
         { title: 'Pseudonymise', detail: '[[pseudonymisation|Pseudonymisation]] swaps names and ids for codes such as U-4821, and keeps the key elsewhere. It lowers the risk, but under GDPR it is **still personal data**, because the key can link it back.' },
         { title: 'Hold', detail: 'A [[legal hold]] stops deletion of certain records, for example during a court case. When the hold is lifted, the normal rules apply again.' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'Codes with a key, and totals without names',
+      language: 'js',
+      code: L(
+        '// The real data: Ada paid 20, and Bo paid 30.',
+        '',
+        '// Pseudonymised: codes instead of names.',
+        'const orders = [{ code: "U-1", total: 20 }, { code: "U-2", total: 30 }];',
+        '// The key is kept in another place, but it exists:',
+        'const key = { "U-1": "Ada", "U-2": "Bo" };',
+        'console.log(key[orders[0].code]);   // Ada: the key leads back to her',
+        '',
+        '// On the way to anonymous: no codes, only numbers for a whole group.',
+        'const report = { customers: 2, total: 50 };',
+      ),
+      caption: 'Even the report is not safe yet. Bo knows that he paid 30, so he can work out what Ada paid. In a group of thousands, nobody could. That is why careful reports leave out very small groups.',
     },
     {
       kind: 'text',
@@ -1679,6 +2265,7 @@ const dataRetention: Lesson = {
         'Skip a record if `record.hold === true`, or if `policy[record.type] === undefined`.',
         'Records are expired when their age is MORE than the number of days for their type: `>`, not `>=`.',
         'Use filter to choose the records, then map to turn them into ids.',
+        'The test inside filter has three parts: `r.hold !== true && policy[r.type] !== undefined && now - r.day > policy[r.type]`. For noRule, filter with `policy[r.type] === undefined`.',
       ],
       starterCode: L(
         '// records: a list of { id, type, day, hold }.',
@@ -1702,11 +2289,11 @@ const dataRetention: Lesson = {
         RETENTION_HARNESS,
       ),
       tests: [
-        { id: 't1', description: 'A debug log older than 30 days is expired, but one exactly 30 days old is kept', assert: '(() => { const p = { debugLog: 30 }; const r = [{ id: "a", type: "debugLog", day: 69 }, { id: "b", type: "debugLog", day: 70 }]; return expired(r, p, 100).join(",") === "a"; })()' },
-        { id: 't2', description: 'Each type uses its own number of days', assert: '(() => { const p = { debugLog: 30, invoice: 3650 }; const r = [{ id: "inv", type: "invoice", day: 0 }, { id: "log", type: "debugLog", day: 0 }]; return expired(r, p, 400).join(",") === "log" && expired(r, p, 3651).join(",") === "inv,log"; })()' },
-        { id: 't3', description: 'Records under legal hold are never deleted, however old', assert: '(() => { const p = { closedAccount: 30 }; const r = [{ id: "a", type: "closedAccount", day: 0, hold: true }, { id: "b", type: "closedAccount", day: 0 }]; return expired(r, p, 5000).join(",") === "b"; })()' },
-        { id: 't4', description: 'Records with no rule are not deleted, and noRule lists them', assert: '(() => { const p = { debugLog: 30 }; const r = [{ id: "x", type: "chatExport", day: 0 }, { id: "y", type: "debugLog", day: 0 }]; return expired(r, p, 100).join(",") === "y" && noRule(r, p).join(",") === "x"; })()' },
-        { id: 't5', description: 'The ids keep the order of the records, and nothing expired gives an empty list', assert: '(() => { const p = { debugLog: 30 }; const r = [{ id: "c", type: "debugLog", day: 1 }, { id: "a", type: "debugLog", day: 2 }]; return expired(r, p, 100).join(",") === "c,a" && expired(r, p, 10).length === 0 && noRule(r, p).length === 0; })()' },
+        gives('t1', 'A debug log older than 30 days is expired, but one exactly 30 days old is kept', ['expired([{ id: "a", type: "debugLog", day: 69 }, { id: "b", type: "debugLog", day: 70 }], { debugLog: 30 }, 100)', ['a']]),
+        beCheck('t2', 'Each type uses its own number of days', 'const p = { debugLog: 30, invoice: 3650 }; const r = [{ id: "inv", type: "invoice", day: 0 }, { id: "log", type: "debugLog", day: 0 }]; gave("For an invoice and a debug log that are both 400 days old, expired", expired(r, p, 400), ["log"]); gave("When both are 3651 days old, expired", expired(r, p, 3651), ["inv", "log"]);'),
+        beCheck('t3', 'Records under legal hold are never deleted, however old', 'const r = [{ id: "a", type: "closedAccount", day: 0, hold: true }, { id: "b", type: "closedAccount", day: 0 }]; gave("For the old records a (on hold) and b, expired", expired(r, { closedAccount: 30 }, 5000), ["b"]);'),
+        beCheck('t4', 'Records with no rule are not deleted, and noRule lists them', 'const r = [{ id: "x", type: "chatExport", day: 0 }, { id: "y", type: "debugLog", day: 0 }]; const p = { debugLog: 30 }; gave("For x (no rule) and y (an old debug log), expired", expired(r, p, 100), ["y"]); gave("For the same records, noRule", noRule(r, p), ["x"]);'),
+        beCheck('t5', 'The ids keep the order of the records, and nothing expired gives an empty list', 'const r = [{ id: "c", type: "debugLog", day: 1 }, { id: "a", type: "debugLog", day: 2 }]; const p = { debugLog: 30 }; gave("For the old records c and a, expired", expired(r, p, 100), ["c", "a"]); gave("When both are still new, expired", expired(r, p, 10), []); gave("When every record has a rule, noRule", noRule(r, p), []);'),
       ],
       solution: L(
         '// records: a list of { id, type, day, hold }.',

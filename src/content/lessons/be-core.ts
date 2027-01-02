@@ -1,4 +1,5 @@
 import type { Lesson, TopicId } from '../types';
+import { beCheck } from './be-kit';
 
 /**
  * Lessons for: be.node-architecture, be.express, be.routing, be.middleware, be.controllers-services, be.rest-design.
@@ -24,7 +25,7 @@ import type { Lesson, TopicId } from '../types';
 /* ================================================================== */
 
 const nodeArchitecture: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain what Node.js adds to JavaScript, and what it leaves out compared with a browser.' },
     { id: 'o2', text: 'Describe how one main thread can serve many requests by handing slow work to libuv.' },
@@ -44,6 +45,7 @@ const nodeArchitecture: Lesson = {
     { term: 'port', plain: 'A number that says which program on a computer a message is for. A server listens on one port, such as 3000.', concept: 'port' },
     { term: 'environment variable', plain: 'A named setting, such as PORT=8080, that the computer hands to a program when it starts. The code reads it instead of fixing the value.', concept: 'env-vars' },
     { term: 'terminal', plain: 'A window where you type commands for the computer instead of clicking.', concept: 'terminal' },
+    { term: 'require', plain: 'The older way to load a module in Node. `const fs = require("node:fs")` does the job of an import line.' },
   ],
   sections: [
     {
@@ -66,10 +68,24 @@ const nodeArchitecture: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'Your first Node program',
+      language: 'js',
+      code: `// This is the file hello.js
+console.log("Hello from Node");
+console.log(typeof document);   // undefined: there is no page here`,
+      caption: 'On a computer with Node, you type `node hello.js` in a [[terminal]]. Node runs the file from top to bottom, prints two lines and stops. The exercises of this course run right here, so you need not install anything now.',
+    },
+    {
+      kind: 'text',
+      heading: 'Loading a module: import or require',
+      body: 'You know `import` and `export`. Node understands them too. But Node is older than they are, so it also has its own way: [[require]].\n\n- `import fs from "node:fs";` is the newer way.\n- `const fs = require("node:fs");` is the older way. It calls a function, which gives back the module.\n\nThe result is the same: an object with ready-made functions. You will see both in real projects. The `node:` in front says that the module comes with Node itself.',
+    },
+    {
+      kind: 'code',
       heading: 'A complete server in five lines',
       language: 'js',
       code: 'const http = require("node:http");     // Node\'s module for web servers\nconst server = http.createServer((req, res) => {\n  res.end("Hello from Node");            // answer every request\n});\nserver.listen(3000);                     // wait for messages on port 3000\nconsole.log("Listening on port 3000");',
-      caption: 'Node calls the arrow function once for every [[request]] that arrives. `req` describes the request and `res` is the reply you are writing. `res.end` sends it.',
+      caption: '`createServer` takes a callback. Node calls it once for every [[request]] that arrives. `req` describes the request, and `res` is the reply you are writing. `res.end` sends it.',
     },
     {
       kind: 'code',
@@ -112,6 +128,25 @@ const nodeArchitecture: Lesson = {
       ],
     },
     {
+      kind: 'trace',
+      heading: 'The same two people, in code',
+      intro: 'A small model that you can follow line by line. The function `readFile` here only pretends: a timer plays the part of the slow disk.',
+      code: `function readFile(name, done) {
+  setTimeout(() => done("text of " + name), 50);
+}
+readFile("notes.txt", (text) => {
+  console.log("To Ada: " + text);
+});
+console.log("To Lin: Hi!");`,
+      steps: [
+        { line: 1, say: 'JavaScript learns the function `readFile`. It takes a name, and a callback called `done`.', vars: {} },
+        { line: 4, say: 'Ada wants notes.txt. We call `readFile`, and hand it the callback that will answer her.', vars: { name: '"notes.txt"' } },
+        { line: 2, say: 'The slow work is handed off: "in 50 milliseconds, call `done`". Then `readFile` is finished at once.', vars: { name: '"notes.txt"' } },
+        { line: 7, say: 'Nobody waits for the file. Lin gets her answer first, although she came second.', vars: {}, out: 'To Lin: Hi!' },
+        { line: 5, say: 'The file is ready. The event loop runs the callback, and Ada gets her answer.', vars: { text: '"text of notes.txt"' }, out: 'To Ada: text of notes.txt' },
+      ],
+    },
+    {
       kind: 'text',
       heading: 'The event loop, Node style',
       body: 'Node\'s event loop goes round and round in **phases**. Three of them explain most of what you will see:\n\n1. **Timers**: run the callbacks of `setTimeout` and `setInterval` whose time has come.\n2. **Poll**: run callbacks for finished [[I/O]], such as a file that was read. When there is nothing else to do, Node waits here for new I/O.\n3. **Check**: run callbacks given to `setImmediate`, a Node function that means "right after this round\'s I/O".\n\nNode has a few more small phases, but you rarely need them. When no timers are left and nothing is listening, the loop stops and the program ends.',
@@ -134,19 +169,51 @@ const nodeArchitecture: Lesson = {
     {
       kind: 'text',
       heading: 'Blocking stops everyone',
-      body: 'A callback can only run when the main thread is free. So any slow work on the main thread is **[[blocking]]**. It holds up every person using the server, not just one.\n\nThree common causes:\n\n- A long calculation, such as a loop over millions of items, inside code that answers a request.\n- The "Sync" versions of file functions, such as `fs.readFileSync`, inside that code. They make the main thread wait for the disk.\n- Turning a huge piece of text into data in one go.\n\nTo fix it, use the normal versions of I/O functions, which take a callback. Split long work into small pieces. For truly heavy calculations, use [[worker thread|worker threads]] (the `node:worker_threads` module) or a separate program.',
+      body: 'A callback can only run when the main thread is free. So any slow work on the main thread is **[[blocking]]**. It holds up every person using the server, not just one.\n\nThree common causes:\n\n- A long calculation, such as a loop over millions of items, inside code that answers a request.\n- The "Sync" versions of file functions, such as `fs.readFileSync`, inside that code. They make the main thread wait for the disk.\n- Turning one huge piece of text into objects and lists in one go.\n\nAnd three ways to fix it:\n\n- Use the normal versions of I/O functions, which take a callback.\n- Split long work into small pieces, as you did with `setTimeout` in the event loop lesson.\n- Give truly heavy calculations to [[worker thread|worker threads]] (the `node:worker_threads` module), or to a separate program.',
     },
     {
       kind: 'code',
       heading: 'The same file, read two ways',
       language: 'js',
       code: 'const fs = require("node:fs");\n\n// Blocks: the main thread waits for the disk\nconst text = fs.readFileSync("notes.txt", "utf8");\n\n// Does not block: the callback runs later\nfs.readFile("notes.txt", "utf8", (err, data) => {\n  console.log(data);\n});',
-      caption: 'If the reading fails, `err` holds what went wrong and `data` is empty. Reading a file with the Sync version once, while the program starts, is fine. Inside code that answers requests, it is not.',
+      caption: '"utf8" says: give me normal text. Reading a file with the Sync version once, while the program starts, is fine. Inside code that answers requests, it is not.',
+    },
+    {
+      kind: 'code',
+      heading: 'The problem comes first: (err, data)',
+      language: 'js',
+      code: `fs.readFile("notes.txt", "utf8", (err, data) => {
+  if (err) {
+    console.log("No such file");   // something went wrong: stop here
+    return;
+  }
+  console.log(data);               // all is well: use the text
+});`,
+      caption: 'Node\'s callbacks get two inputs. The first is the problem, or null when all went well. The second is the result. So look at `err` first, and use `data` only after that.',
     },
     {
       kind: 'text',
-      heading: 'Settings and modules',
-      body: 'Programs often need settings that change from computer to computer, such as which [[port]] to use. Node gives you every [[environment variable]] on `process.env`:\n\n`const port = process.env.PORT || 3000;`\n\nIf PORT was set, its value is used, otherwise 3000. Values on `process.env` are always strings, such as "8080".\n\nNode understands both kinds of module you have met. The older kind uses `require` and `module.exports`. The newer kind uses `import` and `export`. Node treats a file as the newer kind if it ends in .mjs, or if the project says "type": "module" in its settings file, package.json.',
+      heading: 'Settings from outside',
+      body: 'Programs often need settings that change from computer to computer, such as which [[port]] to use. Somebody sets them when the program starts. Node gives you every [[environment variable]] on the object `process.env`.\n\nTwo things to know:\n\n- A setting that nobody made is `undefined`. So have a value ready for that case.\n- Every value is a **string**, such as "8080". Use `Number(...)` when you need a number.',
+    },
+    {
+      kind: 'code',
+      heading: 'Which port should I use?',
+      language: 'js',
+      code: `let port = 3000;                        // used when nobody set PORT
+if (process.env.PORT) {
+  port = Number(process.env.PORT);      // "8080" becomes 8080
+}
+
+// The short form that you will often see:
+const samePort = Number(process.env.PORT || 3000);`,
+      caption: '`a || b` gives `a` when it is truthy, and `b` when it is not. So `process.env.PORT || 3000` means "PORT, or else 3000".',
+    },
+    {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'How Node knows which kind of module a file is',
+      body: 'A file that ends in .mjs uses `import` and `export`. So does every file of a project whose settings file, package.json, says "type": "module". Newer versions of Node can also tell from the code itself.\n\nIn the older kind, `module.exports = ...` shares something, and [[require]] loads it.',
     },
     {
       kind: 'callout',
@@ -229,6 +296,97 @@ const nodeArchitecture: Lesson = {
         { id: 'c5', label: 'Running the callback once the file is ready', targetId: 'main', wrongFeedback: 'The callback is JavaScript, so the main thread runs it, when it is free.' },
         { id: 'c6', label: 'Waiting for a new person to connect to the server', targetId: 'os', wrongFeedback: 'New connections are network work, watched by the operating system.' },
       ],
+    },
+    {
+      kind: 'code',
+      id: 'node-front-desk',
+      title: 'Nobody Waits in Line',
+      brief: 'Write three small functions for a server. This is a model: `readFile` is a stand-in for the real one, and a timer plays the slow disk.',
+      difficulty: 2,
+      xp: 80,
+      hints: [
+        'Job 1: `if (env.PORT) { return Number(env.PORT); }`. Below the if: `return 3000;`.',
+        'Job 2 is one line: call the function that you were given, with the text: `answer("Hi!");`.',
+        'Job 3: start with `readFile(name, (err, data) => { ... });`. The rest goes inside the callback.',
+        'Inside that callback: `if (err) { answer("No such note"); return; }`. The next line is `answer(data);`.',
+      ],
+      starterCode: `// A stand-in for fs.readFile (do not change it). After a short wait, it
+// calls done(err, data), just like Node does.
+const files = { "notes.txt": "Buy milk" };
+function readFile(name, done) {
+  setTimeout(() => {
+    if (files[name] === undefined) done("not found", null);
+    else done(null, files[name]);
+  }, 20);
+}
+
+// 1. env holds settings, like process.env. Give back env.PORT as a number.
+//    When there is no PORT, give back 3000.
+function portFrom(env) {
+
+}
+
+// 2. Answer at once: call answer with the text "Hi!".
+function sayHi(answer) {
+
+}
+
+// 3. Read the file with readFile. In the callback:
+//    - if there is an err, call answer with "No such note"
+//    - otherwise, call answer with the data
+function sendNote(name, answer) {
+
+}
+
+// Three people ask, one after the other (do not change these lines).
+sendNote("notes.txt", (text) => console.log("To Ada: " + text));
+sendNote("lost.txt", (text) => console.log("To Bo: " + text));
+sayHi((text) => console.log("To Lin: " + text));
+console.log("Port: " + portFrom({ PORT: "8080" }));
+`,
+      tests: [
+        beCheck('t1', 'With PORT set to "8080", the port is the number 8080', 'const got = portFrom({ PORT: "8080" }); must(got !== "8080", "It gave back the text \\"8080\\". Turn it into a number."); gave("portFrom", got, 8080);'),
+        beCheck('t2', 'With no PORT, the port is 3000', 'gave("portFrom({})", portFrom({}), 3000);'),
+        beCheck('t3', 'Lin gets "Hi!"', 'let got; sayHi((text) => { got = text; }); must(got !== undefined, "sayHi did not call answer."); same("The answer", got, "Hi!");'),
+        beCheck('t4', 'Ada gets the text of notes.txt', 'const line = $printed.find((l) => l.startsWith("To Ada")); must(line !== undefined, "Ada never got an answer."); must(line === "To Ada: Buy milk", "The line for Ada is: " + line);'),
+        beCheck('t5', 'Bo asks for a file that does not exist, and gets "No such note"', 'const lines = $printed.filter((l) => l.startsWith("To Bo")); must(lines.length > 0, "Bo never got an answer."); must(lines.length === 1, "Bo got two answers. Stop after the first one, with return."); must(lines[0] === "To Bo: No such note", "The line for Bo is: " + lines[0]);'),
+        beCheck('t6', 'Lin came last, but is answered before Ada, because nobody waits for the disk', 'const at = (who) => $printed.findIndex((l) => l.startsWith("To " + who)); must(at("Lin") >= 0 && at("Ada") >= 0, "Lin and Ada do not both have an answer yet."); must(at("Lin") < at("Ada"), "Ada was answered first. Is the file read with readFile?");'),
+      ],
+      solution: `const files = { "notes.txt": "Buy milk" };
+function readFile(name, done) {
+  setTimeout(() => {
+    if (files[name] === undefined) done("not found", null);
+    else done(null, files[name]);
+  }, 20);
+}
+
+function portFrom(env) {
+  if (env.PORT) {
+    return Number(env.PORT);
+  }
+  return 3000;
+}
+
+function sayHi(answer) {
+  answer("Hi!");
+}
+
+function sendNote(name, answer) {
+  readFile(name, (err, data) => {
+    if (err) {
+      answer("No such note");
+      return;
+    }
+    answer(data);
+  });
+}
+
+sendNote("notes.txt", (text) => console.log("To Ada: " + text));
+sendNote("lost.txt", (text) => console.log("To Bo: " + text));
+sayHi((text) => console.log("To Lin: " + text));
+console.log("Port: " + portFrom({ PORT: "8080" }));
+`,
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'quiz',
@@ -317,7 +475,7 @@ const nodeArchitecture: Lesson = {
 /* ================================================================== */
 
 const express: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Write an Express handler that reads the request and sends one answer.' },
     { id: 'o2', text: 'Choose between res.send, res.json and res.status for a given answer.' },
@@ -347,16 +505,35 @@ const express: Lesson = {
       limits: 'A real receptionist notices a visitor who was forgotten. Express does not. If your handler never answers, the visitor waits until they give up. And each visitor gets exactly one reply, never two.',
     },
     {
+      kind: 'code',
+      heading: 'The long way: a server without Express',
+      language: 'js',
+      code: `const http = require("node:http");
+
+const server = http.createServer((req, res) => {
+  if (req.method === "GET" && req.url === "/hello") {
+    res.end("Hi!");
+  } else if (req.method === "GET" && req.url === "/bye") {
+    res.end("See you!");
+  } else {
+    res.statusCode = 404;
+    res.end("Not found");
+  }
+});
+server.listen(3000);`,
+      caption: 'Node\'s own `http` module calls one function for every request. So that function needs an `if` for each method and path.',
+    },
+    {
       kind: 'text',
       heading: 'What Express adds to Node',
-      body: 'Node\'s own `http` module gives you every request raw. You would need an `if` for each method and path, and you would write every reply by hand.\n\n[[Express]] is a small [[framework]] on top of that module. It lets you say "for GET /hello, call this function". It also gives `req` and `res` handy extras for reading requests and sending answers.\n\nYou add Express to a project with [[npm]], by typing `npm install express` in the project folder. Express 5 is the current version. Many projects still use Express 4, but everything in this lesson works the same in both.',
+      body: 'Every new page makes that list of ifs longer, and you write every reply by hand.\n\n[[Express]] is a small [[framework]] on top of that module. It lets you say "for GET /hello, call this function". It also gives `req` and `res` handy extras for reading requests and sending answers.\n\nYou add Express to a project with [[npm]], by typing `npm install express` in the project folder. Express 5 is the current version. Many projects still use Express 4, but everything in this lesson works the same in both.',
     },
     {
       kind: 'code',
       heading: 'Your first Express app',
       language: 'js',
       code: 'const express = require("express");\nconst app = express();                  // make an app\n\napp.get("/hello", (req, res) => {       // GET /hello: call this function\n  res.send("Hi!");                      // send the answer\n});\n\napp.listen(3000);                       // wait for requests on port 3000',
-      caption: 'Visit http://localhost:3000/hello and you see "Hi!". Any other address gets 404, because no line in the list matches it.',
+      caption: '`localhost` means "this same computer", and 3000 is the port. Visit http://localhost:3000/hello and you see "Hi!". Any other address gets 404, because no line in the list matches it.',
     },
     {
       kind: 'text',
@@ -369,11 +546,39 @@ const express: Lesson = {
       body: '`res` is the response you are building. Its main helpers:\n\n- `res.status(201)` sets the status code. Without it, the code is 200 OK. It gives back `res`, so you can write `res.status(201).json(...)` in one line.\n- `res.json(data)` turns `data` into JSON, sets the Content-Type header, and sends it.\n- `res.send("text")` sends text, such as a short message.\n- `res.set("Content-Language", "en")` sets a header before you send.\n\n`res.json` and `res.send` **finish** the response. After either one, the answer is on its way.',
     },
     {
+      kind: 'trace',
+      heading: 'What happens inside res: a small model',
+      intro: 'Why can you write `res.status(404).send(...)` in one line? Here is a `res` in a few lines of plain JavaScript. The exercises use one just like it.',
+      code: `function makeRes() {
+  const res = { statusCode: 200 };
+  res.status = (code) => {
+    res.statusCode = code;
+    return res;
+  };
+  res.send = (text) => {
+    console.log(res.statusCode + " " + text);
+  };
+  return res;
+}
+const res = makeRes();
+res.status(404).send("No such note");`,
+      steps: [
+        { line: 12, say: 'Make a new `res`.', vars: {} },
+        { line: 2, say: 'It is an object. Its status code starts at 200.', vars: { res: '{ statusCode: 200 }' } },
+        { line: 3, say: 'It gets a function called `status`. Nothing runs yet.', vars: { res: '{ statusCode: 200, status }' } },
+        { line: 7, say: 'It gets a second function, `send`.', vars: { res: '{ statusCode: 200, status, send }' } },
+        { line: 13, say: 'Now use it. The left part runs first: `res.status(404)`.', vars: { res: '{ statusCode: 200, status, send }' } },
+        { line: 4, say: 'The status code changes to 404. Nothing has been sent so far.', vars: { res: '{ statusCode: 404, status, send }', code: '404' } },
+        { line: 5, say: '`status` gives back `res` itself. That is the trick: you can call the next function on it straight away.', vars: { res: '{ statusCode: 404, status, send }', code: '404' } },
+        { line: 8, say: 'So `.send(...)` runs on the same `res`, and the answer goes out with code 404.', vars: { res: '{ statusCode: 404, status, send }', text: '"No such note"' }, out: '404 No such note' },
+      ],
+    },
+    {
       kind: 'code',
       heading: 'Receiving data with POST',
       language: 'js',
       code: 'app.use(express.json());                 // read JSON bodies into req.body\n\napp.post("/notes", (req, res) => {\n  const title = req.body.title;          // "Buy milk"\n  res.status(201).json({ id: 1, title: title });\n});',
-      caption: '`app.use(express.json())` tells Express to read JSON bodies for every request. Without that line, `req.body` is undefined. A later lesson explains exactly how `app.use` works.',
+      caption: '`app.use(express.json())` tells Express to read JSON bodies for every request. Without that line, `req.body` is undefined, and `req.body.title` is a TypeError. Express then answers 500 by itself. A later lesson explains exactly how `app.use` works.',
     },
     {
       kind: 'sequence',
@@ -435,6 +640,95 @@ const express: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'first-answers',
+      title: 'Warm-Up: Four Short Answers',
+      brief: 'Fill in four handlers. Each one needs a single line. There is no real Express here: `makeRes` makes a stand-in for `res`.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `res.send("Hi!");`.',
+        'Job 2: `res.json(note);` sends the object as JSON.',
+        'Job 3: set the code first, then send: `res.status(404).json({ error: "Note not found" });`.',
+        'Job 4: the value is in `req.query.term`. Glue it on with +: `res.send("You searched for " + req.query.term);`.',
+      ],
+      starterCode: `// A small stand-in for Express's res object (do not change it).
+function makeRes() {
+  const res = { statusCode: 200, body: undefined, sent: 0 };
+  res.status = (code) => { res.statusCode = code; return res; };
+  res.json = (data) => { res.body = data; res.sent = res.sent + 1; return res; };
+  res.send = (text) => { res.body = text; res.sent = res.sent + 1; return res; };
+  return res;
+}
+
+const note = { id: 1, title: "Buy milk" };
+
+// 1. Send the text "Hi!".
+function hi(req, res) {
+
+}
+
+// 2. Send the object note as JSON.
+function showNote(req, res) {
+
+}
+
+// 3. Send the status code 404, with the JSON { error: "Note not found" }.
+function noNote(req, res) {
+
+}
+
+// 4. For /search?term=cat, send the text "You searched for cat".
+//    The word after term= is in req.query.term.
+function search(req, res) {
+
+}
+
+// Try it:
+const res = makeRes();
+search({ query: { term: "cat" } }, res);
+console.log(res.statusCode, res.body);
+`,
+      tests: [
+        beCheck('t1', 'hi sends "Hi!"', 'const res = makeRes(); hi({ query: {} }, res); answered(res, 200, "Hi!");'),
+        beCheck('t2', 'showNote sends the note', 'const res = makeRes(); showNote({ query: {} }, res); answered(res, 200, { id: 1, title: "Buy milk" });'),
+        beCheck('t3', 'noNote answers 404, with the error as JSON', 'const res = makeRes(); noNote({ query: {} }, res); answered(res, 404, { error: "Note not found" });'),
+        beCheck('t4', 'search with term=cat sends "You searched for cat"', 'const res = makeRes(); search({ query: { term: "cat" } }, res); answered(res, 200, "You searched for cat");'),
+        beCheck('t5', 'search works for another word too', 'const res = makeRes(); search({ query: { term: "tea" } }, res); answered(res, 200, "You searched for tea");'),
+      ],
+      solution: `function makeRes() {
+  const res = { statusCode: 200, body: undefined, sent: 0 };
+  res.status = (code) => { res.statusCode = code; return res; };
+  res.json = (data) => { res.body = data; res.sent = res.sent + 1; return res; };
+  res.send = (text) => { res.body = text; res.sent = res.sent + 1; return res; };
+  return res;
+}
+
+const note = { id: 1, title: "Buy milk" };
+
+function hi(req, res) {
+  res.send("Hi!");
+}
+
+function showNote(req, res) {
+  res.json(note);
+}
+
+function noNote(req, res) {
+  res.status(404).json({ error: "Note not found" });
+}
+
+function search(req, res) {
+  res.send("You searched for " + req.query.term);
+}
+
+const res = makeRes();
+search({ query: { term: "cat" } }, res);
+console.log(res.statusCode, res.body);
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'express-handlers',
       title: 'Write Two Handlers',
       brief: 'There is no real Express here, so a small stand-in for `res` is provided. Write two handlers that read `req` and send exactly one answer each.',
@@ -449,11 +743,11 @@ const express: Lesson = {
       starterCode: '// A small stand-in for Express\'s res object (do not change it).\nfunction makeRes() {\n  const res = { statusCode: 200, body: undefined, sent: 0 };\n  res.status = (code) => { res.statusCode = code; return res; };\n  res.json = (data) => { res.body = data; res.sent = res.sent + 1; return res; };\n  res.send = (text) => { res.body = text; res.sent = res.sent + 1; return res; };\n  return res;\n}\n\n// GET /hello?name=Ada\n// 1. If req.query.name has a value, send "Hello, Ada!" (with the real name).\n// 2. Otherwise send "Hello, stranger!".\nfunction hello(req, res) {\n  // your code here\n}\n\n// POST /notes with a body such as { title: "Buy milk" }\n// 1. If req.body.title is missing or empty, answer 400 with { error: "Title is required" }.\n// 2. Otherwise answer 201 with { id: 1, title: <the title> }.\n// 3. Each request gets exactly one answer.\nfunction createNote(req, res) {\n  // your code here\n}\n\n// Try it:\nconst r = makeRes();\nhello({ query: { name: "Ada" } }, r);\nconsole.log(r.statusCode, r.body);\n',
       solution: '// A small stand-in for Express\'s res object (do not change it).\nfunction makeRes() {\n  const res = { statusCode: 200, body: undefined, sent: 0 };\n  res.status = (code) => { res.statusCode = code; return res; };\n  res.json = (data) => { res.body = data; res.sent = res.sent + 1; return res; };\n  res.send = (text) => { res.body = text; res.sent = res.sent + 1; return res; };\n  return res;\n}\n\n// GET /hello?name=Ada\nfunction hello(req, res) {\n  if (req.query.name) {\n    res.send("Hello, " + req.query.name + "!");\n  } else {\n    res.send("Hello, stranger!");\n  }\n}\n\n// POST /notes with a body such as { title: "Buy milk" }\nfunction createNote(req, res) {\n  if (!req.body.title) {\n    return res.status(400).json({ error: "Title is required" });\n  }\n  res.status(201).json({ id: 1, title: req.body.title });\n}\n\n// Try it:\nconst r = makeRes();\nhello({ query: { name: "Ada" } }, r);\nconsole.log(r.statusCode, r.body);\n',
       tests: [
-        { id: 't1', description: 'hello with name=Ada sends "Hello, Ada!" once', assert: '(() => { const res = makeRes(); hello({ query: { name: "Ada" } }, res); return res.body === "Hello, Ada!" && res.sent === 1 && res.statusCode === 200; })()' },
-        { id: 't2', description: 'hello with no name sends "Hello, stranger!" once', assert: '(() => { const res = makeRes(); hello({ query: {} }, res); return res.body === "Hello, stranger!" && res.sent === 1; })()' },
-        { id: 't3', description: 'createNote with a title answers 201 and the new note', assert: '(() => { const res = makeRes(); createNote({ body: { title: "Buy milk" } }, res); return res.statusCode === 201 && res.body.id === 1 && res.body.title === "Buy milk" && res.sent === 1; })()' },
-        { id: 't4', description: 'createNote with no title answers 400 and the error, once', assert: '(() => { const res = makeRes(); createNote({ body: {} }, res); return res.statusCode === 400 && res.body.error === "Title is required" && res.sent === 1; })()' },
-        { id: 't5', description: 'createNote with an empty title also answers 400', assert: '(() => { const res = makeRes(); createNote({ body: { title: "" } }, res); return res.statusCode === 400 && res.sent === 1; })()' },
+        beCheck('t1', 'hello with name=Ada sends "Hello, Ada!" once', 'const res = makeRes(); hello({ query: { name: "Ada" } }, res); answered(res, 200, "Hello, Ada!");'),
+        beCheck('t2', 'hello with no name sends "Hello, stranger!" once', 'const res = makeRes(); hello({ query: {} }, res); answered(res, 200, "Hello, stranger!");'),
+        beCheck('t3', 'createNote with a title answers 201 and the new note', 'const res = makeRes(); createNote({ body: { title: "Buy milk" } }, res); answered(res, 201, { id: 1, title: "Buy milk" });'),
+        beCheck('t4', 'createNote with no title answers 400 and the error, once', 'const res = makeRes(); createNote({ body: {} }, res); answered(res, 400, { error: "Title is required" });'),
+        beCheck('t5', 'createNote with an empty title also answers 400', 'const res = makeRes(); createNote({ body: { title: "" } }, res); answered(res, 400, { error: "Title is required" });'),
       ],
       solutionAfterAttempts: 3,
     },
@@ -483,10 +777,10 @@ const express: Lesson = {
       buggyCode: '// A small model of Express\'s res (do not change it).\n// Like Express, it refuses a second answer and notes the error.\nfunction makeRes() {\n  const res = { statusCode: 200, body: undefined, sent: 0, errors: [] };\n  const finish = (data) => {\n    if (res.sent > 0) {\n      res.errors.push("Cannot set headers after they are sent to the client");\n      return res;\n    }\n    res.body = data;\n    res.sent = res.sent + 1;\n    return res;\n  };\n  res.status = (code) => { res.statusCode = code; return res; };\n  res.json = finish;\n  res.send = finish;\n  return res;\n}\n\nconst notes = [];\n\n// GET /notes/latest and GET /notes/latest?format=title\nfunction latestNote(req, res) {\n  if (notes.length === 0) {\n    res.status(404).json({ error: "No notes yet" });\n  }\n  const last = notes[notes.length - 1];\n  if (req.query.format === "title") {\n    return last.title;\n  }\n  res.json(last);\n}\n\n// Test helper (do not change it): fills the notes, then calls the handler.\nfunction tryIt(list, query) {\n  notes.length = 0;\n  for (const note of list) notes.push(note);\n  const res = makeRes();\n  latestNote({ query: query }, res);\n  return res;\n}\n',
       solution: '// A small model of Express\'s res (do not change it).\n// Like Express, it refuses a second answer and notes the error.\nfunction makeRes() {\n  const res = { statusCode: 200, body: undefined, sent: 0, errors: [] };\n  const finish = (data) => {\n    if (res.sent > 0) {\n      res.errors.push("Cannot set headers after they are sent to the client");\n      return res;\n    }\n    res.body = data;\n    res.sent = res.sent + 1;\n    return res;\n  };\n  res.status = (code) => { res.statusCode = code; return res; };\n  res.json = finish;\n  res.send = finish;\n  return res;\n}\n\nconst notes = [];\n\n// GET /notes/latest and GET /notes/latest?format=title\nfunction latestNote(req, res) {\n  if (notes.length === 0) {\n    return res.status(404).json({ error: "No notes yet" });\n  }\n  const last = notes[notes.length - 1];\n  if (req.query.format === "title") {\n    return res.send(last.title);\n  }\n  res.json(last);\n}\n\n// Test helper (do not change it): fills the notes, then calls the handler.\nfunction tryIt(list, query) {\n  notes.length = 0;\n  for (const note of list) notes.push(note);\n  const res = makeRes();\n  latestNote({ query: query }, res);\n  return res;\n}\n',
       tests: [
-        { id: 't1', description: 'No notes: one 404 answer, and no error', assert: '(() => { const res = tryIt([], {}); return res.statusCode === 404 && res.body.error === "No notes yet" && res.sent === 1 && res.errors.length === 0; })()' },
-        { id: 't2', description: 'Two notes: the answer is the last one', assert: '(() => { const res = tryIt([{ id: 1, title: "Eggs" }, { id: 2, title: "Milk" }], {}); return res.statusCode === 200 && res.body.id === 2 && res.sent === 1; })()' },
-        { id: 't3', description: 'format=title: the title is sent as the answer', assert: '(() => { const res = tryIt([{ id: 1, title: "Eggs" }, { id: 2, title: "Milk" }], { format: "title" }); return res.body === "Milk" && res.sent === 1; })()' },
-        { id: 't4', description: 'No notes with format=title: still one 404 answer', assert: '(() => { const res = tryIt([], { format: "title" }); return res.statusCode === 404 && res.sent === 1 && res.errors.length === 0; })()' },
+        beCheck('t1', 'No notes: one 404 answer, and no error', 'answered(tryIt([], {}), 404, { error: "No notes yet" });'),
+        beCheck('t2', 'Two notes: the answer is the last one', 'answered(tryIt([{ id: 1, title: "Eggs" }, { id: 2, title: "Milk" }], {}), 200, { id: 2, title: "Milk" });'),
+        beCheck('t3', 'format=title: the title is sent as the answer', 'answered(tryIt([{ id: 1, title: "Eggs" }, { id: 2, title: "Milk" }], { format: "title" }), 200, "Milk");'),
+        beCheck('t4', 'No notes with format=title: still one 404 answer', 'answered(tryIt([], { format: "title" }), 404, { error: "No notes yet" });'),
       ],
       rootCause: 'There were two bugs, one of each kind.\n\n**Two answers.** With no notes, the handler sent the 404, then carried on and called `res.json` again. The fix is `return res.status(404).json(...)`, which stops the function after the first answer.\n\n**No answer.** For format=title, the handler gave the title back with `return last.title`. Express ignores a handler\'s return value, so nothing was ever sent. The fix sends it: `return res.send(last.title)`.',
       solutionAfterAttempts: 3,
@@ -583,7 +877,7 @@ const express: Lesson = {
 /* ================================================================== */
 
 const routing: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Predict which route answers a request, given a method, a path and the order of the routes.' },
     { id: 'o2', text: 'Read route parameters and query values, and convert them from strings when needed.' },
@@ -629,9 +923,32 @@ const routing: Lesson = {
       caption: 'The query string is not part of the match. /notes/42?format=short matches `/notes/:id`, and the extra settings wait in `req.query`.',
     },
     {
+      kind: 'trace',
+      heading: 'How a path is compared, piece by piece',
+      intro: 'Does the route `/notes/:id` fit the path `/notes/42`? Express cuts both at the slashes and compares the pieces. Here is the same idea in plain JavaScript.',
+      code: `const wanted = "/notes/:id".split("/");
+const asked = "/notes/42".split("/");
+for (let i = 1; i < wanted.length; i++) {
+  if (wanted[i].startsWith(":")) {
+    console.log("any value fits: " + asked[i]);
+  } else {
+    console.log(asked[i] === wanted[i]);
+  }
+}`,
+      steps: [
+        { line: 1, say: 'Cut the route at every slash. In front of the first slash there is nothing, so piece 0 is an empty text.', vars: { wanted: '[ "", "notes", ":id" ]' } },
+        { line: 2, say: 'Cut the path from the request in the same way.', vars: { wanted: '[ "", "notes", ":id" ]', asked: '[ "", "notes", "42" ]' } },
+        { line: 3, say: 'Go through the pieces side by side. Piece 0 is empty in both, so start at 1.', vars: { wanted: '[ "", "notes", ":id" ]', asked: '[ "", "notes", "42" ]', i: '1' } },
+        { line: 4, say: '`startsWith(":")` asks: is the first character a colon? For "notes" it is not.', vars: { wanted: '[ "", "notes", ":id" ]', asked: '[ "", "notes", "42" ]', i: '1' } },
+        { line: 7, say: 'So this is a fixed piece. It must be exactly the same, and it is.', vars: { wanted: '[ "", "notes", ":id" ]', asked: '[ "", "notes", "42" ]', i: '1' }, out: 'true' },
+        { line: 4, say: 'The next piece is ":id". It starts with a colon, so it is a placeholder.', vars: { wanted: '[ "", "notes", ":id" ]', asked: '[ "", "notes", "42" ]', i: '2' } },
+        { line: 5, say: 'Any value fits here. Express would now store "42" under the name id.', vars: { wanted: '[ "", "notes", ":id" ]', asked: '[ "", "notes", "42" ]', i: '2' }, out: 'any value fits: 42' },
+      ],
+    },
+    {
       kind: 'text',
       heading: 'Parameters are always strings',
-      body: 'Everything in a path is text, so `req.params.id` is "42", not 42. Compare it with a number and you get `"42" === 42`, which is false. The note is never found.\n\nConvert it first with `Number(req.params.id)`. If someone visits /notes/abc, `Number("abc")` gives `NaN`, "not a number". Check for that with `Number.isInteger(id)`, and answer 404 when it fails.',
+      body: 'Everything in a path is text, so `req.params.id` is "42", not 42. Compare it with a number and you get `"42" === 42`, which is false. The note is never found.\n\nConvert it first with `Number(req.params.id)`. If someone visits /notes/abc, `Number("abc")` gives `NaN`, "not a number". Check for that with `Number.isInteger(id)`, and answer 404 when it fails. It is true only for whole numbers, so it is false for `NaN`.',
     },
     {
       kind: 'pipeline',
@@ -650,6 +967,20 @@ const routing: Lesson = {
       tone: 'warning',
       title: 'Fixed paths before route parameters',
       body: 'A route parameter matches anything, including words you meant for other routes. Always write fixed paths, such as /notes/new or /notes/search, **above** /notes/:id.',
+    },
+    {
+      kind: 'code',
+      heading: 'For the exercises: names out of texts',
+      language: 'js',
+      code: `console.log("/notes/42".split("/"));    // [ "", "notes", "42" ]
+console.log(":id".startsWith(":"));     // true
+console.log(":id".slice(1));            // id: everything after the first character
+
+const params = {};
+const name = ":id".slice(1);            // "id"
+params[name] = "42";                    // the property is called what name holds
+console.log(params);                    // { id: "42" }`,
+      caption: 'You need square brackets when the name of a property is in a variable. `params.name = "42"` would make a property that is really called "name".',
     },
     {
       kind: 'text',
@@ -692,6 +1023,78 @@ const routing: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'path-pieces',
+      title: 'Warm-Up: Pieces of a Path',
+      brief: 'Write four one-line helpers for paths. They are the parts that every router is built from.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return path.split("/").length - 1;`. The 1 is for the empty piece in front of the first slash.',
+        'Job 2: `return piece.startsWith(":");`.',
+        'Job 3: `return piece.slice(1);`.',
+        'Job 4: `const id = Number(req.params.id);`. Then `if (Number.isInteger(id)) { return id; }`, and `return null;` below it.',
+      ],
+      starterCode: `// 1. How many segments does a path have? "/notes" has 1 and "/notes/42" has 2.
+//    Remember: split also gives an empty piece in front of the first slash.
+function countSegments(path) {
+
+}
+
+// 2. Is this piece of a route a parameter, such as ":id"? Give back true or false.
+function isParam(piece) {
+
+}
+
+// 3. Give back the name without the colon: ":id" becomes "id".
+function paramName(piece) {
+
+}
+
+// 4. Give back req.params.id as a number.
+//    If it is not a whole number (such as "abc"), give back null.
+function readId(req) {
+
+}
+
+console.log(countSegments("/notes/42"));
+console.log(isParam(":id"), paramName(":id"));
+console.log(readId({ params: { id: "42" } }));
+`,
+      tests: [
+        beCheck('t1', '"/notes" has 1 segment and "/notes/42" has 2', 'gave("countSegments(\\"/notes\\")", countSegments("/notes"), 1); gave("countSegments(\\"/notes/42\\")", countSegments("/notes/42"), 2);'),
+        beCheck('t2', '":id" is a parameter, and "notes" is not', 'gave("isParam(\\":id\\")", isParam(":id"), true); gave("isParam(\\"notes\\")", isParam("notes"), false);'),
+        beCheck('t3', 'The name in ":id" is "id", and in ":userId" it is "userId"', 'gave("paramName(\\":id\\")", paramName(":id"), "id"); gave("paramName(\\":userId\\")", paramName(":userId"), "userId");'),
+        beCheck('t4', 'The id "42" becomes the number 42', 'const got = readId({ params: { id: "42" } }); must(got !== "42", "It gave back the text \\"42\\". Turn it into a number."); gave("readId", got, 42);'),
+        beCheck('t5', 'The id "abc" gives null', 'gave("readId", readId({ params: { id: "abc" } }), null);'),
+      ],
+      solution: `function countSegments(path) {
+  return path.split("/").length - 1;
+}
+
+function isParam(piece) {
+  return piece.startsWith(":");
+}
+
+function paramName(piece) {
+  return piece.slice(1);
+}
+
+function readId(req) {
+  const id = Number(req.params.id);
+  if (Number.isInteger(id)) {
+    return id;
+  }
+  return null;
+}
+
+console.log(countSegments("/notes/42"));
+console.log(isParam(":id"), paramName(":id"));
+console.log(readId({ params: { id: "42" } }));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'route-matcher',
       title: 'Build a Route Matcher',
       brief: 'Write `match(routes, method, path)`, a small version of what Express does for every request. It finds the first route that fits and reads its parameters.',
@@ -699,19 +1102,20 @@ const routing: Lesson = {
       xp: 180,
       hints: [
         'Split both paths into segments with `.split("/")`. "/notes/42" becomes [ "", "notes", "42" ].',
-        'Skip a route when its method differs, or when it has a different number of segments.',
-        'Go through the segments side by side. A route segment that starts with ":" saves the request\'s segment in params. Any other segment must be equal.',
-        'Return as soon as one route fits all the way. That makes the first match win.',
+        'Loop over the routes. Skip one when its method differs, or when it has a different number of segments: `if (route.method !== method) continue;`.',
+        'For each route, start with `const params = {};` and `let fits = true;`. Then go through the segments side by side.',
+        'A route segment that starts with ":" saves a value: `params[routeParts[i].slice(1)] = pathParts[i];`. Any other segment must be equal. If it is not, set `fits = false;`.',
+        'After the inner loop: `if (fits) return { handler: route.handler, params: params };`. Returning at once makes the first match win. Below the outer loop comes `return null;`.',
       ],
       starterCode: '// The app\'s routes, in order (do not change them).\n// Handlers are just names here, to keep things short.\nconst routes = [\n  { method: "GET", path: "/notes", handler: "listNotes" },\n  { method: "POST", path: "/notes", handler: "createNote" },\n  { method: "GET", path: "/notes/new", handler: "newNoteForm" },\n  { method: "GET", path: "/notes/:id", handler: "showNote" },\n  { method: "GET", path: "/users/:userId/notes/:noteId", handler: "showUserNote" },\n];\n\n// Give back { handler, params } for the FIRST route that fits, or null.\n// 1. Skip routes with a different method.\n// 2. Split both paths with .split("/"). Skip routes with a different number of segments.\n// 3. Compare the segments one by one:\n//    - a route segment starting with ":" saves the request\'s segment in params\n//      (":id" and "42" give params.id = "42")\n//    - any other segment must be exactly equal\n// 4. If every segment fits, return { handler: route.handler, params: params }.\nfunction match(routes, method, path) {\n  // your code here\n  return null;\n}\n\nconsole.log(match(routes, "GET", "/notes/42"));\n',
       solution: '// The app\'s routes, in order (do not change them).\n// Handlers are just names here, to keep things short.\nconst routes = [\n  { method: "GET", path: "/notes", handler: "listNotes" },\n  { method: "POST", path: "/notes", handler: "createNote" },\n  { method: "GET", path: "/notes/new", handler: "newNoteForm" },\n  { method: "GET", path: "/notes/:id", handler: "showNote" },\n  { method: "GET", path: "/users/:userId/notes/:noteId", handler: "showUserNote" },\n];\n\nfunction match(routes, method, path) {\n  const pathParts = path.split("/");\n  for (const route of routes) {\n    if (route.method !== method) continue;\n    const routeParts = route.path.split("/");\n    if (routeParts.length !== pathParts.length) continue;\n    const params = {};\n    let fits = true;\n    for (let i = 0; i < routeParts.length; i++) {\n      if (routeParts[i].startsWith(":")) {\n        params[routeParts[i].slice(1)] = pathParts[i];\n      } else if (routeParts[i] !== pathParts[i]) {\n        fits = false;\n      }\n    }\n    if (fits) return { handler: route.handler, params: params };\n  }\n  return null;\n}\n\nconsole.log(match(routes, "GET", "/notes/42"));\n',
       tests: [
-        { id: 't1', description: 'GET /notes → listNotes, with no params', assert: '(() => { const m = match(routes, "GET", "/notes"); return m !== null && m.handler === "listNotes" && Object.keys(m.params).length === 0; })()' },
-        { id: 't2', description: 'POST /notes → createNote (same path, other method)', assert: '(() => { const m = match(routes, "POST", "/notes"); return m !== null && m.handler === "createNote"; })()' },
-        { id: 't3', description: 'GET /notes/42 → showNote, with params.id the string "42"', assert: '(() => { const m = match(routes, "GET", "/notes/42"); return m !== null && m.handler === "showNote" && m.params.id === "42"; })()' },
-        { id: 't4', description: 'GET /notes/new → newNoteForm, because it comes first', assert: '(() => { const m = match(routes, "GET", "/notes/new"); return m !== null && m.handler === "newNoteForm"; })()' },
-        { id: 't5', description: 'GET /users/7/notes/3 → showUserNote, with both params', assert: '(() => { const m = match(routes, "GET", "/users/7/notes/3"); return m !== null && m.handler === "showUserNote" && m.params.userId === "7" && m.params.noteId === "3"; })()' },
-        { id: 't6', description: 'DELETE /notes and GET /cats match nothing → null', assert: 'match(routes, "DELETE", "/notes") === null && match(routes, "GET", "/cats") === null' },
+        beCheck('t1', 'GET /notes → listNotes, with no params', 'gave("The call", match(routes, "GET", "/notes"), { handler: "listNotes", params: {} });'),
+        beCheck('t2', 'POST /notes → createNote (same path, other method)', 'const m = match(routes, "POST", "/notes"); must(m, "No route was found."); same("The handler", m.handler, "createNote");'),
+        beCheck('t3', 'GET /notes/42 → showNote, with params.id the string "42"', 'const m = match(routes, "GET", "/notes/42"); must(m, "No route was found."); same("The handler", m.handler, "showNote"); same("params", m.params, { id: "42" });'),
+        beCheck('t4', 'GET /notes/new → newNoteForm, because it comes first', 'const m = match(routes, "GET", "/notes/new"); must(m, "No route was found."); same("The handler", m.handler, "newNoteForm");'),
+        beCheck('t5', 'GET /users/7/notes/3 → showUserNote, with both params', 'const m = match(routes, "GET", "/users/7/notes/3"); must(m, "No route was found."); same("The handler", m.handler, "showUserNote"); same("params", m.params, { userId: "7", noteId: "3" });'),
+        beCheck('t6', 'DELETE /notes and GET /cats match nothing → null', 'gave("DELETE /notes", match(routes, "DELETE", "/notes"), null); gave("GET /cats", match(routes, "GET", "/cats"), null);'),
       ],
       solutionAfterAttempts: 3,
     },
@@ -802,7 +1206,7 @@ const routing: Lesson = {
 /* ================================================================== */
 
 const middleware: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Explain how a middleware function either answers a request or passes it on with next().' },
     { id: 'o2', text: 'Put middleware and routes in the right order, and explain why the order matters.' },
@@ -837,6 +1241,29 @@ const middleware: Lesson = {
       body: 'Express keeps **one** list for each app. Every `app.use` and every `app.get` adds a function to it, in the order you write them. Each request travels down that list, like a [[pipeline]].\n\nA [[middleware]] function looks like a handler with one extra input: `(req, res, next)`. It does one small job. Then it does exactly one of two things:\n\n- **answer** the request, such as `res.status(401).json(...)`, which ends the journey, or\n- **pass it on** by calling `next()`, which runs the following function in the list.\n\nRoute handlers are simply the last stops on the same line.',
     },
     {
+      kind: 'trace',
+      heading: 'One middleware, called by hand',
+      intro: '`next` is nothing magic. It is a callback: a function that you get as an input. Here we call a middleware ourselves, and hand it a `next` of our own.',
+      code: `function printPath(req, res, next) {
+  console.log("Request for " + req.path);
+  next();
+}
+const req = { path: "/notes" };
+const res = {};
+printPath(req, res, () => {
+  console.log("The next function runs");
+});`,
+      steps: [
+        { line: 1, say: 'JavaScript learns a middleware. It has three inputs.', vars: {} },
+        { line: 5, say: 'A pretend request, with only a path.', vars: { req: '{ path: "/notes" }' } },
+        { line: 6, say: 'An empty `res` is enough here, because nobody answers yet.', vars: { req: '{ path: "/notes" }', res: '{}' } },
+        { line: 7, say: 'Call the middleware. The third input is our callback. Inside the middleware, its name is `next`.', vars: { req: '{ path: "/notes" }', res: '{}' } },
+        { line: 2, say: 'The middleware does its one job.', vars: { req: '{ path: "/notes" }', res: '{}' }, out: 'Request for /notes' },
+        { line: 3, say: 'Then it calls `next()`. Without this line, our callback would never run.', vars: { req: '{ path: "/notes" }', res: '{}' } },
+        { line: 8, say: 'The callback runs. In a real app, Express hands over a `next` that starts the following function in the list.', vars: { req: '{ path: "/notes" }', res: '{}' }, out: 'The next function runs' },
+      ],
+    },
+    {
       kind: 'code',
       heading: 'Two middleware, then a route',
       language: 'js',
@@ -846,7 +1273,7 @@ const middleware: Lesson = {
     {
       kind: 'trace',
       heading: 'Watch next() call the following function',
-      intro: 'This is the heart of Express, in plain JavaScript. Watch how each call to `next()` runs the following function in the array.',
+      intro: 'Now a whole line of functions. This is the heart of Express, in plain JavaScript. `i` remembers whose turn it is. Each call to `next()` runs the following function in the array.',
       code: 'const middleware = [\n  (req, res, next) => {\n    console.log("1. print:", req.path);\n    next();\n  },\n  (req, res, next) => {\n    req.user = "ada";\n    console.log("2. user:", req.user);\n    next();\n  },\n  (req, res, next) => {\n    console.log("3. handler for", req.user);\n  },\n];\nfunction handle(req, res) {\n  let i = 0;\n  function next() {\n    const fn = middleware[i];\n    i = i + 1;\n    if (fn) fn(req, res, next);\n  }\n  next();\n}\nhandle({ path: "/notes" }, {});',
       steps: [
         { line: 1, say: 'An array of three middleware functions. Nothing runs yet.', vars: {} },
@@ -875,7 +1302,7 @@ const middleware: Lesson = {
       heading: 'A sign-in check',
       language: 'js',
       code: 'function requireUser(req, res, next) {\n  const user = findUserFor(req);       // who is calling? (later lessons show how)\n  if (!user) {\n    return res.status(401).json({ error: "Please sign in" });   // stop here\n  }\n  req.user = user;                     // later functions can use it\n  next();                              // pass it on\n}',
-      caption: 'Notice the `return` before the early answer. Without it, the function would answer 401 and then call `next()` as well.',
+      caption: '401 means "we do not know who you are, please sign in". Notice the `return` before the early answer. Without it, the function would answer 401 and then call `next()` as well.',
     },
     {
       kind: 'text',
@@ -886,6 +1313,23 @@ const middleware: Lesson = {
       kind: 'text',
       heading: 'Order is everything',
       body: 'A request only meets the functions **below** the point where it is. So the order you write them in is the order they run:\n\n- `express.json()` must come before any route that reads `req.body`.\n- A sign-in check must come before the routes it protects. A route written above it is answered before the check is ever reached.\n- The 404 handler and the [[error handler]] come last.\n\nWhen something goes wrong, a middleware can call `next(err)` with the problem. Express then skips every normal function and jumps to the error handlers: functions with four inputs, `(err, req, res, next)`. A later lesson covers them fully.',
+    },
+    {
+      kind: 'code',
+      heading: 'A small app, in the right order',
+      language: 'js',
+      code: `app.use(printEveryRequest);          // 1. sees everything, even bad requests
+app.use(express.json());             // 2. fills in req.body
+
+app.get("/health", sayOk);           // 3. open to everybody
+
+app.use(requireUser);                // 4. from here on: signed-in people only
+app.get("/notes", listNotes);        // 5. protected
+app.post("/notes", createNote);      //    protected, and can use req.body
+
+app.use(notFound);                   // 6. nothing above answered: 404
+app.use(errorHandler);               // 7. something went wrong above`,
+      caption: 'Read it from top to bottom, as a request does. GET /health is answered at step 3, so it never meets the sign-in check.',
     },
     {
       kind: 'callout',
@@ -917,6 +1361,87 @@ const middleware: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'three-desks',
+      title: 'Warm-Up: Three Small Desks',
+      brief: 'Write three middleware. Each one does a tiny job, and then passes the request on or answers it.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1 has two lines: `req.language = "en";` and `next();`.',
+        'Job 2: `visits = visits + 1;`, then `next();`.',
+        'Job 3: in the if, answer and stop: `return res.status(401).json({ error: "Please sign in" });`. Below the if: `next();`.',
+      ],
+      starterCode: `// A small stand-in for Express's res object (do not change it).
+function makeRes() {
+  const res = { statusCode: 200, body: undefined, sent: 0 };
+  res.status = (code) => { res.statusCode = code; return res; };
+  res.json = (data) => { res.body = data; res.sent = res.sent + 1; return res; };
+  return res;
+}
+
+let visits = 0;
+
+// 1. Set req.language to "en". Then pass the request on.
+function addLanguage(req, res, next) {
+
+}
+
+// 2. Add 1 to visits. Then pass the request on.
+function countVisit(req, res, next) {
+
+}
+
+// 3. A sign-in check.
+//    - no req.user: answer 401 with { error: "Please sign in" }, and stop
+//    - otherwise: pass the request on
+function requireUser(req, res, next) {
+
+}
+
+// Try it:
+const req = { user: "ada" };
+addLanguage(req, makeRes(), () => console.log("passed on", req));
+`,
+      tests: [
+        beCheck('t1', 'addLanguage sets req.language to "en"', 'const q = {}; addLanguage(q, makeRes(), () => {}); same("req.language", q.language, "en");'),
+        beCheck('t2', 'addLanguage passes the request on, once', 'let calls = 0; addLanguage({}, makeRes(), () => { calls++; }); must(calls > 0, "next() was not called, so the request is stuck."); same("The number of calls to next()", calls, 1);'),
+        beCheck('t3', 'countVisit adds 1 to visits and passes the request on', 'const before = visits; let calls = 0; countVisit({}, makeRes(), () => { calls++; }); must(visits === before + 1, "visits went from " + before + " to " + visits + "."); must(calls > 0, "next() was not called, so the request is stuck.");'),
+        beCheck('t4', 'With no user, requireUser answers 401 and does not pass the request on', 'const s = makeRes(); let calls = 0; requireUser({}, s, () => { calls++; }); answered(s, 401, { error: "Please sign in" }); must(calls === 0, "It answered, but it called next() as well.");'),
+        beCheck('t5', 'With a user, requireUser passes the request on and sends nothing', 'const s = makeRes(); let calls = 0; requireUser({ user: "ada" }, s, () => { calls++; }); must(s.sent === 0, "It sent an answer, although there is a user."); must(calls > 0, "next() was not called, so the request is stuck.");'),
+      ],
+      solution: `function makeRes() {
+  const res = { statusCode: 200, body: undefined, sent: 0 };
+  res.status = (code) => { res.statusCode = code; return res; };
+  res.json = (data) => { res.body = data; res.sent = res.sent + 1; return res; };
+  return res;
+}
+
+let visits = 0;
+
+function addLanguage(req, res, next) {
+  req.language = "en";
+  next();
+}
+
+function countVisit(req, res, next) {
+  visits = visits + 1;
+  next();
+}
+
+function requireUser(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({ error: "Please sign in" });
+  }
+  next();
+}
+
+const req = { user: "ada" };
+addLanguage(req, makeRes(), () => console.log("passed on", req));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'pipeline-runner',
       title: 'Build the Pipeline',
       brief: 'Write `runPipeline(middlewares, req)`, the core of Express. Each call to `next()` must run the following function in the array.',
@@ -932,12 +1457,12 @@ const middleware: Lesson = {
       starterCode: '// A small stand-in for Express\'s res object (do not change it).\nfunction makeRes() {\n  const res = { statusCode: 200, body: undefined, sent: 0 };\n  res.status = (code) => { res.statusCode = code; return res; };\n  res.json = (data) => { res.body = data; res.sent = res.sent + 1; return res; };\n  return res;\n}\n\n// Run each middleware in turn. Give back res at the end.\n// 1. Make a counter i, starting at 0.\n// 2. Write a function next(err):\n//    - if err was given, answer 500 with { error: err } and stop\n//      (real code passes an Error object; a string keeps this short)\n//    - otherwise take middlewares[i], add 1 to i, and call it with (req, res, next)\n//    - if there is no function left, do nothing\n// 3. Call next() once to start, then return res.\nfunction runPipeline(middlewares, req) {\n  const res = makeRes();\n  middlewares[0](req, res, () => {});\n  return res;\n}\n\n// Try it:\nconst res = runPipeline([\n  (req, res, next) => { console.log("first"); next(); },\n  (req, res, next) => { console.log("second"); res.json({ ok: true }); },\n], {});\nconsole.log(res.body);\n',
       solution: '// A small stand-in for Express\'s res object (do not change it).\nfunction makeRes() {\n  const res = { statusCode: 200, body: undefined, sent: 0 };\n  res.status = (code) => { res.statusCode = code; return res; };\n  res.json = (data) => { res.body = data; res.sent = res.sent + 1; return res; };\n  return res;\n}\n\nfunction runPipeline(middlewares, req) {\n  const res = makeRes();\n  let i = 0;\n  function next(err) {\n    if (err) {\n      res.status(500).json({ error: err });\n      return;\n    }\n    const fn = middlewares[i];\n    i = i + 1;\n    if (fn) fn(req, res, next);\n  }\n  next();\n  return res;\n}\n\n// Try it:\nconst res = runPipeline([\n  (req, res, next) => { console.log("first"); next(); },\n  (req, res, next) => { console.log("second"); res.json({ ok: true }); },\n], {});\nconsole.log(res.body);\n',
       tests: [
-        { id: 't1', description: 'Three middleware that each call next() all run, in order', assert: '(() => { const req = { seen: [] }; runPipeline([(q, s, n) => { q.seen.push("a"); n(); }, (q, s, n) => { q.seen.push("b"); n(); }, (q, s, n) => { q.seen.push("c"); s.json("done"); }], req); return req.seen.join(",") === "a,b,c"; })()' },
-        { id: 't2', description: 'A middleware that answers without next() stops the line', assert: '(() => { const req = { seen: [] }; const res = runPipeline([(q, s, n) => { q.seen.push("check"); s.status(401).json({ error: "Please sign in" }); }, (q, s, n) => { q.seen.push("route"); s.json("secret"); }], req); return req.seen.join(",") === "check" && res.statusCode === 401 && res.sent === 1; })()' },
-        { id: 't3', description: 'Something added to req is seen by later functions', assert: '(() => { const res = runPipeline([(q, s, n) => { q.user = "ada"; n(); }, (q, s, n) => { s.json(q.user); }], {}); return res.body === "ada"; })()' },
-        { id: 't4', description: 'next("boom") skips the rest and answers 500', assert: '(() => { const req = { seen: [] }; const res = runPipeline([(q, s, n) => { n("boom"); }, (q, s, n) => { q.seen.push("route"); s.json("never"); }], req); return res.statusCode === 500 && res.body.error === "boom" && req.seen.length === 0; })()' },
-        { id: 't5', description: 'Running out of functions is not a crash', assert: '(() => { const res = runPipeline([(q, s, n) => { n(); }], {}); return res.sent === 0; })()' },
-        { id: 't6', description: 'An empty list gives back res with nothing sent', assert: '(() => { const res = runPipeline([], {}); return res.sent === 0 && res.statusCode === 200; })()' },
+        beCheck('t1', 'Three middleware that each call next() all run, in order', 'const seen = []; runPipeline([(q, s, n) => { seen.push("a"); n(); }, (q, s, n) => { seen.push("b"); n(); }, (q, s, n) => { seen.push("c"); s.json("done"); }], {}); same("The list of functions that ran", seen, ["a", "b", "c"]);'),
+        beCheck('t2', 'A middleware that answers without next() stops the line', 'const seen = []; const res = runPipeline([(q, s, n) => { seen.push("check"); s.status(401).json({ error: "Please sign in" }); }, (q, s, n) => { seen.push("route"); s.json("secret"); }], {}); same("The list of functions that ran", seen, ["check"]); answered(res, 401);'),
+        beCheck('t3', 'Something added to req is seen by later functions', 'const res = runPipeline([(q, s, n) => { q.user = "ada"; n(); }, (q, s, n) => { s.json(q.user); }], {}); answered(res, 200, "ada");'),
+        beCheck('t4', 'next("boom") skips the rest and answers 500', 'const seen = []; const res = runPipeline([(q, s, n) => { n("boom"); }, (q, s, n) => { seen.push("route"); s.json("never"); }], {}); must(seen.length === 0, "The function after next(\\"boom\\") still ran."); answered(res, 500, { error: "boom" });'),
+        beCheck('t5', 'Running out of functions is not a crash', 'const res = runPipeline([(q, s, n) => { n(); }], {}); must(res, "runPipeline did not give back res."); same("The number of answers", res.sent, 0);'),
+        beCheck('t6', 'An empty list gives back res with nothing sent', 'let res; try { res = runPipeline([], {}); } catch { throw new Error("The code crashed. In an empty list there is no function to call."); } must(res, "runPipeline did not give back res."); same("The number of answers", res.sent, 0); same("The status code", res.statusCode, 200);'),
       ],
       solutionAfterAttempts: 3,
     },
@@ -993,9 +1518,9 @@ const middleware: Lesson = {
       buggyCode: '// A tiny model of Express (do not change it). In a real app the\n// token arrives in a request header; here it is simply req.token.\nfunction makeRes() {\n  const res = { statusCode: 200, body: undefined, sent: 0, errors: [] };\n  const finish = (data) => {\n    if (res.sent > 0) {\n      res.errors.push("Cannot set headers after they are sent to the client");\n      return res;\n    }\n    res.body = data;\n    res.sent = res.sent + 1;\n    return res;\n  };\n  res.status = (code) => { res.statusCode = code; return res; };\n  res.json = finish;\n  res.send = finish;\n  return res;\n}\nfunction createApp() {\n  const list = [];\n  const app = {};\n  app.use = (fn) => { list.push({ method: null, path: null, fn: fn }); };\n  app.get = (path, fn) => { list.push({ method: "GET", path: path, fn: fn }); };\n  app.handle = (req) => {\n    const res = makeRes();\n    let i = 0;\n    function next() {\n      while (i < list.length) {\n        const item = list[i];\n        i = i + 1;\n        if (item.method === null || (item.method === req.method && item.path === req.path)) {\n          item.fn(req, res, next);\n          return;\n        }\n      }\n    }\n    next();\n    return res;\n  };\n  return app;\n}\n\n// ---------------- The app: fix the code below ----------------\nconst app = createApp();\n\napp.get("/health", (req, res) => res.send("ok"));\n\napp.get("/notes", (req, res) => {\n  res.json({ user: req.user, notes: ["Buy milk"] });\n});\n\n// Only signed-in users may go past this point\napp.use((req, res, next) => {\n  if (req.token !== "secret-token") {\n    res.status(401).json({ error: "Please sign in" });\n  }\n  req.user = "ada";\n  next();\n});\n',
       solution: '// A tiny model of Express (do not change it). In a real app the\n// token arrives in a request header; here it is simply req.token.\nfunction makeRes() {\n  const res = { statusCode: 200, body: undefined, sent: 0, errors: [] };\n  const finish = (data) => {\n    if (res.sent > 0) {\n      res.errors.push("Cannot set headers after they are sent to the client");\n      return res;\n    }\n    res.body = data;\n    res.sent = res.sent + 1;\n    return res;\n  };\n  res.status = (code) => { res.statusCode = code; return res; };\n  res.json = finish;\n  res.send = finish;\n  return res;\n}\nfunction createApp() {\n  const list = [];\n  const app = {};\n  app.use = (fn) => { list.push({ method: null, path: null, fn: fn }); };\n  app.get = (path, fn) => { list.push({ method: "GET", path: path, fn: fn }); };\n  app.handle = (req) => {\n    const res = makeRes();\n    let i = 0;\n    function next() {\n      while (i < list.length) {\n        const item = list[i];\n        i = i + 1;\n        if (item.method === null || (item.method === req.method && item.path === req.path)) {\n          item.fn(req, res, next);\n          return;\n        }\n      }\n    }\n    next();\n    return res;\n  };\n  return app;\n}\n\n// ---------------- The app: fix the code below ----------------\nconst app = createApp();\n\napp.get("/health", (req, res) => res.send("ok"));\n\n// Only signed-in users may go past this point\napp.use((req, res, next) => {\n  if (req.token !== "secret-token") {\n    return res.status(401).json({ error: "Please sign in" });\n  }\n  req.user = "ada";\n  next();\n});\n\napp.get("/notes", (req, res) => {\n  res.json({ user: req.user, notes: ["Buy milk"] });\n});\n',
       tests: [
-        { id: 't1', description: 'GET /notes with no token → one 401 answer, and no error', assert: '(() => { const res = app.handle({ method: "GET", path: "/notes" }); return res.statusCode === 401 && res.body.error === "Please sign in" && res.sent === 1 && res.errors.length === 0; })()' },
-        { id: 't2', description: 'GET /notes with the right token → the notes, for user ada', assert: '(() => { const res = app.handle({ method: "GET", path: "/notes", token: "secret-token" }); return res.statusCode === 200 && res.body.user === "ada" && res.body.notes.length === 1; })()' },
-        { id: 't3', description: 'GET /health with no token still answers "ok"', assert: '(() => { const res = app.handle({ method: "GET", path: "/health" }); return res.body === "ok" && res.statusCode === 200; })()' },
+        beCheck('t1', 'GET /notes with no token → one 401 answer, and no error', 'answered(app.handle({ method: "GET", path: "/notes" }), 401, { error: "Please sign in" });'),
+        beCheck('t2', 'GET /notes with the right token → the notes, for user ada', 'answered(app.handle({ method: "GET", path: "/notes", token: "secret-token" }), 200, { user: "ada", notes: ["Buy milk"] });'),
+        beCheck('t3', 'GET /health with no token still answers "ok"', 'answered(app.handle({ method: "GET", path: "/health" }), 200, "ok");'),
       ],
       rootCause: 'There were two bugs.\n\n**Wrong order.** The sign-in check was added after GET /notes. Requests travel down the list in order, so the notes route answered before the check was ever reached. The fix moves the check above GET /notes, but below GET /health, which must stay public.\n\n**No return.** Once the check ran, a request with no token got its 401, but the code went on to `next()`. The notes route then tried to answer a second time. `return res.status(401).json(...)` stops the check after answering.',
       solutionAfterAttempts: 3,
@@ -1092,7 +1617,7 @@ const middleware: Lesson = {
 /* ================================================================== */
 
 const controllersServices: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Sort lines of server code into controller, service and repository.' },
     { id: 'o2', text: 'Explain why a service must not know about req, res or status codes.' },
@@ -1131,7 +1656,7 @@ const controllersServices: Lesson = {
       heading: 'A handler that does three jobs',
       language: 'js',
       code: 'app.patch("/notes/:id", (req, res) => {\n  const title = req.body.title.trim();                       // HTTP\n  if (title === "") return res.status(400).json({ error: "Title is required" });   // rule\n  const note = notes.find((n) => n.id === Number(req.params.id));   // storage\n  if (!note) return res.status(404).json({ error: "Note not found" });\n  note.title = title;                                         // storage\n  res.json(note);                                             // HTTP\n});',
-      caption: 'HTTP, rules and storage are tangled together. You cannot reuse the rule, or change the storage, without touching all of it.',
+      caption: '`trim()` gives back a text without the spaces at its ends, so "  " becomes "". HTTP, rules and storage are tangled together here. You cannot reuse the rule, or change the storage, without touching all of it.',
     },
     {
       kind: 'steps',
@@ -1165,8 +1690,41 @@ const controllersServices: Lesson = {
       kind: 'code',
       heading: 'The service: rules, and no HTTP',
       language: 'js',
-      code: 'function createNoteService(repo) {               // the repository is handed in\n  function rename(id, title) {\n    if (title.trim() === "") return { ok: false, reason: "invalid" };\n    const note = repo.findById(id);\n    if (!note) return { ok: false, reason: "not-found" };\n    note.title = title.trim();\n    repo.save(note);\n    return { ok: true, note: note };\n  }\n  return { rename: rename };\n}',
-      caption: 'No `req`, no `res`, no status codes. A test, a script or a controller can all call `rename(42, "Shopping")`.',
+      code: 'function createNoteService(repo) {               // the repository is handed in\n  function rename(id, title) {\n    if (typeof title !== "string" || title.trim() === "") return { ok: false, reason: "invalid" };\n    const note = repo.findById(id);\n    if (!note) return { ok: false, reason: "not-found" };\n    note.title = title.trim();\n    repo.save(note);\n    return { ok: true, note: note };\n  }\n  return { rename: rename };\n}',
+      caption: 'No `req`, no `res`, no status codes. The first check has two halves. If the title is not even text, `||` skips the second half, so `title.trim()` cannot crash.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Try the service without any HTTP',
+      intro: 'A shorter repository and service, in plain JavaScript. There is no server here, and no request. We simply call the function.',
+      code: `function createRepo() {
+  const notes = [{ id: 42, title: "Old" }];
+  return { findById: (id) => notes.find((n) => n.id === id) };
+}
+function createService(repo) {
+  function rename(id, title) {
+    const note = repo.findById(id);
+    if (!note) return { ok: false, reason: "not-found" };
+    note.title = title.trim();
+    return { ok: true, note: note };
+  }
+  return { rename: rename };
+}
+const repo = createRepo();
+const service = createService(repo);
+console.log(service.rename(42, " Shopping "));
+console.log(service.rename(7, "Shopping"));`,
+      steps: [
+        { line: 14, say: 'Make the repository. It holds one note, and only its functions can reach it.', vars: { repo: '{ findById }' } },
+        { line: 15, say: 'Make the service, and hand it the repository.', vars: { repo: '{ findById }', service: '{ rename }' } },
+        { line: 16, say: 'Call `rename` with plain values: a number and a text.', vars: { id: '42', title: '" Shopping "' } },
+        { line: 7, say: 'The service does not know where notes live. It asks the repository for note 42.', vars: { id: '42', title: '" Shopping "', note: '{ id: 42, title: "Old" }' } },
+        { line: 9, say: 'The note was found. It gets the new title, without the extra spaces.', vars: { id: '42', title: '" Shopping "', note: '{ id: 42, title: "Shopping" }' } },
+        { line: 16, say: 'The result is a plain object that says how it went.', vars: { repo: '{ findById }', service: '{ rename }' }, out: '{ ok: true, note: { id: 42, title: "Shopping" } }' },
+        { line: 17, say: 'Now an id that does not exist.', vars: { id: '7', title: '"Shopping"' } },
+        { line: 8, say: 'The repository gives back undefined, so the service reports "not-found". It does not say 404: that is HTTP.', vars: { id: '7', title: '"Shopping"', note: 'undefined' } },
+        { line: 17, say: 'The caller decides what to do with this answer. A controller would send 404.', vars: { repo: '{ findById }', service: '{ rename }' }, out: '{ ok: false, reason: "not-found" }' },
+      ],
     },
     {
       kind: 'code',
@@ -1215,6 +1773,100 @@ const controllersServices: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'three-layers',
+      title: 'Warm-Up: One Small Job per Layer',
+      brief: 'Somebody asks for the title of a note. Write the one short part that each layer plays.',
+      difficulty: 2,
+      xp: 60,
+      hints: [
+        'Job 1: `return notes.find((n) => n.id === id);`.',
+        'Job 2: `const note = repo.findById(id);`. Then `if (!note) return { ok: false, reason: "not-found" };`, and below it `return { ok: true, title: note.title };`.',
+        'Job 3: `const result = service.titleOf(Number(req.params.id));`.',
+        'Job 3 goes on: `if (!result.ok) return res.status(404).json({ error: "Note not found" });`, and below it `res.json({ title: result.title });`.',
+      ],
+      starterCode: `// A small stand-in for Express's res object (do not change it).
+function makeRes() {
+  const res = { statusCode: 200, body: undefined, sent: 0 };
+  res.status = (code) => { res.statusCode = code; return res; };
+  res.json = (data) => { res.body = data; res.sent = res.sent + 1; return res; };
+  return res;
+}
+
+const notes = [{ id: 1, title: "Milk" }, { id: 2, title: "Eggs" }];
+
+// 1. The repository: give back the note with this id.
+//    find gives undefined when there is none. That is fine.
+const repo = {
+  findById: (id) => {
+
+  },
+};
+
+// 2. The service: ask repo.findById(id) for the note.
+//    - no note: give back { ok: false, reason: "not-found" }
+//    - otherwise: give back { ok: true, title: <the title of the note> }
+const service = {
+  titleOf: (id) => {
+
+  },
+};
+
+// 3. The controller: call service.titleOf with req.params.id as a NUMBER.
+//    - the result is not ok: answer 404 with { error: "Note not found" }
+//    - otherwise: answer with the JSON { title: <the title> }
+function showTitle(req, res) {
+
+}
+
+// Try it:
+const res = makeRes();
+showTitle({ params: { id: "2" } }, res);
+console.log(res.statusCode, res.body);
+`,
+      tests: [
+        beCheck('t1', 'The repository finds note 2', 'gave("repo.findById(2)", repo.findById(2), { id: 2, title: "Eggs" });'),
+        beCheck('t2', 'The service gives the title of note 1', 'gave("service.titleOf(1)", service.titleOf(1), { ok: true, title: "Milk" });'),
+        beCheck('t3', 'The service reports "not-found" for note 9', 'gave("service.titleOf(9)", service.titleOf(9), { ok: false, reason: "not-found" });'),
+        beCheck('t4', 'The controller answers GET /notes/2/title with the title', 'const s = makeRes(); showTitle({ params: { id: "2" } }, s); answered(s, 200, { title: "Eggs" });'),
+        beCheck('t5', 'The controller answers 404 for note 9', 'const s = makeRes(); showTitle({ params: { id: "9" } }, s); answered(s, 404, { error: "Note not found" });'),
+      ],
+      solution: `function makeRes() {
+  const res = { statusCode: 200, body: undefined, sent: 0 };
+  res.status = (code) => { res.statusCode = code; return res; };
+  res.json = (data) => { res.body = data; res.sent = res.sent + 1; return res; };
+  return res;
+}
+
+const notes = [{ id: 1, title: "Milk" }, { id: 2, title: "Eggs" }];
+
+const repo = {
+  findById: (id) => {
+    return notes.find((n) => n.id === id);
+  },
+};
+
+const service = {
+  titleOf: (id) => {
+    const note = repo.findById(id);
+    if (!note) return { ok: false, reason: "not-found" };
+    return { ok: true, title: note.title };
+  },
+};
+
+function showTitle(req, res) {
+  const result = service.titleOf(Number(req.params.id));
+  if (!result.ok) return res.status(404).json({ error: "Note not found" });
+  res.json({ title: result.title });
+}
+
+const res = makeRes();
+showTitle({ params: { id: "2" } }, res);
+console.log(res.statusCode, res.body);
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'note-service',
       title: 'Pull the Rules Out',
       brief: 'Write `createNoteService(repo)` with a `rename(id, title)` that follows the rules, and a controller helper `statusFor(result)`. Everything is tested without any HTTP.',
@@ -1230,13 +1882,13 @@ const controllersServices: Lesson = {
       starterCode: '// A repository that keeps notes in an array (do not change it).\n// A database repository would have the same two functions.\nfunction createMemoryRepo(notes) {\n  return {\n    findById: (id) => notes.find((n) => n.id === id),\n    save: (note) => { /* the array already holds this object */ },\n  };\n}\n\n// The service: business rules only. No req, no res, no status codes.\n// rename(id, title) must:\n// 1. Give back { ok: false, reason: "invalid", message: "Title is required" }\n//    if title is not a string, or is empty after .trim().\n// 2. Give back { ok: false, reason: "invalid", message: "Title is too long" }\n//    if the trimmed title is longer than 100 characters.\n// 3. Give back { ok: false, reason: "not-found" } if repo.findById(id) finds nothing.\n// 4. Otherwise set note.title to the trimmed title, call repo.save(note),\n//    and give back { ok: true, note: note }.\nfunction createNoteService(repo) {\n  function rename(id, title) {\n    // your code here\n  }\n  return { rename: rename };\n}\n\n// The controller\'s helper: which status code fits this result?\n// ok: true → 200, reason "not-found" → 404, reason "invalid" → 400.\nfunction statusFor(result) {\n  // your code here\n}\n\n// Try it:\nconst service = createNoteService(createMemoryRepo([{ id: 42, title: "Old" }]));\nconsole.log(service.rename(42, "  Shopping  "));\n',
       solution: '// A repository that keeps notes in an array (do not change it).\n// A database repository would have the same two functions.\nfunction createMemoryRepo(notes) {\n  return {\n    findById: (id) => notes.find((n) => n.id === id),\n    save: (note) => { /* the array already holds this object */ },\n  };\n}\n\nfunction createNoteService(repo) {\n  function rename(id, title) {\n    if (typeof title !== "string" || title.trim() === "") {\n      return { ok: false, reason: "invalid", message: "Title is required" };\n    }\n    const clean = title.trim();\n    if (clean.length > 100) {\n      return { ok: false, reason: "invalid", message: "Title is too long" };\n    }\n    const note = repo.findById(id);\n    if (!note) return { ok: false, reason: "not-found" };\n    note.title = clean;\n    repo.save(note);\n    return { ok: true, note: note };\n  }\n  return { rename: rename };\n}\n\nfunction statusFor(result) {\n  if (result.ok) return 200;\n  if (result.reason === "not-found") return 404;\n  return 400;\n}\n\n// Try it:\nconst service = createNoteService(createMemoryRepo([{ id: 42, title: "Old" }]));\nconsole.log(service.rename(42, "  Shopping  "));\n',
       tests: [
-        { id: 't1', description: 'A good rename trims the title, saves it and gives back ok', assert: '(() => { const notes = [{ id: 42, title: "Old" }]; const r = createNoteService(createMemoryRepo(notes)).rename(42, "  Shopping  "); return r.ok === true && r.note.title === "Shopping" && notes[0].title === "Shopping"; })()' },
-        { id: 't2', description: 'An empty or blank title is "invalid", and nothing changes', assert: '(() => { const notes = [{ id: 42, title: "Old" }]; const s = createNoteService(createMemoryRepo(notes)); const a = s.rename(42, ""); const b = s.rename(42, "   "); return a.ok === false && a.reason === "invalid" && a.message === "Title is required" && b.reason === "invalid" && notes[0].title === "Old"; })()' },
-        { id: 't3', description: 'A missing title is "invalid" too', assert: '(() => { const r = createNoteService(createMemoryRepo([{ id: 42, title: "Old" }])).rename(42, undefined); return r.ok === false && r.reason === "invalid"; })()' },
-        { id: 't4', description: 'A title of 101 characters is too long', assert: '(() => { const r = createNoteService(createMemoryRepo([{ id: 42, title: "Old" }])).rename(42, "x".repeat(101)); return r.ok === false && r.reason === "invalid" && r.message === "Title is too long"; })()' },
-        { id: 't5', description: 'An unknown id is "not-found"', assert: '(() => { const r = createNoteService(createMemoryRepo([{ id: 42, title: "Old" }])).rename(7, "Shopping"); return r.ok === false && r.reason === "not-found"; })()' },
-        { id: 't6', description: 'The service uses the repository it was handed, whatever it is', assert: '(() => { const saved = []; const fakeRepo = { findById: (id) => ({ id: id, title: "x" }), save: (n) => { saved.push(n.title); } }; const r = createNoteService(fakeRepo).rename(5, "Hello"); return r.ok === true && saved.length === 1 && saved[0] === "Hello"; })()' },
-        { id: 't7', description: 'statusFor: ok → 200, not-found → 404, invalid → 400', assert: 'statusFor({ ok: true }) === 200 && statusFor({ ok: false, reason: "not-found" }) === 404 && statusFor({ ok: false, reason: "invalid" }) === 400' },
+        beCheck('t1', 'A good rename trims the title, saves it and gives back ok', 'const notes = [{ id: 42, title: "Old" }]; gave("rename", createNoteService(createMemoryRepo(notes)).rename(42, "  Shopping  "), { ok: true, note: { id: 42, title: "Shopping" } }); same("The title in the storage", notes[0].title, "Shopping");'),
+        beCheck('t2', 'An empty or blank title is "invalid", and nothing changes', 'const notes = [{ id: 42, title: "Old" }]; const s = createNoteService(createMemoryRepo(notes)); for (const t of ["", "   "]) { gave("rename with the title " + show(t), s.rename(42, t), { ok: false, reason: "invalid", message: "Title is required" }); } same("The title in the storage", notes[0].title, "Old");'),
+        beCheck('t3', 'A missing title is "invalid" too', 'const r = createNoteService(createMemoryRepo([{ id: 42, title: "Old" }])).rename(42, undefined); gave("rename with no title", r, { ok: false, reason: "invalid", message: "Title is required" });'),
+        beCheck('t4', 'A title of 101 characters is too long', 'const r = createNoteService(createMemoryRepo([{ id: 42, title: "Old" }])).rename(42, "x".repeat(101)); must(r !== undefined, "rename gave back undefined. Is there a return?"); same("ok", r.ok, false); same("The message", r.message, "Title is too long"); same("The reason", r.reason, "invalid");'),
+        beCheck('t5', 'An unknown id is "not-found"', 'const r = createNoteService(createMemoryRepo([{ id: 42, title: "Old" }])).rename(7, "Shopping"); gave("rename(7, \\"Shopping\\")", r, { ok: false, reason: "not-found" });'),
+        beCheck('t6', 'The service uses the repository it was handed, whatever it is', 'const saved = []; const fakeRepo = { findById: (id) => ({ id: id, title: "x" }), save: (n) => { saved.push(n.title); } }; const r = createNoteService(fakeRepo).rename(5, "Hello"); must(r !== undefined, "rename gave back undefined. Is there a return?"); same("ok", r.ok, true); must(saved.length > 0, "repo.save was not called."); same("The list of saved titles", saved, ["Hello"]);'),
+        beCheck('t7', 'statusFor: ok → 200, not-found → 404, invalid → 400', 'gave("statusFor for ok: true", statusFor({ ok: true }), 200); gave("statusFor for not-found", statusFor({ ok: false, reason: "not-found" }), 404); gave("statusFor for invalid", statusFor({ ok: false, reason: "invalid" }), 400);'),
       ],
       solutionAfterAttempts: 3,
     },
@@ -1358,7 +2010,7 @@ const controllersServices: Lesson = {
 /* ================================================================== */
 
 const restDesign: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Design the paths and methods for a new kind of thing, following REST style.' },
     { id: 'o2', text: 'Choose the right status code for each outcome, including 201, 204, 409 and 422.' },
@@ -1400,6 +2052,13 @@ const restDesign: Lesson = {
       caption: 'Two paths cover everything: the collection, /notes, and one resource, /notes/42. A nested path shows that something belongs to something else.',
     },
     {
+      kind: 'code',
+      heading: 'The same jobs, before and after',
+      language: 'text',
+      code: 'Verbs in the path            REST style\n---------------------------  ------------------------\nGET  /getAllNotes            GET    /notes\nPOST /createNote             POST   /notes\nPOST /updateNote?id=42       PATCH  /notes/42\nGET  /notes/42/delete        DELETE /notes/42',
+      caption: 'On the left, somebody must look up every address. On the right, you can guess them: once you know /notes, you know what to do with /users too.',
+    },
+    {
       kind: 'text',
       heading: 'Naming rules that keep an API easy',
       body: '- Use **plural nouns**: /notes and /notes/42, never /note.\n- Use **lowercase**, and hyphens between words: /shopping-lists.\n- **No verbs**: not /getNotes, /notes/42/delete or /updateNote?id=42.\n- Nest only to show ownership, and only one level deep: /users/7/notes.\n- Settings for a list go in the query string: /notes?sort=new&limit=20.\n\nSome actions are not a plain change, such as archiving a note. Usually you can still describe the result: PATCH /notes/42 with `{ "archived": true }`.',
@@ -1408,6 +2067,29 @@ const restDesign: Lesson = {
       kind: 'text',
       heading: 'PUT replaces, PATCH changes',
       body: 'Say note 42 is `{ "title": "Shopping", "body": "milk, eggs" }`.\n\n- **PUT /notes/42** with `{ "title": "Food" }` replaces the whole note. The body is gone, because the new note has none.\n- **PATCH /notes/42** with `{ "title": "Food" }` changes only the title. The body stays.\n\nRemember idempotency: GET, PUT and DELETE are idempotent. Sending them twice has the same effect as sending them once. POST is not: two POSTs to /notes make two notes. PATCH may or may not be, depending on the change.',
+    },
+    {
+      kind: 'trace',
+      heading: 'PUT and PATCH on the same note',
+      intro: 'Two copies of one note, and the same data sent to both. This model shows what a server does with each method.',
+      code: `const sent = { title: "Food" };
+
+let first = { title: "Shopping", body: "milk, eggs" };
+first = sent;
+console.log("PUT:", first);
+
+const second = { title: "Shopping", body: "milk, eggs" };
+second.title = sent.title;
+console.log("PATCH:", second);`,
+      steps: [
+        { line: 1, say: 'The client sends only a title.', vars: { sent: '{ title: "Food" }' } },
+        { line: 3, say: 'The first copy of the note has a title and a body.', vars: { sent: '{ title: "Food" }', first: '{ title: "Shopping", body: "milk, eggs" }' } },
+        { line: 4, say: 'PUT says "this is the whole note now". The old note makes way for what was sent.', vars: { sent: '{ title: "Food" }', first: '{ title: "Food" }' } },
+        { line: 5, say: 'The body is gone.', vars: { sent: '{ title: "Food" }', first: '{ title: "Food" }' }, out: 'PUT: { title: "Food" }' },
+        { line: 7, say: 'The second copy starts out the same.', vars: { sent: '{ title: "Food" }', second: '{ title: "Shopping", body: "milk, eggs" }' } },
+        { line: 8, say: 'PATCH says "change just this". Only the title is touched.', vars: { sent: '{ title: "Food" }', second: '{ title: "Food", body: "milk, eggs" }' } },
+        { line: 9, say: 'The body is still there.', vars: { sent: '{ title: "Food" }', second: '{ title: "Food", body: "milk, eggs" }' }, out: 'PATCH: { title: "Food", body: "milk, eggs" }' },
+      ],
     },
     {
       kind: 'steps',
@@ -1454,6 +2136,17 @@ const restDesign: Lesson = {
       language: 'http',
       code: 'HTTP/1.1 422 Unprocessable Content\nContent-Type: application/json\n\n{\n  "error": {\n    "code": "title_too_long",\n    "message": "A title can have at most 100 characters."\n  }\n}',
       caption: 'The status code tells programs what kind of problem it is. The code field says exactly which rule. The message is for people.',
+    },
+    {
+      kind: 'code',
+      heading: 'One function for every error',
+      language: 'js',
+      code: `function problem(status, code, message) {
+  return { status: status, body: { error: { code: code, message: message } } };
+}
+
+console.log(problem(404, "not_found", "There is no note 999."));`,
+      caption: 'An easy way to keep the shape the same: let one small function build every error. The exercise below has one just like it.',
     },
     {
       kind: 'text',
@@ -1550,6 +2243,122 @@ const restDesign: Lesson = {
         { id: 'c8', label: 'POST /lists with a name that another list already has', targetId: 's409', wrongFeedback: 'The request clashes with what already exists.' },
         { id: 'c9', label: 'The JSON is fine, but the title is 500 characters long', targetId: 's422', wrongFeedback: 'It can be read perfectly well. The data just breaks a rule.' },
       ],
+    },
+    {
+      kind: 'code',
+      id: 'notes-api',
+      title: 'Build a Small Notes API',
+      brief: 'Write the part of a notes API that decides what to do and what to answer. This is a model: a request is a plain object, and so is the answer.',
+      difficulty: 2,
+      xp: 100,
+      hints: [
+        'Job 1: `const note = notes.find((n) => n.id === request.id);`. If there is none, `return noSuchNote();`. Otherwise `return { status: 200, body: note };`.',
+        'Job 2 starts with the check: `if (!request.body.title) { return problem(422, "title_required", "A note needs a title."); }`.',
+        'Job 2 goes on: `const note = { id: nextId, title: request.body.title };`, then `nextId = nextId + 1;` and `notes.push(note);`.',
+        'The answer of job 2: `return { status: 201, location: "/notes/" + note.id, body: note };`.',
+        'Job 3: look for the note as in job 1. Then `notes = notes.filter((n) => n.id !== request.id);` and `return { status: 204 };`.',
+      ],
+      starterCode: `let notes = [{ id: 1, title: "Milk" }, { id: 2, title: "Eggs" }];
+let nextId = 3;
+
+// Every error has the same shape (do not change these two).
+function problem(status, code, message) {
+  return { status: status, body: { error: { code: code, message: message } } };
+}
+function noSuchNote() {
+  return problem(404, "not_found", "There is no such note.");
+}
+
+// GET /notes: this one is finished.
+function listNotes() {
+  return { status: 200, body: notes };
+}
+
+// 1. GET /notes/:id. request.id is a number.
+//    - no note with this id: give back noSuchNote()
+//    - otherwise: status 200, with the note as the body
+function readNote(request) {
+
+}
+
+// 2. POST /notes. request.body is { title: "..." }.
+//    - no title, or an empty one: give back
+//      problem(422, "title_required", "A note needs a title.")
+//    - otherwise: make the note { id: nextId, title: ... }, add 1 to nextId,
+//      and put the note in the list. Give back status 201, with the note as
+//      the body and its address as location, such as "/notes/3"
+function createNote(request) {
+
+}
+
+// 3. DELETE /notes/:id.
+//    - no note with this id: give back noSuchNote()
+//    - otherwise: take it out of the list, and give back { status: 204 }
+function deleteNote(request) {
+
+}
+
+console.log(listNotes());
+console.log(readNote({ id: 2 }));
+console.log(createNote({ body: { title: "Bread" } }));
+console.log(deleteNote({ id: 1 }));
+`,
+      tests: [
+        beCheck('t1', 'GET /notes/2 answers 200 with the note', 'notes = [{ id: 2, title: "Eggs" }]; gave("readNote", readNote({ id: 2 }), { status: 200, body: { id: 2, title: "Eggs" } });'),
+        beCheck('t2', 'GET /notes/999 answers 404, in the shape of every error', 'gave("readNote", readNote({ id: 999 }), noSuchNote());'),
+        beCheck('t3', 'POST /notes answers 201, with the new note and its address', 'notes = []; nextId = 7; gave("createNote", createNote({ body: { title: "Tea" } }), { status: 201, location: "/notes/7", body: { id: 7, title: "Tea" } }); same("The list of notes", notes, [{ id: 7, title: "Tea" }]);'),
+        beCheck('t4', 'Two new notes get two different ids', 'notes = []; nextId = 7; createNote({ body: { title: "Tea" } }); createNote({ body: { title: "Jam" } }); same("The list of ids", notes.map((n) => n.id), [7, 8]);'),
+        beCheck('t5', 'POST /notes with an empty title answers 422 and adds nothing', 'notes = []; gave("createNote", createNote({ body: { title: "" } }), problem(422, "title_required", "A note needs a title.")); same("The list of notes", notes, []);'),
+        beCheck('t6', 'DELETE /notes/1 answers 204 and removes only that note', 'notes = [{ id: 1, title: "Milk" }, { id: 2, title: "Eggs" }]; gave("deleteNote", deleteNote({ id: 1 }), { status: 204 }); same("The list of notes", notes, [{ id: 2, title: "Eggs" }]);'),
+        beCheck('t7', 'The same DELETE again answers 404, and the list stays as it is', 'notes = [{ id: 2, title: "Eggs" }]; gave("deleteNote", deleteNote({ id: 1 }), noSuchNote()); same("The list of notes", notes, [{ id: 2, title: "Eggs" }]);'),
+      ],
+      solution: `let notes = [{ id: 1, title: "Milk" }, { id: 2, title: "Eggs" }];
+let nextId = 3;
+
+function problem(status, code, message) {
+  return { status: status, body: { error: { code: code, message: message } } };
+}
+function noSuchNote() {
+  return problem(404, "not_found", "There is no such note.");
+}
+
+function listNotes() {
+  return { status: 200, body: notes };
+}
+
+function readNote(request) {
+  const note = notes.find((n) => n.id === request.id);
+  if (!note) {
+    return noSuchNote();
+  }
+  return { status: 200, body: note };
+}
+
+function createNote(request) {
+  if (!request.body.title) {
+    return problem(422, "title_required", "A note needs a title.");
+  }
+  const note = { id: nextId, title: request.body.title };
+  nextId = nextId + 1;
+  notes.push(note);
+  return { status: 201, location: "/notes/" + note.id, body: note };
+}
+
+function deleteNote(request) {
+  const note = notes.find((n) => n.id === request.id);
+  if (!note) {
+    return noSuchNote();
+  }
+  notes = notes.filter((n) => n.id !== request.id);
+  return { status: 204 };
+}
+
+console.log(listNotes());
+console.log(readNote({ id: 2 }));
+console.log(createNote({ body: { title: "Bread" } }));
+console.log(deleteNote({ id: 1 }));
+`,
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'quiz',

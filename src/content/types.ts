@@ -150,7 +150,39 @@ export type LessonSection =
    * its CSS to the page, so the learner can flip between them and see the
    * difference (content-box vs border-box, say).
    */
-  | { kind: 'preview'; heading: string; intro?: string; html: string; css?: string; variants?: PreviewVariant[]; height?: number };
+  | { kind: 'preview'; heading: string; intro?: string; html: string; css?: string; variants?: PreviewVariant[]; height?: number }
+  /** A drawing of the browser's DevTools window that changes step by step: what you would see in each panel. */
+  | { kind: 'devtools'; heading: string; intro?: string; steps: DevtoolsStep[] };
+
+export type DevtoolsPanel = 'Elements' | 'Console' | 'Sources' | 'Network' | 'Performance' | 'Memory' | 'Application' | 'Lighthouse';
+
+/** One moment in a DevTools walk-through: the whole window as it looks now. */
+export interface DevtoolsStep {
+  panel: DevtoolsPanel;
+  /** What the page itself shows at this moment, in a few words: "[ Save ]  (nothing happens)". */
+  page?: string;
+  /** Headings of the columns, for a table such as the Network list. */
+  columns?: string[];
+  rows: DevtoolsRow[];
+  /** The smaller part beside or below the rows, such as Styles, Scope or Headers. */
+  side?: { title: string; rows: DevtoolsRow[] };
+  /** Plain-language narration: what was done, and what to notice. */
+  note: string;
+}
+
+export interface DevtoolsRow {
+  /** The text of the row; several texts fill the columns of a table. */
+  text: string | string[];
+  /** 'off' is a crossed-out line (a style that is not used); 'input' is a line typed by the learner. */
+  tone?: 'error' | 'warning' | 'good' | 'off' | 'input';
+  /** The row to look at, drawn as selected. In Sources: the line where the code is paused. */
+  here?: boolean;
+  /** Shown at the right end of the row: "app.js:3". */
+  at?: string;
+  /** Sources only: the line number, and whether it has a breakpoint. */
+  line?: number;
+  breakpoint?: boolean;
+}
 
 export interface PreviewVariant {
   /** Button text, kept short: "border-box". */

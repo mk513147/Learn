@@ -1,9 +1,18 @@
-import type { Lesson } from '../types';
+import type { CodeTest, Lesson } from '../types';
+import { beCheck } from './be-kit';
 
 const NOW = 1_800_000_000_000; // fixed "current time" in ms so tests are deterministic
 
+/** isSessionValid, asked about one session (code). `who` starts the message when the answer is wrong. */
+const validCheck = (id: string, description: string, who: string, session: string, want: boolean): CodeTest =>
+  beCheck(id, description, `const got = isSessionValid(${session}, ${NOW}); must(got !== undefined, "isSessionValid gave back undefined. Is there a return?"); must(got === ${want}, "${who} was " + (got === true ? "accepted" : got === false ? "rejected" : "answered with " + show(got)) + ". It should be ${want ? 'accepted' : 'rejected'}.");`);
+
+/** Each call (code) gives back exactly this value. */
+const gives = (id: string, description: string, ...pairs: [call: string, want: unknown][]): CodeTest =>
+  beCheck(id, description, pairs.map(([call, want]) => `gave(${JSON.stringify(call)}, ${call}, ${JSON.stringify(want)});`).join(' '));
+
 export const sessionExpiry: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Reproduce a reported sign-in bug using the evidence provided.' },
     { id: 'o2', text: 'Spot a bug caused by mixing up seconds and milliseconds.' },
@@ -14,6 +23,8 @@ export const sessionExpiry: Lesson = {
     { term: 'session', plain: 'The server\'s record that you are signed in. It is meant to stop working after a set time.', concept: 'sessions' },
     { term: 'timestamp', plain: 'A moment in time stored as one big number: how many seconds (or milliseconds) since 1 January 1970.' },
     { term: 'millisecond', plain: 'One thousandth of a second. 1 second = 1000 milliseconds.' },
+    { term: 'log', plain: 'A list of short notes that a program writes while it works, one line for each thing that happened. You read it later to find out what went on.' },
+    { term: 'revoked', plain: 'Ended early on purpose, for example because the person signed out. A revoked session must not work any more, even if its time is not over.' },
     { term: 'fail closed', plain: 'When a safety check is unsure, it says no. The opposite, "fail open", says yes when unsure.' },
     { term: 'boundary', plain: 'The exact point where the answer should change, such as the very second a session expires.', concept: 'edge-cases' },
     { term: 'postmortem', plain: 'A short written report after an incident: what happened, why, and what will stop it happening again.', concept: 'postmortem' },
@@ -36,11 +47,39 @@ export const sessionExpiry: Lesson = {
       heading: 'The incident',
       body: 'A user signed out of a shared library computer. Two days later, the next person was still signed in to their account. Sessions are meant to last one hour.\n\nThis is a **security incident**. Your job is the same as a real engineer\'s. Read the evidence. Make a guess. Find the cause in the code. Fix it. Then prove the fix with tests.',
     },
+    {
+      kind: 'code',
+      heading: 'First, a check that works',
+      language: 'js',
+      code: `// exp is short for "expires": the second at which the session ends
+const session = { userId: 7, exp: 1000 };
+
+console.log(session.exp > 900);    // true: it is second 900, so the session still works
+console.log(session.exp > 1000);   // false: it ends at exactly this moment
+console.log(session.exp > 1200);   // false: it ended 200 seconds ago`,
+      caption: 'Small numbers make the rule easy to see. The session is valid while `exp` is bigger than the time now. Everything in this incident is about this one comparison.',
+    },
     { kind: 'diagram', diagramId: 'session-timeline', caption: 'Drag the "now" marker past the expiry time. What should the server answer?' },
     {
       kind: 'text',
       heading: 'Time is a classic source of bugs',
       body: 'Computers store time as a [[timestamp]]: one big number counting from 1 January 1970.\n\n`Date.now()` counts in [[millisecond|milliseconds]]. Many sign-in systems store `exp` in **seconds**. Mixing them up makes one number 1000 times too big. Then a comparison comes out the same way every time.',
+    },
+    {
+      kind: 'code',
+      heading: 'From milliseconds to seconds',
+      language: 'js',
+      code: `const nowMs = 5400;                 // 5400 milliseconds
+console.log(nowMs / 1000);          // 5.4 seconds
+
+// Math.floor cuts off everything after the point
+const nowSeconds = Math.floor(nowMs / 1000);
+console.log(nowSeconds);            // 5
+
+const expSeconds = 3;               // this session ended at second 3
+console.log(expSeconds > nowSeconds);   // false: right, it is over
+console.log(expSeconds * 1000 > nowSeconds);   // true: wrong! 3000 ms against 5 s`,
+      caption: 'The last line compares milliseconds with seconds. The computer does not complain. It only sees that 3000 is bigger than 5.',
     },
     {
       kind: 'trace',
@@ -56,10 +95,47 @@ export const sessionExpiry: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'Is there a number at all?',
+      language: 'js',
+      code: `const complete = { userId: 7, exp: 1000 };
+const old = { userId: 12 };                     // has no exp
+
+console.log(old.exp);                           // undefined: there is nothing here
+
+// typeof tells you what kind of value you have, as a text
+console.log(typeof complete.exp);               // number
+console.log(typeof old.exp);                    // undefined
+console.log(typeof "1000");                     // string: a text, even if it looks like a number
+
+console.log(typeof old.exp !== "number");       // true: no number, so say no`,
+      caption: '`!==` means "is not equal to". One question, `typeof session.exp !== "number"`, catches a missing `exp` and an `exp` that is only a text.',
+    },
+    {
       kind: 'callout',
       tone: 'warning',
       title: 'Fail closed',
       body: 'A second mistake: when `exp` is missing, the code says yes. Safety checks must [[fail closed]]. If you cannot prove a session is still valid, treat it as expired.',
+    },
+    {
+      kind: 'code',
+      heading: 'How to read a line of the log',
+      language: 'text',
+      code: `2027-01-15T08:00:00.000Z  INFO  session.check  user=7  exp=1799827200  now_ms=1800000000000  result=ACCEPTED
+
+2027-01-15T08:00:00.000Z   when it happened: 15 January 2027, 8 o'clock
+INFO                       an ordinary note, not an error
+session.check              which part of the program wrote it
+user=7                     whose session was checked
+exp=1799827200             when the session ends, in seconds
+now_ms=1800000000000       the time now, in milliseconds
+result=ACCEPTED            the answer that the check gave`,
+      caption: 'The [[log]] never says "this is a bug". You have to ask: with these numbers, should the answer be ACCEPTED? Here `exp` is 172,800 seconds before now. That is two days.',
+    },
+    {
+      kind: 'text',
+      heading: 'The other lines of the check',
+      body: 'The function that you will repair starts with two lines that are fine. They turn people away early:\n\n- `if (!session || !session.userId) return false;` There is no session, or it does not say whose it is. `!` means "not" and `||` means "or".\n- `if (session.revoked) return false;` The session was ended early: it is [[revoked]].\n\n`return` ends the function at once. So the lines below only run for a session that passed both questions. The two bugs are in those lines below.',
     },
     {
       kind: 'steps',
@@ -94,6 +170,65 @@ export const sessionExpiry: Lesson = {
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'check-the-pass',
+      title: 'Warm-Up: Check the Pass',
+      brief: 'Three one-line jobs with small numbers. Together they are almost the whole check that you will repair next.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: divide by 1000 and cut off the rest: `return Math.floor(ms / 1000);`.',
+        'Job 2: the session works while its end is still ahead: `return expSeconds > nowSeconds;`.',
+        'Job 3: ask for the kind of value: `return typeof session.exp === "number";`.',
+      ],
+      starterCode: `// 1. Turn milliseconds into whole seconds. 5400 becomes 5.
+function toSeconds(ms) {
+  return ms;
+}
+
+// 2. Both values are in seconds. Is the session still valid?
+//    Give back true while expSeconds is bigger than nowSeconds.
+//    At exactly expSeconds, the session is over: false.
+function stillValid(expSeconds, nowSeconds) {
+  return true;
+}
+
+// 3. Does this session have an exp that is a real number?
+//    Give back true or false.
+function hasExpiry(session) {
+  return true;
+}
+
+// Try it:
+console.log(toSeconds(5400));
+console.log(stillValid(1000, 900), stillValid(1000, 1000));
+console.log(hasExpiry({ userId: 7, exp: 1000 }), hasExpiry({ userId: 12 }));
+`,
+      tests: [
+        gives('t1', 'toSeconds gives whole seconds', ['toSeconds(5400)', 5], ['toSeconds(2000)', 2]),
+        gives('t2', 'A session is valid before its end, and not after it', ['stillValid(1000, 900)', true], ['stillValid(1000, 1200)', false]),
+        gives('t3', 'At the exact end, the session is over (the boundary)', ['stillValid(1000, 1000)', false]),
+        gives('t4', 'hasExpiry is true only for a real number', ['hasExpiry({ userId: 7, exp: 1000 })', true], ['hasExpiry({ userId: 12 })', false], ['hasExpiry({ userId: 5, exp: "1000" })', false]),
+      ],
+      solution: `function toSeconds(ms) {
+  return Math.floor(ms / 1000);
+}
+
+function stillValid(expSeconds, nowSeconds) {
+  return expSeconds > nowSeconds;
+}
+
+function hasExpiry(session) {
+  return typeof session.exp === "number";
+}
+
+console.log(toSeconds(5400));
+console.log(stillValid(1000, 900), stillValid(1000, 1000));
+console.log(hasExpiry({ userId: 7, exp: 1000 }), hasExpiry({ userId: 12 }));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'debug',
       id: 'fix-session-check',
       title: 'Fix the Session Check',
@@ -104,7 +239,7 @@ export const sessionExpiry: Lesson = {
         'Write the unit next to each value. Is `session.exp` in seconds or milliseconds? What about `nowSeconds`?',
         'Use the logged numbers: 1799827200 × 1000 is about 1.8 trillion. Is that bigger than 1.8 billion?',
         'What does the function return when `exp` is missing? Should a session with no expiry be accepted?',
-        'One correct shape: if exp is not a number, return false. Otherwise return session.exp > nowSeconds.',
+        'Above the comparison, add `if (typeof session.exp !== "number") return false;`. Then the last line is `return session.exp > nowSeconds;`. Delete the old `if` and the `return true`.',
       ],
       ticket: {
         title: 'SEC-482: Users stay signed in long after their session expires',
@@ -124,13 +259,13 @@ export const sessionExpiry: Lesson = {
       ],
       buggyCode: "// session: { userId, exp /* in SECONDS */, revoked }\n// nowMs:   the time now, in MILLISECONDS (from Date.now())\nfunction isSessionValid(session, nowMs) {\n  if (!session || !session.userId) return false;\n  if (session.revoked) return false;\n\n  const nowSeconds = Math.floor(nowMs / 1000);\n\n  if (session.exp) {\n    return session.exp * 1000 > nowSeconds;\n  }\n\n  // Old sessions have no expiry\n  return true;\n}\n",
       tests: [
-        { id: 't1', description: 'A session expiring in 1 hour is accepted', assert: `isSessionValid({ userId: 9, exp: ${NOW / 1000 + 3600}, revoked: false }, ${NOW}) === true` },
-        { id: 't2', description: 'A session that expired 2 days ago is rejected (the reported bug)', assert: `isSessionValid({ userId: 7, exp: ${NOW / 1000 - 172800}, revoked: false }, ${NOW}) === false` },
-        { id: 't3', description: 'A session expiring exactly now is rejected (the boundary)', assert: `isSessionValid({ userId: 4, exp: ${NOW / 1000}, revoked: false }, ${NOW}) === false` },
-        { id: 't4', description: 'An old session with no exp is rejected (fail closed)', assert: `isSessionValid({ userId: 12, revoked: false }, ${NOW}) === false` },
-        { id: 't5', description: 'A revoked session is rejected even before it expires', assert: `isSessionValid({ userId: 3, exp: ${NOW / 1000 + 3600}, revoked: true }, ${NOW}) === false` },
-        { id: 't6', description: 'A missing session is rejected', assert: `isSessionValid(null, ${NOW}) === false` },
-        { id: 't7', description: 'An exp that is text, not a number, is rejected', assert: `isSessionValid({ userId: 5, exp: '9999999999', revoked: false }, ${NOW}) === false` },
+        validCheck('t1', 'A session expiring in 1 hour is accepted', 'A session with one hour left', `{ userId: 9, exp: ${NOW / 1000 + 3600}, revoked: false }`, true),
+        validCheck('t2', 'A session that expired 2 days ago is rejected (the reported bug)', 'A session that expired 2 days ago', `{ userId: 7, exp: ${NOW / 1000 - 172800}, revoked: false }`, false),
+        validCheck('t3', 'A session expiring exactly now is rejected (the boundary)', 'A session that ends exactly now', `{ userId: 4, exp: ${NOW / 1000}, revoked: false }`, false),
+        validCheck('t4', 'An old session with no exp is rejected (fail closed)', 'A session with no exp', '{ userId: 12, revoked: false }', false),
+        validCheck('t5', 'A revoked session is rejected even before it expires', 'A revoked session', `{ userId: 3, exp: ${NOW / 1000 + 3600}, revoked: true }`, false),
+        validCheck('t6', 'A missing session is rejected', 'A missing session (null)', 'null', false),
+        validCheck('t7', 'An exp that is text, not a number, is rejected', 'A session whose exp is a text', "{ userId: 5, exp: '9999999999', revoked: false }", false),
       ],
       rootCause: 'There were two bugs.\n\n**Units.** `session.exp` is in seconds, but it was multiplied by 1000. Then it was compared with `nowSeconds`. The left side was always about 1000 times bigger, so every session looked valid forever.\n\n**Failing open.** Sessions without `exp` reached `return true`. The fix compares seconds with seconds. It also rejects any session whose expiry is missing or not a number.',
       solution: "function isSessionValid(session, nowMs) {\n  if (!session || !session.userId) return false;\n  if (session.revoked) return false;\n  if (typeof session.exp !== 'number') return false; // fail closed\n\n  const nowSeconds = Math.floor(nowMs / 1000);\n  return session.exp > nowSeconds; // seconds vs seconds\n}",

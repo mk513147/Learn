@@ -1,4 +1,5 @@
 import type { Lesson, TopicId } from '../types';
+import { beCheck as dbCheck } from './be-kit';
 
 /**
  * Lessons for: db.joins, db.indexes, db.query-execution, db.migrations, db.pooling, db.backups.
@@ -27,7 +28,7 @@ import type { Lesson, TopicId } from '../types';
 /* ================================================================== */
 
 const joins: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 60,
   objectives: [
     { id: 'o1', text: 'Predict which rows an INNER JOIN and a LEFT JOIN give back.' },
     { id: 'o2', text: 'Write a JOIN whose ON condition matches a foreign key with the primary key it points to.' },
@@ -77,6 +78,23 @@ const joins: Lesson = {
       caption: 'Read it as: take notes, and for each note find the user whose id equals its author_id. Write table.column so it is clear which table each column comes from.',
     },
     {
+      kind: 'steps',
+      heading: 'The new parts, one by one',
+      steps: [
+        { title: 'FROM notes', detail: 'Start with the rows of this table. In a LEFT JOIN, which comes soon, this is "the left table".' },
+        { title: 'JOIN users', detail: 'Bring in a second table.' },
+        { title: 'ON users.id = notes.author_id', detail: 'The rule that says which rows belong together. Here the foreign key must equal the primary key it points at.' },
+        { title: 'SELECT notes.title, users.name', detail: 'Pick columns from both tables. Both tables have a column called id, so the name of the table in front is needed to tell them apart.' },
+      ],
+    },
+    {
+      kind: 'code',
+      heading: 'The same join, with short names',
+      language: 'sql',
+      code: 'SELECT n.title, u.name\nFROM notes n\nJOIN users u ON u.id = n.author_id;',
+      caption: 'Writing notes. and users. again and again gets long. `FROM notes n` gives the table a nickname, an [[alias]], for this one query. You may also write `notes AS n`.',
+    },
+    {
       kind: 'text',
       heading: 'INNER JOIN: only the matches',
       body: 'A plain JOIN is an **[[INNER JOIN]]**. It keeps a pair of rows only when the [[ON]] condition is true for them.\n\nLinus has no notes, so no note points at him. He does not appear in the answer at all. A note whose author_id were NULL would be left out too.\n\nWithout ORDER BY, the rows may come back in any order. Add ORDER BY when the order matters.',
@@ -84,19 +102,33 @@ const joins: Lesson = {
     {
       kind: 'text',
       heading: 'LEFT JOIN: keep every row on the left',
-      body: 'Sometimes you want everyone, even people with no notes. A **[[LEFT JOIN]]** keeps every row of the table written first, the left one.\n\nWhere a left row finds no match, the right table\'s columns are filled with NULL. That is how you find "users who have never written a note".',
+      body: 'Sometimes you want everyone, even people with no notes. A **[[LEFT JOIN]]** keeps every row of the table written first, the left one.\n\nWhere a left row finds no match, the right table\'s columns are filled with NULL.',
     },
     {
       kind: 'code',
       heading: 'Every user, with or without notes',
       language: 'sql',
       code: 'SELECT u.name, n.title\nFROM users u\nLEFT JOIN notes n ON n.author_id = u.id;\n\n-- name   title\n-- Ada    Shopping list\n-- Ada    Ideas\n-- Grace  Recipes\n-- Linus  NULL',
-      caption: 'Here u and n are aliases: short nicknames for users and notes. Ada appears twice, because she matches two notes.',
+      caption: 'Ada appears twice, because she matches two notes. Linus appears once, with NULL where a title would be.',
+    },
+    {
+      kind: 'code',
+      heading: 'Only the users without notes',
+      language: 'sql',
+      code: 'SELECT u.name\nFROM users u\nLEFT JOIN notes n ON n.author_id = u.id\nWHERE n.id IS NULL;\n\n-- name\n-- Linus',
+      caption: 'A real note always has an id. So when n.id is NULL after the join, this user had no match. An INNER JOIN could never answer this question, because it drops Linus.',
+    },
+    {
+      kind: 'code',
+      heading: 'A trap: a WHERE on the right table',
+      language: 'sql',
+      code: '-- Wanted: every user, with their notes, but without the note "Ideas"\n\n-- Loses Linus:\nSELECT u.name, n.title\nFROM users u\nLEFT JOIN notes n ON n.author_id = u.id\nWHERE n.title <> \'Ideas\';\n\n-- Keeps Linus:\nSELECT u.name, n.title\nFROM users u\nLEFT JOIN notes n ON n.author_id = u.id AND n.title <> \'Ideas\';',
+      caption: 'WHERE runs after the join. By then, the title of Linus is NULL. Comparing with NULL is never true, so WHERE drops his row. A condition in the ON part only decides what counts as a match, so he stays.',
     },
     {
       kind: 'text',
-      heading: 'Aliases and many-to-many joins',
-      body: 'Writing users.name again and again gets long. An **[[alias]]** gives a table a nickname for one query: `FROM users u` or `FROM users AS u`. After that, write `u.name`.\n\nA many-to-many relationship goes through a join table. Notes and tags are linked by note_tags, which holds note_id and tag_id pairs. To see each note\'s tags, you join twice: notes to note_tags, then note_tags to tags.',
+      heading: 'Joining through a join table',
+      body: 'A many-to-many relationship goes through a join table. Notes and tags are linked by note_tags, which holds note_id and tag_id pairs. To see each note\'s tags, you join twice: notes to note_tags, then note_tags to tags.',
     },
     {
       kind: 'code',
@@ -159,8 +191,39 @@ const joins: Lesson = {
       kind: 'code',
       heading: 'The lookup trick in JavaScript',
       language: 'js',
-      code: '// Pass 1: one trip through users builds a lookup from id to user.\nconst byId = {};\nfor (const user of users) {\n  byId[user.id] = user;\n}\n// Pass 2: one trip through notes. Each lookup is a single step.\nfor (const note of notes) {\n  console.log(note.title + " by " + byId[note.author_id].name);\n}',
-      caption: 'Same answer as the two loops, with far fewer steps on big tables.',
+      code: `const users = [{ id: 1, name: "Ada" }, { id: 2, name: "Grace" }];
+const notes = [{ title: "Ideas", author_id: 2 }, { title: "Plans", author_id: 1 }];
+
+// Trip 1: go through users once, and build the lookup.
+const byId = {};                 // starts as an empty object
+for (const user of users) {
+  byId[user.id] = user;          // a new property, named after the id
+}
+console.log(byId[2].name);       // Grace: no searching needed
+
+// Trip 2: go through notes once. Each author is found in one step.
+for (const note of notes) {
+  console.log(note.title + " by " + byId[note.author_id].name);
+}
+// Ideas by Grace
+// Plans by Ada`,
+      caption: 'Square brackets read or make the property whose name is the value inside them. So after trip 1, the property named 1 holds Ada and the property named 2 holds Grace. The answer is the same as with two loops.',
+    },
+    {
+      kind: 'code',
+      heading: 'For the exercise: remember whether anything matched',
+      language: 'js',
+      code: `const wanted = 3;
+let matched = false;                 // nothing found yet
+for (const id of [1, 1, 2]) {
+  if (id === wanted) {
+    matched = true;                  // found one: remember it
+  }
+}
+if (!matched) {
+  console.log("no match for " + wanted);   // no match for 3
+}`,
+      caption: 'Only after the loop do you know that nothing matched. A LEFT JOIN needs this: a row without a match gets its line with NULL at that moment.',
     },
     {
       kind: 'text',
@@ -220,6 +283,95 @@ const joins: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'match-by-hand',
+      title: 'Match Rows by Hand',
+      brief: 'Answer four questions that need both tables. This is a model of what a join does, one question at a time.',
+      difficulty: 2,
+      xp: 70,
+      hints: [
+        'withAuthor: find the user first: `const user = users.find((u) => u.id === note.author_id);`. Then `return note.title + " by " + user.name;`.',
+        'noteCount: `return notes.filter((n) => n.author_id === user.id).length;`. An empty array has length 0, so Linus comes out right.',
+        'usersWithoutNotes: you have noteCount already. `return users.filter((u) => noteCount(u) === 0);`.',
+        'buildLookup: start with `const byId = {};`. Loop over rows and write `byId[row.id] = row;`. Give back byId after the loop.',
+      ],
+      starterCode: `const users = [{ id: 1, name: "Ada" }, { id: 2, name: "Grace" }, { id: 3, name: "Linus" }];
+const notes = [
+  { id: 10, title: "Shopping list", author_id: 1 },
+  { id: 11, title: "Ideas", author_id: 1 },
+  { id: 12, title: "Recipes", author_id: 2 },
+];
+
+// 1. INNER JOIN, for one note: give back a text such as "Ideas by Ada".
+//    note is a row of notes.
+function withAuthor(note) {
+  // your code here
+}
+
+// 2. COUNT(n.id): give back how many notes this user wrote.
+//    user is a row of users.
+function noteCount(user) {
+  // your code here
+}
+
+// 3. LEFT JOIN ... WHERE n.id IS NULL: give back an array of the users
+//    who wrote no notes at all.
+function usersWithoutNotes() {
+  // your code here
+}
+
+// 4. Build a lookup object from id to row, as in the lesson.
+function buildLookup(rows) {
+  // your code here
+}
+
+console.log(withAuthor(notes[2]));              // Recipes by Grace
+console.log(noteCount(users[0]), noteCount(users[2])); // 2 0
+console.log(usersWithoutNotes());               // only Linus
+console.log(buildLookup(users));                // one property for each id
+`,
+      tests: [
+        dbCheck('t1', 'withAuthor puts the title and the name of the author together', 'gave("withAuthor(notes[2])", withAuthor(notes[2]), "Recipes by Grace"); gave("withAuthor(notes[0])", withAuthor(notes[0]), "Shopping list by Ada");'),
+        dbCheck('t2', 'noteCount is 2 for Ada, 1 for Grace and 0 for Linus', 'gave("noteCount for Ada", noteCount(users[0]), 2); gave("noteCount for Grace", noteCount(users[1]), 1); gave("noteCount for Linus", noteCount(users[2]), 0);'),
+        dbCheck('t3', 'usersWithoutNotes finds only Linus', 'const got = usersWithoutNotes(); must(Array.isArray(got), "usersWithoutNotes() gave back " + show(got) + ". It should be an array."); same("The list of names", got.map((u) => u.name), ["Linus"]);'),
+        dbCheck('t4', 'buildLookup makes one property for each id', 'gave("buildLookup for the rows 7 (Kim) and 9 (Lee)", buildLookup([{ id: 7, name: "Kim" }, { id: 9, name: "Lee" }]), { 7: { id: 7, name: "Kim" }, 9: { id: 9, name: "Lee" } });'),
+      ],
+      solution: `const users = [{ id: 1, name: "Ada" }, { id: 2, name: "Grace" }, { id: 3, name: "Linus" }];
+const notes = [
+  { id: 10, title: "Shopping list", author_id: 1 },
+  { id: 11, title: "Ideas", author_id: 1 },
+  { id: 12, title: "Recipes", author_id: 2 },
+];
+
+function withAuthor(note) {
+  const user = users.find((u) => u.id === note.author_id);
+  return note.title + " by " + user.name;
+}
+
+function noteCount(user) {
+  return notes.filter((n) => n.author_id === user.id).length;
+}
+
+function usersWithoutNotes() {
+  return users.filter((u) => noteCount(u) === 0);
+}
+
+function buildLookup(rows) {
+  const byId = {};
+  for (const row of rows) {
+    byId[row.id] = row;
+  }
+  return byId;
+}
+
+console.log(withAuthor(notes[2]));
+console.log(noteCount(users[0]), noteCount(users[2]));
+console.log(usersWithoutNotes());
+console.log(buildLookup(users));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'join-lab',
       title: 'Build Your Own Join',
       brief: 'Write innerJoin and leftJoin for tables made of arrays of row objects, just as the two-loop trace did.',
@@ -228,16 +380,17 @@ const joins: Lesson = {
       hints: [
         'Use two loops: the outer one over left rows, the inner one over right rows.',
         'A pair matches when left[leftKey] === right[rightKey]. Then push { left: l, right: r }.',
-        'For leftJoin, keep a true/false flag for each left row. If nothing matched, push { left: l, right: null }.',
+        'leftKey holds the name of a column as text, such as "author_id". So read the value with square brackets: `l[leftKey]`.',
+        'For leftJoin, write `let matched = false;` at the start of each left row, and set it to true on a match. After the inner loop, if nothing matched, push { left: l, right: null }.',
       ],
       starterCode: '// A small model of SQL joins. A table is an array of row objects.\n// Each result row is a pair: { left: leftRow, right: rightRow }.\n\n// 1. innerJoin(left, right, leftKey, rightKey)\n//    For every pair where left[leftKey] === right[rightKey],\n//    push { left: leftRow, right: rightRow } into the result.\n//    Go through the left rows in order, and for each one, the right rows in order.\nfunction innerJoin(left, right, leftKey, rightKey) {\n  // your code here\n}\n\n// 2. leftJoin(left, right, leftKey, rightKey)\n//    Like innerJoin, but a left row with no match still appears once,\n//    as { left: leftRow, right: null }.\nfunction leftJoin(left, right, leftKey, rightKey) {\n  // your code here\n}\n\nconst users = [{ id: 1, name: "Ada" }, { id: 2, name: "Grace" }, { id: 3, name: "Linus" }];\nconst notes = [\n  { id: 10, title: "Shopping list", author_id: 1 },\n  { id: 11, title: "Ideas", author_id: 1 },\n  { id: 12, title: "Recipes", author_id: 2 },\n];\nconsole.log(innerJoin(notes, users, "author_id", "id"));\nconsole.log(leftJoin(users, notes, "id", "author_id"));\n',
       tests: [
-        { id: 't1', description: 'innerJoin(notes, users, "author_id", "id") gives one pair per note, each with its author', assert: '(() => { const r = innerJoin(notes, users, "author_id", "id"); return Array.isArray(r) && r.length === 3 && r[0].left.title === "Shopping list" && r[0].right.name === "Ada" && r[2].left.title === "Recipes" && r[2].right.name === "Grace"; })()' },
-        { id: 't2', description: 'innerJoin leaves out rows with no match (Linus has no notes)', assert: '(() => { const r = innerJoin(users, notes, "id", "author_id"); return Array.isArray(r) && r.length === 3 && r.every((p) => p.left.name !== "Linus"); })()' },
-        { id: 't3', description: 'leftJoin keeps Linus once, with right set to null', assert: '(() => { const r = leftJoin(users, notes, "id", "author_id"); return Array.isArray(r) && r.length === 4 && r[3].left.name === "Linus" && r[3].right === null; })()' },
-        { id: 't4', description: 'leftJoin repeats a left row once for each of its matches, in order', assert: '(() => { const r = leftJoin(users, notes, "id", "author_id"); return Array.isArray(r) && r[0].left.name === "Ada" && r[0].right.title === "Shopping list" && r[1].left.name === "Ada" && r[1].right.title === "Ideas" && r[2].right.title === "Recipes"; })()' },
-        { id: 't5', description: 'Both work with other tables and column names', assert: '(() => { const c = [{ cid: 7, n: "Kim" }, { cid: 8, n: "Lee" }]; const o = [{ total: 5, customer: 8 }]; const a = innerJoin(o, c, "customer", "cid"); const b = leftJoin(c, o, "cid", "customer"); return a.length === 1 && a[0].right.n === "Lee" && b.length === 2 && b[0].right === null && b[1].right.total === 5; })()' },
-        { id: 't6', description: 'Joining with an empty table gives no rows for innerJoin, and all left rows for leftJoin', assert: '(() => { const a = innerJoin(users, [], "id", "author_id"); const b = leftJoin(users, [], "id", "author_id"); return a.length === 0 && b.length === 3 && b.every((p) => p.right === null); })()' },
+        dbCheck('t1', 'innerJoin(notes, users, "author_id", "id") gives one pair per note, each with its author', 'const r = innerJoin(notes, users, "author_id", "id"); must(Array.isArray(r), "innerJoin gave back " + show(r) + ". It should be an array."); same("The list of pairs", r.map((p) => p.left.title + " / " + p.right.name), ["Shopping list / Ada", "Ideas / Ada", "Recipes / Grace"]);'),
+        dbCheck('t2', 'innerJoin leaves out rows with no match (Linus has no notes)', 'const r = innerJoin(users, notes, "id", "author_id"); must(Array.isArray(r), "innerJoin gave back " + show(r) + ". It should be an array."); same("The list of names on the left", r.map((p) => p.left.name), ["Ada", "Ada", "Grace"]);'),
+        dbCheck('t3', 'leftJoin keeps Linus once, with right set to null', 'const r = leftJoin(users, notes, "id", "author_id"); must(Array.isArray(r), "leftJoin gave back " + show(r) + ". It should be an array."); const his = r.filter((p) => p.left.name === "Linus"); must(his.length === 1, "Linus appears " + his.length + " times. He should appear once."); same("The right side for Linus", his[0].right, null); same("The number of pairs", r.length, 4);'),
+        dbCheck('t4', 'leftJoin repeats a left row once for each of its matches, in order', 'const r = leftJoin(users, notes, "id", "author_id"); must(Array.isArray(r), "leftJoin gave back " + show(r) + ". It should be an array."); same("The list of pairs, without Linus,", r.filter((p) => p.right !== null).map((p) => p.left.name + " / " + p.right.title), ["Ada / Shopping list", "Ada / Ideas", "Grace / Recipes"]);'),
+        dbCheck('t5', 'Both work with other tables and column names', 'const c = [{ cid: 7, n: "Kim" }, { cid: 8, n: "Lee" }]; const o = [{ total: 5, customer: 8 }]; gave("innerJoin with orders and customers", innerJoin(o, c, "customer", "cid"), [{ left: o[0], right: c[1] }]); gave("leftJoin with customers and orders", leftJoin(c, o, "cid", "customer"), [{ left: c[0], right: null }, { left: c[1], right: o[0] }]);'),
+        dbCheck('t6', 'Joining with an empty table gives no rows for innerJoin, and all left rows for leftJoin', 'gave("innerJoin with an empty right table", innerJoin(users, [], "id", "author_id"), []); const b = leftJoin(users, [], "id", "author_id"); must(Array.isArray(b), "leftJoin gave back " + show(b) + ". It should be an array."); same("With an empty right table, the list of right sides", b.map((p) => p.right), [null, null, null]);'),
       ],
       solution: 'function innerJoin(left, right, leftKey, rightKey) {\n  const result = [];\n  for (const l of left) {\n    for (const r of right) {\n      if (l[leftKey] === r[rightKey]) {\n        result.push({ left: l, right: r });\n      }\n    }\n  }\n  return result;\n}\n\nfunction leftJoin(left, right, leftKey, rightKey) {\n  const result = [];\n  for (const l of left) {\n    let matched = false;\n    for (const r of right) {\n      if (l[leftKey] === r[rightKey]) {\n        result.push({ left: l, right: r });\n        matched = true;\n      }\n    }\n    if (!matched) {\n      result.push({ left: l, right: null });\n    }\n  }\n  return result;\n}\n\nconst users = [{ id: 1, name: "Ada" }, { id: 2, name: "Grace" }, { id: 3, name: "Linus" }];\nconst notes = [\n  { id: 10, title: "Shopping list", author_id: 1 },\n  { id: 11, title: "Ideas", author_id: 1 },\n  { id: 12, title: "Recipes", author_id: 2 },\n];\nconsole.log(innerJoin(notes, users, "author_id", "id"));\nconsole.log(leftJoin(users, notes, "id", "author_id"));\n',
       solutionAfterAttempts: 3,
@@ -266,9 +419,9 @@ const joins: Lesson = {
       ],
       buggyCode: '// A fake database that counts its queries. Do not change it.\nconst db = {\n  queries: 0,\n  users: [{ id: 1, name: "Ada" }, { id: 2, name: "Grace" }, { id: 3, name: "Linus" }],\n  notes: [\n    { title: "Plans", author_id: 1 },\n    { title: "Ideas", author_id: 2 },\n    { title: "Recipes", author_id: 1 },\n    { title: "Poems", author_id: 3 },\n    { title: "Budget", author_id: 2 },\n  ],\n  findNotes: function () {\n    db.queries++;\n    return db.notes;\n  },\n  findUser: function (id) {\n    db.queries++;\n    return db.users.find((u) => u.id === id);\n  },\n  findUsers: function (ids) {\n    db.queries++;\n    return db.users.filter((u) => ids.includes(u.id));\n  },\n};\n\n// Gives back [{ title, author }] for every note, in the same order.\nfunction notesWithAuthors() {\n  const notes = db.findNotes();\n  const result = [];\n  for (const note of notes) {\n    const author = db.findUser(note.author_id);\n    result.push({ title: note.title, author: author.name });\n  }\n  return result;\n}\n\nconsole.log(notesWithAuthors());\nconsole.log("queries: " + db.queries);\n',
       tests: [
-        { id: 't1', description: 'Every note still comes back with the right author, in order', assert: '(() => { const r = notesWithAuthors(); return r.length === 5 && r[0].title === "Plans" && r[0].author === "Ada" && r[1].author === "Grace" && r[3].author === "Linus" && r[4].author === "Grace"; })()' },
-        { id: 't2', description: 'The page uses at most 2 queries for 5 notes', assert: '(() => { db.queries = 0; notesWithAuthors(); return db.queries <= 2; })()' },
-        { id: 't3', description: 'Still at most 2 queries when there are 50 notes', assert: '(() => { const saved = db.notes; db.notes = []; for (let i = 0; i < 50; i++) db.notes.push({ title: "n" + i, author_id: (i % 3) + 1 }); db.queries = 0; const r = notesWithAuthors(); const n = db.queries; db.notes = saved; return n <= 2 && r.length === 50 && r[48].author === "Ada"; })()' },
+        dbCheck('t1', 'Every note still comes back with the right author, in order', 'gave("notesWithAuthors()", notesWithAuthors(), [{ title: "Plans", author: "Ada" }, { title: "Ideas", author: "Grace" }, { title: "Recipes", author: "Ada" }, { title: "Poems", author: "Linus" }, { title: "Budget", author: "Grace" }]);'),
+        dbCheck('t2', 'The page uses at most 2 queries for 5 notes', 'db.queries = 0; notesWithAuthors(); must(db.queries <= 2, "The page used " + db.queries + " queries for 5 notes.");'),
+        dbCheck('t3', 'Still at most 2 queries when there are 50 notes', 'const saved = db.notes; db.notes = []; for (let i = 0; i < 50; i++) db.notes.push({ title: "n" + i, author_id: (i % 3) + 1 }); db.queries = 0; let r; try { r = notesWithAuthors(); } finally { db.notes = saved; } must(db.queries <= 2, "The page used " + db.queries + " queries for 50 notes."); same("The number of notes that came back", r.length, 50); same("The author of note 49", r[48].author, "Ada");'),
       ],
       rootCause: 'This was the **N+1 problem**. `notesWithAuthors` ran 1 query for the notes, then called `db.findUser` inside the loop: 1 more query per note. 400 notes meant 401 round trips, which is why big accounts were slow.\n\nThe fix collects every author_id first, asks for all those users in **one** query (`WHERE id IN (...)`), and builds a lookup from id to user. The page now uses 2 queries, however many notes there are. A single JOIN would work too.',
       solution: '// A fake database that counts its queries. Do not change it.\nconst db = {\n  queries: 0,\n  users: [{ id: 1, name: "Ada" }, { id: 2, name: "Grace" }, { id: 3, name: "Linus" }],\n  notes: [\n    { title: "Plans", author_id: 1 },\n    { title: "Ideas", author_id: 2 },\n    { title: "Recipes", author_id: 1 },\n    { title: "Poems", author_id: 3 },\n    { title: "Budget", author_id: 2 },\n  ],\n  findNotes: function () {\n    db.queries++;\n    return db.notes;\n  },\n  findUser: function (id) {\n    db.queries++;\n    return db.users.find((u) => u.id === id);\n  },\n  findUsers: function (ids) {\n    db.queries++;\n    return db.users.filter((u) => ids.includes(u.id));\n  },\n};\n\n// Gives back [{ title, author }] for every note, in the same order.\nfunction notesWithAuthors() {\n  const notes = db.findNotes();\n  const ids = notes.map((note) => note.author_id);\n  const users = db.findUsers(ids);\n  const byId = {};\n  for (const user of users) {\n    byId[user.id] = user;\n  }\n  const result = [];\n  for (const note of notes) {\n    result.push({ title: note.title, author: byId[note.author_id].name });\n  }\n  return result;\n}\n\nconsole.log(notesWithAuthors());\nconsole.log("queries: " + db.queries);\n',
@@ -370,7 +523,7 @@ const joins: Lesson = {
 /* ================================================================== */
 
 const indexes: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain why a query without an index reads every row, and how an index finds rows in a few steps.' },
     { id: 'o2', text: 'Predict whether a query can use a given index, including an index on two columns.' },
@@ -417,6 +570,13 @@ const indexes: Lesson = {
       body: 'An index is a second, separate structure. It holds one column\'s values in sorted order. Next to each value sits the location of the full row in the table.\n\nThe usual shape is a **[[B-tree]]**. The sorted values live in pages, and each page holds hundreds of them. A top page points to pages below it, and so on. Even with millions of rows, there are usually only three or four levels. So finding a value means reading three or four pages, not the whole table.',
     },
     {
+      kind: 'code',
+      heading: 'A table and its index, side by side',
+      language: 'text',
+      code: 'the table users                    the index on email\nplace | id | email | city          email | place in the table\n------+----+-------+------         ------+-------------------\n    0 |  1 | gus   | York          ada   | 2\n    1 |  2 | dan   | Bath          dan   | 1\n    2 |  3 | ada   | Leeds         gus   | 0\n    3 |  4 | hal   | York          hal   | 3',
+      caption: 'The emails are shortened to fit. The rows of the table stand in no useful order, but the index is in A–Z order. To get Ada\'s city, find ada in the index, read "place 2", and go to that row of the table.',
+    },
+    {
       kind: 'text',
       heading: 'Why sorted values are quick to search',
       body: 'Sorted values let you split the search in half again and again. Look at the middle value. If yours comes later in A–Z order, ignore the first half. If it comes earlier, ignore the second half. Repeat.\n\nEach look rules out half of what is left. 1,000 sorted values need at most 10 looks. 1,000,000 need at most 20. Watch it on eight names.',
@@ -424,7 +584,7 @@ const indexes: Lesson = {
     {
       kind: 'trace',
       heading: 'Finding "gus" by splitting in half',
-      intro: 'A small model in plain JavaScript: the index is a sorted array of eight names.',
+      intro: 'A small model in plain JavaScript: the index is a sorted array of eight names. Two texts can be compared with `<`: a name that comes earlier in A–Z order is "smaller".',
       code: 'const index = ["ada", "bob", "cat", "dan", "eve", "fay", "gus", "hal"];\nlet low = 0;\nlet high = index.length - 1;\nlet looks = 0;\nlet found = -1;\nwhile (found === -1 && low <= high) {\n  const mid = Math.floor((low + high) / 2);\n  looks++;\n  if (index[mid] === "gus") {\n    found = mid;\n  } else if (index[mid] < "gus") {\n    low = mid + 1;\n  } else {\n    high = mid - 1;\n  }\n}\nconsole.log("found at " + found + " after " + looks + " looks");',
       steps: [
         { line: 1, say: 'The index: eight names in A–Z order, at positions 0 to 7.', vars: { index: '8 sorted names' } },
@@ -463,6 +623,13 @@ const indexes: Lesson = {
       kind: 'text',
       heading: 'Indexes on two columns',
       body: 'A **[[multicolumn index]]** covers several columns, such as `(customer_id, created_at)`. It is sorted by customer_id first. Within each customer, it is sorted by created_at.\n\nThink of a phone book sorted by surname, then first name. It is great for "every Smith", and for "Smith, Anna". It is no help for "everyone called Anna", because the Annas are scattered across every surname.\n\nSo an index on (a, b) helps `WHERE a = …` and `WHERE a = … AND b = …`. For `WHERE b = …` alone, it usually does not help much. Put the column you always search on first.',
+    },
+    {
+      kind: 'code',
+      heading: 'Inside an index on (customer_id, created_at)',
+      language: 'text',
+      code: 'customer_id | created_at\n------------+-----------\n          6 | 2026-03-01\n          6 | 2026-08-15\n          7 | 2026-01-20   ┐\n          7 | 2026-05-02   │ customer 7: all together, oldest first\n          7 | 2026-09-30   ┘\n          8 | 2026-02-11\n          8 | 2026-08-15',
+      caption: 'The orders of customer 7 stand together, already sorted by date. Now look for 15 August. Those entries are scattered over the whole list, so the sorting does not help.',
     },
     {
       kind: 'text',
@@ -504,6 +671,91 @@ const indexes: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'index-first-steps',
+      title: 'Index First Steps',
+      brief: 'Three small functions about a model of an index: follow an entry to its row, decide whether an index can help, and count what it costs.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'rowOf: `entry.at` is the place of the row in the table. So `return table[entry.at];`.',
+        'canHelp: the first column of the index is `indexColumns[0]`. Ask whether the query searches on it, with `includes`.',
+        'canHelp, the whole line: `return searchedColumns.includes(indexColumns[0]);`.',
+        'extraWrites: each new row needs one new entry in each index. `return newRows * numberOfIndexes;`.',
+      ],
+      starterCode: `const table = [
+  { id: 1, email: "gus", city: "York" },
+  { id: 2, email: "dan", city: "Bath" },
+  { id: 3, email: "ada", city: "Leeds" },
+];
+// Sorted by email. "at" is the place of the full row in the table.
+const index = [
+  { email: "ada", at: 2 },
+  { email: "dan", at: 1 },
+  { email: "gus", at: 0 },
+];
+
+// 1. Give back the full row that an index entry points at.
+function rowOf(entry) {
+  // your code here
+}
+
+// 2. Can an index on these columns help a query that searches on
+//    searchedColumns? Simple rule: only if the FIRST column of the index
+//    is one of them. Give back true or false.
+function canHelp(indexColumns, searchedColumns) {
+  // your code here
+}
+
+// 3. How many index entries must be added when newRows rows are inserted
+//    into a table with this many indexes?
+function extraWrites(newRows, numberOfIndexes) {
+  // your code here
+}
+
+console.log(rowOf(index[0]));                                            // Ada's row
+console.log(canHelp(["customer_id", "created_at"], ["customer_id"]));    // true
+console.log(canHelp(["customer_id", "created_at"], ["created_at"]));     // false
+console.log(extraWrites(1000, 9));                                       // 9000
+`,
+      tests: [
+        dbCheck('t1', 'rowOf follows an entry to its row', 'gave("rowOf(index[0])", rowOf(index[0]), { id: 3, email: "ada", city: "Leeds" }); gave("rowOf(index[2])", rowOf(index[2]), { id: 1, email: "gus", city: "York" });'),
+        dbCheck('t2', 'canHelp is true when the query searches on the first column', 'gave("canHelp([\\"a\\", \\"b\\"], [\\"a\\"])", canHelp(["a", "b"], ["a"]), true); gave("canHelp([\\"a\\", \\"b\\"], [\\"b\\", \\"a\\"])", canHelp(["a", "b"], ["b", "a"]), true);'),
+        dbCheck('t3', 'canHelp is false when the query only searches on the second column', 'gave("canHelp([\\"a\\", \\"b\\"], [\\"b\\"])", canHelp(["a", "b"], ["b"]), false);'),
+        dbCheck('t4', 'extraWrites counts one entry for each row and each index', 'gave("extraWrites(1000, 9)", extraWrites(1000, 9), 9000); gave("extraWrites(50, 0)", extraWrites(50, 0), 0);'),
+      ],
+      solution: `const table = [
+  { id: 1, email: "gus", city: "York" },
+  { id: 2, email: "dan", city: "Bath" },
+  { id: 3, email: "ada", city: "Leeds" },
+];
+// Sorted by email. "at" is the place of the full row in the table.
+const index = [
+  { email: "ada", at: 2 },
+  { email: "dan", at: 1 },
+  { email: "gus", at: 0 },
+];
+
+function rowOf(entry) {
+  return table[entry.at];
+}
+
+function canHelp(indexColumns, searchedColumns) {
+  return searchedColumns.includes(indexColumns[0]);
+}
+
+function extraWrites(newRows, numberOfIndexes) {
+  return newRows * numberOfIndexes;
+}
+
+console.log(rowOf(index[0]));
+console.log(canHelp(["customer_id", "created_at"], ["customer_id"]));
+console.log(canHelp(["customer_id", "created_at"], ["created_at"]));
+console.log(extraWrites(1000, 9));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'index-lab',
       title: 'Read Every Row, or Use the Index?',
       brief: 'Find users by email two ways: by reading every row, and by splitting a sorted index in half. Count the looks each way needs.',
@@ -515,13 +767,13 @@ const indexes: Lesson = {
         'In indexFind, compare index[mid].email with the email you want. Smaller means low = mid + 1. Bigger means high = mid - 1.',
         'When you find it, the full row is users[index[mid].at].',
       ],
-      starterCode: '// Setup (do not change): 1,000 users, stored in no particular order.\nconst users = [];\nfor (let i = 0; i < 1000; i++) {\n  const n = (i * 7919) % 1000;\n  users.push({ id: i + 1, email: "user" + String(n).padStart(3, "0") + "@mail.test" });\n}\n// The index: one { email, at } entry per user, sorted by email.\n// "at" is where the full row sits in the users array.\nconst index = users\n  .map((u, at) => ({ email: u.email, at: at }))\n  .sort((a, b) => (a.email < b.email ? -1 : 1));\n\n// 1. scanFind(email): look at the users one by one, from the start.\n//    Add 1 to looks for every row you look at.\n//    Give back { row, looks }. row is the user, or null if nobody has that email.\nfunction scanFind(email) {\n  // your code here\n}\n\n// 2. indexFind(email): search the sorted index by splitting it in half.\n//    Look at the middle entry, and add 1 to looks.\n//    Same email: found it. Middle email smaller: search the right half.\n//    Middle email bigger: search the left half.\n//    Give back { row: users[entry.at], looks }, or { row: null, looks } if not found.\nfunction indexFind(email) {\n  // your code here\n}\n\nconsole.log(scanFind("user123@mail.test"));\nconsole.log(indexFind("user123@mail.test"));\n',
+      starterCode: '// Setup (do not change): 1,000 users, stored in no particular order.\n// You do not have to understand these lines. Look at what users and index hold.\nconst users = [];\nfor (let i = 0; i < 1000; i++) {\n  const n = (i * 7919) % 1000;\n  users.push({ id: i + 1, email: "user" + String(n).padStart(3, "0") + "@mail.test" });\n}\n// The index: one { email, at } entry per user, sorted by email.\n// "at" is where the full row sits in the users array.\nconst index = users\n  .map((u, at) => ({ email: u.email, at: at }))\n  .sort((a, b) => (a.email < b.email ? -1 : 1));\n\n// 1. scanFind(email): look at the users one by one, from the start.\n//    Add 1 to looks for every row you look at.\n//    Give back { row, looks }. row is the user, or null if nobody has that email.\nfunction scanFind(email) {\n  // your code here\n}\n\n// 2. indexFind(email): search the sorted index by splitting it in half.\n//    Look at the middle entry, and add 1 to looks.\n//    Same email: found it. Middle email smaller: search the right half.\n//    Middle email bigger: search the left half.\n//    Give back { row: users[entry.at], looks }, or { row: null, looks } if not found.\nfunction indexFind(email) {\n  // your code here\n}\n\nconsole.log(scanFind("user123@mail.test"));\nconsole.log(indexFind("user123@mail.test"));\n',
       tests: [
-        { id: 't1', description: 'scanFind finds the right user, after one look per row it passed', assert: '(() => { const r = scanFind("user123@mail.test"); const pos = users.findIndex((u) => u.email === "user123@mail.test"); return r.row === users[pos] && r.looks === pos + 1; })()' },
-        { id: 't2', description: 'scanFind reads all 1,000 rows when nobody has the email, and gives back null', assert: '(() => { const r = scanFind("nobody@mail.test"); return r.row === null && r.looks === 1000; })()' },
-        { id: 't3', description: 'indexFind finds the same user as scanFind', assert: '["user000@mail.test", "user123@mail.test", "user500@mail.test", "user999@mail.test"].every((e) => { const r = indexFind(e); return r.row !== null && r.row === scanFind(e).row; })' },
-        { id: 't4', description: 'indexFind never needs more than 10 looks, for any of the 1,000 users', assert: 'users.every((u) => { const r = indexFind(u.email); return r.row === u && r.looks >= 1 && r.looks <= 10; })' },
-        { id: 't5', description: 'indexFind gives back null for a missing email, still within 10 looks', assert: '(() => { const r = indexFind("nobody@mail.test"); return r.row === null && r.looks >= 1 && r.looks <= 10; })()' },
+        dbCheck('t1', 'scanFind finds the right user, after one look per row it passed', 'const r = scanFind("user123@mail.test"); const pos = users.findIndex((u) => u.email === "user123@mail.test"); must(r !== undefined, "scanFind gave back undefined. Is there a return?"); same("The row for user123", r.row, users[pos]); same("The number of looks", r.looks, pos + 1);'),
+        dbCheck('t2', 'scanFind reads all 1,000 rows when nobody has the email, and gives back null', 'gave("scanFind(\\"nobody@mail.test\\")", scanFind("nobody@mail.test"), { row: null, looks: 1000 });'),
+        dbCheck('t3', 'indexFind finds the same user as scanFind', 'for (const e of ["user000@mail.test", "user123@mail.test", "user500@mail.test", "user999@mail.test"]) { const r = indexFind(e); must(r !== undefined, "indexFind gave back undefined. Is there a return?"); same("The row that indexFind gives for " + e, r.row, users.find((u) => u.email === e)); }'),
+        dbCheck('t4', 'indexFind never needs more than 10 looks, for any of the 1,000 users', 'for (const u of users) { const r = indexFind(u.email); must(r !== undefined, "indexFind gave back undefined. Is there a return?"); must(r.row === u, "For " + u.email + ", indexFind gave the row " + show(r.row) + "."); must(r.looks >= 1 && r.looks <= 10, "For " + u.email + ", looks is " + show(r.looks) + ". It should be from 1 to 10."); }'),
+        dbCheck('t5', 'indexFind gives back null for a missing email, still within 10 looks', 'const r = indexFind("nobody@mail.test"); must(r !== undefined, "indexFind gave back undefined. Is there a return?"); same("The row for a missing email", r.row, null); must(r.looks >= 1 && r.looks <= 10, "looks is " + show(r.looks) + ". It should be from 1 to 10.");'),
       ],
       solution: '// Setup (do not change): 1,000 users, stored in no particular order.\nconst users = [];\nfor (let i = 0; i < 1000; i++) {\n  const n = (i * 7919) % 1000;\n  users.push({ id: i + 1, email: "user" + String(n).padStart(3, "0") + "@mail.test" });\n}\n// The index: one { email, at } entry per user, sorted by email.\n// "at" is where the full row sits in the users array.\nconst index = users\n  .map((u, at) => ({ email: u.email, at: at }))\n  .sort((a, b) => (a.email < b.email ? -1 : 1));\n\nfunction scanFind(email) {\n  let looks = 0;\n  for (const user of users) {\n    looks++;\n    if (user.email === email) {\n      return { row: user, looks: looks };\n    }\n  }\n  return { row: null, looks: looks };\n}\n\nfunction indexFind(email) {\n  let low = 0;\n  let high = index.length - 1;\n  let looks = 0;\n  while (low <= high) {\n    const mid = Math.floor((low + high) / 2);\n    looks++;\n    const entry = index[mid];\n    if (entry.email === email) {\n      return { row: users[entry.at], looks: looks };\n    } else if (entry.email < email) {\n      low = mid + 1;\n    } else {\n      high = mid - 1;\n    }\n  }\n  return { row: null, looks: looks };\n}\n\nconsole.log(scanFind("user123@mail.test"));\nconsole.log(indexFind("user123@mail.test"));\n',
       solutionAfterAttempts: 3,
@@ -622,7 +874,7 @@ const SEQ_PLAN = 'Seq Scan on orders  (cost=0.00..1887.00 rows=10 width=40) (act
 const INDEX_PLAN = 'Index Scan using orders_customer_id_idx on orders  (cost=0.29..44.47 rows=10 width=40) (actual time=0.020..0.045 rows=12 loops=1)\n  Index Cond: (customer_id = 42)\nPlanning Time: 0.110 ms\nExecution Time: 0.070 ms';
 
 const queryExecution: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Explain what the query planner does, and how EXPLAIN differs from EXPLAIN ANALYZE.' },
     { id: 'o2', text: 'Read a short plan: name its nodes, read it from the inside out, and compare estimated with actual rows.' },
@@ -678,6 +930,12 @@ const queryExecution: Lesson = {
       caption: 'actual time is in milliseconds: until the first row, then until the last. rows=12 is the real count. loops=1 means this node ran once.',
     },
     {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'Your plan may show a little more',
+      body: 'Newer versions of PostgreSQL add lines that start with Buffers, and write the real count as rows=12.00. Buffers says how many pages were read. You can skip it at first. The parts you need are in the same places.',
+    },
+    {
       kind: 'text',
       heading: 'What this plan is telling you',
       body: 'The guess was 10 rows and the real answer was 12. That is close, so the statistics are fine.\n\nThe warning sign is **Rows Removed by Filter: 99988**. To find 12 orders, the database read 100,000 rows. All the others were read for nothing. There is no index on customer_id, so reading everything was the only option.',
@@ -697,7 +955,7 @@ const queryExecution: Lesson = {
     {
       kind: 'text',
       heading: 'Bigger plans are trees',
-      body: 'A join plan has several nodes. Each line starting with **->** is a child node. Children produce rows, and the parent above them uses those rows.\n\nSo read a plan from the most indented lines outwards. The innermost nodes read the tables. The top node gives you the final answer. Its actual time includes the time of everything below it.',
+      body: 'A join plan has several nodes. Each line starting with **->** is a child node. Children produce rows, and the parent above them uses those rows.\n\nSo read a plan from the most indented lines outwards. The innermost nodes read the tables. The top node gives you the final answer.',
     },
     {
       kind: 'code',
@@ -705,6 +963,11 @@ const queryExecution: Lesson = {
       language: 'text',
       code: 'EXPLAIN ANALYZE\nSELECT u.name, o.total FROM orders o JOIN users u ON u.id = o.user_id\nWHERE o.total > 500;\n\nHash Join  (cost=30.50..1921.80 rows=480 width=40) (actual time=0.512..11.204 rows=495 loops=1)\n  Hash Cond: (o.user_id = u.id)\n  ->  Seq Scan on orders o  (cost=0.00..1887.00 rows=480 width=12) (actual time=0.010..10.401 rows=495 loops=1)\n        Filter: (total > 500)\n        Rows Removed by Filter: 99505\n  ->  Hash  (cost=18.00..18.00 rows=1000 width=36) (actual time=0.480..0.481 rows=1000 loops=1)\n        Buckets: 1024  Batches: 1  Memory Usage: 72kB\n        ->  Seq Scan on users u  (cost=0.00..18.00 rows=1000 width=36) (actual time=0.005..0.180 rows=1000 loops=1)\nPlanning Time: 0.210 ms\nExecution Time: 11.290 ms',
       caption: 'Innermost first: read all 1,000 users and build a lookup (Hash). Read the orders, keeping those over 500. The Hash Join matches each order to its user.',
+    },
+    {
+      kind: 'text',
+      heading: 'Where did the time go?',
+      body: 'The actual time of a node **includes everything below it**. So the top line always looks slowest, and that says nothing.\n\nTake the children away to see what a node did itself. The Hash Join took 11.2 ms in all. Reading orders took 10.4 of those, and building the Hash took 0.5. Only about 0.3 ms is left for the join itself. So the orders scan is the node to work on.\n\nOne more thing to know: with loops=100, the node ran 100 times. Its time and its rows are then the average of **one** run, so multiply them by 100.',
     },
     {
       kind: 'steps',
@@ -723,6 +986,22 @@ const queryExecution: Lesson = {
       kind: 'text',
       heading: 'When the guesses are wrong',
       body: 'Compare **rows=** in the first brackets (the guess) with **rows=** in the actual brackets. If the planner expected 10 rows and got 50,000, it planned for the wrong job. It may pick a Nested Loop where a Hash Join would be far faster.\n\nThe usual cause is out-of-date [[statistics]], for example after loading a lot of new data. The command `ANALYZE orders;` refreshes them. ([[PostgreSQL]] also refreshes them by itself from time to time.) Note that ANALYZE on its own is a different command from EXPLAIN ANALYZE.',
+    },
+    {
+      kind: 'trace',
+      heading: 'A tiny planner picks a plan',
+      intro: 'This is a much simpler model than the real planner. Reading a row in storage order costs 1 point. Jumping to a row through an index costs 4, because each jump goes to a different place.',
+      code: 'function choose(tableRows, matchingRows) {\n  const seqCost = tableRows * 1;\n  const indexCost = matchingRows * 4;\n  if (indexCost < seqCost) {\n    return "Index Scan";\n  }\n  return "Seq Scan";\n}\nconsole.log(choose(100000, 12));\nconsole.log(choose(30, 12));',
+      steps: [
+        { line: 9, say: 'A big table: 100,000 orders, and about 12 of them match.' },
+        { line: 2, say: 'Reading every row once costs 100,000 points.', vars: { tableRows: '100000', matchingRows: '12', seqCost: '100000' } },
+        { line: 3, say: 'Twelve jumps through the index cost 48 points.', vars: { tableRows: '100000', matchingRows: '12', seqCost: '100000', indexCost: '48' } },
+        { line: 5, say: '48 is far less than 100,000, so the index wins.', vars: { tableRows: '100000', matchingRows: '12', seqCost: '100000', indexCost: '48' }, out: 'Index Scan' },
+        { line: 10, say: 'Now a tiny table: 30 rows, and again 12 match.' },
+        { line: 2, say: 'Reading the whole table costs only 30 points.', vars: { tableRows: '30', matchingRows: '12', seqCost: '30' } },
+        { line: 3, say: 'The twelve jumps still cost 48.', vars: { tableRows: '30', matchingRows: '12', seqCost: '30', indexCost: '48' } },
+        { line: 7, say: '48 is more than 30. Reading everything is cheaper, so the planner leaves the index alone.', vars: { tableRows: '30', matchingRows: '12', seqCost: '30', indexCost: '48' }, out: 'Seq Scan' },
+      ],
     },
     {
       kind: 'text',
@@ -816,6 +1095,107 @@ const queryExecution: Lesson = {
         { before: 'compare', after: 'change', reason: 'Understand the problem before you change anything.' },
         { before: 'change', after: 'measure', reason: 'Only a second measurement proves the change helped.' },
       ],
+    },
+    {
+      kind: 'code',
+      id: 'plan-reader-lab',
+      title: 'Read Plans with Code',
+      brief: 'Each node of a plan is modelled as an object. Write four small functions that ask what you would ask when you read a real plan.',
+      difficulty: 2,
+      xp: 100,
+      hints: [
+        'rowsRead: the rows that were kept plus the rows that the filter removed: `return node.actualRows + node.removedRows;`.',
+        'badGuess: `return node.actualRows > node.guessedRows * 10;`.',
+        'slowest: start with `let worst = nodes[0];`. Loop over the nodes. When `node.ownTime > worst.ownTime`, set `worst = node;`.',
+        'slowest gives back a name, so finish with `return worst.name;`.',
+        'choose: work out both costs as in the lesson. Return "Index Scan" when the index costs less, and "Seq Scan" otherwise.',
+      ],
+      starterCode: `// A model of a plan. ownTime is the time of the node itself, in
+// milliseconds, without its children.
+const plan = [
+  { name: "Hash Join", guessedRows: 480, actualRows: 495, removedRows: 0, ownTime: 0.3 },
+  { name: "Seq Scan on orders", guessedRows: 480, actualRows: 495, removedRows: 99505, ownTime: 10.4 },
+  { name: "Seq Scan on users", guessedRows: 1000, actualRows: 1000, removedRows: 0, ownTime: 0.2 },
+];
+
+// 1. How many rows did this node read? Add the rows it kept (actualRows)
+//    and the rows its filter threw away (removedRows).
+function rowsRead(node) {
+  // your code here
+}
+
+// 2. Are the statistics stale? Give back true if there were more than
+//    10 times as many actual rows as guessed rows.
+function badGuess(node) {
+  // your code here
+}
+
+// 3. Give back the NAME of the node with the biggest ownTime.
+function slowest(nodes) {
+  // your code here
+}
+
+// 4. The tiny planner: a Seq Scan costs 1 point for each row of the table.
+//    An Index Scan costs 4 points for each matching row.
+//    Give back "Index Scan" if that is cheaper, otherwise "Seq Scan".
+function choose(tableRows, matchingRows) {
+  // your code here
+}
+
+console.log(rowsRead(plan[1]));        // 100000
+console.log(badGuess(plan[1]));        // false
+console.log(slowest(plan));            // Seq Scan on orders
+console.log(choose(5000000, 20));      // Index Scan
+`,
+      tests: [
+        dbCheck('t1', 'rowsRead adds the kept and the removed rows', 'gave("rowsRead(plan[1])", rowsRead(plan[1]), 100000); gave("rowsRead(plan[2])", rowsRead(plan[2]), 1000);'),
+        dbCheck('t2', 'badGuess spots 1 guessed row against 48,210 real ones', 'gave("With guessedRows 1 and actualRows 48210, badGuess(node)", badGuess({ name: "Nested Loop", guessedRows: 1, actualRows: 48210, removedRows: 0, ownTime: 1 }), true);'),
+        dbCheck('t3', 'badGuess does not mind a small difference', 'gave("With guessedRows 10 and actualRows 12, badGuess(node)", badGuess({ name: "Seq Scan", guessedRows: 10, actualRows: 12, removedRows: 0, ownTime: 1 }), false);'),
+        dbCheck('t4', 'slowest gives the name of the node with the most time of its own', 'gave("slowest(plan)", slowest(plan), "Seq Scan on orders"); gave("slowest for a Sort of 90 ms after a scan of 5 ms", slowest([{ name: "Scan", ownTime: 5 }, { name: "Sort", ownTime: 90 }]), "Sort"); gave("slowest for a scan of 90 ms before a Sort of 5 ms", slowest([{ name: "Scan", ownTime: 90 }, { name: "Sort", ownTime: 5 }]), "Scan");'),
+        dbCheck('t5', 'choose uses the index for a few rows of a big table', 'gave("choose(5000000, 20)", choose(5000000, 20), "Index Scan");'),
+        dbCheck('t6', 'choose reads a small table in full, and also when most rows match', 'gave("choose(30, 12)", choose(30, 12), "Seq Scan"); gave("choose(1000000, 900000)", choose(1000000, 900000), "Seq Scan");'),
+      ],
+      solution: `// A model of a plan. ownTime is the time of the node itself, in
+// milliseconds, without its children.
+const plan = [
+  { name: "Hash Join", guessedRows: 480, actualRows: 495, removedRows: 0, ownTime: 0.3 },
+  { name: "Seq Scan on orders", guessedRows: 480, actualRows: 495, removedRows: 99505, ownTime: 10.4 },
+  { name: "Seq Scan on users", guessedRows: 1000, actualRows: 1000, removedRows: 0, ownTime: 0.2 },
+];
+
+function rowsRead(node) {
+  return node.actualRows + node.removedRows;
+}
+
+function badGuess(node) {
+  return node.actualRows > node.guessedRows * 10;
+}
+
+function slowest(nodes) {
+  let worst = nodes[0];
+  for (const node of nodes) {
+    if (node.ownTime > worst.ownTime) {
+      worst = node;
+    }
+  }
+  return worst.name;
+}
+
+function choose(tableRows, matchingRows) {
+  const seqCost = tableRows * 1;
+  const indexCost = matchingRows * 4;
+  if (indexCost < seqCost) {
+    return "Index Scan";
+  }
+  return "Seq Scan";
+}
+
+console.log(rowsRead(plan[1]));
+console.log(badGuess(plan[1]));
+console.log(slowest(plan));
+console.log(choose(5000000, 20));
+`,
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'quiz',
@@ -916,7 +1296,7 @@ const MIGRATION_TOOL = '// The migration tool (do not change): runs every migrat
 const MIGRATION_RUN = '\n// The live database ran 001 and 002 last month, before anyone edited 002.\nconst live = { columns: ["id", "email", "bio"], applied: ["001", "002"] };\n// A teammate\'s brand-new, empty database.\nconst fresh = { columns: [], applied: [] };\n\napplyAll(live, migrations);\napplyAll(fresh, migrations);\nconsole.log("live:  " + live.columns.join(", "));\nconsole.log("fresh: " + fresh.columns.join(", "));\n';
 
 const migrationsLesson: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain why changes to tables are written as numbered migration files instead of being typed by hand.' },
     { id: 'o2', text: 'Work out which migrations a database still needs, and run them in order.' },
@@ -949,7 +1329,7 @@ const migrationsLesson: Lesson = {
     {
       kind: 'text',
       heading: 'The trouble with changing tables by hand',
-      body: 'Say you need a bio column for users. You type `ALTER TABLE users ADD COLUMN bio text;` into your own database, and your copy of the app works.\n\nBut your teammate\'s database has no bio column. Nor does the live database that real users use. The app breaks there. And a month later, nobody remembers exactly what was typed, or where.',
+      body: 'Say you need a bio column for users. You type `ALTER TABLE users ADD COLUMN bio text;` into your own database. [[ALTER TABLE]] changes a table that already exists, and here it adds a column for text. Now your copy of the app works.\n\nBut your teammate\'s database has no bio column. Nor does the live database that real users use. The app breaks there. And a month later, nobody remembers exactly what was typed, or where.',
     },
     {
       kind: 'text',
@@ -964,11 +1344,17 @@ const migrationsLesson: Lesson = {
       caption: 'The number says the order. The rest of the name says what the step does.',
     },
     {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'Why 001 and not just 1?',
+      body: 'File names are text, and text is sorted from left to right, one character at a time. So "10" comes before "9", because 1 comes before 9. With zeros in front, "009" comes before "010", and the order is right again.',
+    },
+    {
       kind: 'code',
       heading: 'What two of the files say',
       language: 'sql',
       code: '-- 001_create_users.sql\nCREATE TABLE users (\n  id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  email text NOT NULL UNIQUE\n);\n\n-- 002_add_bio_to_users.sql\nALTER TABLE users ADD COLUMN bio text;',
-      caption: 'Each file does one small step. [[ALTER TABLE]] changes a table that already exists.',
+      caption: 'Each file does one small step. The first makes the table, and the second adds a column to it.',
     },
     {
       kind: 'text',
@@ -995,6 +1381,24 @@ const migrationsLesson: Lesson = {
         { from: 'tool', to: 'db', label: 'Run 004, record 004', note: 'The next file runs, and is recorded too.', tone: 'good' },
         { from: 'tool', to: 'db', label: 'Tomorrow: which have you run?', note: 'Running the tool again is safe.' },
         { from: 'db', to: 'tool', label: '001, 002, 003, 004', note: 'Everything is recorded. Nothing is pending, so the tool does nothing.', tone: 'good' },
+      ],
+    },
+    {
+      kind: 'trace',
+      heading: 'The heart of the tool, in a few lines',
+      intro: 'A small model in JavaScript. `applied` plays the part of the migrations table. This database has run 001 already.',
+      code: 'const files = ["001", "002", "003"];\nconst applied = ["001"];\nfor (const id of files) {\n  if (!applied.includes(id)) {\n    console.log("run " + id);\n    applied.push(id);\n  }\n}\nconsole.log(applied.length);',
+      steps: [
+        { line: 1, say: 'The files in the folder, in number order.', vars: { files: '[ "001", "002", "003" ]' } },
+        { line: 2, say: 'What this database has already run.', vars: { files: '[ "001", "002", "003" ]', applied: '[ "001" ]' } },
+        { line: 3, say: 'Take the first file.', vars: { files: '[ "001", "002", "003" ]', applied: '[ "001" ]', id: '"001"' } },
+        { line: 4, say: '001 is in the list already. The `!` turns true into false, so nothing runs.', vars: { files: '[ "001", "002", "003" ]', applied: '[ "001" ]', id: '"001"' } },
+        { line: 3, say: 'Take the next file.', vars: { files: '[ "001", "002", "003" ]', applied: '[ "001" ]', id: '"002"' } },
+        { line: 5, say: '002 is not in the list, so it is pending. Run it.', vars: { files: '[ "001", "002", "003" ]', applied: '[ "001" ]', id: '"002"' }, out: 'run 002' },
+        { line: 6, say: 'Record it at once, so it never runs here again.', vars: { files: '[ "001", "002", "003" ]', applied: '[ "001", "002" ]', id: '"002"' } },
+        { line: 5, say: '003 is pending too.', vars: { files: '[ "001", "002", "003" ]', applied: '[ "001", "002" ]', id: '"003"' }, out: 'run 003' },
+        { line: 6, say: 'Record 003.', vars: { files: '[ "001", "002", "003" ]', applied: '[ "001", "002", "003" ]', id: '"003"' } },
+        { line: 9, say: 'The database is up to date. Run the loop again, and every id is in the list, so nothing would happen.', vars: { files: '[ "001", "002", "003" ]', applied: '[ "001", "002", "003" ]' }, out: '3' },
       ],
     },
     {
@@ -1053,6 +1457,35 @@ const migrationsLesson: Lesson = {
       body: 'The tool will not run it again on databases that already have it, so they never see your edit. Leave old migrations exactly as they are. Write a new migration for every new change.',
     },
     {
+      kind: 'code',
+      heading: 'For the exercise: filter, then sort by id',
+      language: 'js',
+      code: `const steps = [{ id: "003" }, { id: "001" }, { id: "002" }];
+
+const todo = steps
+  .filter((m) => m.id !== "001")               // a new array: 003, 002
+  .sort((a, b) => (a.id < b.id ? -1 : 1));     // now in order: 002, 003
+
+console.log(todo);          // [ { id: "002" }, { id: "003" } ]
+console.log(steps[0].id);   // 003: the first list is as it was`,
+      caption: 'filter gives back a new array, so you can put `.sort(...)` right behind it. The function for sort gives -1 when a goes first, and 1 when b goes first. Ids are never equal, so there is no third case.',
+    },
+    {
+      kind: 'code',
+      heading: 'For the exercise: a migration that holds its own work',
+      language: 'js',
+      code: `const db = { tables: { users: ["id", "email"] } };
+
+const addBio = {
+  id: "002",
+  run: function (db) { db.tables.users.push("bio"); },
+};
+
+addBio.run(db);                  // call the function that the object holds
+console.log(db.tables.users);    // [ "id", "email", "bio" ]`,
+      caption: 'In this model, a table is only a list of its column names. The property called run holds a function. It gets the database and changes it.',
+    },
+    {
       kind: 'summary',
       points: [
         'A migration is a small numbered file that changes the schema by one step. Migrations are kept with the code.',
@@ -1076,6 +1509,72 @@ const migrationsLesson: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'migration-first-steps',
+      title: 'What Is Still Pending?',
+      brief: 'Write three small helpers for a model of a migration tool: has it run, which are pending, and record that it ran.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'hasRun: `return applied.includes(id);`.',
+        'pendingIds: keep the ids that have not run: `return ids.filter((id) => !hasRun(applied, id));`.',
+        'record: first check, so that no id is listed twice. `if (!hasRun(applied, id)) { applied.push(id); }`.',
+      ],
+      starterCode: `// applied is the migrations table: a list of ids, such as ["001", "002"].
+
+// 1. Give back true if this id is in applied, otherwise false.
+function hasRun(applied, id) {
+  // your code here
+}
+
+// 2. ids are all files in the folder, in order.
+//    Give back an array of the ids that have NOT run yet.
+function pendingIds(ids, applied) {
+  // your code here
+}
+
+// 3. Add id to applied, but only if it is not in there already.
+function record(applied, id) {
+  // your code here
+}
+
+const laptop = ["001", "002"];
+console.log(hasRun(laptop, "002"), hasRun(laptop, "003"));      // true false
+console.log(pendingIds(["001", "002", "003", "004"], laptop));  // [ "003", "004" ]
+record(laptop, "003");
+record(laptop, "003");
+console.log(laptop);                                            // [ "001", "002", "003" ]
+`,
+      tests: [
+        dbCheck('t1', 'hasRun looks in the list', 'gave("hasRun([\\"001\\"], \\"001\\")", hasRun(["001"], "001"), true); gave("hasRun([\\"001\\"], \\"002\\")", hasRun(["001"], "002"), false);'),
+        dbCheck('t2', 'pendingIds gives the ids that have not run', 'gave("With 001 already run, pendingIds for 001 to 003", pendingIds(["001", "002", "003"], ["001"]), ["002", "003"]);'),
+        dbCheck('t3', 'A new database needs everything, and an up-to-date one nothing', 'gave("For a new database, pendingIds", pendingIds(["001", "002"], []), ["001", "002"]); gave("For an up-to-date database, pendingIds", pendingIds(["001", "002"], ["001", "002"]), []);'),
+        dbCheck('t4', 'record adds an id once', 'const list = ["001"]; record(list, "002"); same("After recording 002, the list", list, ["001", "002"]); record(list, "002"); same("After recording 002 a second time, the list", list, ["001", "002"]);'),
+      ],
+      solution: `function hasRun(applied, id) {
+  return applied.includes(id);
+}
+
+function pendingIds(ids, applied) {
+  return ids.filter((id) => !hasRun(applied, id));
+}
+
+function record(applied, id) {
+  if (!hasRun(applied, id)) {
+    applied.push(id);
+  }
+}
+
+const laptop = ["001", "002"];
+console.log(hasRun(laptop, "002"), hasRun(laptop, "003"));
+console.log(pendingIds(["001", "002", "003", "004"], laptop));
+record(laptop, "003");
+record(laptop, "003");
+console.log(laptop);
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'migration-lab',
       title: 'Write a Migration Tool',
       brief: 'Write the two jobs of a migration tool: find the pending migrations, then run them in order and record each one.',
@@ -1083,17 +1582,18 @@ const migrationsLesson: Lesson = {
       xp: 160,
       hints: [
         'In pending, use filter with !applied.includes(m.id). filter gives back a new array, so the input stays as it was.',
-        'Sort the new array by id: .sort((a, b) => (a.id < b.id ? -1 : 1)). Zero-padded ids such as "002" sort correctly as text.',
-        'In applyAll, call pending(migrations, db.applied) once. Then loop: m.run(db), then db.applied.push(m.id).',
+        'Sort the new array by id: .sort((a, b) => (a.id < b.id ? -1 : 1)). Ids with zeros in front, such as "002", sort correctly as text.',
+        'In applyAll, call pending(migrations, db.applied) once. Then loop over the result: m.run(db), then db.applied.push(m.id).',
+        'applyAll also gives back what ran. Start with `const ran = [];`, push each id into it in the loop, and `return ran;` at the end.',
       ],
-      starterCode: '// A small model of a migration tool.\n// A migration is { id: "003", name: "create_notes", run: function (db) { ... } }.\n// A database is { tables: {}, applied: ["001", "002"] }.\n// "applied" plays the part of its migrations table: the ids it has already run.\n\n// 1. pending(migrations, applied): give back the migrations whose id is NOT in\n//    applied, sorted by id ("001" before "002"). Do not change the input array.\nfunction pending(migrations, applied) {\n  // your code here\n}\n\n// 2. applyAll(db, migrations): run every pending migration, in id order.\n//    For each one: call m.run(db), then push m.id into db.applied.\n//    Give back an array of the ids that ran, in order.\nfunction applyAll(db, migrations) {\n  // your code here\n}\n\nconst migrations = [\n  { id: "002", name: "add_bio", run: function (db) { db.tables.users.push("bio"); } },\n  { id: "001", name: "create_users", run: function (db) { db.tables.users = ["id", "email"]; } },\n  { id: "003", name: "create_notes", run: function (db) { db.tables.notes = ["id", "title"]; } },\n];\n\nconst fresh = { tables: {}, applied: [] };\nconsole.log(applyAll(fresh, migrations));\nconsole.log(fresh);\n',
+      starterCode: '// A small model of a migration tool.\n// A migration is { id: "003", name: "create_notes", run: function (db) { ... } }.\n// A database is { tables: {}, applied: ["001", "002"] }.\n// "applied" plays the part of its migrations table: the ids it has already run.\n\n// 1. pending(migrations, applied): give back the migrations whose id is NOT in\n//    applied, sorted by id ("001" before "002"). Do not change the input array.\nfunction pending(migrations, applied) {\n  // your code here\n}\n\n// 2. applyAll(db, migrations): run every pending migration, in id order.\n//    For each one: call m.run(db), then push m.id into db.applied.\n//    Give back an array of the ids that ran, in order.\nfunction applyAll(db, migrations) {\n  // your code here\n  return [];\n}\n\nconst migrations = [\n  { id: "002", name: "add_bio", run: function (db) { db.tables.users.push("bio"); } },\n  { id: "001", name: "create_users", run: function (db) { db.tables.users = ["id", "email"]; } },\n  { id: "003", name: "create_notes", run: function (db) { db.tables.notes = ["id", "title"]; } },\n];\n\nconst fresh = { tables: {}, applied: [] };\nconsole.log(applyAll(fresh, migrations));\nconsole.log(fresh);\n',
       tests: [
-        { id: 't1', description: 'pending leaves out what has already run', assert: 'pending(migrations, ["001"]).map((m) => m.id).join(",") === "002,003"' },
-        { id: 't2', description: 'pending sorts by id, even when the list is out of order', assert: 'pending(migrations, []).map((m) => m.id).join(",") === "001,002,003"' },
-        { id: 't3', description: 'pending does not change the order of the input array', assert: '(() => { pending(migrations, []); return migrations.map((m) => m.id).join(",") === "002,001,003"; })()' },
-        { id: 't4', description: 'applyAll builds an empty database from scratch and records all three', assert: '(() => { const db = { tables: {}, applied: [] }; const ran = applyAll(db, migrations); return ran.join(",") === "001,002,003" && db.applied.join(",") === "001,002,003" && db.tables.users.join(",") === "id,email,bio" && db.tables.notes.join(",") === "id,title"; })()' },
-        { id: 't5', description: 'applyAll runs only what an older database is missing', assert: '(() => { const db = { tables: { users: ["id", "email"] }, applied: ["001"] }; const ran = applyAll(db, migrations); return ran.join(",") === "002,003" && db.tables.users.join(",") === "id,email,bio" && db.applied.join(",") === "001,002,003"; })()' },
-        { id: 't6', description: 'Running applyAll a second time changes nothing', assert: '(() => { const db = { tables: {}, applied: [] }; applyAll(db, migrations); const again = applyAll(db, migrations); return Array.isArray(again) && again.length === 0 && db.tables.users.join(",") === "id,email,bio" && db.applied.length === 3; })()' },
+        dbCheck('t1', 'pending leaves out what has already run', 'const got = pending(migrations, ["001"]); must(Array.isArray(got), "pending gave back " + show(got) + ". It should be an array."); same("The list of pending ids", got.map((m) => m.id), ["002", "003"]);'),
+        dbCheck('t2', 'pending sorts by id, even when the list is out of order', 'const got = pending(migrations, []); must(Array.isArray(got), "pending gave back " + show(got) + ". It should be an array."); same("The list of pending ids", got.map((m) => m.id), ["001", "002", "003"]);'),
+        dbCheck('t3', 'pending does not change the order of the input array', 'pending(migrations, []); same("The list of ids in migrations", migrations.map((m) => m.id), ["002", "001", "003"]);'),
+        dbCheck('t4', 'applyAll builds an empty database from scratch and records all three', 'const d = { tables: {}, applied: [] }; gave("applyAll for an empty database", applyAll(d, migrations), ["001", "002", "003"]); same("The applied list", d.applied, ["001", "002", "003"]); same("The tables", d.tables, { users: ["id", "email", "bio"], notes: ["id", "title"] });'),
+        dbCheck('t5', 'applyAll runs only what an older database is missing', 'const d = { tables: { users: ["id", "email"] }, applied: ["001"] }; gave("applyAll for a database that has run 001", applyAll(d, migrations), ["002", "003"]); same("The columns of users", d.tables.users, ["id", "email", "bio"]); same("The applied list", d.applied, ["001", "002", "003"]);'),
+        dbCheck('t6', 'Running applyAll a second time changes nothing', 'const d = { tables: {}, applied: [] }; applyAll(d, migrations); gave("The second applyAll", applyAll(d, migrations), []); same("The columns of users", d.tables.users, ["id", "email", "bio"]); same("The applied list", d.applied, ["001", "002", "003"]);'),
       ],
       solution: 'function pending(migrations, applied) {\n  return migrations\n    .filter((m) => !applied.includes(m.id))\n    .sort((a, b) => (a.id < b.id ? -1 : 1));\n}\n\nfunction applyAll(db, migrations) {\n  const ran = [];\n  for (const m of pending(migrations, db.applied)) {\n    m.run(db);\n    db.applied.push(m.id);\n    ran.push(m.id);\n  }\n  return ran;\n}\n\nconst migrations = [\n  { id: "002", name: "add_bio", run: function (db) { db.tables.users.push("bio"); } },\n  { id: "001", name: "create_users", run: function (db) { db.tables.users = ["id", "email"]; } },\n  { id: "003", name: "create_notes", run: function (db) { db.tables.notes = ["id", "title"]; } },\n];\n\nconst fresh = { tables: {}, applied: [] };\nconsole.log(applyAll(fresh, migrations));\nconsole.log(fresh);\n',
       solutionAfterAttempts: 3,
@@ -1123,10 +1623,10 @@ const migrationsLesson: Lesson = {
       ],
       buggyCode: `${MIGRATION_TOOL}\n// The project's migrations.\nconst migrations = [\n  { id: "001", adds: ["id", "email"] },\n  { id: "002", adds: ["bio", "location"] }, // "location" was added here last week\n];\n${MIGRATION_RUN}`,
       tests: [
-        { id: 't1', description: 'The live database gets the location column', assert: 'live.columns.includes("location")' },
-        { id: 't2', description: 'The live database and a brand-new one end up with the same columns', assert: 'live.columns.join(",") === fresh.columns.join(",")' },
-        { id: 't3', description: 'Migration 002 is back exactly as it was when the live database ran it', assert: 'migrations.find((m) => m.id === "002").adds.join(",") === "bio"' },
-        { id: 't4', description: 'location arrives in a new migration, numbered after 002', assert: 'migrations.some((m) => m.id > "002" && m.adds.includes("location"))' },
+        dbCheck('t1', 'The live database gets the location column', 'must(live.columns.includes("location"), "The live database has the columns " + live.columns.join(", ") + ". There is no location.");'),
+        dbCheck('t2', 'The live database and a brand-new one end up with the same columns', 'must(live.columns.join(",") === fresh.columns.join(","), "The live database has " + live.columns.join(", ") + ". The new one has " + fresh.columns.join(", ") + ".");'),
+        dbCheck('t3', 'Migration 002 is back exactly as it was when the live database ran it', 'const m = migrations.find((x) => x.id === "002"); must(m !== undefined, "There is no migration 002 any more."); same("What 002 adds", m.adds, ["bio"]);'),
+        dbCheck('t4', 'location arrives in a new migration, numbered after 002', 'const m = migrations.find((x) => x.adds.includes("location")); must(m !== undefined, "No migration adds location."); must(m.id > "002", "location is added by migration " + show(m.id) + ". It needs a new number, after 002.");'),
       ],
       rootCause: 'Migration 002 was **edited after it had already run** on the live database. The live migrations table already lists 002, so the tool never runs it there again. Only brand-new databases ran the edited version, so the databases drifted apart.\n\nThe fix puts 002 back exactly as it was, and adds the change as a **new** migration, 003. The tool sees 003 is pending everywhere, so every database gets the location column, in the same order.',
       solution: `${MIGRATION_TOOL}\n// The project's migrations.\nconst migrations = [\n  { id: "001", adds: ["id", "email"] },\n  { id: "002", adds: ["bio"] },\n  { id: "003", adds: ["location"] },\n];\n${MIGRATION_RUN}`,
@@ -1228,7 +1728,7 @@ const LEAK_SETUP = '// A small model of a pool with 3 connections (do not change
 const LEAK_TRAFFIC = '\n// Traffic: six requests, and some ask for notes that do not exist.\n[1, 500, 501, 502, 2, 3].forEach((id) => showNote(id));\nsetTimeout(() => console.log(answers, "free connections: " + pool.free.length), 100);\n';
 
 const pooling: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Explain why opening a database connection for every request is slow, and why the database limits connections.' },
     { id: 'o2', text: 'Follow a request as it borrows a connection from a pool, waits when none is free, and gives it back.' },
@@ -1293,6 +1793,22 @@ const pooling: Lesson = {
         { from: 'db', to: 'req', label: 'A\'s rows', note: 'The answer comes back. A no longer needs the connection.' },
         { from: 'req', to: 'pool', label: 'A gives back connection 1', note: 'Giving it back is what keeps the pool working.' },
         { from: 'pool', to: 'req', label: 'C gets connection 1', note: 'The first one waiting gets it straight away. No new connection was opened.', tone: 'good' },
+      ],
+    },
+    {
+      kind: 'trace',
+      heading: 'A waiting line made of functions',
+      intro: 'How can a request wait without stopping the whole program? It leaves a callback behind. Here is a small model with one connection. Request B comes while A has it.',
+      code: 'const free = [];\nconst waiting = [];\nwaiting.push((conn) => {\n  console.log("B got " + conn);\n});\nconsole.log("waiting: " + waiting.length);\nconst next = waiting.shift();\nnext("conn1");\nconsole.log("waiting: " + waiting.length);',
+      steps: [
+        { line: 1, say: 'The list of free connections. It is empty, because A has the only one.', vars: { free: '[]' } },
+        { line: 2, say: 'The waiting line. Nobody is in it yet.', vars: { free: '[]', waiting: '[]' } },
+        { line: 3, say: 'B wants a connection. It puts a callback in the line: "call me when you have one". An array can hold functions too. The function does not run yet.', vars: { free: '[]', waiting: '[ callback of B ]' } },
+        { line: 6, say: 'One request is waiting. The program goes on with other work.', vars: { free: '[]', waiting: '[ callback of B ]' }, out: 'waiting: 1' },
+        { line: 7, say: 'A gives conn1 back. `shift` takes the first callback out of the line.', vars: { free: '[]', waiting: '[]', next: 'callback of B' } },
+        { line: 8, say: 'Call it, and hand it the connection.', vars: { free: '[]', waiting: '[]', next: 'callback of B' } },
+        { line: 4, say: 'Only now does the function of B run. It has its connection.', vars: { free: '[]', waiting: '[]', next: 'callback of B' }, out: 'B got conn1' },
+        { line: 9, say: 'Nobody is waiting any more.', vars: { free: '[]', waiting: '[]', next: 'callback of B' }, out: 'waiting: 0' },
       ],
     },
     {
@@ -1369,6 +1885,92 @@ const pooling: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'pool-first-steps',
+      title: 'Borrow and Give Back',
+      brief: 'Start with a pool that has no waiting line. This model keeps its free connections in an array. Then check whether several pools fit under the limit of the database.',
+      difficulty: 1,
+      xp: 60,
+      hints: [
+        'borrow: `if (pool.free.length === 0) { return null; }`. After that, `return pool.free.shift();`.',
+        'giveBack: `pool.free.push(conn);`.',
+        'runQuery: borrow into a const first. If it is null, give back "busy". Otherwise make the answer, give the connection back, and only then return the answer.',
+        'fits: `return copies * poolSize <= limit - reserved;`.',
+      ],
+      starterCode: `// A model of a pool: { free: ["conn1", "conn2"] }
+
+// 1. Take the first connection out of pool.free, and give it back
+//    as the result. If none is free, the result is null.
+function borrow(pool) {
+  // your code here
+}
+
+// 2. Put conn at the end of pool.free.
+function giveBack(pool, conn) {
+  // your code here
+}
+
+// 3. Borrow a connection. If there is none, give back the text "busy".
+//    Otherwise make the answer: sql + " on " + conn.
+//    Put the connection back into the pool, and give back the answer.
+function runQuery(pool, sql) {
+  // your code here
+}
+
+// 4. Every copy of the app has its own pool. Give back true if all of them
+//    together fit under the limit, with the reserved places kept free.
+function fits(copies, poolSize, limit, reserved) {
+  // your code here
+}
+
+const pool = { free: ["conn1", "conn2"] };
+console.log(runQuery(pool, "SELECT 1"));   // SELECT 1 on conn1
+console.log(pool.free.length);             // 2: it came back
+console.log(fits(4, 20, 100, 3));          // true:   80 is not more than 97
+console.log(fits(10, 20, 100, 3));         // false: 200 is far too many
+`,
+      tests: [
+        dbCheck('t1', 'borrow takes the first free connection out of the pool', 'const p = { free: ["a", "b"] }; gave("With a and b free, borrow(pool)", borrow(p), "a"); same("After that, pool.free", p.free, ["b"]);'),
+        dbCheck('t2', 'borrow gives back null when none is free', 'gave("With nothing free, borrow(pool)", borrow({ free: [] }), null);'),
+        dbCheck('t3', 'giveBack puts the connection at the end', 'const p = { free: ["a"] }; giveBack(p, "b"); same("After giveBack(pool, \\"b\\"), pool.free", p.free, ["a", "b"]);'),
+        dbCheck('t4', 'runQuery answers, and the connection is back in the pool', 'const p = { free: ["a"] }; gave("runQuery(pool, \\"SELECT 1\\")", runQuery(p, "SELECT 1"), "SELECT 1 on a"); same("After the query, pool.free", p.free, ["a"]);'),
+        dbCheck('t5', 'runQuery gives back "busy" when no connection is free', 'const p = { free: [] }; gave("With nothing free, runQuery(pool, \\"SELECT 1\\")", runQuery(p, "SELECT 1"), "busy"); same("After that, pool.free", p.free, []);'),
+        dbCheck('t6', 'fits adds up the pools of all copies', 'gave("fits(4, 20, 100, 3)", fits(4, 20, 100, 3), true); gave("fits(5, 30, 100, 3)", fits(5, 30, 100, 3), false); gave("fits(5, 20, 100, 3)", fits(5, 20, 100, 3), false);'),
+      ],
+      solution: `function borrow(pool) {
+  if (pool.free.length === 0) {
+    return null;
+  }
+  return pool.free.shift();
+}
+
+function giveBack(pool, conn) {
+  pool.free.push(conn);
+}
+
+function runQuery(pool, sql) {
+  const conn = borrow(pool);
+  if (conn === null) {
+    return "busy";
+  }
+  const answer = sql + " on " + conn;
+  giveBack(pool, conn);
+  return answer;
+}
+
+function fits(copies, poolSize, limit, reserved) {
+  return copies * poolSize <= limit - reserved;
+}
+
+const pool = { free: ["conn1", "conn2"] };
+console.log(runQuery(pool, "SELECT 1"));
+console.log(pool.free.length);
+console.log(fits(4, 20, 100, 3));
+console.log(fits(10, 20, 100, 3));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'pool-lab',
       title: 'Build a Tiny Pool',
       brief: 'Write acquire and release for a small pool model: hand out free connections, queue up requests when none are free, and pass returned connections to whoever waited longest.',
@@ -1381,12 +1983,12 @@ const pooling: Lesson = {
       ],
       starterCode: `// A small model of a connection pool.\n// pool.free:    connections nobody is using right now\n// pool.waiting: callbacks of requests waiting for a connection, oldest first\n\n// 1. acquire(pool, callback)\n//    If a connection is free, take the first one out of pool.free\n//    and call callback(conn) straight away.\n//    Otherwise, add callback to the end of pool.waiting.\nfunction acquire(pool, callback) {\n  // your code here\n}\n\n// 2. release(pool, conn)\n//    If someone is waiting, take the oldest callback out of pool.waiting\n//    and call it with conn. Otherwise, put conn back into pool.free.\nfunction release(pool, conn) {\n  // your code here\n}\n${POOL_LAB_SCENARIO}`,
       tests: [
-        { id: 't1', description: 'acquire hands out a free connection at once', assert: '(() => { const p = { free: ["x"], waiting: [] }; let got = null; acquire(p, (c) => { got = c; }); return got === "x" && p.free.length === 0 && p.waiting.length === 0; })()' },
-        { id: 't2', description: 'When nothing is free, acquire puts the callback in the queue and does not call it yet', assert: '(() => { const p = { free: [], waiting: [] }; let called = false; acquire(p, () => { called = true; }); return called === false && p.waiting.length === 1; })()' },
-        { id: 't3', description: 'release gives the connection to the request that has waited longest', assert: '(() => { const p = { free: [], waiting: [] }; const order = []; acquire(p, (c) => order.push("first " + c)); acquire(p, (c) => order.push("second " + c)); release(p, "x"); return order.join(",") === "first x" && p.waiting.length === 1 && p.free.length === 0; })()' },
-        { id: 't4', description: 'release with nobody waiting puts the connection back in pool.free', assert: '(() => { const p = { free: [], waiting: [] }; release(p, "x"); return p.free.length === 1 && p.free[0] === "x"; })()' },
-        { id: 't5', description: 'In the scenario, C starts only when B gives its connection back', assert: 'log.join(" | ") === "A got conn1 | B got conn2 | B done | C got conn2 | C done | A done"' },
-        { id: 't6', description: 'After the scenario, both connections are back in the pool and nobody is waiting', assert: 'pool.free.length === 2 && pool.waiting.length === 0' },
+        dbCheck('t1', 'acquire hands out a free connection at once', 'const p = { free: ["x"], waiting: [] }; let got = null; acquire(p, (c) => { got = c; }); must(got !== null, "The callback was not called, although x was free."); same("What the callback got", got, "x"); same("After that, pool.free", p.free, []); same("The number of waiting callbacks", p.waiting.length, 0);'),
+        dbCheck('t2', 'When nothing is free, acquire puts the callback in the queue and does not call it yet', 'const p = { free: [], waiting: [] }; let called = false; acquire(p, () => { called = true; }); must(!called, "The callback was called, although no connection was free."); same("The number of waiting callbacks", p.waiting.length, 1);'),
+        dbCheck('t3', 'release gives the connection to the request that has waited longest', 'const p = { free: [], waiting: [] }; const order = []; p.waiting.push((c) => order.push("first got " + c)); p.waiting.push((c) => order.push("second got " + c)); release(p, "x"); must(order.length > 0, "Two requests were waiting, but release called neither of them."); same("The list of calls", order, ["first got x"]); same("The number of callbacks still waiting", p.waiting.length, 1); same("pool.free", p.free, []);'),
+        dbCheck('t4', 'release with nobody waiting puts the connection back in pool.free', 'const p = { free: [], waiting: [] }; release(p, "x"); same("pool.free", p.free, ["x"]);'),
+        dbCheck('t5', 'In the scenario, C starts only when B gives its connection back', 'must(log.length > 0, "Nothing happened in the scenario. No request got a connection."); same("The log", log, ["A got conn1", "B got conn2", "B done", "C got conn2", "C done", "A done"]);'),
+        dbCheck('t6', 'After the scenario, both connections are back in the pool and nobody is waiting', 'must(log.length > 0, "Nothing happened in the scenario. No request got a connection."); same("The number of free connections", pool.free.length, 2); same("The number of waiting requests", pool.waiting.length, 0);'),
       ],
       solution: `function acquire(pool, callback) {\n  if (pool.free.length > 0) {\n    callback(pool.free.shift());\n  } else {\n    pool.waiting.push(callback);\n  }\n}\n\nfunction release(pool, conn) {\n  if (pool.waiting.length > 0) {\n    const next = pool.waiting.shift();\n    next(conn);\n  } else {\n    pool.free.push(conn);\n  }\n}\n${POOL_LAB_SCENARIO}`,
       solutionAfterAttempts: 3,
@@ -1415,9 +2017,9 @@ const pooling: Lesson = {
       ],
       buggyCode: `${LEAK_SETUP}\nfunction showNote(id) {\n  acquire((conn) => {\n    findNote(conn, id, (err, note) => {\n      if (err) {\n        answers.push("not found: " + id);\n        return;\n      }\n      answers.push("found: " + note.title);\n      release(conn);\n    });\n  });\n}\n${LEAK_TRAFFIC}`,
       tests: [
-        { id: 't1', description: 'Every one of the six requests gets an answer', assert: 'answers.length === 6 && answers.includes("found: Note 2") && answers.includes("found: Note 3")' },
-        { id: 't2', description: 'Missing notes still say "not found"', assert: 'answers.includes("not found: 500") && answers.includes("not found: 502")' },
-        { id: 't3', description: 'At the end, all 3 connections are back in the pool and nobody is waiting', assert: 'pool.free.length === 3 && pool.waiting.length === 0' },
+        dbCheck('t1', 'Every one of the six requests gets an answer', 'must(answers.length === 6, "Only " + answers.length + " of the 6 requests got an answer: " + answers.join(", ") + "."); must(answers.includes("found: Note 2") && answers.includes("found: Note 3"), "The answers are: " + answers.join(", ") + ". Notes 2 and 3 should be found.");'),
+        dbCheck('t2', 'Missing notes still say "not found"', 'must(answers.includes("not found: 500") && answers.includes("not found: 502"), "The answers are: " + answers.join(", ") + ". Notes 500 and 502 should be not found.");'),
+        dbCheck('t3', 'At the end, all 3 connections are back in the pool and nobody is waiting', 'same("The number of free connections", pool.free.length, 3); same("The number of waiting requests", pool.waiting.length, 0);'),
       ],
       rootCause: 'This was a **connection leak**. When a note did not exist, the callback returned early, and `release(conn)` was never reached. Each "not found" kept one connection for good.\n\nThree missing notes used up all three connections. Requests for notes 2 and 3 waited in the queue forever, while the database sat idle. The fix calls `release(conn)` first, before any early return, so every path gives the connection back.',
       solution: `${LEAK_SETUP}\nfunction showNote(id) {\n  acquire((conn) => {\n    findNote(conn, id, (err, note) => {\n      release(conn); // give it back first, on every path\n      if (err) {\n        answers.push("not found: " + id);\n        return;\n      }\n      answers.push("found: " + note.title);\n    });\n  });\n}\n${LEAK_TRAFFIC}`,
@@ -1509,7 +2111,7 @@ const pooling: Lesson = {
 /* ================================================================== */
 
 const backups: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Tell a logical backup made with pg_dump from a physical backup with WAL archiving, and say when each fits.' },
     { id: 'o2', text: 'Use RPO and RTO to decide how often to back up, and how fast a restore must be.' },
@@ -1558,7 +2160,7 @@ const backups: Lesson = {
       heading: 'Making a dump, and loading it back',
       language: 'shell',
       code: '# Save the notes database in pg_dump\'s custom format\npg_dump --format=custom --file=notes.dump notes\n\n# Make a new, empty database, then load the dump into it\ncreatedb notes_restore\npg_restore --dbname=notes_restore notes.dump',
-      caption: 'Restore into a new database, not over the live one. Then you can check it before you rely on it.',
+      caption: 'Lines that start with # are comments. Restore into a new database, not over the live one. Then you can check it before you rely on it.',
     },
     {
       kind: 'text',
@@ -1569,6 +2171,22 @@ const backups: Lesson = {
       kind: 'text',
       heading: 'Physical backups and the WAL',
       body: 'PostgreSQL writes every change to its **[[WAL]]**, the write-ahead log, before the change reaches the table files on disk. That is how it recovers after a sudden crash.\n\nA **[[physical backup]]** uses this. First you turn on WAL archiving, so every finished piece of WAL is copied to safe storage. Then you take a base backup: a copy of the database\'s files, made with pg_basebackup. From then on, the archive holds every change since the backup.\n\nWith a base backup plus all the WAL since, you can rebuild the database as it was at any moment. That is **[[point-in-time recovery]]**. A physical backup only loads into the same major version of PostgreSQL.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Replaying changes up to a moment',
+      intro: 'A small model in JavaScript. The backup holds one number: how many lamps a shop has. The saved changes say what happened after it, in order.',
+      code: 'const backup = 10;\nconst changes = [\n  { at: "14:01", add: -2 },\n  { at: "14:02", add: 5 },\n  { at: "14:03", add: -999 },\n];\nlet lamps = backup;\nfor (const change of changes) {\n  if (change.at > "14:02") {\n    break;\n  }\n  lamps = lamps + change.add;\n}\nconsole.log(lamps);',
+      steps: [
+        { line: 1, say: 'The base backup: the shop had 10 lamps.', vars: { backup: '10' } },
+        { line: 2, say: 'The saved changes, oldest first. The last one, at 14:03, was a mistake.', vars: { backup: '10', changes: '[ 14:01 -2, 14:02 +5, 14:03 -999 ]' } },
+        { line: 7, say: 'Restore: start from the backup.', vars: { backup: '10', changes: '[ 14:01 -2, 14:02 +5, 14:03 -999 ]', lamps: '10' } },
+        { line: 9, say: 'Is 14:01 later than our target, 14:02? No. Times written in the same way can be compared as text.', vars: { backup: '10', changes: '[ 14:01 -2, 14:02 +5, 14:03 -999 ]', lamps: '10', change: '14:01 -2' } },
+        { line: 12, say: 'So replay it: 10 - 2 = 8.', vars: { backup: '10', changes: '[ 14:01 -2, 14:02 +5, 14:03 -999 ]', lamps: '8', change: '14:01 -2' } },
+        { line: 12, say: 'The change at 14:02 is not too late either: 8 + 5 = 13.', vars: { backup: '10', changes: '[ 14:01 -2, 14:02 +5, 14:03 -999 ]', lamps: '13', change: '14:02 +5' } },
+        { line: 10, say: '14:03 is later than the target. `break` stops the loop, so the mistake is never replayed.', vars: { backup: '10', changes: '[ 14:01 -2, 14:02 +5, 14:03 -999 ]', lamps: '13', change: '14:03 -999' } },
+        { line: 14, say: 'The shop is back to how it was just before the mistake.', vars: { backup: '10', changes: '[ 14:01 -2, 14:02 +5, 14:03 -999 ]', lamps: '13' }, out: '13' },
+      ],
     },
     {
       kind: 'pipeline',
@@ -1591,7 +2209,7 @@ const backups: Lesson = {
     {
       kind: 'text',
       heading: 'The 3-2-1 rule',
-      body: 'A backup on the same disk as the database dies with that disk. The **[[3-2-1 rule]]** guards against that:\n\n- **3** copies of the data: the live one, plus two backups.\n- **2** different kinds of storage, such as a second disk and cloud storage.\n- **1** copy in another place, such as another city, so one fire or flood cannot take them all.\n\nBackups hold all your users\' data, so encrypt them. Limit who can delete them, so one stolen password cannot wipe them too.',
+      body: 'A backup on the same disk as the database dies with that disk. The **[[3-2-1 rule]]** guards against that:\n\n- **3** copies of the data: the live one, plus two backups.\n- **2** different kinds of storage, such as a second disk and cloud storage.\n- **1** copy in another place, such as another city, so one fire or flood cannot take them all.\n\nBackups hold all your users\' data, so encrypt them: scramble them so that only someone with the key can read them. Limit who can delete them, so one stolen password cannot wipe them too.',
     },
     {
       kind: 'text',
@@ -1691,6 +2309,110 @@ const backups: Lesson = {
         { id: 'c6', label: 'A shop that may lose at most 5 minutes of orders', targetId: 'pitr', wrongFeedback: 'A nightly dump could lose a whole day. Archiving the WAL keeps losses to minutes.' },
         { id: 'c7', label: 'Attackers scramble every disk in the office', targetId: 'offsite', wrongFeedback: 'Everything they can reach is ruined. A copy in another place, which they cannot delete, saves you.' },
       ],
+    },
+    {
+      kind: 'code',
+      id: 'replay-lab',
+      title: 'Back to Just Before the Mistake',
+      brief: 'Build a small model of a recovery plan: how much would be lost, is that acceptable, and how do you replay changes up to a chosen moment?',
+      difficulty: 2,
+      xp: 100,
+      hints: [
+        'hoursLost: everything after the last backup is gone: `return crashHour - backupHour;`.',
+        'meetsRpo: in the worst case, the crash comes just before the next backup. So you lose up to one whole gap: `return minutesBetweenBackups <= rpoMinutes;`.',
+        'hasOffsiteCopy: look for a copy whose place is not the place of the database: `copies.find((c) => c.place !== livePlace)`. Compare the result with undefined.',
+        'replay: loop over changes. First `if (change.at > target) { break; }`.',
+        'replay, the rest of the loop: `const row = rows.find((r) => r.id === change.id);` and then `row.status = change.status;`. After the loop, `return rows;`.',
+      ],
+      starterCode: `// 1. The last backup ran at backupHour, and the disk died at crashHour,
+//    on the same day. How many hours of changes are lost?
+function hoursLost(backupHour, crashHour) {
+  // your code here
+}
+
+// 2. Backups run every minutesBetweenBackups minutes. Is the biggest
+//    possible loss within the RPO? Give back true or false.
+function meetsRpo(minutesBetweenBackups, rpoMinutes) {
+  // your code here
+}
+
+// 3. Each copy looks like { storage: "disk", place: "Leeds" }.
+//    Give back true if at least one copy is NOT in livePlace.
+function hasOffsiteCopy(copies, livePlace) {
+  // your code here
+}
+
+// 4. Point-in-time recovery. rows is the restored base backup.
+//    changes is the saved WAL, oldest first. Each change says: at this
+//    time, the order with this id got this status.
+//    Replay every change up to and including the time in target.
+//    Give back rows.
+function replay(rows, changes, target) {
+  // your code here
+}
+
+const baseBackup = [
+  { id: 1, status: "new" },
+  { id: 2, status: "new" },
+];
+const wal = [
+  { at: "13:20:00", id: 1, status: "paid" },
+  { at: "14:02:58", id: 2, status: "paid" },
+  { at: "14:03:10", id: 1, status: "cancelled" },   // the mistake
+  { at: "14:03:10", id: 2, status: "cancelled" },   // the mistake
+];
+
+console.log(hoursLost(2, 17));                       // 15
+console.log(meetsRpo(1440, 5));                      // false: once a day is not enough
+console.log(replay(baseBackup, wal, "14:03:09"));    // both orders are paid
+`,
+      tests: [
+        dbCheck('t1', 'hoursLost counts from the backup to the crash', 'gave("hoursLost(2, 17)", hoursLost(2, 17), 15); gave("hoursLost(12, 13)", hoursLost(12, 13), 1);'),
+        dbCheck('t2', 'meetsRpo compares the gap between backups with the RPO', 'gave("meetsRpo(1440, 5)", meetsRpo(1440, 5), false); gave("meetsRpo(5, 60)", meetsRpo(5, 60), true); gave("meetsRpo(60, 60)", meetsRpo(60, 60), true);'),
+        dbCheck('t3', 'hasOffsiteCopy looks for a copy in another place', 'const near = { storage: "disk", place: "Leeds" }; const far = { storage: "cloud", place: "Dublin" }; gave("For one copy in Leeds and one in Dublin, hasOffsiteCopy(copies, \\"Leeds\\")", hasOffsiteCopy([near, far], "Leeds"), true); gave("For two copies in Leeds, hasOffsiteCopy(copies, \\"Leeds\\")", hasOffsiteCopy([near, near], "Leeds"), false);'),
+        dbCheck('t4', 'replay stops before the mistake', 'const r = [{ id: 1, status: "new" }, { id: 2, status: "new" }]; gave("replay up to 14:03:09", replay(r, wal, "14:03:09"), [{ id: 1, status: "paid" }, { id: 2, status: "paid" }]);'),
+        dbCheck('t5', 'replay includes a change at exactly the target', 'const r = [{ id: 1, status: "new" }, { id: 2, status: "new" }]; gave("replay up to 13:20:00", replay(r, wal, "13:20:00"), [{ id: 1, status: "paid" }, { id: 2, status: "new" }]);'),
+      ],
+      solution: `function hoursLost(backupHour, crashHour) {
+  return crashHour - backupHour;
+}
+
+function meetsRpo(minutesBetweenBackups, rpoMinutes) {
+  return minutesBetweenBackups <= rpoMinutes;
+}
+
+function hasOffsiteCopy(copies, livePlace) {
+  const other = copies.find((c) => c.place !== livePlace);
+  return other !== undefined;
+}
+
+function replay(rows, changes, target) {
+  for (const change of changes) {
+    if (change.at > target) {
+      break;
+    }
+    const row = rows.find((r) => r.id === change.id);
+    row.status = change.status;
+  }
+  return rows;
+}
+
+const baseBackup = [
+  { id: 1, status: "new" },
+  { id: 2, status: "new" },
+];
+const wal = [
+  { at: "13:20:00", id: 1, status: "paid" },
+  { at: "14:02:58", id: 2, status: "paid" },
+  { at: "14:03:10", id: 1, status: "cancelled" },
+  { at: "14:03:10", id: 2, status: "cancelled" },
+];
+
+console.log(hoursLost(2, 17));
+console.log(meetsRpo(1440, 5));
+console.log(replay(baseBackup, wal, "14:03:09"));
+`,
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'quiz',

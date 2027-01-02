@@ -1,4 +1,5 @@
-import type { Lesson, TopicId } from '../types';
+import type { CodeTest, Lesson, TopicId } from '../types';
+import { beCheck } from './be-kit';
 
 /**
  * Lessons for: real.concurrent-updates, real.db-failure, real.partial-transactions, real.failed-payments, real.data-inconsistency, real.upload-failures, real.corrupted-files.
@@ -30,8 +31,12 @@ import type { Lesson, TopicId } from '../types';
 /* real.concurrent-updates                                              */
 /* ================================================================== */
 
+/** Saves a form over a row. Both forms were loaded from the same base copy, version 3. */
+const saving = (id: string, description: string, row: string, form: string, body: string): CodeTest =>
+  beCheck(id, description, `const base = { name: "Mug", price: 8, description: "A", version: 3 }; const row = ${row}; const r = saveProduct(row, base, ${form}); must(r !== undefined, "saveProduct gave back undefined. Is there a return?"); ${body}`);
+
 const concurrentUpdates: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain how a form that saves every field can silently undo another person\'s change.' },
     { id: 'o2', text: 'Detect a conflicting save with a version number, and choose what to show the person.' },
@@ -108,6 +113,39 @@ const concurrentUpdates: Lesson = {
       ],
     },
     {
+      kind: 'text',
+      heading: 'Who changed this field?',
+      body: 'A merge looks at one field at a time. For each field it asks two questions:\n\n- **Did I change it?** Compare my form with the base copy.\n- **Did somebody else change it?** Compare the row, as it is now, with the base copy.\n\nThe two answers decide everything:\n\n- Nobody changed it: leave it.\n- Only somebody else changed it: leave it. The row already holds their value.\n- Only I changed it: take the value from my form.\n- We both changed it, to different values: a conflict. A person decides.\n- We both changed it, to the same value: no problem. We agree.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Merge Bo\'s save, field by field',
+      intro: 'Ada has saved already, so the row says 10. Now Bo saves. In `form[field]`, the variable `field` holds the name of the property: first "price", then "text".',
+      code: `const base = { price: 8, text: "A blue mug." };
+const row = { price: 10, text: "A blue mug." };
+const form = { price: 8, text: "Holds 300 ml." };
+for (const field of ["price", "text"]) {
+  const mine = form[field] !== base[field];
+  const theirs = row[field] !== base[field];
+  console.log(field, mine, theirs);
+  if (mine && !theirs) {
+    row[field] = form[field];
+  }
+}
+console.log(row.price, row.text);`,
+      steps: [
+        { line: 1, say: 'The base copy: what both forms were loaded with.', vars: { base: '{ price: 8, text: "A blue mug." }' } },
+        { line: 2, say: 'The row now. Ada\'s new price is in it.', vars: { base: '{ price: 8, text: "A blue mug." }', row: '{ price: 10, text: "A blue mug." }' } },
+        { line: 3, say: 'Bo\'s form. He changed only the text.', vars: { base: '{ price: 8, text: "A blue mug." }', row: '{ price: 10, text: "A blue mug." }', form: '{ price: 8, text: "Holds 300 ml." }' } },
+        { line: 5, say: 'First the price. Bo\'s 8 is the same as the base, so Bo did not change it.', vars: { base: '{ price: 8, text: "A blue mug." }', row: '{ price: 10, text: "A blue mug." }', form: '{ price: 8, text: "Holds 300 ml." }', field: '"price"', mine: 'false' } },
+        { line: 6, say: 'The row says 10 and the base says 8. Somebody else changed it.', vars: { base: '{ price: 8, text: "A blue mug." }', row: '{ price: 10, text: "A blue mug." }', form: '{ price: 8, text: "Holds 300 ml." }', field: '"price"', mine: 'false', theirs: 'true' } },
+        { line: 7, say: 'Only they changed it, so the row keeps its 10.', vars: { base: '{ price: 8, text: "A blue mug." }', row: '{ price: 10, text: "A blue mug." }', form: '{ price: 8, text: "Holds 300 ml." }', field: '"price"', mine: 'false', theirs: 'true' }, out: 'price false true' },
+        { line: 7, say: 'Now the text. Bo changed it, and nobody else did.', vars: { base: '{ price: 8, text: "A blue mug." }', row: '{ price: 10, text: "A blue mug." }', form: '{ price: 8, text: "Holds 300 ml." }', field: '"text"', mine: 'true', theirs: 'false' }, out: 'text true false' },
+        { line: 9, say: 'So Bo\'s text goes into the row.', vars: { base: '{ price: 8, text: "A blue mug." }', row: '{ price: 10, text: "Holds 300 ml." }', form: '{ price: 8, text: "Holds 300 ml." }', field: '"text"', mine: 'true', theirs: 'false' } },
+        { line: 12, say: 'Both changes are there.', vars: { base: '{ price: 8, text: "A blue mug." }', row: '{ price: 10, text: "Holds 300 ml." }', form: '{ price: 8, text: "Holds 300 ml." }' }, out: '10 Holds 300 ml.' },
+      ],
+    },
+    {
       kind: 'sequence',
       heading: 'A conflict handled well',
       intro: 'The same incident, now with a version check and a field-level merge.',
@@ -162,6 +200,76 @@ const concurrentUpdates: Lesson = {
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'who-changed-it',
+      title: 'Warm-Up: Who Changed It?',
+      brief: 'Write the three small questions behind every safe save. The rows and forms are plain objects.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return row.version !== base.version;`.',
+        'Job 2: `return copy[field] !== base[field];`.',
+        'Job 3: start with the case where both are true: `if (mine && theirs) return "ask";`. Then `if (mine) return "take";`. Last: `return "leave";`.',
+      ],
+      starterCode: `// 1. Has somebody saved since the form was loaded?
+//    Compare the two versions. Give back true or false.
+function isOutdated(row, base) {
+
+}
+
+// 2. Does this field differ from the base copy?
+//    field holds a name, such as "price". Give back true or false.
+function changed(copy, base, field) {
+
+}
+
+// 3. What should happen with one field?
+//    mine:   true if I changed it
+//    theirs: true if somebody else changed it
+//    Give back "ask" if both changed it, "take" if only I did,
+//    and "leave" in all other cases.
+function decide(mine, theirs) {
+
+}
+
+// Try it:
+const base = { price: 8, version: 3 };
+const row = { price: 10, version: 4 };
+console.log(isOutdated(row, base));
+console.log(changed(row, base, "price"));
+console.log(decide(false, true));
+`,
+      tests: [
+        beCheck('t1', 'Version 4 against version 3: somebody saved', 'gave("isOutdated", isOutdated({ version: 4 }, { version: 3 }), true);'),
+        beCheck('t2', 'The same version: nobody saved', 'gave("isOutdated", isOutdated({ version: 3 }, { version: 3 }), false);'),
+        beCheck('t3', 'changed looks at the field it is asked about', 'const base = { price: 8, name: "Mug" }; const copy = { price: 10, name: "Mug" }; gave("changed for the price, 10 against 8,", changed(copy, base, "price"), true); gave("changed for the name, which is the same,", changed(copy, base, "name"), false);'),
+        beCheck('t4', 'Only I changed it: "take"', 'gave("decide(true, false)", decide(true, false), "take");'),
+        beCheck('t5', 'We both changed it: "ask"', 'gave("decide(true, true)", decide(true, true), "ask");'),
+        beCheck('t6', 'I did not change it: "leave"', 'gave("decide(false, true)", decide(false, true), "leave"); gave("decide(false, false)", decide(false, false), "leave");'),
+      ],
+      solution: `function isOutdated(row, base) {
+  return row.version !== base.version;
+}
+
+function changed(copy, base, field) {
+  return copy[field] !== base[field];
+}
+
+function decide(mine, theirs) {
+  if (mine && theirs) return "ask";
+  if (mine) return "take";
+  return "leave";
+}
+
+const base = { price: 8, version: 3 };
+const row = { price: 10, version: 4 };
+console.log(isOutdated(row, base));
+console.log(changed(row, base, "price"));
+console.log(decide(false, true));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'debug',
       id: 'fix-product-save',
       title: 'The Price That Changed Back',
@@ -192,11 +300,11 @@ const concurrentUpdates: Lesson = {
       ],
       buggyCode: '// row:  the product as it is stored now,\n//       like { name: "Blue mug", price: 8, description: "A blue mug.", version: 3 }\n// base: the copy the editor\'s form was loaded from (same shape)\n// form: every field the form sends when the editor clicks Save\n// saveProduct gives back { status: "saved" },\n// or { status: "conflict", fields: [...] } and changes nothing.\nconst FIELDS = ["name", "price", "description"];\n\nfunction saveProduct(row, base, form) {\n  if (row.version !== base.version) {\n    // Someone saved since this form was loaded.\n    // Catch up to their version, so the save goes through.\n    base.version = row.version;\n  }\n  for (const field of FIELDS) {\n    row[field] = form[field];\n  }\n  row.version = row.version + 1;\n  return { status: "saved" };\n}\n',
       tests: [
-        { id: 't1', description: 'When nobody else saved, Ada\'s new price is kept and the version goes up by one', assert: '(() => { const row = { name: "Mug", price: 8, description: "A", version: 3 }; const base = { name: "Mug", price: 8, description: "A", version: 3 }; const r = saveProduct(row, base, { name: "Mug", price: 10, description: "A" }); return r.status === "saved" && row.price === 10 && row.version === 4; })()' },
-        { id: 't2', description: 'The incident: Bo\'s description is saved, and Ada\'s price of 10 survives', assert: '(() => { const row = { name: "Mug", price: 10, description: "A", version: 4 }; const base = { name: "Mug", price: 8, description: "A", version: 3 }; const r = saveProduct(row, base, { name: "Mug", price: 8, description: "B" }); return r.status === "saved" && row.price === 10 && row.description === "B" && row.version === 5; })()' },
-        { id: 't3', description: 'Both changed the price to different values: a conflict on "price" is reported', assert: '(() => { const row = { name: "Mug", price: 10, description: "A", version: 4 }; const base = { name: "Mug", price: 8, description: "A", version: 3 }; const r = saveProduct(row, base, { name: "Mug", price: 12, description: "A" }); return r.status === "conflict" && r.fields.length === 1 && r.fields[0] === "price"; })()' },
-        { id: 't4', description: 'A conflict changes nothing in the row, not even the version', assert: '(() => { const row = { name: "Mug", price: 10, description: "A", version: 4 }; const base = { name: "Mug", price: 8, description: "A", version: 3 }; saveProduct(row, base, { name: "Mug", price: 12, description: "B" }); return row.price === 10 && row.description === "A" && row.version === 4; })()' },
-        { id: 't5', description: 'Both changed the price to the same value: no conflict, and the save goes ahead', assert: '(() => { const row = { name: "Mug", price: 10, description: "A", version: 4 }; const base = { name: "Mug", price: 8, description: "A", version: 3 }; const r = saveProduct(row, base, { name: "Mug, 300 ml", price: 10, description: "A" }); return r.status === "saved" && row.name === "Mug, 300 ml" && row.price === 10 && row.version === 5; })()' },
+        saving('t1', 'When nobody else saved, Ada\'s new price is kept and the version goes up by one', '{ name: "Mug", price: 8, description: "A", version: 3 }', '{ name: "Mug", price: 10, description: "A" }', 'same("The status", r.status, "saved"); same("The price", row.price, 10); same("The version", row.version, 4);'),
+        saving('t2', 'The incident: Bo\'s description is saved, and Ada\'s price of 10 survives', '{ name: "Mug", price: 10, description: "A", version: 4 }', '{ name: "Mug", price: 8, description: "B" }', 'same("The status", r.status, "saved"); same("The price after Bo\'s save", row.price, 10); same("The description after Bo\'s save", row.description, "B"); same("The version", row.version, 5);'),
+        saving('t3', 'Both changed the price to different values: a conflict on "price" is reported', '{ name: "Mug", price: 10, description: "A", version: 4 }', '{ name: "Mug", price: 12, description: "A" }', 'same("The status", r.status, "conflict"); same("The list of fields", r.fields, ["price"]);'),
+        saving('t4', 'A conflict changes nothing in the row, not even the version', '{ name: "Mug", price: 10, description: "A", version: 4 }', '{ name: "Mug", price: 12, description: "B" }', 'same("After the conflict, the price", row.price, 10); same("After the conflict, the description", row.description, "A"); same("After the conflict, the version", row.version, 4);'),
+        saving('t5', 'Both changed the price to the same value: no conflict, and the save goes ahead', '{ name: "Mug", price: 10, description: "A", version: 4 }', '{ name: "Mug, 300 ml", price: 10, description: "A" }', 'same("The status", r.status, "saved"); same("The name", row.name, "Mug, 300 ml"); same("The price", row.price, 10); same("The version", row.version, 5);'),
       ],
       rootCause: 'The version check was there, but it never stopped anything. When the versions differed, the code copied the new version number into the base copy and saved anyway. That switched the check off. Bo\'s form then wrote every field, including the old price 8.\n\nThe fix is a **field-level merge**. For each field, compare the base copy with the form (did this person change it?) and with the row (did someone else?). Fields only one person changed are kept. If both changed the same field to different values, nothing is saved, and the conflict goes back to a person.',
       solution: '// row:  the product as it is stored now,\n//       like { name: "Blue mug", price: 8, description: "A blue mug.", version: 3 }\n// base: the copy the editor\'s form was loaded from (same shape)\n// form: every field the form sends when the editor clicks Save\n// saveProduct gives back { status: "saved" },\n// or { status: "conflict", fields: [...] } and changes nothing.\nconst FIELDS = ["name", "price", "description"];\n\nfunction saveProduct(row, base, form) {\n  const conflicts = [];\n  for (const field of FIELDS) {\n    const mine = form[field] !== base[field];    // this editor changed it\n    const theirs = row[field] !== base[field];   // someone else changed it\n    if (mine && theirs && form[field] !== row[field]) {\n      conflicts.push(field);\n    }\n  }\n  if (conflicts.length > 0) {\n    return { status: "conflict", fields: conflicts }; // a person decides\n  }\n  for (const field of FIELDS) {\n    if (form[field] !== base[field]) {\n      row[field] = form[field];                  // only what this editor changed\n    }\n  }\n  row.version = row.version + 1;\n  return { status: "saved" };\n}\n',
@@ -294,10 +402,16 @@ const RETRY_HELPERS = '// Helpers for trying it out (do not change).\n// fakeRea
 
 const RETRY_DEMO = '\n// Try it: down twice, then back.\nconst waits = [];\nreadWithRetry(fakeRead(["ECONNREFUSED", "57P03", "ok"]), fakeWait(waits), (err, rows) => {\n  console.log(err ? err.code : rows, "waited:", waits);\n});\n';
 
-const RETRY_TEST = (outcomes: string, check: string) => `(() => { const waits = []; const read = fakeRead(${outcomes}); let calls = 0; let got = null; readWithRetry(read, fakeWait(waits), (err, rows) => { calls = calls + 1; got = { err: err, rows: rows }; }); return calls === 1 && ${check}; })()`;
+/** One run of readWithRetry against a fake read that fails with these codes. */
+const retrying = (id: string, description: string, outcomes: string, body: string): CodeTest =>
+  beCheck(id, description, `const waits = []; const read = fakeRead(${outcomes}); let calls = 0; let got = null; readWithRetry(read, fakeWait(waits), (err, rows) => { calls = calls + 1; got = { err: err, rows: rows }; }); must(calls > 0, "done was never called. Whoever asked would wait for ever."); must(calls === 1, "done was called " + calls + " times. It should be called once."); ${body}`);
+
+/** Asks for note 7 while the database is up or down. */
+const outage = (id: string, description: string, up: boolean, body: string): CodeTest =>
+  beCheck(id, description, `const ask = () => { const res = makeRes(); getNote({ params: { id: 7 } }, res); must(res.body !== null, "No answer was sent. The browser would wait for ever."); return res; }; pool.databaseUp = ${up}; let res; try { res = ask(); } finally { pool.databaseUp = true; } ${body}`);
 
 const dbFailure: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Explain four ways an app goes wrong when its database disappears for a minute: crashing, hanging, leaking details and rushing back.' },
     { id: 'o2', text: 'Keep the process alive when an idle connection breaks, by listening for the pool\'s error.' },
@@ -352,6 +466,26 @@ const dbFailure: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'What "listening" means',
+      language: 'js',
+      code: `const listeners = [];
+function onError(fn) {
+  listeners.push(fn);              // remember whom to call
+}
+function report(message) {
+  if (listeners.length === 0) {
+    throw new Error(message);      // nobody listens: the program stops
+  }
+  listeners.forEach((fn) => fn(message));
+}
+
+onError((message) => console.log("noted: " + message));
+report("connection lost");         // noted: connection lost
+console.log("still running");      // still running`,
+      caption: 'A tiny model. A listener is a function that you hand over in advance. It is called when something happens. Take the `onError` line away, and the last line is never reached.',
+    },
+    {
+      kind: 'code',
       heading: 'One listener keeps the process alive',
       language: 'js',
       code: '// Added once, right after the pool is created.\npool.on("error", (err) => {\n  console.error("idle database connection lost:", err.message);\n  // nothing else to do: the pool replaces the connection later\n});',
@@ -385,6 +519,43 @@ const dbFailure: Lesson = {
       kind: 'text',
       heading: 'Problem 4: the rush back',
       body: 'Retrying looks like the cure for a short outage. Done carelessly, it causes the last problem. If every copy retries every failed query at once, the returning database meets hundreds of connections in the same second.\n\nRetry carefully:\n\n- **Only reads.** A write that failed may have happened anyway. Sending it again could save it twice.\n- **Only connection errors.** A typo in the SQL will fail every time.\n- **Wait a little longer each time**, such as 100 ms, then 200, then 400. Add a small random amount, so copies do not all retry at the same instant.\n- **Give up** after a few tries, and answer 503.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Try again, a little later each time',
+      intro: 'A small model. `outcomes` says how each try will end. `wait` prints the waiting time, then carries on at once, so that you need not sit and wait.',
+      code: `const outcomes = ["away", "away", "ok"];
+const DELAYS = [100, 200, 400];
+function wait(ms, next) {
+  console.log("wait " + ms);
+  next();
+}
+function attempt(n) {
+  if (outcomes[n] === "ok") {
+    console.log("it worked");
+    return;
+  }
+  if (n >= DELAYS.length) {
+    console.log("give up");
+    return;
+  }
+  wait(DELAYS[n], () => attempt(n + 1));
+}
+attempt(0);`,
+      steps: [
+        { line: 17, say: 'Start with try number 0. Counting from 0 makes it easy to look up the delay.', vars: { n: '0' } },
+        { line: 15, say: 'The database is away. `DELAYS[0]` is 100. We hand `wait` a function that says what to do afterwards: the next try.', vars: { n: '0' } },
+        { line: 4, say: 'The first wait.', vars: { ms: '100' }, out: 'wait 100' },
+        { line: 5, say: 'The waiting is over, so the function runs. It calls `attempt` with the next number.', vars: { ms: '100' } },
+        { line: 15, say: 'Still away. This time the delay is `DELAYS[1]`.', vars: { n: '1' } },
+        { line: 4, say: 'The second wait is longer.', vars: { ms: '200' }, out: 'wait 200' },
+        { line: 8, say: 'Try number 2 works. `return` ends it here, so there is no further wait.', vars: { n: '2' }, out: 'it worked' },
+      ],
+    },
+    {
+      kind: 'text',
+      heading: 'When to stop trying',
+      body: 'Look at lines 11 to 14 of the model. There are three delays, so `DELAYS.length` is 3. If try number 3 fails too, no delay is left. The code gives up.\n\nSo a read is tried four times at most: once, and then three more times. Without this limit, a database that never comes back would be asked for ever.',
     },
     {
       kind: 'steps',
@@ -425,6 +596,76 @@ const dbFailure: Lesson = {
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'calm-answers',
+      title: 'Warm-Up: Three Calm Decisions',
+      brief: 'Write the decisions of an app that stays calm: is the database away, what do we answer, and how long do we wait? An error is a plain object here.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return CONNECTION_ERRORS.includes(err.code);`.',
+        'Job 2: use job 1. `if (isAway(err)) return 503;`, and below it `return 500;`.',
+        'Job 3: `if (n >= DELAYS.length) return "give up";`, and below it `return DELAYS[n];`.',
+      ],
+      starterCode: `const CONNECTION_ERRORS = ["ECONNREFUSED", "57P01", "57P03"];
+const DELAYS = [100, 200, 400];
+
+// 1. Is the database away? Give back true if err.code
+//    is in the list CONNECTION_ERRORS, and false if not.
+function isAway(err) {
+
+}
+
+// 2. Which status code do we answer?
+//    503 if the database is away, 500 for every other error.
+function statusFor(err) {
+
+}
+
+// 3. How long do we wait after try number n (0, 1, 2 ...)?
+//    Give back the delay from DELAYS,
+//    or "give up" when there is no delay left.
+function waitAfter(n) {
+
+}
+
+// Try it:
+console.log(isAway({ code: "57P01" }));
+console.log(statusFor({ code: "42601" }));
+console.log(waitAfter(0), waitAfter(3));
+`,
+      tests: [
+        beCheck('t1', 'A refused connection means: the database is away', 'gave("isAway for ECONNREFUSED", isAway({ code: "ECONNREFUSED" }), true); gave("isAway for 57P03", isAway({ code: "57P03" }), true);'),
+        beCheck('t2', 'A typo in the SQL (42601) does not', 'gave("isAway for 42601", isAway({ code: "42601" }), false);'),
+        beCheck('t3', 'The answer is 503 when the database is away', 'gave("statusFor for 57P01", statusFor({ code: "57P01" }), 503);'),
+        beCheck('t4', 'The answer is 500 for any other error', 'gave("statusFor for 42601", statusFor({ code: "42601" }), 500);'),
+        beCheck('t5', 'The waits are 100, 200 and 400', 'gave("waitAfter(0)", waitAfter(0), 100); gave("waitAfter(1)", waitAfter(1), 200); gave("waitAfter(2)", waitAfter(2), 400);'),
+        beCheck('t6', 'After try number 3 it gives up', 'gave("waitAfter(3)", waitAfter(3), "give up");'),
+      ],
+      solution: `const CONNECTION_ERRORS = ["ECONNREFUSED", "57P01", "57P03"];
+const DELAYS = [100, 200, 400];
+
+function isAway(err) {
+  return CONNECTION_ERRORS.includes(err.code);
+}
+
+function statusFor(err) {
+  if (isAway(err)) return 503;
+  return 500;
+}
+
+function waitAfter(n) {
+  if (n >= DELAYS.length) return "give up";
+  return DELAYS[n];
+}
+
+console.log(isAway({ code: "57P01" }));
+console.log(statusFor({ code: "42601" }));
+console.log(waitAfter(0), waitAfter(3));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'debug',
       id: 'fix-db-outage',
       title: 'Survive the Restart',
@@ -459,11 +700,11 @@ const dbFailure: Lesson = {
       ],
       buggyCode: POOL_MODEL + 'const pool = makePool();\n\n// GET /notes/:id\nfunction getNote(req, res) {\n  pool.query("SELECT id, title FROM notes WHERE id = $1", [req.params.id], (err, result) => {\n    if (err) {\n      res.status(500).json({ error: err.stack });\n      return;\n    }\n    res.json(result.rows[0]);\n  });\n}\n' + POOL_DEMO,
       tests: [
-        { id: 't1', description: 'With the database up, the note comes back with status 200', assert: '(() => { pool.databaseUp = true; const res = makeRes(); getNote({ params: { id: 7 } }, res); return res.statusCode === 200 && res.body.title === "Shopping list"; })()' },
-        { id: 't2', description: 'An idle connection breaking does not stop the process', assert: '(() => { try { pool.emitError(new Error("terminating connection due to administrator command")); return true; } catch (error) { return false; } })()' },
-        { id: 't3', description: 'With the database down, the reply is 503', assert: '(() => { pool.databaseUp = false; const res = makeRes(); getNote({ params: { id: 7 } }, res); pool.databaseUp = true; return res.statusCode === 503; })()' },
-        { id: 't4', description: 'With the database down, the reply has a message but no address or error text', assert: '(() => { pool.databaseUp = false; const res = makeRes(); getNote({ params: { id: 7 } }, res); pool.databaseUp = true; const text = JSON.stringify(res.body); return typeof res.body.error === "string" && !text.includes("ECONNREFUSED") && !text.includes("10.0.0.5") && !text.includes("getNote"); })()' },
-        { id: 't5', description: 'After the database comes back, notes load again', assert: '(() => { pool.databaseUp = false; getNote({ params: { id: 7 } }, makeRes()); pool.databaseUp = true; const res = makeRes(); getNote({ params: { id: 7 } }, res); return res.statusCode === 200; })()' },
+        outage('t1', 'With the database up, the note comes back with status 200', true, 'same("The status code", res.statusCode, 200); same("The title of the note", res.body.title, "Shopping list");'),
+        beCheck('t2', 'An idle connection breaking does not stop the process', 'let stopped = false; try { pool.emitError(new Error("terminating connection due to administrator command")); } catch (error) { stopped = true; } must(!stopped, "An idle connection broke, and the process stopped. Nothing listens for the error of the pool.");'),
+        outage('t3', 'With the database down, the reply is 503', false, 'same("With the database down, the status code", res.statusCode, 503);'),
+        outage('t4', 'With the database down, the reply has a message but no address or error text', false, 'must(typeof res.body.error === "string", "The reply has no text called error. It is " + show(res.body)); const text = JSON.stringify(res.body); for (const secret of ["ECONNREFUSED", "10.0.0.5", "getNote"]) must(!text.includes(secret), "The user can read " + secret + " in the reply. Keep such details on the server.");'),
+        outage('t5', 'After the database comes back, notes load again', false, 'const later = ask(); same("With the database back, the status code", later.statusCode, 200);'),
       ],
       rootCause: 'There were two bugs.\n\n**No listener for the pool\'s "error".** When the database restarted, it closed every connection, including idle ones in the pool. The pool reported that as an "error". With no listener, Node stopped the whole process. One `pool.on("error", …)` turns that into a note in the server log.\n\n**The wrong reply.** A database that is briefly away is temporary, and not the user\'s fault: that is a 503. The code sent a 500 with `err.stack`, which showed the database\'s address and the app\'s code. The details belong in the server log only.',
       solution: POOL_MODEL + 'const pool = makePool();\npool.on("error", (err) => {\n  console.log("idle connection lost:", err.message); // the pool replaces it later\n});\n// Error codes that mean "cannot reach the database right now".\nconst CONNECTION_ERRORS = ["ECONNREFUSED", "57P01", "57P03"];\n\n// GET /notes/:id\nfunction getNote(req, res) {\n  pool.query("SELECT id, title FROM notes WHERE id = $1", [req.params.id], (err, result) => {\n    if (err) {\n      console.log("database error:", err.message);  // details stay on the server\n      if (CONNECTION_ERRORS.includes(err.code)) {\n        res.status(503).json({ error: "Please try again in a minute." });\n      } else {\n        res.status(500).json({ error: "Something went wrong" });\n      }\n      return;\n    }\n    res.json(result.rows[0]);\n  });\n}\n' + POOL_DEMO,
@@ -484,11 +725,11 @@ const dbFailure: Lesson = {
       ],
       starterCode: RETRY_HELPERS + '// Error codes worth retrying: the database is away for now.\nconst CONNECTION_ERRORS = ["ECONNREFUSED", "57P01", "57P03"];\nconst DELAYS = [100, 200, 400];\n\n// readWithRetry(runRead, wait, done)\n//   runRead(callback): runs one read query, then calls callback(err, rows).\n//   wait(ms, next):    calls next after ms milliseconds.\n//   done(err, rows):   call this exactly once, with the final result.\n//\n// 1. Run the read. If it works, call done(null, rows).\n// 2. If it fails with a code in CONNECTION_ERRORS, wait, then try again.\n//    Wait DELAYS[0] before the first retry, DELAYS[1] before the second,\n//    and DELAYS[2] before the third.\n// 3. If the third retry also fails, give up: done(err).\n// 4. Any other error (such as "42601", a typo in the SQL) is never retried:\n//    call done(err) at once.\nfunction readWithRetry(runRead, wait, done) {\n  runRead(done); // only tries once: replace this\n}\n' + RETRY_DEMO,
       tests: [
-        { id: 't1', description: 'A read that works the first time gives its rows, with no waiting', assert: RETRY_TEST('["ok"]', 'got.err === null && got.rows.length === 1 && read.calls === 1 && waits.length === 0') },
-        { id: 't2', description: 'Down twice, then back: the rows arrive after waits of 100 and 200 ms', assert: RETRY_TEST('["ECONNREFUSED", "57P03", "ok"]', '!got.err && got.rows.length === 1 && read.calls === 3 && waits.join() === "100,200"') },
-        { id: 't3', description: 'Down for good: it gives up after 4 tries, having waited 100, 200 and 400 ms', assert: RETRY_TEST('["ECONNREFUSED", "ECONNREFUSED", "ECONNREFUSED", "ECONNREFUSED", "ok"]', 'got.err.code === "ECONNREFUSED" && read.calls === 4 && waits.join() === "100,200,400"') },
-        { id: 't4', description: 'A typo in the SQL ("42601") is not retried at all', assert: RETRY_TEST('["42601", "ok"]', 'got.err.code === "42601" && read.calls === 1 && waits.length === 0') },
-        { id: 't5', description: 'A restart error ("57P01") is retried like the others', assert: RETRY_TEST('["57P01", "ok"]', '!got.err && read.calls === 2 && waits.join() === "100"') },
+        retrying('t1', 'A read that works the first time gives its rows, with no waiting', '["ok"]', 'must(!got.err, "done got an error, but the read worked."); must(got.rows && got.rows.length === 1, "done did not get the rows."); same("The number of reads", read.calls, 1); same("The list of waits", waits, []);'),
+        retrying('t2', 'Down twice, then back: the rows arrive after waits of 100 and 200 ms', '["ECONNREFUSED", "57P03", "ok"]', 'must(!got.err, "It gave up after " + read.calls + " try, with " + (got.err && got.err.code) + ". The third try would have worked."); same("The number of reads", read.calls, 3); same("The list of waits", waits, [100, 200]); must(got.rows && got.rows.length === 1, "done did not get the rows.");'),
+        retrying('t3', 'Down for good: it gives up after 4 tries, having waited 100, 200 and 400 ms', '["ECONNREFUSED", "ECONNREFUSED", "ECONNREFUSED", "ECONNREFUSED", "ok"]', 'same("The number of reads", read.calls, 4); same("The list of waits", waits, [100, 200, 400]); must(got.err && got.err.code === "ECONNREFUSED", "After the last try, done should get the error.");'),
+        retrying('t4', 'A typo in the SQL ("42601") is not retried at all', '["42601", "ok"]', 'same("The number of reads", read.calls, 1); same("The list of waits", waits, []); must(got.err && got.err.code === "42601", "done should get the error 42601.");'),
+        retrying('t5', 'A restart error ("57P01") is retried like the others', '["57P01", "ok"]', 'must(!got.err, "It gave up on 57P01. That code is worth another try."); same("The number of reads", read.calls, 2); same("The list of waits", waits, [100]);'),
       ],
       solution: RETRY_HELPERS + '// Error codes worth retrying: the database is away for now.\nconst CONNECTION_ERRORS = ["ECONNREFUSED", "57P01", "57P03"];\nconst DELAYS = [100, 200, 400];\n\nfunction readWithRetry(runRead, wait, done) {\n  function attempt(n) {\n    runRead((err, rows) => {\n      if (!err) {\n        done(null, rows);\n        return;\n      }\n      if (!CONNECTION_ERRORS.includes(err.code) || n >= DELAYS.length) {\n        done(err);   // not worth retrying, or out of tries\n        return;\n      }\n      wait(DELAYS[n], () => attempt(n + 1));   // a little longer each time\n    });\n  }\n  attempt(0);\n}\n' + RETRY_DEMO,
       solutionAfterAttempts: 3,
@@ -584,14 +825,18 @@ const SHOP_MODEL = '// A small model of a shop database (do not change).\n// cop
 
 const SHOP_DEMO = '\n// Try it: one mug left, two customers.\nconst shop = { stock: { mug: 1 }, orders: [], outbox: [] };\nconst emailService = (to, text) => console.log("email to " + to + ": " + text);\nfor (const order of [{ id: 40, item: "mug", email: "sam@example.com" }, { id: 41, item: "mug", email: "ada@example.com" }]) {\n  try {\n    placeOrder(shop, order, emailService);\n    console.log("order " + order.id + ": placed");\n  } catch (error) {\n    console.log("order " + order.id + ": " + error.message);\n  }\n}\nconsole.log("orders:", shop.orders.length, "outbox:", shop.outbox.length);\n';
 
-const ORDER_TEST = (stock: number, check: string) => `(() => { const db = { stock: { mug: ${stock} }, orders: [], outbox: [] }; const sent = []; let failed = false; try { placeOrder(db, { id: 41, item: "mug", email: "ada@example.com" }, (to, text) => { sent.push(to); }); } catch (error) { failed = true; } return ${check}; })()`;
+/** Places order 41 in a shop with this many mugs. */
+const ordering = (id: string, description: string, stock: number, body: string): CodeTest =>
+  beCheck(id, description, `const db = { stock: { mug: ${stock} }, orders: [], outbox: [] }; const sent = []; let problem = null; try { placeOrder(db, { id: 41, item: "mug", email: "ada@example.com" }, (to, text) => { sent.push(to); }); } catch (error) { problem = error; } ${body}`);
 
 const OUTBOX_DEMO = '\n// Try it: the email service fails for Bo the first time.\nconst db = { outbox: [\n  { id: "email-40", to: "sam@example.com", text: "Order 40 confirmed", sent: true, attempts: 1 },\n  { id: "email-41", to: "ada@example.com", text: "Order 41 confirmed", sent: false, attempts: 0 },\n  { id: "email-42", to: "bo@example.com", text: "Order 42 confirmed", sent: false, attempts: 0 },\n] };\nlet serviceDownForBo = true;\nfunction sendEmail(to, text, key) {\n  if (to === "bo@example.com" && serviceDownForBo) throw new Error("email service timed out");\n  console.log("sent " + key + " to " + to);\n}\nconsole.log("run 1 sent", deliverOutbox(db, sendEmail));\nserviceDownForBo = false;\nconsole.log("run 2 sent", deliverOutbox(db, sendEmail));\n';
 
-const OUTBOX_TEST = (check: string) => `(() => { const db = { outbox: [ { id: "e1", to: "a@x.test", text: "A", sent: true, attempts: 1 }, { id: "e2", to: "b@x.test", text: "B", sent: false, attempts: 0 }, { id: "e3", to: "c@x.test", text: "C", sent: false, attempts: 0 } ] }; const calls = []; let down = ["b@x.test"]; const send = (to, text, key) => { calls.push(key); if (down.includes(to)) throw new Error("timed out"); }; const first = deliverOutbox(db, send); return ${check}; })()`;
+/** One run of deliverOutbox. e1 was sent before, and the service is down for e2 (b@x.test). */
+const delivering = (id: string, description: string, body: string): CodeTest =>
+  beCheck(id, description, `const db = { outbox: [ { id: "e1", to: "a@x.test", text: "A", sent: true, attempts: 1 }, { id: "e2", to: "b@x.test", text: "B", sent: false, attempts: 0 }, { id: "e3", to: "c@x.test", text: "C", sent: false, attempts: 0 } ] }; const calls = []; let down = ["b@x.test"]; const send = (to, text, key) => { calls.push(key); if (down.includes(to)) throw new Error("timed out"); }; const run = () => { try { return deliverOutbox(db, send); } catch (error) { must(false, "The error of one email escaped and stopped the whole run. Catch it inside the loop."); } }; const first = run(); ${body}`);
 
 const partialTransactions: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Explain how a crash or an error between two writes leaves half an order behind.' },
     { id: 'o2', text: 'Explain why a database transaction cannot cover an email or a payment, and what the outbox pattern does instead.' },
@@ -633,6 +878,37 @@ const partialTransactions: Lesson = {
       body: '**Two database writes without a transaction.** The order and the stock change belong together. Run one by one, an error or a crash between them leaves half the work saved. You know the fix: put both between BEGIN and COMMIT.\n\n**An email in the middle.** This one is harder. The email went to an [[outside service]]. No ROLLBACK can reach into someone\'s inbox and take it back. A transaction only covers your own database.',
     },
     {
+      kind: 'trace',
+      heading: 'A transaction that stops halfway',
+      intro: 'First, the healthy behaviour. This model works on a draft, as in the lesson about transactions. The order is written down, then the stock turns out to be empty.',
+      code: `const shop = { stock: 0, orders: 5 };
+function transaction(db, work) {
+  const draft = Object.assign({}, db);
+  work(draft);
+  Object.assign(db, draft);
+}
+function buyMug(draft) {
+  draft.orders = draft.orders + 1;
+  if (draft.stock === 0) throw new Error("Out of stock");
+  draft.stock = draft.stock - 1;
+}
+try {
+  transaction(shop, buyMug);
+} catch (error) {
+  console.log(error.message);
+}
+console.log(shop.orders);`,
+      steps: [
+        { line: 1, say: 'The shop has 5 orders, and no mugs left.', vars: { shop: '{ stock: 0, orders: 5 }' } },
+        { line: 13, say: 'Somebody orders a mug. We hand the work over as a function: `buyMug`.', vars: { shop: '{ stock: 0, orders: 5 }' } },
+        { line: 3, say: 'The transaction makes a draft: a copy of the shop.', vars: { shop: '{ stock: 0, orders: 5 }', draft: '{ stock: 0, orders: 5 }' } },
+        { line: 8, say: 'The work changes the draft. The draft has 6 orders now. The shop still has 5.', vars: { shop: '{ stock: 0, orders: 5 }', draft: '{ stock: 0, orders: 6 }' } },
+        { line: 9, say: 'No mugs. The error stops the work, and the transaction too. Line 5 never runs, so the draft is thrown away.', vars: { shop: '{ stock: 0, orders: 5 }', draft: '{ stock: 0, orders: 6 }' } },
+        { line: 15, say: 'catch tells us what happened.', vars: { shop: '{ stock: 0, orders: 5 }' }, out: 'Out of stock' },
+        { line: 17, say: 'Still 5 orders. No half an order is left behind.', vars: { shop: '{ stock: 0, orders: 5 }' }, out: '5' },
+      ],
+    },
+    {
       kind: 'text',
       heading: 'Write down what to send, send it later',
       body: 'The fix for the email is the [[outbox]] pattern. Inside the transaction, you do not send anything. You add a row to an outbox table: "send order 41\'s confirmation to ada@example.com".\n\nNow the order, the stock change and the outbox row are kept or undone together. If the stock runs out, ROLLBACK removes the order and its outbox row. No email is ever sent.\n\nAfter COMMIT, a separate [[outbox sender]] picks up unsent rows, sends each email, and marks the row as sent.',
@@ -648,6 +924,19 @@ const partialTransactions: Lesson = {
       kind: 'text',
       heading: 'Delivered at least once',
       body: 'The outbox sender can fail too. Say it sends the email, then crashes before it marks the row as sent. When it starts again, the row still looks unsent, so it sends the email a second time.\n\nSo the outbox gives you [[at least once|at-least-once]] delivery: never lost, now and then twice. To make "twice" harmless, the sender passes each row\'s id as a key. A careful email or payment service remembers keys it has seen, and ignores a repeat. That makes the call [[idempotent]].',
+    },
+    {
+      kind: 'code',
+      heading: 'Have I seen this key before?',
+      language: 'js',
+      code: `const seenKeys = ["email-40"];
+
+console.log(seenKeys.includes("email-40"));   // true: it is in the list
+console.log(seenKeys.includes("email-41"));   // false: this one is new
+
+seenKeys.push("email-41");                    // remember it from now on
+console.log(seenKeys.includes("email-41"));   // true`,
+      caption: '`list.includes(value)` asks whether a list holds a value. That is all a service needs to spot a repeat: a list of the keys it has handled.',
     },
     {
       kind: 'trace',
@@ -682,6 +971,23 @@ const partialTransactions: Lesson = {
       ],
     },
     {
+      kind: 'sequence',
+      heading: 'A saga that has to go back',
+      intro: 'The card is declined in step 2. Watch how step 1 is balanced by a new step.',
+      lanes: [
+        { id: 'app', label: 'Shop app', icon: '🛒', sub: 'runs the saga' },
+        { id: 'db', label: 'Database', icon: '🗄️', sub: 'stock and orders' },
+        { id: 'pay', label: 'Payment provider', icon: '🏦', sub: 'an outside service' },
+      ],
+      steps: [
+        { from: 'app', to: 'db', label: 'reserve 1 mug, order 41 pending', note: 'Step 1 is a transaction of its own. After COMMIT, the mug is set aside.', tone: 'good' },
+        { from: 'app', to: 'pay', label: 'charge, key order-41', note: 'Step 2 asks the outside service. No transaction is open while we wait.' },
+        { from: 'pay', to: 'app', label: 'declined', note: 'The card was refused. Step 2 has failed.', tone: 'bad' },
+        { from: 'app', to: 'db', label: 'put 1 mug back, order 41 cancelled', note: 'ROLLBACK is no longer possible: step 1 is committed. So a compensating step balances it. It is a new transaction.' },
+        { from: 'db', to: 'app', label: 'saved', note: 'The mug can be sold again. The order stays in the table as "cancelled", so everybody can see what happened.', tone: 'good' },
+      ],
+    },
+    {
       kind: 'callout',
       tone: 'warning',
       title: 'Never talk to the outside world before COMMIT',
@@ -709,6 +1015,70 @@ const partialTransactions: Lesson = {
     'After an incident like this, teams write a [[postmortem]] and look for every other place that calls an outside service before COMMIT.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'out-tray',
+      title: 'Warm-Up: The Out-Tray',
+      brief: 'Write the small parts of an outbox, and one compensating step. The tables are plain lists and objects here.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `outbox.push({ id: id, to: to, sent: false });`.',
+        'Job 2: `return seenKeys.includes(key);`.',
+        'Job 3 needs two lines: `shop.stock = shop.stock + 1;` and `order.status = "cancelled";`.',
+      ],
+      starterCode: `// 1. Put a message into the out-tray: add one row to the list outbox.
+//    The row looks like { id: "email-41", to: "ada@example.com", sent: false }
+function addToOutbox(outbox, id, to) {
+
+}
+
+// 2. The email service: was this key handled before?
+//    Give back true if seenKeys holds the key.
+function isRepeat(seenKeys, key) {
+
+}
+
+// 3. A compensating step: the card was declined.
+//    Put one mug back (shop.stock goes up by one),
+//    and set order.status to "cancelled".
+function cancelOrder(shop, order) {
+
+}
+
+// Try it:
+const outbox = [];
+addToOutbox(outbox, "email-41", "ada@example.com");
+console.log(outbox);
+console.log(isRepeat(["email-41"], "email-41"));
+`,
+      tests: [
+        beCheck('t1', 'The out-tray gets one unsent row', 'const list = []; addToOutbox(list, "email-7", "bo@example.com"); must(list.length === 1, "The outbox holds " + list.length + " rows. It should hold 1."); same("The row", list[0], { id: "email-7", to: "bo@example.com", sent: false });'),
+        beCheck('t2', 'Rows that were there already stay', 'const list = [{ id: "email-1", to: "a@example.com", sent: true }]; addToOutbox(list, "email-2", "b@example.com"); same("The number of rows", list.length, 2); same("The id of the first row", list[0].id, "email-1");'),
+        beCheck('t3', 'A key that was handled before is a repeat', 'gave("isRepeat for a known key", isRepeat(["k1", "k2"], "k2"), true);'),
+        beCheck('t4', 'A new key is not a repeat', 'gave("isRepeat for a new key", isRepeat(["k1", "k2"], "k3"), false);'),
+        beCheck('t5', 'Cancelling puts the mug back and marks the order', 'const shop = { stock: 4 }; const order = { id: 41, status: "pending" }; cancelOrder(shop, order); same("The stock", shop.stock, 5); same("The status of the order", order.status, "cancelled");'),
+      ],
+      solution: `function addToOutbox(outbox, id, to) {
+  outbox.push({ id: id, to: to, sent: false });
+}
+
+function isRepeat(seenKeys, key) {
+  return seenKeys.includes(key);
+}
+
+function cancelOrder(shop, order) {
+  shop.stock = shop.stock + 1;
+  order.status = "cancelled";
+}
+
+const outbox = [];
+addToOutbox(outbox, "email-41", "ada@example.com");
+console.log(outbox);
+console.log(isRepeat(["email-41"], "email-41"));
+`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'debug',
       id: 'fix-checkout',
@@ -739,11 +1109,11 @@ const partialTransactions: Lesson = {
       ],
       buggyCode: SHOP_MODEL + '// placeOrder saves the order, sends the confirmation email,\n// and takes one item from stock.\n// sendEmail(to, text) calls an outside email service.\nfunction placeOrder(db, order, sendEmail) {\n  db.orders.push({ id: order.id, item: order.item, email: order.email });\n  sendEmail(order.email, "Thanks! Order " + order.id + " is confirmed.");\n  takeStock(db, order.item);\n}\n' + SHOP_DEMO,
       tests: [
-        { id: 't1', description: 'With mugs in stock, the order is saved and the stock goes down by one', assert: ORDER_TEST(3, '!failed && db.orders.length === 1 && db.orders[0].id === 41 && db.stock.mug === 2') },
-        { id: 't2', description: 'When sold out, placeOrder still reports the error', assert: ORDER_TEST(0, 'failed') },
-        { id: 't3', description: 'When sold out, no order row is left behind', assert: ORDER_TEST(0, 'db.orders.length === 0 && db.stock.mug === 0') },
-        { id: 't4', description: 'When sold out, no email is sent and nothing is added to the outbox', assert: ORDER_TEST(0, 'sent.length === 0 && db.outbox.length === 0') },
-        { id: 't5', description: 'A good order sends nothing straight away, and adds one unsent outbox row for ada@example.com', assert: ORDER_TEST(3, 'sent.length === 0 && db.outbox.length === 1 && db.outbox[0].to === "ada@example.com" && db.outbox[0].sent === false') },
+        ordering('t1', 'With mugs in stock, the order is saved and the stock goes down by one', 3, 'must(problem === null, "placeOrder stopped with an error: " + (problem && problem.message)); same("The number of orders", db.orders.length, 1); same("The id of the order", db.orders[0].id, 41); same("The stock", db.stock.mug, 2);'),
+        ordering('t2', 'When sold out, placeOrder still reports the error', 0, 'must(problem !== null, "There are no mugs, but placeOrder did not throw an error. Let the error go on.");'),
+        ordering('t3', 'When sold out, no order row is left behind', 0, 'same("The number of orders after a failed checkout", db.orders.length, 0); same("The stock", db.stock.mug, 0);'),
+        ordering('t4', 'When sold out, no email is sent and nothing is added to the outbox', 0, 'must(sent.length === 0, "An email went to " + sent[0] + ", but there was no mug to sell."); same("The number of outbox rows", db.outbox.length, 0);'),
+        ordering('t5', 'A good order sends nothing straight away, and adds one unsent outbox row for ada@example.com', 3, 'must(sent.length === 0, "An email was sent straight away. Put a row into the outbox instead."); same("The number of outbox rows", db.outbox.length, 1); same("The address in the outbox row", db.outbox[0].to, "ada@example.com"); same("sent in the outbox row", db.outbox[0].sent, false);'),
       ],
       rootCause: 'The checkout made three changes one after another, with nothing to undo them. When `takeStock` failed, the order row was already saved, and the email had already gone.\n\nThe fix has two parts. **A transaction** keeps the order and the stock change together: if the stock runs out, the order is never saved. **An outbox row**, written in that same transaction, replaces the direct email. A sold-out checkout rolls back its outbox row too, so no email is ever sent. A good checkout leaves an unsent row, which the outbox sender delivers after COMMIT.',
       solution: SHOP_MODEL + '// placeOrder saves the order, takes one item from stock, and leaves\n// the confirmation email in the outbox. Nothing is sent from here.\nfunction placeOrder(db, order, sendEmail) {\n  transaction(db, (draft) => {\n    draft.orders.push({ id: order.id, item: order.item, email: order.email });\n    takeStock(draft, order.item);   // if this throws, nothing is kept\n    draft.outbox.push({\n      id: "email-" + order.id,\n      to: order.email,\n      text: "Thanks! Order " + order.id + " is confirmed.",\n      sent: false,\n      attempts: 0,\n    });\n  });\n}\n' + SHOP_DEMO,
@@ -762,14 +1132,14 @@ const partialTransactions: Lesson = {
         'In `catch`, add one to `row.attempts`. Do not stop the loop.',
         'Count each successful send, and give the count back at the end.',
       ],
-      starterCode: '// Each outbox row looks like:\n//   { id: "email-41", to: "ada@example.com", text: "...", sent: false, attempts: 0 }\n// sendEmail(to, text, key) calls the outside email service.\n// It may throw an error when the service is down.\n// The service ignores a key it has already seen, so repeats are harmless.\n//\n// deliverOutbox(db, sendEmail) must:\n// 1. Skip rows that are already sent.\n// 2. For each other row, call sendEmail(row.to, row.text, row.id).\n// 3. If it works, set row.sent = true.\n// 4. If it throws, add 1 to row.attempts, leave sent as false,\n//    and carry on with the next row.\n// 5. Give back how many rows were sent in this run.\nfunction deliverOutbox(db, sendEmail) {\n  for (const row of db.outbox) {\n    row.sent = true;\n    sendEmail(row.to, row.text);\n  }\n  return db.outbox.length;\n}\n' + OUTBOX_DEMO,
+      starterCode: '// Each outbox row looks like:\n//   { id: "email-41", to: "ada@example.com", text: "...", sent: false, attempts: 0 }\n// sendEmail(to, text, key) calls the outside email service.\n// It may throw an error when the service is down.\n// The service ignores a key it has already seen, so repeats are harmless.\n//\n// deliverOutbox(db, sendEmail) must:\n// 1. Skip rows that are already sent.\n// 2. For each other row, call sendEmail(row.to, row.text, row.id).\n// 3. If it works, set row.sent = true.\n// 4. If it throws, add 1 to row.attempts, leave sent as false,\n//    and carry on with the next row.\n// 5. Give back how many rows were sent in this run.\nfunction deliverOutbox(db, sendEmail) {\n  let sentNow = 0;\n  for (const row of db.outbox) {\n    // your code here\n  }\n  return sentNow;\n}\n' + OUTBOX_DEMO,
       tests: [
-        { id: 't1', description: 'A row that was already sent is not sent again', assert: OUTBOX_TEST('!calls.includes("e1")') },
-        { id: 't2', description: 'One failing row does not stop the rows after it', assert: OUTBOX_TEST('calls.includes("e3") && db.outbox[2].sent === true') },
-        { id: 't3', description: 'A failed row stays unsent, and its attempts go up by one', assert: OUTBOX_TEST('db.outbox[1].sent === false && db.outbox[1].attempts === 1') },
-        { id: 't4', description: 'The count is the number of rows sent in this run', assert: OUTBOX_TEST('first === 1') },
-        { id: 't5', description: 'Each row\'s id is passed to the service as its key', assert: OUTBOX_TEST('calls.length === 2 && calls[0] === "e2" && calls[1] === "e3"') },
-        { id: 't6', description: 'Once the service recovers, the next run sends only the row that failed', assert: OUTBOX_TEST('(() => { down = []; calls.length = 0; const second = deliverOutbox(db, send); return second === 1 && calls.length === 1 && calls[0] === "e2" && db.outbox[1].sent === true; })()') },
+        delivering('t1', 'A row that was already sent is not sent again', 'must(!calls.includes("e1") && calls.length < 3, "sendEmail was called for a row that was sent before.");'),
+        delivering('t2', 'One failing row does not stop the rows after it', 'must(calls.length > 1, "After the failing row, the next row was not sent."); same("sent in the last row", db.outbox[2].sent, true);'),
+        delivering('t3', 'A failed row stays unsent, and its attempts go up by one', 'same("sent in the failed row", db.outbox[1].sent, false); same("attempts in the failed row", db.outbox[1].attempts, 1);'),
+        delivering('t4', 'The count is the number of rows sent in this run', 'gave("deliverOutbox, with one good row and one failing row,", first, 1);'),
+        delivering('t5', 'Each row\'s id is passed to the service as its key', 'same("The list of keys the service got", calls, ["e2", "e3"]);'),
+        delivering('t6', 'Once the service recovers, the next run sends only the row that failed', 'down = []; calls.length = 0; const second = run(); gave("The second run of deliverOutbox", second, 1); same("The list of keys in the second run", calls, ["e2"]); same("sent in the row that failed before", db.outbox[1].sent, true);'),
       ],
       solution: 'function deliverOutbox(db, sendEmail) {\n  let sentNow = 0;\n  for (const row of db.outbox) {\n    if (row.sent) continue;                 // already delivered\n    try {\n      sendEmail(row.to, row.text, row.id);  // the id is the key\n      row.sent = true;                      // mark only after it worked\n      sentNow = sentNow + 1;\n    } catch (error) {\n      row.attempts = row.attempts + 1;      // try again next run\n    }\n  }\n  return sentNow;\n}\n' + OUTBOX_DEMO,
       solutionAfterAttempts: 3,
@@ -859,16 +1229,20 @@ const partialTransactions: Lesson = {
 
 const WEBHOOK_DEMO = '\n// Try it: the provider sends the same event twice.\nconst shop = { orders: { 41: { id: 41, status: "pending" } }, seenEvents: [] };\nconst event = { id: "evt_901", type: "payment.succeeded", orderId: 41 };\nconst shipToCustomer = (id) => console.log("ship order " + id);\nconsole.log("reply", handleWebhook(shop, event, shipToCustomer));\nconsole.log("reply", handleWebhook(shop, event, shipToCustomer));\n';
 
-const WEBHOOK_TEST = (check: string) => `(() => { const db = { orders: { 41: { id: 41, status: "pending" }, 42: { id: 42, status: "pending" } }, seenEvents: [] }; const shipped = []; const ship = (id) => { shipped.push(id); }; const paid41 = { id: "evt_901", type: "payment.succeeded", orderId: 41 }; return ${check}; })()`;
+/** Two pending orders. send(event) delivers one event to the handler and keeps its reply. */
+const receiving = (id: string, description: string, body: string): CodeTest =>
+  beCheck(id, description, `const db = { orders: { 41: { id: 41, status: "pending" }, 42: { id: 42, status: "pending" } }, seenEvents: [] }; const shipped = []; const send = (id, orderId) => handleWebhook(db, { id: id, type: "payment.succeeded", orderId: orderId }, (order) => { shipped.push(order); }); ${body}`);
 
 const STATE_RULES = '// Which status may follow which (do not change).\nconst ALLOWED = {\n  pending: ["paid", "cancelled"],\n  paid: ["refunded"],\n  cancelled: [],\n  refunded: [],\n};\n// The status each provider event asks for.\nconst EVENT_STATUS = {\n  "payment.succeeded": "paid",\n  "payment.refunded": "refunded",\n};\n\n';
 
 const STATE_DEMO = '\n// Try it: events arrive late and out of order.\nconst order = { id: 41, status: "pending", failedAttempts: 0 };\nconsole.log(applyEvent(order, { type: "payment.failed" }), order.status, order.failedAttempts);\nconsole.log(applyEvent(order, { type: "payment.succeeded" }), order.status);\nconsole.log(applyEvent(order, { type: "payment.failed" }), order.status, order.failedAttempts);\n';
 
-const STATE_TEST = (status: string, type: string, check: string) => `(() => { const order = { id: 41, status: "${status}", failedAttempts: 0 }; const changed = applyEvent(order, { type: "${type}" }); return ${check}; })()`;
+/** Applies one event to an order that has this status. */
+const applying = (id: string, description: string, status: string, type: string, changed: boolean, after: string, extra = ''): CodeTest =>
+  beCheck(id, description, `const order = { id: 41, status: "${status}", failedAttempts: 0 }; const got = applyEvent(order, { type: "${type}" }); same("After ${type}, the status of a ${status} order", order.status, "${after}"); gave("applyEvent", got, ${changed}); ${extra}`);
 
 const failedPayments: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Follow a simulated payment from charge to webhook, and name what can fail at each step.' },
     { id: 'o2', text: 'Explain why a charge that timed out must be retried with the same idempotency key.' },
@@ -910,6 +1284,24 @@ const failedPayments: Lesson = {
     },
     {
       kind: 'sequence',
+      heading: 'One payment, two parcels',
+      intro: 'Follow the same event twice. Nothing is lost here: the handler is only too slow with its reply.',
+      lanes: [
+        { id: 'pay', label: 'Payment provider', icon: '🏦', sub: 'simulated' },
+        { id: 'app', label: 'Your app', icon: '🖥️', sub: 'the webhook handler' },
+        { id: 'ware', label: 'Warehouse', icon: '📦', sub: 'packs parcels' },
+      ],
+      steps: [
+        { from: 'pay', to: 'app', label: 'evt_901: order 41 paid', note: 'The webhook arrives. Its [[event id]] is evt_901.' },
+        { from: 'app', to: 'ware', label: 'ship order 41', note: 'The handler marks the order as paid and ships it. This takes more than 30 seconds.' },
+        { from: 'pay', label: 'No reply within 30 s', note: 'The provider cannot know that the event arrived. So it plans to send it again.', tone: 'bad' },
+        { from: 'pay', to: 'app', label: 'evt_901: order 41 paid', note: 'The same event, with the same id.' },
+        { from: 'app', to: 'ware', label: 'ship order 41', note: 'The handler never looks at the id. It ships a second parcel.', tone: 'bad' },
+        { from: 'app', to: 'pay', label: '200', note: 'Now a reply arrives in time, and the provider stops. The damage is done.' },
+      ],
+    },
+    {
+      kind: 'sequence',
       heading: 'A charge that timed out',
       intro: 'A different danger: the reply to the charge is lost. Watch the same idempotency key prevent a second charge.',
       lanes: [
@@ -929,6 +1321,22 @@ const failedPayments: Lesson = {
       kind: 'text',
       heading: 'Everything that can go wrong',
       body: '- **The charge times out.** It may have happened. Never retry with a new key: that is a second charge. Retry with the same key, with backoff, or ask the provider for the charge\'s status.\n- **The webhook arrives twice.** Expect it. Remember each [[event id]] you have handled, and skip repeats.\n- **Webhooks arrive out of order.** A late "payment failed" from an earlier attempt can arrive after "payment succeeded". A [[state machine]] refuses to move a paid order backwards.\n- **The webhook never arrives.** It can be lost, or your app can be down for hours. [[reconciliation|Reconciliation]] catches it.\n- **Charged, but not marked paid.** A crash between the two. Reconciliation catches this too.',
+    },
+    {
+      kind: 'code',
+      heading: 'Two small tables to look things up',
+      language: 'js',
+      code: `// Which status may follow which?
+const ALLOWED = { pending: ["paid", "cancelled"], paid: ["refunded"] };
+console.log(ALLOWED["pending"]);                    // [ "paid", "cancelled" ]
+console.log(ALLOWED["pending"].includes("paid"));   // true: this move is allowed
+console.log(ALLOWED["paid"].includes("pending"));   // false: never backwards
+
+// Which status does an event ask for?
+const EVENT_STATUS = { "payment.succeeded": "paid" };
+console.log(EVENT_STATUS["payment.succeeded"]);     // paid
+console.log(EVENT_STATUS["payment.disputed"]);      // undefined: we do not know it`,
+      caption: 'The first lookup gives a list. `includes` then asks that list one question. A name with a dot in it, such as "payment.succeeded", needs quotes and square brackets.',
     },
     {
       kind: 'trace',
@@ -981,6 +1389,91 @@ const failedPayments: Lesson = {
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'read-the-event',
+      title: 'Warm-Up: Read the Event',
+      brief: 'Answer the three questions a careful webhook handler asks: is it a repeat, what does it want, and is that allowed?',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return seenEvents.includes(event.id);`.',
+        'Job 2: `return EVENT_STATUS[event.type];`. For an unknown type, this gives undefined by itself.',
+        'Job 3: look up the list with `ALLOWED[from]`, then ask it: `return ALLOWED[from].includes(to);`.',
+      ],
+      starterCode: `const EVENT_STATUS = {
+  "payment.succeeded": "paid",
+  "payment.refunded": "refunded",
+};
+const ALLOWED = {
+  pending: ["paid", "cancelled"],
+  paid: ["refunded"],
+  cancelled: [],
+  refunded: [],
+};
+
+// 1. Was this event handled before?
+//    seenEvents is a list of ids. Give back true or false.
+function isRepeat(seenEvents, event) {
+
+}
+
+// 2. Which status does the event ask for?
+//    Look up event.type in EVENT_STATUS.
+function statusFor(event) {
+
+}
+
+// 3. May an order move from one status to another?
+//    Look in ALLOWED. Give back true or false.
+function mayMove(from, to) {
+
+}
+
+// Try it:
+const event = { id: "evt_7", type: "payment.succeeded", orderId: 41 };
+console.log(isRepeat(["evt_6"], event));
+console.log(statusFor(event));
+console.log(mayMove("paid", "cancelled"));
+`,
+      tests: [
+        beCheck('t1', 'An event whose id is in the list is a repeat', 'gave("isRepeat for evt_7", isRepeat(["evt_6", "evt_7"], { id: "evt_7" }), true);'),
+        beCheck('t2', 'An event with a new id is not', 'gave("isRepeat for evt_8", isRepeat(["evt_6", "evt_7"], { id: "evt_8" }), false);'),
+        beCheck('t3', 'payment.succeeded asks for "paid"', 'gave("statusFor", statusFor({ type: "payment.succeeded" }), "paid");'),
+        beCheck('t4', 'payment.refunded asks for "refunded"', 'gave("statusFor", statusFor({ type: "payment.refunded" }), "refunded");'),
+        beCheck('t5', 'A pending order may become paid, and a paid one refunded', 'gave(\'mayMove("pending", "paid")\', mayMove("pending", "paid"), true); gave(\'mayMove("paid", "refunded")\', mayMove("paid", "refunded"), true);'),
+        beCheck('t6', 'A paid order never goes back to pending', 'gave(\'mayMove("paid", "pending")\', mayMove("paid", "pending"), false);'),
+      ],
+      solution: `const EVENT_STATUS = {
+  "payment.succeeded": "paid",
+  "payment.refunded": "refunded",
+};
+const ALLOWED = {
+  pending: ["paid", "cancelled"],
+  paid: ["refunded"],
+  cancelled: [],
+  refunded: [],
+};
+
+function isRepeat(seenEvents, event) {
+  return seenEvents.includes(event.id);
+}
+
+function statusFor(event) {
+  return EVENT_STATUS[event.type];
+}
+
+function mayMove(from, to) {
+  return ALLOWED[from].includes(to);
+}
+
+const event = { id: "evt_7", type: "payment.succeeded", orderId: 41 };
+console.log(isRepeat(["evt_6"], event));
+console.log(statusFor(event));
+console.log(mayMove("paid", "cancelled"));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'debug',
       id: 'fix-webhook',
       title: 'Two Parcels, One Payment',
@@ -1010,12 +1503,12 @@ const failedPayments: Lesson = {
       ],
       buggyCode: '// db.orders:     orders by id, like { 41: { id: 41, status: "pending" } }\n// db.seenEvents: ids of events already handled, like ["evt_900"]\n// event:         like { id: "evt_901", type: "payment.succeeded", orderId: 41 }\n// ship(id):      sends the parcel. It must run once per paid order.\n// handleWebhook gives back the status code to reply with.\nfunction handleWebhook(db, event, ship) {\n  const order = db.orders[event.orderId];\n  if (event.type === "payment.succeeded") {\n    order.status = "paid";\n    ship(order.id);\n  }\n  return 200;\n}\n' + WEBHOOK_DEMO,
       tests: [
-        { id: 't1', description: 'The first "payment succeeded" event marks the order paid, ships it once, and replies 200', assert: WEBHOOK_TEST('handleWebhook(db, paid41, ship) === 200 && db.orders[41].status === "paid" && shipped.length === 1') },
-        { id: 't2', description: 'The same event sent twice ships the order only once (the incident)', assert: WEBHOOK_TEST('(handleWebhook(db, paid41, ship), handleWebhook(db, paid41, ship), shipped.length === 1)') },
-        { id: 't3', description: 'A repeated event still gets a 200 reply, so the provider stops sending it', assert: WEBHOOK_TEST('(handleWebhook(db, paid41, ship), handleWebhook(db, paid41, ship) === 200)') },
-        { id: 't4', description: 'A handled event\'s id is remembered in db.seenEvents', assert: WEBHOOK_TEST('(handleWebhook(db, paid41, ship), db.seenEvents.includes("evt_901"))') },
-        { id: 't5', description: 'A second, different "succeeded" event for an order that is already paid does not ship it again', assert: WEBHOOK_TEST('(handleWebhook(db, paid41, ship), handleWebhook(db, { id: "evt_955", type: "payment.succeeded", orderId: 41 }, ship), shipped.length === 1)') },
-        { id: 't6', description: 'Two different orders, each paid once, are both shipped', assert: WEBHOOK_TEST('(handleWebhook(db, paid41, ship), handleWebhook(db, { id: "evt_902", type: "payment.succeeded", orderId: 42 }, ship), shipped.length === 2 && shipped[1] === 42)') },
+        receiving('t1', 'The first "payment succeeded" event marks the order paid, ships it once, and replies 200', 'const reply = send("evt_901", 41); gave("handleWebhook", reply, 200); same("The status of the order", db.orders[41].status, "paid"); same("The list of shipped orders", shipped, [41]);'),
+        receiving('t2', 'The same event sent twice ships the order only once (the incident)', 'send("evt_901", 41); send("evt_901", 41); must(shipped.length === 1, "Order 41 was shipped " + shipped.length + " times. It should be shipped once.");'),
+        receiving('t3', 'A repeated event still gets a 200 reply, so the provider stops sending it', 'send("evt_901", 41); gave("handleWebhook, for the repeat,", send("evt_901", 41), 200);'),
+        receiving('t4', 'A handled event\'s id is remembered in db.seenEvents', 'send("evt_901", 41); must(db.seenEvents.includes("evt_901"), "db.seenEvents is " + show(db.seenEvents) + ". It should hold evt_901.");'),
+        receiving('t5', 'A second, different "succeeded" event for an order that is already paid does not ship it again', 'send("evt_901", 41); send("evt_955", 41); must(shipped.length === 1, "A paid order was shipped again: " + shipped.length + " parcels. Ship only when the order was pending.");'),
+        receiving('t6', 'Two different orders, each paid once, are both shipped', 'send("evt_901", 41); send("evt_902", 42); same("The list of shipped orders", shipped, [41, 42]);'),
       ],
       rootCause: 'The provider delivers webhooks **at least once**. When it is unsure the first delivery arrived, it sends the same event again, with the same event id. A slow reply is enough to cause that. The handler shipped on every delivery.\n\nThe fix makes the handler idempotent in two ways. It remembers every event id it has handled, and answers a repeat with 200 and nothing else. And it only ships when the order really moves from "pending" to "paid", so even a different event with the same news changes nothing.\n\nIn a real app, saving the event id and the new status happen in one transaction. Shipping goes through an outbox, so a crash cannot ship twice or not at all.',
       solution: '// db.orders:     orders by id, like { 41: { id: 41, status: "pending" } }\n// db.seenEvents: ids of events already handled, like ["evt_900"]\n// event:         like { id: "evt_901", type: "payment.succeeded", orderId: 41 }\n// ship(id):      sends the parcel. It must run once per paid order.\n// handleWebhook gives back the status code to reply with.\nfunction handleWebhook(db, event, ship) {\n  if (db.seenEvents.includes(event.id)) {\n    return 200;                 // a repeat: already handled, so just say OK\n  }\n  const order = db.orders[event.orderId];\n  if (event.type === "payment.succeeded" && order.status === "pending") {\n    order.status = "paid";\n    ship(order.id);             // only on the move from pending to paid\n  }\n  db.seenEvents.push(event.id);\n  return 200;\n}\n' + WEBHOOK_DEMO,
@@ -1035,13 +1528,13 @@ const failedPayments: Lesson = {
       ],
       starterCode: STATE_RULES + '// applyEvent(order, event) gives back true if the status changed.\n// order looks like { id: 41, status: "pending", failedAttempts: 0 }\n// event looks like { type: "payment.succeeded" }\n//\n// 1. "payment.failed" never changes the status: the customer may try\n//    another card. If the order is pending, add 1 to failedAttempts.\n//    Give back false.\n// 2. Find the new status in EVENT_STATUS. Unknown types: give back false.\n// 3. If ALLOWED[order.status] includes the new status, change it and\n//    give back true.\n// 4. Otherwise change nothing and give back false.\nfunction applyEvent(order, event) {\n  order.status = EVENT_STATUS[event.type];\n  return true;\n}\n' + STATE_DEMO,
       tests: [
-        { id: 't1', description: 'A pending order becomes paid when the payment succeeds', assert: STATE_TEST('pending', 'payment.succeeded', 'changed === true && order.status === "paid"') },
-        { id: 't2', description: 'A late "payment failed" leaves a paid order paid', assert: STATE_TEST('paid', 'payment.failed', 'changed === false && order.status === "paid"') },
-        { id: 't3', description: 'A failed attempt leaves a pending order pending, and counts the attempt', assert: STATE_TEST('pending', 'payment.failed', 'changed === false && order.status === "pending" && order.failedAttempts === 1') },
-        { id: 't4', description: 'A paid order can be refunded', assert: STATE_TEST('paid', 'payment.refunded', 'changed === true && order.status === "refunded"') },
-        { id: 't5', description: 'A pending order cannot jump straight to refunded', assert: STATE_TEST('pending', 'payment.refunded', 'changed === false && order.status === "pending"') },
-        { id: 't6', description: 'A repeated "succeeded" for a refunded order changes nothing', assert: STATE_TEST('refunded', 'payment.succeeded', 'changed === false && order.status === "refunded"') },
-        { id: 't7', description: 'An unknown event type changes nothing', assert: STATE_TEST('pending', 'payment.disputed', 'changed === false && order.status === "pending"') },
+        applying('t1', 'A pending order becomes paid when the payment succeeds', 'pending', 'payment.succeeded', true, 'paid'),
+        applying('t2', 'A late "payment failed" leaves a paid order paid', 'paid', 'payment.failed', false, 'paid'),
+        applying('t3', 'A failed attempt leaves a pending order pending, and counts the attempt', 'pending', 'payment.failed', false, 'pending', 'same("failedAttempts", order.failedAttempts, 1);'),
+        applying('t4', 'A paid order can be refunded', 'paid', 'payment.refunded', true, 'refunded'),
+        applying('t5', 'A pending order cannot jump straight to refunded', 'pending', 'payment.refunded', false, 'pending'),
+        applying('t6', 'A repeated "succeeded" for a refunded order changes nothing', 'refunded', 'payment.succeeded', false, 'refunded'),
+        applying('t7', 'An unknown event type changes nothing', 'pending', 'payment.disputed', false, 'pending'),
       ],
       solution: STATE_RULES + 'function applyEvent(order, event) {\n  if (event.type === "payment.failed") {\n    if (order.status === "pending") {\n      order.failedAttempts = order.failedAttempts + 1;\n    }\n    return false;                        // the customer may try again\n  }\n  const next = EVENT_STATUS[event.type];\n  if (!next) {\n    return false;                        // an event we do not handle\n  }\n  if (!ALLOWED[order.status].includes(next)) {\n    return false;                        // late, repeated or out of order\n  }\n  order.status = next;\n  return true;\n}\n' + STATE_DEMO,
       solutionAfterAttempts: 3,
@@ -1131,10 +1624,12 @@ const failedPayments: Lesson = {
 
 const RECONCILE_DEMO = '\n// Try it: accounts (the source of truth) against billing\'s copy.\nconst accounts = [\n  { id: 1, email: "ada@example.com" },\n  { id: 2, email: "bo@example.com" },\n  { id: 3, email: "cy@example.com" },\n];\nconst billing = [\n  { id: 1, email: "ada@example.com" },\n  { id: 2, email: "bo@old-mail.example" },\n  { id: 9, email: "gone@example.com" },\n];\nconsole.log(reconcile(accounts, billing));\nrepair(billing, accounts);\nconsole.log(reconcile(accounts, billing));\n';
 
-const RECONCILE_TEST = (check: string) => `(() => { const src = [ { id: 1, email: "a@x.test" }, { id: 2, email: "b@x.test" }, { id: 3, email: "c@x.test" }, { id: 4, email: "d@x.test" } ]; const copy = [ { id: 1, email: "a@x.test" }, { id: 2, email: "old-b@x.test" }, { id: 7, email: "g@x.test" }, { id: 4, email: "d@x.test" } ]; const ids = (list) => list.slice().sort((p, q) => p - q).join(); return ${check}; })()`;
+/** src holds ids 1 to 4. In the copy, 3 is missing, 7 is extra, and the email of 2 is old. */
+const comparing = (id: string, description: string, body: string): CodeTest =>
+  beCheck(id, description, `const src = [ { id: 1, email: "a@x.test" }, { id: 2, email: "b@x.test" }, { id: 3, email: "c@x.test" }, { id: 4, email: "d@x.test" } ]; const copy = [ { id: 1, email: "a@x.test" }, { id: 2, email: "old-b@x.test" }, { id: 7, email: "g@x.test" }, { id: 4, email: "d@x.test" } ]; const report = (a, b) => { const r = reconcile(a, b); must(r && r.missing && r.extra && r.mismatched, "reconcile should give back an object with the lists missing, extra and mismatched. It gave back " + show(r)); return r; }; const clean = (when) => { const r = report(src, copy); same(when + ", the list missing", r.missing, []); same(when + ", the list extra", r.extra, []); same(when + ", the list mismatched", r.mismatched, []); same(when + ", the number of rows in the copy", copy.length, 4); }; ${body}`);
 
 const dataInconsistency: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Name the usual causes when two copies of the same data disagree.' },
     { id: 'o2', text: 'Choose the source of truth for a piece of data, and explain why the copies must follow it.' },
@@ -1225,6 +1720,54 @@ const dataInconsistency: Lesson = {
       body: 'A repair puts the copy right today. It does not stop tomorrow\'s drift. So for every difference, ask why it happened: a failed consumer, a dual write, a repeat counted twice.\n\nFor big gaps, rebuild the copy with a [[backfill]], or replay the messages it missed. Make every repair idempotent: it sets values from the source, instead of adding or subtracting. Then running it twice, or after a crash halfway, does no harm.',
     },
     {
+      kind: 'code',
+      heading: 'Repairing a list, row by row',
+      language: 'js',
+      code: `const copy = [
+  { id: 1, email: "ada@old.example" },
+  { id: 9, email: "gone@example.com" },
+];
+
+// Wrong value: find the row and set it.
+const row = copy.find((r) => r.id === 1);
+row.email = "ada@example.com";
+
+// Extra row: find its place, then take it out.
+const place = copy.findIndex((r) => r.id === 9);
+console.log(place);          // 1: places are counted from 0
+copy.splice(place, 1);       // from this place, take out 1 entry
+
+// Missing row: add it.
+copy.push({ id: 2, email: "bo@example.com" });
+console.log(copy.length, copy[0].email);   // 2 ada@example.com`,
+      caption: '`find` gives you the row itself, not a copy of it. So `row.email = ...` changes the list. `findIndex` works like `find`, but gives the place in the list. `splice(place, count)` takes entries out.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Why a repair sets, and never adds',
+      intro: 'The source says 35. Both dashboards say 30. One repair adds the difference, the other one sets the value. Then the same repair runs a second time, by accident.',
+      code: `const source = 35;
+const gap = source - 30;
+let added = 30;
+let set = 30;
+added = added + gap;
+set = source;
+console.log(added, set);
+added = added + gap;
+set = source;
+console.log(added, set);`,
+      steps: [
+        { line: 2, say: 'The dashboards are 5 too low.', vars: { source: '35', gap: '5' } },
+        { line: 4, say: 'Both dashboards start with the same wrong total.', vars: { source: '35', gap: '5', added: '30', set: '30' } },
+        { line: 5, say: 'The first repair adds the gap.', vars: { source: '35', gap: '5', added: '35', set: '30' } },
+        { line: 6, say: 'The second repair takes the value from the source.', vars: { source: '35', gap: '5', added: '35', set: '35' } },
+        { line: 7, say: 'After one run, both are right. You cannot see a difference yet.', vars: { source: '35', gap: '5', added: '35', set: '35' }, out: '35 35' },
+        { line: 8, say: 'The repair runs again. Adding goes wrong now.', vars: { source: '35', gap: '5', added: '40', set: '35' } },
+        { line: 9, say: 'Setting changes nothing, because the value is right already.', vars: { source: '35', gap: '5', added: '40', set: '35' } },
+        { line: 10, say: 'Only the repair that sets the value is safe to run twice.', vars: { source: '35', gap: '5', added: '40', set: '35' }, out: '40 35' },
+      ],
+    },
+    {
       kind: 'callout',
       tone: 'warning',
       title: 'Never fix a copy by hand',
@@ -1254,6 +1797,76 @@ const dataInconsistency: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'one-row-at-a-time',
+      title: 'Warm-Up: One Row at a Time',
+      brief: 'Write the three small moves that every repair is made of: notice a missing row, correct a wrong one, and take out an extra one.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `find` gives undefined when there is no such row. So: `return copy.find((row) => row.id === id) === undefined;`.',
+        'Job 2: `const row = copy.find((r) => r.id === id);` and then `row.email = email;`.',
+        'Job 3: `const place = copy.findIndex((r) => r.id === id);` and then `copy.splice(place, 1);`.',
+      ],
+      starterCode: `// copy is a list of rows, such as { id: 1, email: "ada@example.com" }.
+
+// 1. Is there no row with this id? Give back true or false.
+function isMissing(copy, id) {
+
+}
+
+// 2. Set the email of the row with this id.
+function fixEmail(copy, id, email) {
+
+}
+
+// 3. Take the row with this id out of the list.
+function removeRow(copy, id) {
+
+}
+
+// Try it:
+const copy = [
+  { id: 1, email: "ada@old.example" },
+  { id: 9, email: "gone@example.com" },
+];
+console.log(isMissing(copy, 3));
+fixEmail(copy, 1, "ada@example.com");
+removeRow(copy, 9);
+console.log(copy);
+`,
+      tests: [
+        beCheck('t1', 'An id that no row has is missing', 'gave("isMissing for id 3", isMissing([{ id: 1, email: "a" }, { id: 2, email: "b" }], 3), true);'),
+        beCheck('t2', 'An id that a row has is not missing', 'gave("isMissing for id 2", isMissing([{ id: 1, email: "a" }, { id: 2, email: "b" }], 2), false);'),
+        beCheck('t3', 'fixEmail changes the right row, and no other', 'const list = [{ id: 1, email: "a" }, { id: 2, email: "b" }]; fixEmail(list, 2, "new"); same("The list", list, [{ id: 1, email: "a" }, { id: 2, email: "new" }]);'),
+        beCheck('t4', 'removeRow takes out the right row, and no other', 'const list = [{ id: 1, email: "a" }, { id: 2, email: "b" }, { id: 3, email: "c" }]; removeRow(list, 2); same("The list", list, [{ id: 1, email: "a" }, { id: 3, email: "c" }]);'),
+      ],
+      solution: `function isMissing(copy, id) {
+  return copy.find((row) => row.id === id) === undefined;
+}
+
+function fixEmail(copy, id, email) {
+  const row = copy.find((r) => r.id === id);
+  row.email = email;
+}
+
+function removeRow(copy, id) {
+  const place = copy.findIndex((r) => r.id === id);
+  copy.splice(place, 1);
+}
+
+const copy = [
+  { id: 1, email: "ada@old.example" },
+  { id: 9, email: "gone@example.com" },
+];
+console.log(isMissing(copy, 3));
+fixEmail(copy, 1, "ada@example.com");
+removeRow(copy, 9);
+console.log(copy);
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'reconcile-lab',
       title: 'Find the Differences',
       brief: 'Write `reconcile`, which lists the missing, extra and mismatched records in a copy. Then write `repair`, which makes the copy match the source, and is safe to run twice.',
@@ -1263,17 +1876,19 @@ const dataInconsistency: Lesson = {
         'In reconcile, loop over source. Use `copy.find((row) => row.id === record.id)` to look for the same id.',
         'No match: push the id onto missing. A match with a different email: push it onto mismatched.',
         'Loop over copy too: any id that source does not have goes onto extra.',
-        'In repair, call reconcile first. Push missing records, fix mismatched emails, and remove extra rows with splice or a filter-and-refill.',
+        'In repair, start with `const report = reconcile(source, copy);`. Then write three loops: one over `report.missing`, one over `report.mismatched`, one over `report.extra`.',
+        'For a missing id, find the record in source and push a new object with the same id and email. For a mismatched id, find both rows and set the email of the copy.',
+        'For an extra id: `copy.splice(copy.findIndex((row) => row.id === id), 1);`.',
       ],
       starterCode: '// Records look like { id: 1, email: "ada@example.com" }.\n// source is the source of truth. copy should hold the same records.\n//\n// 1. reconcile(source, copy) gives back an object of three id lists:\n//      missing:    ids in source that copy does not have\n//      extra:      ids in copy that source does not have\n//      mismatched: ids in both, whose email differs\nfunction reconcile(source, copy) {\n  const missing = [];\n  for (const record of source) {\n    if (!copy.find((row) => row.id === record.id)) {\n      missing.push(record.id);\n    }\n  }\n  return { missing: missing, extra: [], mismatched: [] };\n}\n\n// 2. repair(copy, source) changes copy so it matches source:\n//    add each missing record, remove each extra row,\n//    and set each mismatched email to the source\'s value.\n//    Running it twice must give the same result as running it once.\nfunction repair(copy, source) {\n  // your code here\n}\n' + RECONCILE_DEMO,
       tests: [
-        { id: 't1', description: 'One record only in the source is listed as missing', assert: RECONCILE_TEST('ids(reconcile(src, copy).missing) === "3"') },
-        { id: 't2', description: 'A row only in the copy is listed as extra', assert: RECONCILE_TEST('ids(reconcile(src, copy).extra) === "7"') },
-        { id: 't3', description: 'One record in both with a different email is listed as mismatched', assert: RECONCILE_TEST('ids(reconcile(src, copy).mismatched) === "2"') },
-        { id: 't4', description: 'Two identical lists have no differences at all', assert: RECONCILE_TEST('(() => { const r = reconcile(src, src); return r.missing.length === 0 && r.extra.length === 0 && r.mismatched.length === 0; })()') },
-        { id: 't5', description: 'After repair, reconcile finds no differences', assert: RECONCILE_TEST('(() => { repair(copy, src); const r = reconcile(src, copy); return r.missing.length + r.extra.length + r.mismatched.length === 0 && copy.length === 4; })()') },
-        { id: 't6', description: 'Running repair twice gives the same result as running it once', assert: RECONCILE_TEST('(() => { repair(copy, src); repair(copy, src); const r = reconcile(src, copy); return copy.length === 4 && r.missing.length + r.extra.length + r.mismatched.length === 0; })()') },
-        { id: 't7', description: 'repair never changes the source of truth', assert: RECONCILE_TEST('(() => { repair(copy, src); return src.length === 4 && src[1].email === "b@x.test"; })()') },
+        comparing('t1', 'One record only in the source is listed as missing', 'same("The list missing", report(src, copy).missing, [3]);'),
+        comparing('t2', 'A row only in the copy is listed as extra', 'same("The list extra", report(src, copy).extra, [7]);'),
+        comparing('t3', 'One record in both with a different email is listed as mismatched', 'same("The list mismatched", report(src, copy).mismatched, [2]);'),
+        comparing('t4', 'Two identical lists have no differences at all', 'const r = report(src, src); same("For two identical lists, the list missing", r.missing, []); same("For two identical lists, the list extra", r.extra, []); same("For two identical lists, the list mismatched", r.mismatched, []);'),
+        comparing('t5', 'After repair, reconcile finds no differences', 'repair(copy, src); clean("After repair");'),
+        comparing('t6', 'Running repair twice gives the same result as running it once', 'repair(copy, src); repair(copy, src); clean("After a second repair");'),
+        comparing('t7', 'repair never changes the source of truth', 'repair(copy, src); same("The number of records in the source", src.length, 4); same("The email of record 2 in the source", src[1].email, "b@x.test");'),
       ],
       solution: 'function reconcile(source, copy) {\n  const missing = [];\n  const extra = [];\n  const mismatched = [];\n  for (const record of source) {\n    const row = copy.find((r) => r.id === record.id);\n    if (!row) {\n      missing.push(record.id);\n    } else if (row.email !== record.email) {\n      mismatched.push(record.id);\n    }\n  }\n  for (const row of copy) {\n    if (!source.find((record) => record.id === row.id)) {\n      extra.push(row.id);\n    }\n  }\n  return { missing: missing, extra: extra, mismatched: mismatched };\n}\n\nfunction repair(copy, source) {\n  const report = reconcile(source, copy);\n  for (const id of report.missing) {\n    const record = source.find((r) => r.id === id);\n    copy.push({ id: record.id, email: record.email });   // a new row, not the source\'s object\n  }\n  for (const id of report.mismatched) {\n    const record = source.find((r) => r.id === id);\n    copy.find((r) => r.id === id).email = record.email;  // set, never add\n  }\n  for (const id of report.extra) {\n    const index = copy.findIndex((r) => r.id === id);\n    copy.splice(index, 1);\n  }\n}\n' + RECONCILE_DEMO,
       solutionAfterAttempts: 3,
@@ -1373,14 +1988,18 @@ const dataInconsistency: Lesson = {
 
 const UPLOAD_DEMO = '\n// Try it: the phone lost its connection, so storage never got the file.\nconst rows = [{ id: 88, key: "files/88.pdf", expectedSize: 2400000, status: "pending" }];\nconst storage = {};\nconsole.log("complete 88:", completeUpload(rows, storage, 88), rows[0].status);\nconsole.log("download files/88.pdf:", storage["files/88.pdf"] ? "found" : "not found");\n';
 
-const UPLOAD_TEST = (objects: string, check: string) => `(() => { const rows = [ { id: 88, key: "files/88.pdf", expectedSize: 2400, status: "pending" } ]; const storage = ${objects}; const code = completeUpload(rows, storage, 88); return ${check}; })()`;
+/** Completes upload 88 (2,400 bytes expected) with this in storage. */
+const completing = (id: string, description: string, storage: string, body: string): CodeTest =>
+  beCheck(id, description, `const rows = [ { id: 88, key: "files/88.pdf", expectedSize: 2400, status: "pending" } ]; const storage = ${storage}; const code = completeUpload(rows, storage, 88); ${body}`);
 
 const CLEANUP_DEMO = '\n// Try it: the time now is hour 100.\nconst rows = [\n  { id: 1, key: "files/1.png", status: "ready", createdHour: 10 },\n  { id: 2, key: "files/2.png", status: "pending", createdHour: 50 },\n  { id: 3, key: "files/3.png", status: "ready", createdHour: 60 },\n];\nconst storage = {\n  "files/1.png": { size: 900, createdHour: 10 },\n  "files/2.png": { size: 300, createdHour: 50 },\n  "files/7.png": { size: 500, createdHour: 20 },\n};\nconsole.log(cleanUp(rows, storage, 100));\n';
 
-const CLEANUP_TEST = (check: string) => `(() => { const rows = [ { id: 1, key: "k1", status: "ready", createdHour: 10 }, { id: 2, key: "k2", status: "pending", createdHour: 50 }, { id: 3, key: "k3", status: "ready", createdHour: 60 }, { id: 4, key: "k4", status: "pending", createdHour: 99 } ]; const storage = { k1: { size: 9, createdHour: 10 }, k2: { size: 3, createdHour: 50 }, k4: { size: 1, createdHour: 99 }, k7: { size: 5, createdHour: 20 }, k8: { size: 5, createdHour: 99.5 } }; const result = cleanUp(rows, storage, 100); return ${check}; })()`;
+/** Five files and four rows, cleaned up at hour 100. */
+const cleaning = (id: string, description: string, body: string): CodeTest =>
+  beCheck(id, description, `const rows = [ { id: 1, key: "k1", status: "ready", createdHour: 10 }, { id: 2, key: "k2", status: "pending", createdHour: 50 }, { id: 3, key: "k3", status: "ready", createdHour: 60 }, { id: 4, key: "k4", status: "pending", createdHour: 99 } ]; const storage = { k1: { size: 9, createdHour: 10 }, k2: { size: 3, createdHour: 50 }, k4: { size: 1, createdHour: 99 }, k7: { size: 5, createdHour: 20 }, k8: { size: 5, createdHour: 99.5 } }; const result = cleanUp(rows, storage, 100); must(result && result.expired && result.deleted && result.broken, "cleanUp should give back an object with the lists expired, deleted and broken. It gave back " + show(result)); ${body}`);
 
 const uploadFailures: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Explain how an app can say "upload complete" for a file that was never stored.' },
     { id: 'o2', text: 'Describe a two-step upload: a pending record, then a check of storage before marking it ready.' },
@@ -1448,6 +2067,26 @@ const uploadFailures: Lesson = {
     },
     {
       kind: 'text',
+      heading: 'And when the check fails?',
+      body: 'Storage may answer "no such file", or a size that is too small. Then the upload is not finished, whatever the phone says.\n\nThe app answers with status code 409 Conflict. It means: "what you ask does not fit the state things are in". The row stays pending, so the phone can send the file again and call "complete" once more.\n\nThree answers are enough for this step:\n\n- **200**: the file is there, at the right size. The row is ready.\n- **404**: there is no upload with this id.\n- **409**: not finished yet. The row stays pending.',
+    },
+    {
+      kind: 'code',
+      heading: 'Asking storage, in a small model',
+      language: 'js',
+      code: `// The model: each key leads to what storage knows about the file.
+const storage = { "files/87.pdf": { size: 900 } };
+
+const good = storage["files/87.pdf"];
+console.log(good.size);          // 900
+
+const missing = storage["files/88.pdf"];
+console.log(missing);            // undefined: no such file
+console.log(!missing);           // true: undefined counts as "no"`,
+      caption: 'A key with a slash or a dot needs quotes and square brackets. First ask whether the file is there. Only then read its size: `missing.size` would stop the program.',
+    },
+    {
+      kind: 'text',
       heading: 'Big files and bad connections',
       body: 'A 500 MB video sent in one go fails completely if the connection drops at 99%. The user starts again from nothing.\n\nA [[resumable upload]] sends the file in parts. Object storage services offer this as multipart uploads: each part is stored on its own, and a final step joins them. If the connection drops, only the missing parts go again. Unfinished part uploads still take up space, so storage services can delete them after a set number of days.\n\nMake every step safe to repeat. Completing an upload twice should give the same answer as once.',
     },
@@ -1455,6 +2094,34 @@ const uploadFailures: Lesson = {
       kind: 'text',
       heading: 'Tidy up what slips through',
       body: 'However careful the flow, phones die and servers crash. So a [[cleanup job]] runs every hour and looks for three things:\n\n- **Stale pending rows**, older than a day. The upload was abandoned. Mark the row expired and delete any partial file.\n- **Orphaned files**, with no row at all. Delete them, but only once they are an hour or more old: a brand-new file may belong to an upload still in progress.\n- **Broken records**, marked ready but with no file. These cannot be fixed automatically. List them for a person to look at.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Finding an orphaned file',
+      intro: 'A small model. `Object.keys(storage)` gives a list of all keys. `rows.some(...)` asks: does at least one row pass this question? `delete` takes an entry out of an object.',
+      code: `const rows = [{ id: 1, key: "a.png" }];
+const storage = { "a.png": { createdHour: 10 }, "b.png": { createdHour: 20 } };
+const now = 100;
+for (const key of Object.keys(storage)) {
+  const hasRow = rows.some((row) => row.key === key);
+  const age = now - storage[key].createdHour;
+  console.log(key, hasRow, age);
+  if (!hasRow && age > 1) {
+    delete storage[key];
+  }
+}
+console.log(Object.keys(storage).length);`,
+      steps: [
+        { line: 1, say: 'The table holds one row. It points to a.png.', vars: { rows: '[ { id: 1, key: "a.png" } ]' } },
+        { line: 2, say: 'Storage holds two files.', vars: { rows: '[ { id: 1, key: "a.png" } ]', storage: 'a.png, b.png' } },
+        { line: 3, say: 'It is hour 100 now. Files remember the hour they were stored.', vars: { rows: '[ { id: 1, key: "a.png" } ]', storage: 'a.png, b.png', now: '100' } },
+        { line: 5, say: 'The first key is "a.png". Row 1 has this key, so the answer is true.', vars: { rows: '[ { id: 1, key: "a.png" } ]', storage: 'a.png, b.png', now: '100', key: '"a.png"', hasRow: 'true' } },
+        { line: 7, say: 'The file is 90 hours old. But it has a row, so nothing happens to it.', vars: { rows: '[ { id: 1, key: "a.png" } ]', storage: 'a.png, b.png', now: '100', key: '"a.png"', hasRow: 'true', age: '90' }, out: 'a.png true 90' },
+        { line: 5, say: 'The second key is "b.png". No row has it.', vars: { rows: '[ { id: 1, key: "a.png" } ]', storage: 'a.png, b.png', now: '100', key: '"b.png"', hasRow: 'false' } },
+        { line: 7, say: 'No row, and 80 hours old. This is an old orphan, not an upload in progress.', vars: { rows: '[ { id: 1, key: "a.png" } ]', storage: 'a.png, b.png', now: '100', key: '"b.png"', hasRow: 'false', age: '80' }, out: 'b.png false 80' },
+        { line: 9, say: 'So it is deleted.', vars: { rows: '[ { id: 1, key: "a.png" } ]', storage: 'a.png', now: '100', key: '"b.png"', hasRow: 'false', age: '80' } },
+        { line: 12, say: 'One file is left, and it has a row.', vars: { rows: '[ { id: 1, key: "a.png" } ]', storage: 'a.png', now: '100' }, out: '1' },
+      ],
     },
     {
       kind: 'callout',
@@ -1485,6 +2152,78 @@ const uploadFailures: Lesson = {
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'ticket-and-shelf',
+      title: 'Warm-Up: Ticket and Shelf',
+      brief: 'Ask the small questions that keep rows and files together. `storage` is a small model: each key leads to an object such as `{ size: 900, createdHour: 10 }`.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return storage[key] !== undefined;`.',
+        'Job 2: `return rows.some((row) => row.key === key);`.',
+        'Job 3: take away the hour of the file from the hour now: `return now - storage[key].createdHour;`.',
+        'Job 4: `delete storage[key];`.',
+      ],
+      starterCode: `// 1. Is there a file with this key in storage? Give back true or false.
+function isStored(storage, key) {
+
+}
+
+// 2. Does at least one row point to this key? Give back true or false.
+function hasRow(rows, key) {
+
+}
+
+// 3. How many hours old is the file with this key?
+//    now and createdHour are hours on the same clock.
+function ageOf(storage, key, now) {
+
+}
+
+// 4. Take the file with this key out of storage.
+function removeFile(storage, key) {
+
+}
+
+// Try it:
+const rows = [{ id: 1, key: "a.png" }];
+const storage = { "a.png": { size: 900, createdHour: 10 }, "b.png": { size: 500, createdHour: 20 } };
+console.log(isStored(storage, "c.png"));
+console.log(hasRow(rows, "b.png"));
+console.log(ageOf(storage, "b.png", 100));
+`,
+      tests: [
+        beCheck('t1', 'A file that is there', 'gave("isStored for a stored file", isStored({ "x.pdf": { size: 5 } }, "x.pdf"), true);'),
+        beCheck('t2', 'A file that is not there', 'gave("isStored for a missing file", isStored({ "x.pdf": { size: 5 } }, "y.pdf"), false);'),
+        beCheck('t3', 'hasRow looks through all rows', 'const list = [{ key: "a" }, { key: "b" }]; gave("hasRow for the key of the second row", hasRow(list, "b"), true); gave("hasRow for a key without a row", hasRow(list, "c"), false);'),
+        beCheck('t4', 'A file from hour 20 is 80 hours old at hour 100', 'gave("ageOf", ageOf({ a: { createdHour: 20 } }, "a", 100), 80);'),
+        beCheck('t5', 'removeFile takes out this file, and no other', 'const files = { a: { size: 1 }, b: { size: 2 } }; removeFile(files, "a"); same("The list of keys that are left", Object.keys(files), ["b"]);'),
+      ],
+      solution: `function isStored(storage, key) {
+  return storage[key] !== undefined;
+}
+
+function hasRow(rows, key) {
+  return rows.some((row) => row.key === key);
+}
+
+function ageOf(storage, key, now) {
+  return now - storage[key].createdHour;
+}
+
+function removeFile(storage, key) {
+  delete storage[key];
+}
+
+const rows = [{ id: 1, key: "a.png" }];
+const storage = { "a.png": { size: 900, createdHour: 10 }, "b.png": { size: 500, createdHour: 20 } };
+console.log(isStored(storage, "c.png"));
+console.log(hasRow(rows, "b.png"));
+console.log(ageOf(storage, "b.png", 100));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'debug',
       id: 'fix-complete-upload',
       title: 'Complete, But Not There',
@@ -1514,11 +2253,11 @@ const uploadFailures: Lesson = {
       ],
       buggyCode: '// rows:    upload records, like\n//          { id: 88, key: "files/88.pdf", expectedSize: 2400000, status: "pending" }\n// storage: a small model of object storage: key -> { size }\n// completeUpload answers POST /uploads/:id/complete with a status code:\n//   200 ready, 404 no such upload, 409 not finished (row stays pending).\nfunction completeUpload(rows, storage, id) {\n  const row = rows.find((r) => r.id === id);\n  if (!row) return 404;\n  row.status = "ready";\n  return 200;\n}\n' + UPLOAD_DEMO,
       tests: [
-        { id: 't1', description: 'With the whole file in storage, the upload becomes ready and the answer is 200', assert: UPLOAD_TEST('{ "files/88.pdf": { size: 2400 } }', 'code === 200 && rows[0].status === "ready"') },
-        { id: 't2', description: 'With no file in storage, the answer is 409 and the row stays pending (the incident)', assert: UPLOAD_TEST('{}', 'code === 409 && rows[0].status === "pending"') },
-        { id: 't3', description: 'With only part of the file in storage, the answer is 409 and the row stays pending', assert: UPLOAD_TEST('{ "files/88.pdf": { size: 1464 } }', 'code === 409 && rows[0].status === "pending"') },
-        { id: 't4', description: 'Completing the same upload twice answers 200 both times', assert: UPLOAD_TEST('{ "files/88.pdf": { size: 2400 } }', 'code === 200 && completeUpload(rows, storage, 88) === 200 && rows[0].status === "ready"') },
-        { id: 't5', description: 'An upload id that does not exist answers 404', assert: UPLOAD_TEST('{}', 'completeUpload(rows, storage, 99) === 404') },
+        completing('t1', 'With the whole file in storage, the upload becomes ready and the answer is 200', '{ "files/88.pdf": { size: 2400 } }', 'gave("completeUpload", code, 200); same("The status of the row", rows[0].status, "ready");'),
+        completing('t2', 'With no file in storage, the answer is 409 and the row stays pending (the incident)', '{}', 'gave("With no file in storage, completeUpload", code, 409); same("With no file in storage, the status of the row", rows[0].status, "pending");'),
+        completing('t3', 'With only part of the file in storage, the answer is 409 and the row stays pending', '{ "files/88.pdf": { size: 1464 } }', 'gave("With 1464 of 2400 bytes in storage, completeUpload", code, 409); same("With part of the file in storage, the status of the row", rows[0].status, "pending");'),
+        completing('t4', 'Completing the same upload twice answers 200 both times', '{ "files/88.pdf": { size: 2400 } }', 'gave("The first call of completeUpload", code, 200); gave("The second call of completeUpload", completeUpload(rows, storage, 88), 200); same("The status of the row", rows[0].status, "ready");'),
+        completing('t5', 'An upload id that does not exist answers 404', '{}', 'gave("completeUpload for id 99", completeUpload(rows, storage, 99), 404);'),
       ],
       rootCause: 'The server took the phone\'s word for it. The phone called "complete" when its progress bar hit 100%, but on a weak signal the last bytes never reached storage. `completeUpload` marked the row ready without looking, so the list showed a file that did not exist.\n\nThe fix checks storage itself: the object must exist, and its size must match the size recorded in the pending row. Otherwise the answer is 409 and the row stays pending, so the phone can upload again. Completing twice is harmless, because the check gives the same answer.',
       solution: '// rows:    upload records, like\n//          { id: 88, key: "files/88.pdf", expectedSize: 2400000, status: "pending" }\n// storage: a small model of object storage: key -> { size }\n// completeUpload answers POST /uploads/:id/complete with a status code:\n//   200 ready, 404 no such upload, 409 not finished (row stays pending).\nfunction completeUpload(rows, storage, id) {\n  const row = rows.find((r) => r.id === id);\n  if (!row) return 404;\n  const stored = storage[row.key];             // ask storage, not the phone\n  if (!stored || stored.size !== row.expectedSize) {\n    return 409;                                // not finished: stays pending\n  }\n  row.status = "ready";\n  return 200;\n}\n' + UPLOAD_DEMO,
@@ -1538,12 +2277,12 @@ const uploadFailures: Lesson = {
       ],
       starterCode: '// rows:    upload records, like { id: 2, key: "files/2.png", status: "pending", createdHour: 50 }\n// storage: key -> { size, createdHour }\n// now:     the time now, in hours, on the same clock as createdHour\n//\n// cleanUp(rows, storage, now) gives back { expired: [ids], deleted: [keys], broken: [ids] }.\n// 1. A pending row more than 24 hours old: set its status to "expired",\n//    delete its file from storage if there is one, and add its id to expired.\n// 2. A file in storage that no row points to, more than 1 hour old:\n//    delete it and add its key to deleted. Younger ones may be uploads in progress.\n// 3. A row with status "ready" whose file is not in storage:\n//    add its id to broken. Do not change it: a person must look.\nfunction cleanUp(rows, storage, now) {\n  const expired = [];\n  const deleted = [];\n  const broken = [];\n  // your code here\n  return { expired: expired, deleted: deleted, broken: broken };\n}\n' + CLEANUP_DEMO,
       tests: [
-        { id: 't1', description: 'A pending row 50 hours old is expired, and its partial file is deleted', assert: CLEANUP_TEST('result.expired.includes(2) && rows[1].status === "expired" && !storage.k2') },
-        { id: 't2', description: 'A pending row from the last hour is left alone, with its file', assert: CLEANUP_TEST('!result.expired.includes(4) && rows[3].status === "pending" && storage.k4 !== undefined') },
-        { id: 't3', description: 'An orphaned file 80 hours old is deleted', assert: CLEANUP_TEST('result.deleted.includes("k7") && storage.k7 === undefined') },
-        { id: 't4', description: 'A file with no row that is only half an hour old is kept', assert: CLEANUP_TEST('!result.deleted.includes("k8") && storage.k8 !== undefined') },
-        { id: 't5', description: 'A ready row whose file is missing is listed as broken, and not changed', assert: CLEANUP_TEST('result.broken.length === 1 && result.broken[0] === 3 && rows[2].status === "ready"') },
-        { id: 't6', description: 'A ready row with its file is left alone, and the file is kept', assert: CLEANUP_TEST('rows[0].status === "ready" && storage.k1 !== undefined && !result.broken.includes(1)') },
+        cleaning('t1', 'A pending row 50 hours old is expired, and its partial file is deleted', 'same("The list expired", result.expired, [2]); same("The status of row 2", rows[1].status, "expired"); must(!storage.k2, "The partial file of row 2 (k2) is still in storage.");'),
+        cleaning('t2', 'A pending row from the last hour is left alone, with its file', 'must(!result.expired.includes(4), "Row 4 is only one hour old, but it was expired."); same("The status of row 4", rows[3].status, "pending"); must(storage.k4 !== undefined, "The file of row 4 (k4) was deleted, but its upload may still be in progress.");'),
+        cleaning('t3', 'An orphaned file 80 hours old is deleted', 'must(result.deleted.includes("k7"), "The list deleted is " + show(result.deleted) + ". It should hold k7."); must(storage.k7 === undefined, "The file k7 is still in storage.");'),
+        cleaning('t4', 'A file with no row that is only half an hour old is kept', 'must(storage.k8 !== undefined && !result.deleted.includes("k8"), "The file k8 is only half an hour old, but it was deleted.");'),
+        cleaning('t5', 'A ready row whose file is missing is listed as broken, and not changed', 'same("The list broken", result.broken, [3]); same("The status of row 3", rows[2].status, "ready");'),
+        cleaning('t6', 'A ready row with its file is left alone, and the file is kept', 'same("The status of row 1", rows[0].status, "ready"); must(storage.k1 !== undefined, "The file of row 1 (k1) was deleted, but the row still needs it."); must(!result.broken.includes(1), "Row 1 is listed as broken, but its file is there.");'),
       ],
       solution: 'function cleanUp(rows, storage, now) {\n  const expired = [];\n  const deleted = [];\n  const broken = [];\n  for (const row of rows) {\n    if (row.status === "pending" && now - row.createdHour > 24) {\n      row.status = "expired";\n      if (storage[row.key]) {\n        delete storage[row.key];          // the abandoned partial file\n      }\n      expired.push(row.id);\n    } else if (row.status === "ready" && !storage[row.key]) {\n      broken.push(row.id);                // a person must look at this\n    }\n  }\n  for (const key of Object.keys(storage)) {\n    const hasRow = rows.some((row) => row.key === key);\n    if (!hasRow && now - storage[key].createdHour > 1) {\n      delete storage[key];                // an old orphan\n      deleted.push(key);\n    }\n  }\n  return { expired: expired, deleted: deleted, broken: broken };\n}\n' + CLEANUP_DEMO,
       solutionAfterAttempts: 3,
@@ -1627,12 +2366,14 @@ const CORRUPT_MODEL = '// A teaching checksum (do not change). Real systems use 
 
 const CORRUPT_DEMO = '\n// Try it: the first 9 bytes of a PDF, arriving in two pieces.\nconst pdf = [0x25, 0x50, 0x44, 0x46, 0x2d, 0xe2, 0xe3, 0xcf, 0xd3];\nconst result = saveUpload([pdf.slice(0, 5), pdf.slice(5)], { size: 9, checksum: checksum(pdf) });\nconsole.log(result.status, result.bytes ? result.bytes.length + " bytes" : result.error);\n';
 
-const CORRUPT_TEST = (chunks: string, check: string) => `(() => { const file = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff]; const expected = { size: file.length, checksum: checksum(file) }; const r = saveUpload(${chunks}, expected); return ${check}; })()`;
+/** Uploads a 10-byte PNG in these pieces (code that uses file). */
+const uploading = (id: string, description: string, chunks: string, body: string): CodeTest =>
+  beCheck(id, description, `const file = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff]; const expected = { size: file.length, checksum: checksum(file) }; const r = saveUpload(${chunks}, expected); must(r !== undefined, "saveUpload gave back undefined. Is there a return?"); ${body}`);
 
 const SCRUB_DEMO = '\n// Try it: one stored file has changed since it was saved.\nconst files = [\n  { name: "a.pdf", bytes: [0x25, 0x50, 0x44, 0x46], saved: 0 },\n  { name: "b.png", bytes: [0x89, 0x50, 0x4e, 0x47], saved: 0 },\n];\nfor (const f of files) f.saved = checksum(f.bytes);\nfiles[1].bytes[2] = 0x4f; // one byte changes on disk\nconsole.log(checksum([1, 2, 3]), checksum([1, 2, 4]), checksum([1, 2]));\nconsole.log(scrub(files));\n';
 
 const corruptedFiles: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Name the usual ways a file gets damaged between the user and storage.' },
     { id: 'o2', text: 'Explain why reading binary data as text changes it, and spot the code that does it.' },
@@ -1682,6 +2423,19 @@ const corruptedFiles: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'Reading 0x89',
+      language: 'js',
+      code: `// 0x means: the next digits are hexadecimal.
+console.log(0x09);   // 9
+console.log(0x0a);   // 10: after 9 come A, B, C, D, E and F
+console.log(0x10);   // 16: one sixteen, and nothing more
+console.log(0x89);   // 137: eight sixteens are 128, plus 9
+console.log(0xff);   // 255: the largest byte
+console.log(0x80);   // 128: the line between plain letters and the rest`,
+      caption: 'In [[hexadecimal]], two digits are always enough for one byte. It is only another way to write a number: `0x89 === 137` is true.',
+    },
+    {
       kind: 'text',
       heading: 'Bytes are not text',
       body: 'A PDF or a picture is [[binary]]: raw bytes, any value from 0 to 255. Text uses [[UTF-8]], where some byte patterns are not allowed. When code reads binary bytes as text, each invalid pattern is replaced by a stand-in letter, stored as the three bytes EF BF BD in [[hexadecimal]].\n\nSo every PNG picture breaks straight away. Its very first byte, 0x89, is not valid text on its own.',
@@ -1701,6 +2455,21 @@ const corruptedFiles: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'Joining the pieces as bytes',
+      language: 'js',
+      code: `// An upload arrives in pieces. Each piece is a list of bytes.
+const first = [0x89, 0x50];
+const second = [0x4e, 0x47];
+
+const whole = first.concat(second);   // a new list: first, then second
+console.log(whole.length);            // 4
+console.log(whole[0] === 0x89);       // true: nothing was changed
+
+console.log(whole.slice(0, 3).length);  // 3: only the first three bytes`,
+      caption: '`a.concat(b)` gives a new list with everything from a, then everything from b. `slice(0, 3)` gives a part: from place 0 up to, but not including, place 3. That is what a [[truncated]] file looks like.',
+    },
+    {
       kind: 'text',
       heading: 'Prove the bytes did not change',
       body: 'Magic bytes tell you a file starts like a PDF. They cannot tell you the rest of it is intact. For that you need a [[checksum]]: a fingerprint worked out from every byte.\n\n1. The phone works out the file\'s [[SHA-256]] before uploading, and sends it along with the size.\n2. The server works out the checksum of what it received, and compares. A different size means truncated. A different checksum means changed. Either way, refuse the upload with 400.\n3. Store the checksum in the [[database]] with the file.\n4. Check it again on download, and in a regular [[scrub]] of everything stored.\n\nMany [[object storage]] services can also check a checksum you send with the upload, and refuse the file if it does not match.',
@@ -1711,6 +2480,29 @@ const corruptedFiles: Lesson = {
       language: 'js',
       code: 'function checksum(bytes) {\n  let sum = 17;                               // any starting number\n  for (const b of bytes) {\n    sum = (sum * 31 + b) % 4294967296;        // mix in each byte, in order\n  }\n  return sum;\n}\nconsole.log(checksum([1, 2, 3]));  // 507473\nconsole.log(checksum([1, 2, 4]));  // 507474: one byte changed\nconsole.log(checksum([1, 2]));     // 16370: one byte missing',
       caption: 'A stand-in for SHA-256, for learning only. It catches accidents, but anyone could build a different file with the same sum on purpose. Real systems use SHA-256.',
+    },
+    {
+      kind: 'trace',
+      heading: 'A checksum, one byte at a time',
+      intro: 'The same two bytes, in two different orders. `%` gives what is left after a division. It only keeps the number from growing too large, so nothing happens to numbers as small as these.',
+      code: `function checksum(bytes) {
+  let sum = 17;
+  for (const b of bytes) {
+    sum = (sum * 31 + b) % 4294967296;
+  }
+  return sum;
+}
+console.log(checksum([1, 2]));
+console.log(checksum([2, 1]));`,
+      steps: [
+        { line: 2, say: 'The sum starts at 17. The bytes are 1 and 2.', vars: { bytes: '[ 1, 2 ]', sum: '17' } },
+        { line: 4, say: 'The first byte: 17 × 31 is 527, plus 1.', vars: { bytes: '[ 1, 2 ]', b: '1', sum: '528' } },
+        { line: 4, say: 'The second byte: 528 × 31 is 16,368, plus 2.', vars: { bytes: '[ 1, 2 ]', b: '2', sum: '16370' } },
+        { line: 8, say: 'This is the fingerprint of 1, 2.', out: '16370' },
+        { line: 4, say: 'Now the other order. The first byte is 2, so 527 plus 2.', vars: { bytes: '[ 2, 1 ]', b: '2', sum: '529' } },
+        { line: 4, say: '529 × 31 is 16,399, plus 1.', vars: { bytes: '[ 2, 1 ]', b: '1', sum: '16400' } },
+        { line: 9, say: 'A different fingerprint. Just adding the bytes would give 3 both times, and nobody would notice the swap.', out: '16400' },
+      ],
     },
     {
       kind: 'callout',
@@ -1741,6 +2533,82 @@ const corruptedFiles: Lesson = {
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'whole-or-damaged',
+      title: 'Warm-Up: Whole or Damaged?',
+      brief: 'Write the small checks that protect a file. A file is a list of bytes here, such as `[0x89, 0x50]`.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return first.concat(second);`.',
+        'Job 2: `return bytes.length === size;`.',
+        'Job 3: `return b < 0x80;`.',
+        'Job 4: check the size first: `if (!sizeOk) return "cut short";`. Then `if (!checksumOk) return "changed";`. Last: `return "fine";`.',
+      ],
+      starterCode: `// 1. Join two pieces of a file into one list of bytes.
+function join(first, second) {
+
+}
+
+// 2. Did all bytes arrive? size is how many there should be.
+//    Give back true or false.
+function isWhole(bytes, size) {
+
+}
+
+// 3. Is this byte a plain letter for UTF-8?
+//    Those are the bytes below 0x80. Give back true or false.
+function isPlainLetter(b) {
+
+}
+
+// 4. What do we tell the user? sizeOk and checksumOk are true or false.
+//    The size is wrong:          "cut short"
+//    Only the checksum is wrong: "changed"
+//    Both are right:             "fine"
+function verdict(sizeOk, checksumOk) {
+
+}
+
+// Try it:
+console.log(join([1, 2], [3]));
+console.log(isWhole([1, 2], 3));
+console.log(isPlainLetter(0x89));
+console.log(verdict(true, false));
+`,
+      tests: [
+        beCheck('t1', 'The pieces are joined in the right order', 'gave("join([1, 2], [3])", join([1, 2], [3]), [1, 2, 3]);'),
+        beCheck('t2', 'A file with every byte is whole, and a shorter one is not', 'gave("isWhole for 3 of 3 bytes", isWhole([1, 2, 3], 3), true); gave("isWhole for 2 of 3 bytes", isWhole([1, 2], 3), false);'),
+        beCheck('t3', '0x50 is a plain letter, but 0x89 is not', 'gave("isPlainLetter(0x50)", isPlainLetter(0x50), true); gave("isPlainLetter(0x89)", isPlainLetter(0x89), false);'),
+        beCheck('t4', '0x80 itself is no longer a plain letter', 'gave("isPlainLetter(0x80)", isPlainLetter(0x80), false);'),
+        beCheck('t5', 'The verdicts are "cut short", "changed" and "fine"', 'gave("verdict(false, false)", verdict(false, false), "cut short"); gave("verdict(true, false)", verdict(true, false), "changed"); gave("verdict(true, true)", verdict(true, true), "fine");'),
+      ],
+      solution: `function join(first, second) {
+  return first.concat(second);
+}
+
+function isWhole(bytes, size) {
+  return bytes.length === size;
+}
+
+function isPlainLetter(b) {
+  return b < 0x80;
+}
+
+function verdict(sizeOk, checksumOk) {
+  if (!sizeOk) return "cut short";
+  if (!checksumOk) return "changed";
+  return "fine";
+}
+
+console.log(join([1, 2], [3]));
+console.log(isWhole([1, 2], 3));
+console.log(isPlainLetter(0x89));
+console.log(verdict(true, false));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'debug',
       id: 'fix-binary-upload',
       title: 'The PDFs That Will Not Open',
@@ -1770,10 +2638,10 @@ const corruptedFiles: Lesson = {
       ],
       buggyCode: CORRUPT_MODEL + '// chunks:   the pieces of the upload, each an array of bytes\n// expected: { size, checksum }, worked out by the phone before sending\n// saveUpload gives back { status: 201, bytes } to store,\n// or { status: 400, error } and stores nothing.\nfunction saveUpload(chunks, expected) {\n  let body = [];\n  for (const chunk of chunks) {\n    body = body.concat(readAsText(chunk)); // collect the text of each piece\n  }\n  return { status: 201, bytes: body };\n}\n' + CORRUPT_DEMO,
       tests: [
-        { id: 't1', description: 'A PNG sent in two pieces is stored byte for byte', assert: CORRUPT_TEST('[file.slice(0, 4), file.slice(4)]', 'r.status === 201 && r.bytes.length === file.length && r.bytes.every((b, i) => b === file[i])') },
-        { id: 't2', description: 'A file in one piece is stored, with status 201', assert: CORRUPT_TEST('[file.slice()]', 'r.status === 201 && checksum(r.bytes) === expected.checksum') },
-        { id: 't3', description: 'An upload with its last piece missing is refused with 400', assert: CORRUPT_TEST('[file.slice(0, 4)]', 'r.status === 400 && !r.bytes') },
-        { id: 't4', description: 'An upload with one changed byte is refused with 400, even though the size is right', assert: CORRUPT_TEST('[file.slice(0, 9).concat([0xfe])]', 'r.status === 400 && !r.bytes') },
+        uploading('t1', 'A PNG sent in two pieces is stored byte for byte', '[file.slice(0, 4), file.slice(4)]', 'same("The status", r.status, 201); same("The number of bytes stored", r.bytes.length, file.length); must(alike(r.bytes, file), "The stored bytes differ from the bytes that were sent.");'),
+        uploading('t2', 'A file in one piece is stored, with status 201', '[file.slice()]', 'same("The status", r.status, 201); must(checksum(r.bytes) === expected.checksum, "The stored file has " + r.bytes.length + " bytes, and its checksum differs from the one that was sent.");'),
+        uploading('t3', 'An upload with its last piece missing is refused with 400', '[file.slice(0, 4)]', 'same("For an upload with 4 of 10 bytes, the status", r.status, 400); must(!r.bytes, "A refused upload should not give back any bytes.");'),
+        uploading('t4', 'An upload with one changed byte is refused with 400, even though the size is right', '[file.slice(0, 9).concat([0xfe])]', 'same("For an upload with one changed byte, the status", r.status, 400); must(!r.bytes, "A refused upload should not give back any bytes.");'),
       ],
       rootCause: 'Tuesday\'s change read each piece of the file as text. Bytes from 0x80 up are not valid UTF-8 on their own, so each one was replaced by the three bytes EF BF BD. Plain text survived, which is why the change looked fine in a quick test. Every PDF and picture was damaged.\n\nThe fix keeps the data as bytes from start to finish. It also checks the size and the checksum the phone sent, before storing anything. A truncated or changed upload is refused with 400, so a damaged file is never stored again.',
       solution: CORRUPT_MODEL + '// chunks:   the pieces of the upload, each an array of bytes\n// expected: { size, checksum }, worked out by the phone before sending\n// saveUpload gives back { status: 201, bytes } to store,\n// or { status: 400, error } and stores nothing.\nfunction saveUpload(chunks, expected) {\n  let body = [];\n  for (const chunk of chunks) {\n    body = body.concat(chunk);                // bytes stay bytes\n  }\n  if (body.length !== expected.size) {\n    return { status: 400, error: "Upload incomplete" };\n  }\n  if (checksum(body) !== expected.checksum) {\n    return { status: 400, error: "Upload damaged" };\n  }\n  return { status: 201, bytes: body };\n}\n' + CORRUPT_DEMO,
@@ -1793,11 +2661,11 @@ const corruptedFiles: Lesson = {
       ],
       starterCode: '// 1. checksum(bytes): a teaching checksum. Real systems use SHA-256.\n//    Start with sum = 17. For each byte b, in order:\n//      sum = (sum * 31 + b) % 4294967296\n//    Give back sum.\nfunction checksum(bytes) {\n  let sum = 0;\n  for (const b of bytes) {\n    sum = sum + b;\n  }\n  return sum;\n}\n\n// 2. scrub(files): each file looks like { name, bytes, saved },\n//    where saved is the checksum worked out when it was stored.\n//    Give back the names of the files whose checksum no longer matches.\nfunction scrub(files) {\n  // your code here\n  return [];\n}\n' + SCRUB_DEMO,
       tests: [
-        { id: 't1', description: 'checksum([1, 2, 3]) is 507473', assert: 'checksum([1, 2, 3]) === 507473' },
-        { id: 't2', description: 'Swapping two bytes changes the checksum', assert: 'checksum([1, 2, 3]) !== checksum([2, 1, 3])' },
-        { id: 't3', description: 'Removing the last byte changes the checksum', assert: 'checksum([1, 2, 3]) !== checksum([1, 2])' },
-        { id: 't4', description: 'scrub lists a file with one changed byte', assert: '(() => { const f = { name: "b.png", bytes: [0x89, 0x50, 0x4e, 0x47], saved: 0 }; f.saved = checksum(f.bytes); f.bytes[2] = 0x4f; const r = scrub([f]); return r.length === 1 && r[0] === "b.png"; })()' },
-        { id: 't5', description: 'scrub leaves out files that are still intact', assert: '(() => { const a = { name: "a.pdf", bytes: [0x25, 0x50, 0x44, 0x46], saved: 0 }; a.saved = checksum(a.bytes); const b = { name: "b.png", bytes: [0x89, 0x50], saved: 0 }; b.saved = checksum(b.bytes); b.bytes.pop(); const r = scrub([a, b]); return r.length === 1 && r[0] === "b.png"; })()' },
+        beCheck('t1', 'checksum([1, 2, 3]) is 507473', 'gave("checksum([1, 2, 3])", checksum([1, 2, 3]), 507473);'),
+        beCheck('t2', 'Swapping two bytes changes the checksum', 'must(checksum([1, 2, 3]) !== checksum([2, 1, 3]), "The checksums of 1, 2, 3 and of 2, 1, 3 are both " + checksum([1, 2, 3]) + ".");'),
+        beCheck('t3', 'Removing the last byte changes the checksum', 'must(checksum([1, 2, 3]) !== checksum([1, 2]), "The checksums of 1, 2, 3 and of 1, 2 are both " + checksum([1, 2, 3]) + ".");'),
+        beCheck('t4', 'scrub lists a file with one changed byte', 'const f = { name: "b.png", bytes: [0x89, 0x50, 0x4e, 0x47], saved: 0 }; f.saved = checksum(f.bytes); f.bytes[2] = 0x4f; gave("scrub, for one damaged file,", scrub([f]), ["b.png"]);'),
+        beCheck('t5', 'scrub leaves out files that are still intact', 'const a = { name: "a.pdf", bytes: [0x25, 0x50, 0x44, 0x46], saved: 0 }; a.saved = checksum(a.bytes); const b = { name: "b.png", bytes: [0x89, 0x50], saved: 0 }; b.saved = checksum(b.bytes); b.bytes.pop(); gave("scrub, with a.pdf intact and b.png cut short,", scrub([a, b]), ["b.png"]);'),
       ],
       solution: 'function checksum(bytes) {\n  let sum = 17;\n  for (const b of bytes) {\n    sum = (sum * 31 + b) % 4294967296;   // order matters: each byte is mixed in\n  }\n  return sum;\n}\n\nfunction scrub(files) {\n  const damaged = [];\n  for (const file of files) {\n    if (checksum(file.bytes) !== file.saved) {\n      damaged.push(file.name);\n    }\n  }\n  return damaged;\n}\n' + SCRUB_DEMO,
       solutionAfterAttempts: 3,

@@ -1,4 +1,5 @@
-import type { Lesson, TopicId } from '../types';
+import type { CodeTest, Lesson, TopicId } from '../types';
+import { beCheck } from './be-kit';
 
 /**
  * Lessons for: arch.monolith, arch.layered, arch.modular-monolith, arch.microservices, arch.api-gateway, arch.object-storage.
@@ -21,12 +22,34 @@ import type { Lesson, TopicId } from '../types';
  *   small models of the real thing.
  */
 
+/* Checks for the labs of this file. Each says in plain words what it found. */
+
+/** Each call (code) gives back exactly this value. */
+const gives = (id: string, description: string, ...pairs: [call: string, want: unknown][]): CodeTest =>
+  beCheck(id, description, pairs.map(([call, want]) => `gave(${JSON.stringify(call)}, ${call}, ${JSON.stringify(want)});`).join(' '));
+
+/** The layers lab: these files have exactly these problems. */
+const violations = (id: string, description: string, files: { name: string; imports: string[] }[], want: string[]): CodeTest =>
+  beCheck(id, description, `gave("For ${files.map((f) => f.name).join(', ')}, findViolations", findViolations(${JSON.stringify(files)}), ${JSON.stringify(want)});`);
+
+/** The services lab: one order of 25, with services that answer or not. */
+const orderTry = (id: string, description: string, paymentWorks: boolean, stockWorks: boolean, status: number, calls: string[]): CodeTest =>
+  beCheck(id, description, `const calls = []; const pay = { charge: (n) => { calls.push("charge " + n); return { ok: ${paymentWorks} }; }, refund: (n) => { calls.push("refund " + n); return { ok: true }; } }; const shelf = { reserve: () => { calls.push("reserve"); return { ok: ${stockWorks} }; } }; const got = placeOrder(pay, shelf, 25); same("The list of calls to the services", calls, ${JSON.stringify(calls)}); gave("placeOrder", got, ${status});`);
+
+/** The gateway lab: what the gateway does with this request (code), as p. */
+const atGateway = (id: string, description: string, path: string, headers: Record<string, string>, body: string): CodeTest =>
+  beCheck(id, description, `const p = handle(${JSON.stringify({ path, headers })}, "r-81"); must(p !== undefined, "handle gave back undefined. Is there a return?"); const turnedAway = (status) => { must(p.forwardTo === undefined, "The request for ${path} was sent on to " + p.forwardTo + "."); same("The status for ${path}", p.status, status); }; const sentTo = (service) => { must(p.forwardTo !== undefined, "The request for ${path} was not sent on. handle gave back " + show(p) + "."); same("forwardTo", p.forwardTo, service); }; ${body}`);
+
+/** The storage lab: a PUT link for users/7/a1.png, made at second 1000 for 300 seconds. */
+const atStore = (id: string, description: string, body: string): CodeTest =>
+  beCheck(id, description, `const u = presign("PUT", "users/7/a1.png", 1000, 300); const ask = (what, method, key, now, status, reason) => { const r = checkRequest(u, { method, key, now }); must(r !== undefined, "checkRequest gave back undefined. Is there a return?"); same("The status for " + what, r.status, status); if (reason !== undefined) same("The reason for " + what, r.reason, reason); }; ${body}`);
+
 /* ================================================================== */
 /* arch.monolith                                                        */
 /* ================================================================== */
 
 const monolith: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Explain what makes an app a monolith: one codebase, built and deployed as one program.' },
     { id: 'o2', text: 'List the strengths of a monolith, such as plain function calls and one shared database.' },
@@ -69,6 +92,39 @@ const monolith: Lesson = {
       caption: 'Notes, users and billing are separate folders, but they become one program. When billing needs a user, it simply calls a function from the users folder.',
     },
     {
+      kind: 'trace',
+      heading: 'Two parts, one program',
+      intro: 'A tiny monolith. The users part and the notes part are just functions in the same program. Watch a sign-up use both.',
+      code: `const users = [];
+const notes = [];
+function createUser(name) {
+  const user = { id: users.length + 1, name: name };
+  users.push(user);
+  return user;
+}
+function addNote(userId, text) {
+  notes.push({ userId: userId, text: text });
+}
+function signUp(name) {
+  const user = createUser(name);
+  addNote(user.id, "Welcome, " + name + "!");
+  return user.id;
+}
+console.log("New user: " + signUp("Ada"));
+console.log(notes[0].text);`,
+      steps: [
+        { line: 1, say: 'The users part keeps its data in this list.', vars: { users: '[]' } },
+        { line: 2, say: 'The notes part keeps its data in this one. Both lists are in the memory of one program.', vars: { users: '[]', notes: '[]' } },
+        { line: 16, say: 'Ada signs up.', vars: { users: '[]', notes: '[]' } },
+        { line: 12, say: 'signUp calls the users part. It is a plain function call.', vars: { users: '[]', notes: '[]', name: '"Ada"' } },
+        { line: 5, say: 'The users part stores the new user.', vars: { users: '[{ id: 1, name: "Ada" }]', notes: '[]', name: '"Ada"' } },
+        { line: 13, say: 'The answer is there at once. Now signUp calls the notes part.', vars: { users: '[{ id: 1, name: "Ada" }]', notes: '[]', name: '"Ada"', user: '{ id: 1, name: "Ada" }' } },
+        { line: 9, say: 'The notes part stores the welcome note.', vars: { users: '[{ id: 1, name: "Ada" }]', notes: '[{ userId: 1, text: "Welcome, Ada!" }]', userId: '1', text: '"Welcome, Ada!"' } },
+        { line: 16, say: 'signUp gives back the id, and the program prints it.', vars: { users: '[{ id: 1, name: "Ada" }]', notes: '[{ userId: 1, text: "Welcome, Ada!" }]' }, out: 'New user: 1' },
+        { line: 17, say: 'Both parts did their job, and no message ever left the program.', vars: { users: '[{ id: 1, name: "Ada" }]', notes: '[{ userId: 1, text: "Welcome, Ada!" }]' }, out: 'Welcome, Ada!' },
+      ],
+    },
+    {
       kind: 'text',
       heading: 'Why a monolith is easy to live with',
       body: 'While the app is small or medium-sized, a monolith makes almost everything simple:\n\n- **Develop:** one project to open, and one command to start the whole app on your laptop.\n- **Test:** start one program and try every feature together.\n- **Deploy:** one thing to copy and start.\n- **Debug:** one call stack shows the whole path of a request, from the router down to the repository.\n- **Fast calls:** one part calls another with a plain function call. That is many times faster than sending a message over the network, and it cannot get lost.\n- **All or nothing:** with one database, one [[transaction]] can cover several parts. "Create the order" and "take the item off the shelf" happen together, or not at all.',
@@ -100,6 +156,19 @@ const monolith: Lesson = {
       body: 'A monolith does not break at a certain size. But as the app and its teams grow, some problems become likely:\n\n- **Tangled code:** nothing stops any file from calling any other. Over the years, parts grow into each other.\n- **Slow builds and tests:** starting the app, or running every test, takes longer and longer.\n- **One bug can stop everything:** a part that crashes the program, or uses up its memory, takes every feature down with it.\n- **Teams in each other\'s way:** everyone changes the same codebase and ships together. One team\'s unfinished change can hold up everyone\'s release.\n- **Growing as a whole:** if only one part is busy, such as resizing pictures, you still have to run extra copies of the whole app.',
     },
     {
+      kind: 'code',
+      heading: 'Growing as a whole, in numbers',
+      language: 'text',
+      code: `part        memory it needs
+notes       100 MB
+users       100 MB
+pictures    300 MB
+---------------------------
+one copy of the app      500 MB
+three copies            1500 MB`,
+      caption: 'Only pictures is busy. But a copy of a monolith always holds every part, so each extra copy costs 500 MB, not 300.',
+    },
+    {
       kind: 'text',
       heading: 'Often the right place to start',
       body: 'Many teams follow a simple rule: **start with a monolith**. A new product changes shape quickly. In one codebase, moving code between parts is just editing files.\n\nMost products never outgrow a well-organised monolith. Some very large ones still run on one. For example, Shopify and Basecamp have both written publicly about running their main product as a monolith.\n\nLater lessons show how to give a monolith a strong inner structure, and when splitting it up is worth the cost.',
@@ -109,6 +178,26 @@ const monolith: Lesson = {
       tone: 'warning',
       title: 'Monolith does not mean messy',
       body: 'A **[[big ball of mud]]** is code with no clear structure, where every part reaches into every other part. That is a problem of missing structure, not of being one program.\n\nA monolith can be neatly organised inside. And an app split into many programs can be a mess too. When a monolith hurts, first ask whether it lacks structure.',
+    },
+    {
+      kind: 'code',
+      heading: 'Reaching in, or asking',
+      language: 'js',
+      code: `const stock = { lamp: 2 };
+const history = [];
+
+// The stock part: the only code that should change the stock.
+function putBack(item) {
+  stock[item] = stock[item] + 1;
+  history.push("back: " + item);   // the rule: note every change
+}
+
+// Mud: the orders code changes the data of the stock part itself.
+stock.lamp = stock.lamp + 1;       // the change is missing from the history
+
+// Structure: the orders code asks the stock part.
+putBack("lamp");                   // the rule is followed`,
+      caption: 'Both ways run in one program, so both are a monolith. Only the first is mud. It skips a rule, and nobody notices until the history is wrong.',
     },
     {
       kind: 'summary',
@@ -161,6 +250,110 @@ const monolith: Lesson = {
         { id: 'c9', label: 'Any file reaches straight into any other part\'s data', targetId: 'mud', wrongFeedback: 'This is about missing boundaries. It can happen in one program or in many.' },
         { id: 'c10', label: 'Nobody can say which code owns the billing rules', targetId: 'mud', wrongFeedback: 'Unclear ownership is missing structure, not a result of being one program.' },
       ],
+    },
+    {
+      kind: 'code',
+      id: 'monolith-warmup',
+      title: 'One Shop, One Program',
+      brief: 'A tiny shop with a stock part and a billing part, all in one program. Connect the parts, repair one that reaches in, and work out what extra copies cost. It is a model: a real shop would use a database.',
+      difficulty: 1,
+      xp: 60,
+      hints: [
+        'Job 1: two calls and a return: `takeFromShelf(item);` and then `return createInvoice(item, price);`.',
+        'Job 2: remove the line that changes stock. Call the stock part instead: `putBack(item);`.',
+        'Job 3: start with `let total = 0;`. In a loop over parts, add `part.memory`. After the loop, `return total * copies;`.',
+      ],
+      starterCode: `// ---- the stock part (finished) ----
+const stock = { lamp: 3, chair: 5 };
+const history = [];
+function takeFromShelf(item) {
+  stock[item] = stock[item] - 1;
+  history.push("out: " + item);
+}
+function putBack(item) {
+  stock[item] = stock[item] + 1;
+  history.push("back: " + item);
+}
+
+// ---- the billing part (finished) ----
+function createInvoice(item, price) {
+  return { item: item, total: price };
+}
+
+// ---- the orders part (your work) ----
+
+// 1. Take the item from the shelf. Then create an invoice
+//    with the item and the price, and give the invoice back.
+function placeOrder(item, price) {
+
+}
+
+// 2. Repair this. It reaches into the data of the stock part,
+//    so the history misses the change. Ask the stock part instead.
+function cancelOrder(item) {
+  stock[item] = stock[item] + 1;
+}
+
+// 3. parts is a list such as [{ name: "notes", memory: 100 }].
+//    Every copy of a monolith holds every part.
+//    Give back the memory that this many copies need together.
+function memoryFor(parts, copies) {
+  return 0;
+}
+
+console.log(placeOrder("lamp", 25));
+cancelOrder("lamp");
+console.log(history);
+console.log(memoryFor([{ name: "notes", memory: 100 }, { name: "pictures", memory: 300 }], 3));
+`,
+      tests: [
+        beCheck('t1', 'placeOrder takes one item from the shelf', 'const before = stock.chair; placeOrder("chair", 40); same("After one order, the number of chairs", stock.chair, before - 1);'),
+        gives('t2', 'placeOrder gives back the invoice', ['placeOrder("lamp", 25)', { item: 'lamp', total: 25 }]),
+        beCheck('t3', 'cancelOrder puts one item back', 'const before = stock.chair; cancelOrder("chair"); same("After cancelling one order, the number of chairs", stock.chair, before + 1);'),
+        beCheck('t4', 'cancelOrder leaves a line in the history', 'const before = history.length; cancelOrder("chair"); must(history.length > before, "The history has no line about the cancelled order. Does cancelOrder call putBack?"); same("The last line of the history", history[history.length - 1], "back: chair"); same("The number of new lines", history.length - before, 1);'),
+        beCheck('t5', 'memoryFor counts every part in every copy', 'const parts = [{ name: "notes", memory: 100 }, { name: "users", memory: 100 }, { name: "pictures", memory: 300 }]; gave("For parts of 100, 100 and 300 MB and 1 copy, memoryFor", memoryFor(parts, 1), 500); gave("For parts of 100, 100 and 300 MB and 3 copies, memoryFor", memoryFor(parts, 3), 1500);'),
+      ],
+      solution: `// ---- the stock part (finished) ----
+const stock = { lamp: 3, chair: 5 };
+const history = [];
+function takeFromShelf(item) {
+  stock[item] = stock[item] - 1;
+  history.push("out: " + item);
+}
+function putBack(item) {
+  stock[item] = stock[item] + 1;
+  history.push("back: " + item);
+}
+
+// ---- the billing part (finished) ----
+function createInvoice(item, price) {
+  return { item: item, total: price };
+}
+
+// ---- the orders part ----
+function placeOrder(item, price) {
+  takeFromShelf(item);
+  return createInvoice(item, price);
+}
+
+function cancelOrder(item) {
+  putBack(item);
+}
+
+function memoryFor(parts, copies) {
+  let total = 0;
+  for (const part of parts) {
+    total = total + part.memory;
+  }
+  return total * copies;
+}
+
+console.log(placeOrder("lamp", 25));
+cancelOrder("lamp");
+console.log(history);
+console.log(memoryFor([{ name: "notes", memory: 100 }, { name: "pictures", memory: 300 }], 3));
+`,
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'quiz',
@@ -252,7 +445,7 @@ const monolith: Lesson = {
 /* ================================================================== */
 
 const layered: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Name the three usual layers, and place a line of server code in the right one.' },
     { id: 'o2', text: 'Explain the dependency rule: a layer only uses the layer just below it.' },
@@ -294,6 +487,40 @@ const layered: Lesson = {
         { title: 'Presentation: talk to the outside world', detail: 'Reads `req.params` and `req.body`, calls the domain with plain values, and turns the result into a status code and JSON.' },
         { title: 'Domain: decide', detail: 'Checks the business rules, such as "a title may not be empty". Gives back plain results. It never imports Express, and never runs a database query.' },
         { title: 'Data access: remember', detail: 'Finds, saves and deletes data. It knows exactly how the data is stored. Nothing above it does.' },
+      ],
+    },
+    {
+      kind: 'trace',
+      heading: 'One rename, from top to bottom and back',
+      intro: 'A small model with one function per layer. The controller gets plain values here, instead of req and res. Follow the question down and the answer up.',
+      code: `const notes = [{ id: 1, title: "Milk" }];
+function findById(id) {
+  return notes.find((n) => n.id === id);
+}
+function rename(id, title) {
+  const note = findById(id);
+  if (note === undefined) return { ok: false, reason: "not-found" };
+  note.title = title;
+  return { ok: true, note: note };
+}
+function renameController(id, title) {
+  const result = rename(id, title);
+  return result.ok ? 200 : 404;
+}
+console.log(renameController(1, "Bread"));
+console.log(renameController(9, "Bread"));`,
+      steps: [
+        { line: 15, say: 'A request arrives: rename note 1 to "Bread".', vars: { notes: '[{ id: 1, title: "Milk" }]' } },
+        { line: 12, say: 'Top layer. The controller asks the domain, with plain values.', vars: { notes: '[{ id: 1, title: "Milk" }]', id: '1', title: '"Bread"' } },
+        { line: 6, say: 'Middle layer. The domain needs the note, so it asks the data access layer.', vars: { notes: '[{ id: 1, title: "Milk" }]', id: '1', title: '"Bread"' } },
+        { line: 3, say: 'Bottom layer. Only this function knows that the notes live in an array.', vars: { notes: '[{ id: 1, title: "Milk" }]', id: '1' } },
+        { line: 8, say: 'Back in the domain. The note exists, so its title changes.', vars: { notes: '[{ id: 1, title: "Bread" }]', note: '{ id: 1, title: "Bread" }', title: '"Bread"' } },
+        { line: 9, say: 'The domain gives back a plain result. It says nothing about status codes.', vars: { notes: '[{ id: 1, title: "Bread" }]', note: '{ id: 1, title: "Bread" }' } },
+        { line: 13, say: 'Back at the top. The controller turns "ok" into a status code.', vars: { notes: '[{ id: 1, title: "Bread" }]', result: '{ ok: true, note: … }' } },
+        { line: 15, say: 'The answer is 200.', vars: { notes: '[{ id: 1, title: "Bread" }]' }, out: '200' },
+        { line: 7, say: 'Now note 9. The data access layer finds nothing, so the domain says "not-found".', vars: { notes: '[{ id: 1, title: "Bread" }]', id: '9', note: 'undefined' } },
+        { line: 13, say: 'The controller turns that into 404. Each layer did only its own job.', vars: { notes: '[{ id: 1, title: "Bread" }]', result: '{ ok: false, reason: "not-found" }' } },
+        { line: 16, say: 'The answer is 404.', vars: { notes: '[{ id: 1, title: "Bread" }]' }, out: '404' },
       ],
     },
     {
@@ -343,6 +570,18 @@ const layered: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'From a file name to a level',
+      language: 'js',
+      code: `const level = { presentation: 3, domain: 2, data: 1 };
+const layerOf = { "noteService.js": "domain", "express": "presentation" };
+
+const layer = layerOf["noteService.js"];          // "domain"
+console.log(level[layer]);                        // 2
+console.log(level[layerOf["express"]]);           // 3, both steps in one line`,
+      caption: 'A checking tool starts with file names. It looks up the layer of a file, and then the level of that layer. The names contain a dot, so they go in square brackets with quotes.',
+    },
+    {
       kind: 'text',
       heading: 'What layers give you, and what they cost',
       body: 'The benefits:\n\n- **Replaceable parts:** swap the storage by writing a new data layer. The domain does not change.\n- **A testable domain:** test the rules with a tiny in-memory store. No server, no database.\n- **Clear places for code:** everyone knows where a new rule or a new query goes.\n\nThe costs:\n\n- **Pass-through code:** often a service just hands a call straight to the repository. That is extra code that does nothing new.\n- **Too many layers:** some apps stack five or six thin layers. Then one small change touches six files. People call this "lasagne code".\n- **Leaks creep in:** under time pressure, someone puts a query in a controller "just once".',
@@ -376,6 +615,73 @@ const layered: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'layers-warmup',
+      title: 'One Small Job per Layer',
+      brief: 'Write one short function for each of the three layers. It is a model: no server and no database.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: give back what `find` finds: `return notes.find((n) => n.id === id);`.',
+        'Job 2: `title.trim()` removes the spaces at both ends. So `return title.trim() !== "";` says whether anything is left.',
+        'Job 3: one `if` per case. `if (result.ok) return 200;`, then `if (result.reason === "invalid") return 400;`, and last `return 404;`.',
+      ],
+      starterCode: `const notes = [{ id: 1, title: "Milk" }, { id: 2, title: "Call Bo" }];
+
+// 1. Data access layer: give back the note with this id.
+//    Use find. It gives back undefined when nothing fits.
+function findById(id) {
+
+}
+
+// 2. Domain layer: the rule is that a title may not be empty.
+//    Give back true for a good title, and false for an empty one.
+//    Only spaces count as empty too. trim() removes the outer spaces.
+function isGoodTitle(title) {
+
+}
+
+// 3. Presentation layer: turn a plain result into a status code.
+//    { ok: true }                       gives 200
+//    { ok: false, reason: "invalid" }   gives 400
+//    { ok: false, reason: "not-found" } gives 404
+function toStatus(result) {
+
+}
+
+console.log(findById(2));
+console.log(isGoodTitle("   "));
+console.log(toStatus({ ok: false, reason: "not-found" }));
+`,
+      tests: [
+        gives('t1', 'The data access layer finds a note by its id', ['findById(2)', { id: 2, title: 'Call Bo' }], ['findById(1)', { id: 1, title: 'Milk' }]),
+        beCheck('t2', 'An unknown id gives back undefined', 'same("findById(99)", findById(99), undefined); must(findById(1) !== undefined, "findById(1) gave back undefined too. Is there a return?");'),
+        gives('t3', 'The domain accepts a real title, and refuses an empty one', ['isGoodTitle("Bread")', true], ['isGoodTitle("")', false], ['isGoodTitle("   ")', false]),
+        gives('t4', 'The presentation layer picks the status code', ['toStatus({ ok: true })', 200], ['toStatus({ ok: false, reason: "invalid" })', 400], ['toStatus({ ok: false, reason: "not-found" })', 404]),
+      ],
+      solution: `const notes = [{ id: 1, title: "Milk" }, { id: 2, title: "Call Bo" }];
+
+function findById(id) {
+  return notes.find((n) => n.id === id);
+}
+
+function isGoodTitle(title) {
+  return title.trim() !== "";
+}
+
+function toStatus(result) {
+  if (result.ok) return 200;
+  if (result.reason === "invalid") return 400;
+  return 404;
+}
+
+console.log(findById(2));
+console.log(isGoodTitle("   "));
+console.log(toStatus({ ok: false, reason: "not-found" }));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'layer-check',
       title: 'The Layer Inspector',
       brief: 'Write `findViolations(files)`: look at every import in a small app, and list the ones that break the dependency rule.',
@@ -389,13 +695,13 @@ const layered: Lesson = {
       ],
       starterCode: '// A small model of a tool that checks layer rules.\n// It checks the simple downward rule: a layer may use the layer just below.\n// So the domain importing the data layer passes. (A domain that uses an\n// interface, like noteService.js, imports no storage at all, and passes too.)\n// Each layer has a level. The top layer has the biggest number.\nconst level = { presentation: 3, domain: 2, data: 1 };\n\n// Which layer each file or library belongs to.\nconst layerOf = {\n  "express": "presentation",              // the HTTP library\n  "notesController.js": "presentation",\n  "notesRoutes.js": "presentation",\n  "noteService.js": "domain",\n  "noteRules.js": "domain",\n  "reportService.js": "domain",          // a domain file that imports the data layer the simple way\n  "notesRepo.js": "data",\n  "dbClient": "data",                     // the library that talks to the database\n};\n\n// findViolations(files)\n// files is a list like: [{ name: "noteService.js", imports: ["noteRules.js"] }]\n// 1. Go through every file, and every name in its imports.\n// 2. gap = level of the file\'s layer - level of the imported name\'s layer.\n// 3. A gap of 0 (same layer) or 1 (one level down) is fine.\n//    Anything else breaks the rule: upward (negative) or skipping (2).\n// 4. Give back a list of texts like "noteService.js -> express",\n//    in the order you found them. No problems: give back an empty list.\nfunction findViolations(files) {\n  const problems = [];\n  // your code here\n  return problems;\n}\n\nconsole.log(findViolations([\n  { name: "notesController.js", imports: ["express", "noteService.js"] },\n  { name: "noteService.js", imports: ["express", "noteRules.js"] },\n  { name: "reportService.js", imports: ["notesRepo.js"] },\n]));\n',
       tests: [
-        { id: 't1', description: 'A clean app has no problems', assert: 'findViolations([{ name: "notesController.js", imports: ["express", "noteService.js"] }, { name: "noteService.js", imports: ["noteRules.js"] }, { name: "reportService.js", imports: ["notesRepo.js"] }, { name: "notesRepo.js", imports: ["dbClient"] }]).length === 0' },
-        { id: 't2', description: 'The domain importing Express is reported (an upward import)', assert: 'JSON.stringify(findViolations([{ name: "noteService.js", imports: ["express"] }])) === JSON.stringify(["noteService.js -> express"])' },
-        { id: 't3', description: 'A controller using the database library directly is reported (it skips the domain)', assert: 'JSON.stringify(findViolations([{ name: "notesController.js", imports: ["dbClient"] }])) === JSON.stringify(["notesController.js -> dbClient"])' },
-        { id: 't4', description: 'The data layer importing a controller is reported', assert: 'JSON.stringify(findViolations([{ name: "notesRepo.js", imports: ["notesController.js"] }])) === JSON.stringify(["notesRepo.js -> notesController.js"])' },
-        { id: 't5', description: 'Imports inside the same layer are fine', assert: 'findViolations([{ name: "noteService.js", imports: ["noteRules.js"] }, { name: "notesRoutes.js", imports: ["notesController.js"] }]).length === 0' },
-        { id: 't6', description: 'Every problem is listed, in the order found', assert: 'JSON.stringify(findViolations([{ name: "noteService.js", imports: ["notesRepo.js", "express", "notesController.js"] }, { name: "notesRoutes.js", imports: ["notesRepo.js"] }])) === JSON.stringify(["noteService.js -> express", "noteService.js -> notesController.js", "notesRoutes.js -> notesRepo.js"])' },
-        { id: 't7', description: 'A file with no imports is fine', assert: 'findViolations([{ name: "noteRules.js", imports: [] }]).length === 0' },
+        violations('t1', 'A clean app has no problems', [{ name: 'notesController.js', imports: ['express', 'noteService.js'] }, { name: 'noteService.js', imports: ['noteRules.js'] }, { name: 'reportService.js', imports: ['notesRepo.js'] }, { name: 'notesRepo.js', imports: ['dbClient'] }], []),
+        violations('t2', 'The domain importing Express is reported (an upward import)', [{ name: 'noteService.js', imports: ['express'] }], ['noteService.js -> express']),
+        violations('t3', 'A controller using the database library directly is reported (it skips the domain)', [{ name: 'notesController.js', imports: ['dbClient'] }], ['notesController.js -> dbClient']),
+        violations('t4', 'The data layer importing a controller is reported', [{ name: 'notesRepo.js', imports: ['notesController.js'] }], ['notesRepo.js -> notesController.js']),
+        violations('t5', 'Imports inside the same layer are fine', [{ name: 'noteService.js', imports: ['noteRules.js'] }, { name: 'notesRoutes.js', imports: ['notesController.js'] }], []),
+        violations('t6', 'Every problem is listed, in the order found', [{ name: 'noteService.js', imports: ['notesRepo.js', 'express', 'notesController.js'] }, { name: 'notesRoutes.js', imports: ['notesRepo.js'] }], ['noteService.js -> express', 'noteService.js -> notesController.js', 'notesRoutes.js -> notesRepo.js']),
+        violations('t7', 'A file with no imports is fine', [{ name: 'noteRules.js', imports: [] }], []),
       ],
       solution: '// A small model of a tool that checks layer rules.\n// It checks the simple downward rule: a layer may use the layer just below.\n// So the domain importing the data layer passes. (A domain that uses an\n// interface, like noteService.js, imports no storage at all, and passes too.)\n// Each layer has a level. The top layer has the biggest number.\nconst level = { presentation: 3, domain: 2, data: 1 };\n\n// Which layer each file or library belongs to.\nconst layerOf = {\n  "express": "presentation",              // the HTTP library\n  "notesController.js": "presentation",\n  "notesRoutes.js": "presentation",\n  "noteService.js": "domain",\n  "noteRules.js": "domain",\n  "reportService.js": "domain",          // a domain file that imports the data layer the simple way\n  "notesRepo.js": "data",\n  "dbClient": "data",                     // the library that talks to the database\n};\n\nfunction findViolations(files) {\n  const problems = [];\n  for (const file of files) {\n    for (const target of file.imports) {\n      const gap = level[layerOf[file.name]] - level[layerOf[target]];\n      if (gap !== 0 && gap !== 1) {\n        problems.push(file.name + " -> " + target);\n      }\n    }\n  }\n  return problems;\n}\n\nconsole.log(findViolations([\n  { name: "notesController.js", imports: ["express", "noteService.js"] },\n  { name: "noteService.js", imports: ["express", "noteRules.js"] },\n  { name: "reportService.js", imports: ["notesRepo.js"] },\n]));\n',
       solutionAfterAttempts: 3,
@@ -491,7 +797,7 @@ const layered: Lesson = {
 /* ================================================================== */
 
 const modularMonolith: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Explain how a modular monolith splits one program into modules by business area.' },
     { id: 'o2', text: 'Decide whether an import respects a module\'s public interface or reaches into its private files.' },
@@ -550,6 +856,26 @@ const modularMonolith: Lesson = {
       caption: 'Other modules write `require("../billing")`, which loads this index.js. Billing can rewrite its private files freely, as long as these two functions keep working.',
     },
     {
+      kind: 'code',
+      heading: 'Asking at the door keeps the inside free',
+      language: 'js',
+      code: `// billing today: the invoices are in a list
+const billing = {
+  invoices: [{ userId: 7, total: 25 }, { userId: 7, total: 10 }],
+  totalFor: function (userId) {
+    let sum = 0;
+    for (const invoice of billing.invoices) {
+      if (invoice.userId === userId) sum = sum + invoice.total;
+    }
+    return sum;
+  },
+};
+
+console.log(billing.invoices[0].total); // reaching in: breaks when the list changes
+console.log(billing.totalFor(7));       // asking: 35, whatever happens inside`,
+      caption: 'Suppose billing renames invoices to bills, or stores them in another way. Everything that reached in breaks. Code that asks with totalFor never notices.',
+    },
+    {
       kind: 'sequence',
       heading: 'Placing an order across three modules',
       intro: 'Watch the orders module use the catalogue and billing through their front doors. Then a shortcut gets caught.',
@@ -573,6 +899,16 @@ const modularMonolith: Lesson = {
       kind: 'text',
       heading: 'Keeping the walls up',
       body: 'Good intentions fade. Under time pressure, someone always takes the shortcut. So teams make a tool check the walls.\n\nMany teams use a checking tool that reads every import in the codebase. It fails the check when an import crosses a [[boundary]] through a private file. Some languages and tools can also mark files as private to their package.\n\nData needs the same care. If billing\'s tables are read by five other modules, billing can never change them. So each module owns its tables, and others ask through its functions.',
+    },
+    {
+      kind: 'code',
+      heading: 'How a tool reads a path',
+      language: 'js',
+      code: `const parts = "billing/invoiceRepo.js".split("/");  // cut the text at every /
+console.log(parts);       // ["billing", "invoiceRepo.js"]
+console.log(parts[0]);    // "billing": the module
+console.log(parts[1]);    // "invoiceRepo.js": the file`,
+      caption: '`split("/")` cuts a text into a list, at every slash. Now a tool can compare modules and files. Same module? Fine. Another module? Then the file must be index.js.',
     },
     {
       kind: 'text',
@@ -609,6 +945,93 @@ const modularMonolith: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'modules-warmup',
+      title: 'Doors and Back Rooms',
+      brief: 'Find the module and the front door in a path. Then repair code that walks into the back room of billing.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: cut the path and take the first piece: `return path.split("/")[0];`.',
+        'Job 2: take the second piece and compare it: `return path.split("/")[1] === "index.js";`.',
+        'Job 3: the loop goes away. Ask billing instead: `return "To pay: " + billing.totalFor(userId);`.',
+      ],
+      starterCode: `// Every path is "module/file", such as "billing/invoiceRepo.js".
+
+// 1. Give back the module: the part before the slash.
+function moduleOf(path) {
+
+}
+
+// 2. Give back true when the file is the front door, index.js.
+//    Otherwise give back false.
+function isFrontDoor(path) {
+
+}
+
+// The billing module. totalFor is public. The list is private.
+const billing = {
+  invoices: [{ userId: 7, total: 25 }, { userId: 7, total: 10 }],
+  totalFor: function (userId) {
+    let sum = 0;
+    for (const invoice of billing.invoices) {
+      if (invoice.userId === userId) sum = sum + invoice.total;
+    }
+    return sum;
+  },
+};
+
+// 3. Repair this. It reads the private list of billing.
+//    Use the public function totalFor instead.
+function accountPage(billing, userId) {
+  let sum = 0;
+  for (const invoice of billing.invoices) {
+    if (invoice.userId === userId) sum = sum + invoice.total;
+  }
+  return "To pay: " + sum;
+}
+
+console.log(moduleOf("billing/invoiceRepo.js"));
+console.log(isFrontDoor("billing/index.js"));
+console.log(accountPage(billing, 7));
+`,
+      tests: [
+        gives('t1', 'moduleOf gives back the part before the slash', ['moduleOf("billing/invoiceRepo.js")', 'billing'], ['moduleOf("accounts/index.js")', 'accounts']),
+        gives('t2', 'isFrontDoor is true only for index.js', ['isFrontDoor("billing/index.js")', true], ['isFrontDoor("billing/invoiceRepo.js")', false], ['isFrontDoor("billing/old-index.js")', false]),
+        gives('t3', 'The account page still shows the right total', ['accountPage(billing, 7)', 'To pay: 35']),
+        beCheck('t4', 'The page still works after billing changes its private data', 'const newBilling = { bills: {}, totalFor: (id) => (id === 7 ? 12 : 0) }; let got; try { got = accountPage(newBilling, 7); } catch (e) { must(false, "Billing renamed its private list, and the page stopped working. Does it still read billing.invoices?"); } gave("With a changed billing module, accountPage", got, "To pay: 12");'),
+      ],
+      solution: `function moduleOf(path) {
+  return path.split("/")[0];
+}
+
+function isFrontDoor(path) {
+  return path.split("/")[1] === "index.js";
+}
+
+// The billing module. totalFor is public. The list is private.
+const billing = {
+  invoices: [{ userId: 7, total: 25 }, { userId: 7, total: 10 }],
+  totalFor: function (userId) {
+    let sum = 0;
+    for (const invoice of billing.invoices) {
+      if (invoice.userId === userId) sum = sum + invoice.total;
+    }
+    return sum;
+  },
+};
+
+function accountPage(billing, userId) {
+  return "To pay: " + billing.totalFor(userId);
+}
+
+console.log(moduleOf("billing/invoiceRepo.js"));
+console.log(isFrontDoor("billing/index.js"));
+console.log(accountPage(billing, 7));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'boundary-check',
       title: 'Guard the Walls',
       brief: 'Write `importAllowed(fromPath, toPath)` and `findBreaks(imports)`: the heart of a tool that keeps modules from reaching into each other\'s private files.',
@@ -621,12 +1044,12 @@ const modularMonolith: Lesson = {
       ],
       starterCode: '// A small model of a boundary checker.\n// Every path has two parts: "module/file", such as "billing/invoiceRepo.js".\n\n// 1. importAllowed(fromPath, toPath) gives back true or false:\n//    - a file may import any file in its OWN module;\n//    - from ANOTHER module, it may only import "index.js".\nfunction importAllowed(fromPath, toPath) {\n  // your code here\n}\n\n// 2. findBreaks(imports) gets a list like\n//    [{ from: "orders/checkout.js", to: "billing/invoiceRepo.js" }]\n//    and gives back a list of texts like "orders/checkout.js -> billing/invoiceRepo.js",\n//    one for each import that is not allowed, in order.\nfunction findBreaks(imports) {\n  const breaks = [];\n  // your code here\n  return breaks;\n}\n\nconsole.log(importAllowed("orders/checkout.js", "billing/index.js"));\nconsole.log(importAllowed("orders/checkout.js", "billing/invoiceRepo.js"));\n',
       tests: [
-        { id: 't1', description: 'Importing another module\'s index.js is allowed', assert: 'importAllowed("orders/checkout.js", "billing/index.js") === true' },
-        { id: 't2', description: 'Importing another module\'s private file is not allowed', assert: 'importAllowed("orders/checkout.js", "billing/invoiceRepo.js") === false' },
-        { id: 't3', description: 'Any import inside the same module is allowed', assert: 'importAllowed("billing/index.js", "billing/invoiceService.js") === true && importAllowed("billing/invoiceService.js", "billing/invoiceRepo.js") === true' },
-        { id: 't4', description: 'A file named like index.js but longer does not count as the front door', assert: 'importAllowed("orders/checkout.js", "billing/old-index.js") === false' },
-        { id: 't5', description: 'findBreaks lists only the imports that cross a wall through a private file', assert: 'JSON.stringify(findBreaks([{ from: "orders/checkout.js", to: "billing/index.js" }, { from: "orders/checkout.js", to: "billing/invoiceRepo.js" }, { from: "billing/index.js", to: "billing/invoiceRules.js" }, { from: "catalogue/search.js", to: "accounts/accountRepo.js" }])) === JSON.stringify(["orders/checkout.js -> billing/invoiceRepo.js", "catalogue/search.js -> accounts/accountRepo.js"])' },
-        { id: 't6', description: 'findBreaks gives back an empty list when every import is fine', assert: 'findBreaks([{ from: "orders/checkout.js", to: "catalogue/index.js" }]).length === 0 && findBreaks([]).length === 0' },
+        gives('t1', 'Importing another module\'s index.js is allowed', ['importAllowed("orders/checkout.js", "billing/index.js")', true]),
+        gives('t2', 'Importing another module\'s private file is not allowed', ['importAllowed("orders/checkout.js", "billing/invoiceRepo.js")', false]),
+        gives('t3', 'Any import inside the same module is allowed', ['importAllowed("billing/index.js", "billing/invoiceService.js")', true], ['importAllowed("billing/invoiceService.js", "billing/invoiceRepo.js")', true]),
+        gives('t4', 'A file named like index.js but longer does not count as the front door', ['importAllowed("orders/checkout.js", "billing/old-index.js")', false]),
+        beCheck('t5', 'findBreaks lists only the imports that cross a wall through a private file', 'gave("For four imports, two of them not allowed, findBreaks", findBreaks([{ from: "orders/checkout.js", to: "billing/index.js" }, { from: "orders/checkout.js", to: "billing/invoiceRepo.js" }, { from: "billing/index.js", to: "billing/invoiceRules.js" }, { from: "catalogue/search.js", to: "accounts/accountRepo.js" }]), ["orders/checkout.js -> billing/invoiceRepo.js", "catalogue/search.js -> accounts/accountRepo.js"]);'),
+        beCheck('t6', 'findBreaks gives back an empty list when every import is fine', 'gave("For one import of an index.js, findBreaks", findBreaks([{ from: "orders/checkout.js", to: "catalogue/index.js" }]), []); gave("For no imports, findBreaks", findBreaks([]), []);'),
       ],
       solution: '// A small model of a boundary checker.\n// Every path has two parts: "module/file", such as "billing/invoiceRepo.js".\n\nfunction importAllowed(fromPath, toPath) {\n  const from = fromPath.split("/");\n  const to = toPath.split("/");\n  if (from[0] === to[0]) return true;      // same module\n  return to[1] === "index.js";             // another module: front door only\n}\n\nfunction findBreaks(imports) {\n  const breaks = [];\n  for (const imp of imports) {\n    if (!importAllowed(imp.from, imp.to)) {\n      breaks.push(imp.from + " -> " + imp.to);\n    }\n  }\n  return breaks;\n}\n\nconsole.log(importAllowed("orders/checkout.js", "billing/index.js"));\nconsole.log(importAllowed("orders/checkout.js", "billing/invoiceRepo.js"));\n',
       solutionAfterAttempts: 3,
@@ -750,7 +1173,7 @@ const modularMonolith: Lesson = {
 /* ================================================================== */
 
 const microservices: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain what makes a microservice: its own program, its own deploy, its own data, and network calls.' },
     { id: 'o2', text: 'Sort the benefits of microservices from their costs.' },
@@ -799,9 +1222,46 @@ const microservices: Lesson = {
       body: '- **Independent deploys:** the payments team ships a change without waiting for anyone.\n- **Power where it is needed:** if only search is busy, you run more copies of search, and nothing else.\n- **Team ownership:** one team owns a service from code to running it.\n- **Failures can stay contained:** if recommendations break, checkout can keep working. This only happens if checkout is built to cope without them.\n- **Free choice of tools:** each service can use the language or database that suits its job.',
     },
     {
+      kind: 'code',
+      heading: 'Power only where it is needed, in numbers',
+      language: 'text',
+      code: `notes 100 MB, users 100 MB, pictures 300 MB. Only pictures is busy.
+
+monolith:       3 copies of everything       3 x 500 = 1500 MB
+microservices:  1 x notes, 1 x users       100 + 100 =  200 MB
+                3 x pictures                 3 x 300 =  900 MB
+                                         together      1100 MB`,
+      caption: 'The monolith must copy every part. With services, you copy only the busy one. Real services also need some extra memory each, so the gain is smaller for tiny apps.',
+    },
+    {
       kind: 'text',
       heading: 'What you pay',
       body: '- **Calls can fail:** every network call can be slow, or get no answer. Each caller needs a [[timeout]], and a plan for when the answer never comes.\n- **Data is split up:** each service has its own database. One [[transaction]] cannot cover two services. You cannot combine their data in one database query either.\n- **More to run:** ten services means ten things to deploy, watch and keep up to date. You need good [[monitoring]], and a way to follow one request across services.\n- **Harder to work on:** running the whole system on your laptop is hard. Changing what a service accepts means keeping every caller working.\n- **Harder to debug:** one bug report can mean following a request through five programs.',
+    },
+    {
+      kind: 'trace',
+      heading: 'A plan for when no answer comes',
+      intro: 'A model of a call to another service. It gives back ok: true with a value, or ok: false when the timeout ran out. The page checks ok before it uses the value.',
+      code: `function askRecommendations(serviceWorks) {
+  if (!serviceWorks) return { ok: false };
+  return { ok: true, value: ["Desk", "Chair"] };
+}
+function showBox(answer) {
+  if (!answer.ok) return "(no box)";
+  return "You may also like: " + answer.value.join(", ");
+}
+console.log("Lamp. " + showBox(askRecommendations(true)));
+console.log("Lamp. " + showBox(askRecommendations(false)));`,
+      steps: [
+        { line: 9, say: 'The lamp page asks the recommendations service. Today it works.' },
+        { line: 3, say: 'The service answers in time, so ok is true and there is a value.', vars: { serviceWorks: 'true' } },
+        { line: 7, say: 'The page checked ok, so it may use the value.', vars: { answer: '{ ok: true, value: ["Desk", "Chair"] }' } },
+        { line: 9, say: 'The page shows the lamp and the box.', out: 'Lamp. You may also like: Desk, Chair' },
+        { line: 10, say: 'An hour later, the recommendations service is down.' },
+        { line: 2, say: 'No answer came before the timeout. ok is false, and there is no value.', vars: { serviceWorks: 'false' } },
+        { line: 6, say: 'This line is the plan B: leave the box out.', vars: { answer: '{ ok: false }' } },
+        { line: 10, say: 'The customer can still buy the lamp. The failure stayed small.', out: 'Lamp. (no box)' },
+      ],
     },
     {
       kind: 'sequence',
@@ -840,7 +1300,7 @@ const microservices: Lesson = {
       kind: 'callout',
       tone: 'warning',
       title: 'A network call is not a function call',
-      body: 'The most common trap is treating a call to another service like a local function. It looks the same in code, but it can be slow, fail halfway, or never answer.\n\nFor every call to another service, decide: how long will I wait, and what do I do if no answer comes?',
+      body: 'The most common trap is treating a call to another service like a local function. It looks the same in code, but it can be slow, fail halfway, or never answer.\n\nFor every call to another service, decide: how long will I wait, and what do I do if no answer comes?\n\nNo answer does not prove that nothing happened. Perhaps the other service did the work, and only its answer got lost.',
     },
     {
       kind: 'summary',
@@ -892,6 +1352,101 @@ const microservices: Lesson = {
         { id: 'c8', label: 'Three services must always be deployed together, in a set order', targetId: 'warning', wrongFeedback: 'Services that cannot deploy alone are a distributed monolith.' },
         { id: 'c9', label: 'The orders service reads the payments service\'s tables directly', targetId: 'warning', wrongFeedback: 'Shared tables tie services together, so neither can change alone.' },
       ],
+    },
+    {
+      kind: 'code',
+      id: 'services-lab',
+      title: 'When No Answer Comes',
+      brief: 'Write plans for services that do not answer: a price, a product page and an order that needs a refund. It is a model: the services are objects in the same program.',
+      difficulty: 2,
+      xp: 80,
+      hints: [
+        'Job 1: `if (!answer.ok) return "Price not available";`. Below it: `return "Price: " + answer.value;`.',
+        'Job 2: begin with an empty list: `let list = [];`. When answer.ok is true, set `list = answer.value;`. Give back `{ title: title, recommended: list }`.',
+        'Job 3: keep the answer of the stock service: `const reserved = stock.reserve();`.',
+        'Job 3: then `if (!reserved.ok) { payments.refund(amount); return 503; }`. The `return 201;` stays last.',
+      ],
+      starterCode: `// A call to a service gives back { ok: true, value: ... }.
+// When the timeout runs out, it gives back { ok: false }.
+
+// 1. An answer came: give back a text such as "Price: 25".
+//    No answer came: give back "Price not available".
+function priceText(answer) {
+  return "Price: " + answer.value;
+}
+
+// 2. Give back { title: title, recommended: a list }.
+//    The list is answer.value. No answer came? Then use an empty list,
+//    so that the rest of the page still works.
+function productPage(title, answer) {
+
+}
+
+// 3. Repair this. payments and stock are two services.
+//    When the stock service does not answer, the money is already taken.
+//    Then call payments.refund(amount), and give back 503.
+function placeOrder(payments, stock, amount) {
+  const paid = payments.charge(amount);
+  if (!paid.ok) return 503;   // no money was taken, so nothing to undo
+  stock.reserve();
+  return 201;
+}
+
+// Try it: payments work, but the stock service does not answer.
+const payments = {
+  charge: function (amount) { console.log("charge " + amount); return { ok: true }; },
+  refund: function (amount) { console.log("refund " + amount); return { ok: true }; },
+};
+const stock = { reserve: function () { return { ok: false }; } };
+
+console.log(priceText({ ok: false }));
+console.log(productPage("Lamp", { ok: true, value: ["Desk"] }));
+console.log(placeOrder(payments, stock, 25));
+`,
+      tests: [
+        gives('t1', 'The price is shown when an answer came', ['priceText({ ok: true, value: 25 })', 'Price: 25'], ['priceText({ ok: true, value: 7 })', 'Price: 7']),
+        gives('t2', 'Without an answer, the text says so', ['priceText({ ok: false })', 'Price not available']),
+        gives('t3', 'The product page shows the recommendations', ['productPage("Lamp", { ok: true, value: ["Desk", "Chair"] })', { title: 'Lamp', recommended: ['Desk', 'Chair'] }]),
+        gives('t4', 'Without recommendations, the page still has its title and an empty list', ['productPage("Lamp", { ok: false })', { title: 'Lamp', recommended: [] }]),
+        orderTry('t5', 'When every service answers, the order is placed and nothing is refunded', true, true, 201, ['charge 25', 'reserve']),
+        orderTry('t6', 'When the stock service does not answer, the money is refunded and the answer is 503', true, false, 503, ['charge 25', 'reserve', 'refund 25']),
+        orderTry('t7', 'When the payment fails, nothing is reserved or refunded', false, true, 503, ['charge 25']),
+      ],
+      solution: `function priceText(answer) {
+  if (!answer.ok) return "Price not available";
+  return "Price: " + answer.value;
+}
+
+function productPage(title, answer) {
+  let list = [];
+  if (answer.ok) {
+    list = answer.value;
+  }
+  return { title: title, recommended: list };
+}
+
+function placeOrder(payments, stock, amount) {
+  const paid = payments.charge(amount);
+  if (!paid.ok) return 503;   // no money was taken, so nothing to undo
+  const reserved = stock.reserve();
+  if (!reserved.ok) {
+    payments.refund(amount);  // another database: we must undo it ourselves
+    return 503;
+  }
+  return 201;
+}
+
+const payments = {
+  charge: function (amount) { console.log("charge " + amount); return { ok: true }; },
+  refund: function (amount) { console.log("refund " + amount); return { ok: true }; },
+};
+const stock = { reserve: function () { return { ok: false }; } };
+
+console.log(priceText({ ok: false }));
+console.log(productPage("Lamp", { ok: true, value: ["Desk"] }));
+console.log(placeOrder(payments, stock, 25));
+`,
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'quiz',
@@ -981,7 +1536,7 @@ const microservices: Lesson = {
 /* ================================================================== */
 
 const apiGateway: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain why many services often sit behind one API gateway, and list the jobs it does.' },
     { id: 'o2', text: 'Predict which service a path is sent to when routing by path prefix.' },
@@ -1075,6 +1630,30 @@ const apiGateway: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'Reading and writing headers in code',
+      language: 'js',
+      code: `const req = { path: "/orders/42", headers: { authorization: "pass-ada" } };
+console.log(req.headers.authorization);     // "pass-ada"
+console.log(req.headers["x-request-id"]);   // undefined: the caller sent none
+
+const headers = {};                         // new headers, for the service
+headers["x-request-id"] = req.headers["x-request-id"] || "r-81";
+console.log(headers);                       // { "x-request-id": "r-81" }`,
+      caption: 'The name x-request-id contains hyphens, so it goes in square brackets with quotes. After a dot, a hyphen would mean minus. `a || b` gives a, or b when a is missing.',
+    },
+    {
+      kind: 'code',
+      heading: 'Whose pass is it?',
+      language: 'js',
+      code: `const passes = { "pass-ada": "user-7", "pass-bob": "user-9" };
+
+console.log(passes["pass-ada"]);   // "user-7"
+console.log(passes["pass-eve"]);   // undefined: unknown, so answer 401
+console.log(passes[undefined]);    // undefined: no pass was sent, so also 401`,
+      caption: 'The gateway looks the pass up in its own list. The user id comes from that list, never from the caller. Real gateways check a signed pass or ask a sign-in service.',
+    },
+    {
       kind: 'text',
       heading: 'One gateway per kind of client',
       body: 'A website and a phone app often want different answers. The phone wants small answers, to save data. The website wants more detail.\n\nOne answer to this is a **[[backend for frontend]]**, or BFF. Each kind of client gets its own gateway. The phone BFF trims and combines answers for the phone. The web BFF shapes them for the website. Usually the team that builds a client also owns its BFF.',
@@ -1118,6 +1697,72 @@ const apiGateway: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'gateway-warmup',
+      title: 'Three Jobs at the Front Door',
+      brief: 'Write the small checks a gateway makes: does the path fit, who is calling, and is the caller sending too much?',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: two conditions with `||` between them: `return path === prefix || path.startsWith(prefix + "/");`.',
+        'Job 2: `const user = passes[pass];`. Then `if (user === undefined) return 401;`, and last `return user;`.',
+        'Job 3: `if (count > limit) return 429;`. Below it: `return 200;`.',
+      ],
+      starterCode: `const passes = { "pass-ada": "user-7", "pass-bob": "user-9" };
+
+// 1. Repair this. "/ordersXYZ" must not fit the prefix "/orders".
+//    A path fits when it equals the prefix,
+//    or when it starts with the prefix and a "/".
+function fits(path, prefix) {
+  return path.startsWith(prefix);
+}
+
+// 2. Look the pass up in passes, and give back the user.
+//    For an unknown pass, give back 401.
+function whoIs(pass) {
+
+}
+
+// 3. count is how many requests this caller sent in the last minute.
+//    Give back 429 when count is more than limit. Otherwise 200.
+function checkLimit(count, limit) {
+
+}
+
+console.log(fits("/ordersXYZ", "/orders"));
+console.log(whoIs("pass-ada"));
+console.log(checkLimit(101, 100));
+`,
+      tests: [
+        gives('t1', 'Paths that belong to the prefix fit', ['fits("/orders", "/orders")', true], ['fits("/orders/42", "/orders")', true]),
+        gives('t2', 'Other paths do not fit', ['fits("/ordersXYZ", "/orders")', false], ['fits("/users/7", "/orders")', false]),
+        gives('t3', 'A known pass gives back its user, and an unknown one 401', ['whoIs("pass-ada")', 'user-7'], ['whoIs("pass-bob")', 'user-9'], ['whoIs("pass-eve")', 401]),
+        gives('t4', 'Only a caller over the limit gets 429', ['checkLimit(101, 100)', 429], ['checkLimit(100, 100)', 200], ['checkLimit(3, 100)', 200]),
+      ],
+      solution: `const passes = { "pass-ada": "user-7", "pass-bob": "user-9" };
+
+function fits(path, prefix) {
+  return path === prefix || path.startsWith(prefix + "/");
+}
+
+function whoIs(pass) {
+  const user = passes[pass];
+  if (user === undefined) return 401;
+  return user;
+}
+
+function checkLimit(count, limit) {
+  if (count > limit) return 429;
+  return 200;
+}
+
+console.log(fits("/ordersXYZ", "/orders"));
+console.log(whoIs("pass-ada"));
+console.log(checkLimit(101, 100));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'gateway-lab',
       title: 'Build the Front Door',
       brief: 'Write `handle(req, newId)`: a small gateway that routes by path prefix, checks sign-in passes, and passes on a request id and a trusted user id.',
@@ -1131,14 +1776,14 @@ const apiGateway: Lesson = {
       ],
       starterCode: '// A small model of an API gateway. Real gateways are separate programs.\nconst routes = [\n  { prefix: "/orders", service: "orders", public: false },\n  { prefix: "/users", service: "users", public: false },\n  { prefix: "/products", service: "catalogue", public: true },\n];\n\n// The sign-in passes the gateway knows, and whose they are.\n// (Real apps usually write "Bearer " in front of the pass.)\nconst passes = { "pass-ada": "user-7", "pass-bob": "user-9" };\n\n// handle(req, newId)\n// req looks like: { path: "/orders/42", headers: { authorization: "pass-ada" } }\n// newId is a fresh request id, such as "r-81".\n// 1. Find the route: the path equals the prefix, or starts with prefix + "/".\n//    No route: give back { status: 404 }.\n// 2. If the route is not public, look up req.headers.authorization in passes.\n//    Missing or unknown pass: give back { status: 401 }.\n// 3. Otherwise give back a plan for passing the request on:\n//    { forwardTo: the service, path: req.path, headers: { ... } }\n//    with exactly these headers:\n//    - "x-request-id": the caller\'s x-request-id if it sent one, otherwise newId.\n//    - "x-user-id": the user from passes (only on routes that are not public).\n//      Never pass on an x-user-id that the caller sent.\nfunction handle(req, newId) {\n  // This version sends everything straight on, with no checks. Fix it.\n  return { forwardTo: "orders", path: req.path, headers: req.headers };\n}\n\nconsole.log(handle({ path: "/orders/42", headers: { authorization: "pass-ada" } }, "r-81"));\nconsole.log(handle({ path: "/orders/42", headers: {} }, "r-82"));\n',
       tests: [
-        { id: 't1', description: 'A signed-in request to /orders/42 goes to the orders service with the user id and a new request id', assert: '(() => { const p = handle({ path: "/orders/42", headers: { authorization: "pass-ada" } }, "r-81"); return p.forwardTo === "orders" && p.path === "/orders/42" && p.headers["x-user-id"] === "user-7" && p.headers["x-request-id"] === "r-81"; })()' },
-        { id: 't2', description: 'A path that matches no route gets 404, even with a good pass', assert: 'handle({ path: "/admin", headers: { authorization: "pass-ada" } }, "r-1").status === 404 && handle({ path: "/ordersXYZ", headers: { authorization: "pass-ada" } }, "r-2").status === 404' },
-        { id: 't3', description: 'A request with no pass, or an unknown pass, gets 401', assert: 'handle({ path: "/orders/42", headers: {} }, "r-1").status === 401 && handle({ path: "/users/me", headers: { authorization: "pass-mallory" } }, "r-2").status === 401' },
-        { id: 't4', description: 'A public route works without a pass, and gets no x-user-id', assert: '(() => { const p = handle({ path: "/products/7", headers: {} }, "r-5"); return p.forwardTo === "catalogue" && p.headers["x-request-id"] === "r-5" && p.headers["x-user-id"] === undefined; })()' },
-        { id: 't5', description: 'The path equal to a prefix, such as /users, is routed', assert: 'handle({ path: "/users", headers: { authorization: "pass-bob" } }, "r-6").forwardTo === "users"' },
-        { id: 't6', description: 'A request id sent by the caller is kept', assert: 'handle({ path: "/orders/1", headers: { authorization: "pass-ada", "x-request-id": "abc-123" } }, "r-7").headers["x-request-id"] === "abc-123"' },
-        { id: 't7', description: 'An x-user-id sent by the caller is replaced by the id from the pass', assert: 'handle({ path: "/orders/1", headers: { authorization: "pass-bob", "x-user-id": "user-1" } }, "r-8").headers["x-user-id"] === "user-9"' },
-        { id: 't8', description: 'The sign-in pass itself is not passed on to the service', assert: 'handle({ path: "/orders/1", headers: { authorization: "pass-ada" } }, "r-9").headers.authorization === undefined' },
+        atGateway('t1', 'A signed-in request to /orders/42 goes to the orders service with the user id and a new request id', '/orders/42', { authorization: 'pass-ada' }, 'sentTo("orders"); same("path", p.path, "/orders/42"); same("The header x-user-id", p.headers["x-user-id"], "user-7"); same("The header x-request-id", p.headers["x-request-id"], "r-81");'),
+        beCheck('t2', 'A path that matches no route gets 404, even with a good pass', 'for (const path of ["/admin", "/ordersXYZ"]) { const p = handle({ path: path, headers: { authorization: "pass-ada" } }, "r-1"); must(p !== undefined, "handle gave back undefined. Is there a return?"); must(p.forwardTo === undefined, "The request for " + path + " was sent on to " + p.forwardTo + "."); same("The status for " + path, p.status, 404); }'),
+        beCheck('t3', 'A request with no pass, or an unknown pass, gets 401', 'for (const [who, headers] of [["a request without a pass", {}], ["an unknown pass", { authorization: "pass-mallory" }]]) { const p = handle({ path: "/orders/42", headers: headers }, "r-1"); must(p !== undefined, "handle gave back undefined. Is there a return?"); must(p.forwardTo === undefined, "With " + who + ", the request was sent on to " + p.forwardTo + "."); same("The status for " + who, p.status, 401); }'),
+        atGateway('t4', 'A public route works without a pass, and gets no x-user-id', '/products/7', {}, 'sentTo("catalogue"); same("The header x-request-id", p.headers["x-request-id"], "r-81"); same("The header x-user-id", p.headers["x-user-id"], undefined);'),
+        atGateway('t5', 'The path equal to a prefix, such as /users, is routed', '/users', { authorization: 'pass-bob' }, 'sentTo("users");'),
+        atGateway('t6', 'A request id sent by the caller is kept', '/orders/1', { authorization: 'pass-ada', 'x-request-id': 'abc-123' }, 'sentTo("orders"); same("The header x-request-id", p.headers["x-request-id"], "abc-123");'),
+        atGateway('t7', 'An x-user-id sent by the caller is replaced by the id from the pass', '/orders/1', { authorization: 'pass-bob', 'x-user-id': 'user-1' }, 'sentTo("orders"); same("The header x-user-id", p.headers["x-user-id"], "user-9");'),
+        atGateway('t8', 'The sign-in pass itself is not passed on to the service', '/orders/1', { authorization: 'pass-ada' }, 'sentTo("orders"); must(p.headers.authorization === undefined, "The headers still hold the pass: " + show(p.headers) + ". Build a new headers object.");'),
       ],
       solution: '// A small model of an API gateway. Real gateways are separate programs.\nconst routes = [\n  { prefix: "/orders", service: "orders", public: false },\n  { prefix: "/users", service: "users", public: false },\n  { prefix: "/products", service: "catalogue", public: true },\n];\n\n// The sign-in passes the gateway knows, and whose they are.\n// (Real apps usually write "Bearer " in front of the pass.)\nconst passes = { "pass-ada": "user-7", "pass-bob": "user-9" };\n\nfunction handle(req, newId) {\n  let route = null;\n  for (const r of routes) {\n    if (req.path === r.prefix || req.path.startsWith(r.prefix + "/")) {\n      route = r;\n      break;\n    }\n  }\n  if (route === null) return { status: 404 };\n\n  const headers = {};\n  headers["x-request-id"] = req.headers["x-request-id"] || newId;\n\n  if (!route.public) {\n    const user = passes[req.headers.authorization];\n    if (user === undefined) return { status: 401 };\n    headers["x-user-id"] = user;           // from the pass, never from the caller\n  }\n  return { forwardTo: route.service, path: req.path, headers: headers };\n}\n\nconsole.log(handle({ path: "/orders/42", headers: { authorization: "pass-ada" } }, "r-81"));\nconsole.log(handle({ path: "/orders/42", headers: {} }, "r-82"));\n',
       solutionAfterAttempts: 3,
@@ -1234,7 +1879,7 @@ const apiGateway: Lesson = {
 /* ================================================================== */
 
 const objectStorage: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain buckets, keys, objects and metadata, and how object storage differs from a folder on disk.' },
     { id: 'o2', text: 'Decide what goes into object storage and what goes into the database.' },
@@ -1283,6 +1928,31 @@ const objectStorage: Lesson = {
       language: 'http',
       code: '── save an object ──\nPUT /users/7/8f2c1a.png HTTP/1.1\nHost: my-app-uploads.s3.amazonaws.com\nContent-Type: image/png\n\n(48213 bytes of picture)\n\n── read it back ──\nGET /users/7/8f2c1a.png HTTP/1.1\nHost: my-app-uploads.s3.amazonaws.com',
       caption: 'The bucket is in the host name, and the key is the path. Real requests also carry a signature that proves who is asking. It is left out here.',
+    },
+    {
+      kind: 'trace',
+      heading: 'A bucket in miniature',
+      intro: 'A model: the bucket is one plain object, and each key is a property name. Watch what a "folder" and a "rename" really are.',
+      code: `const bucket = {};
+bucket["users/7/a1.png"] = { type: "image/png", size: 500 };
+bucket["users/8/b2.png"] = { type: "image/png", size: 900 };
+const keys = Object.keys(bucket);
+const folder = keys.filter((key) => key.startsWith("users/7/"));
+console.log(folder.join(", "));
+bucket["users/7/c3.png"] = bucket["users/7/a1.png"];
+delete bucket["users/7/a1.png"];
+console.log(Object.keys(bucket).join(", "));`,
+      steps: [
+        { line: 1, say: 'An empty bucket.', vars: { bucket: '{}' } },
+        { line: 2, say: 'Save an object. The key is one long name. Nobody had to make a folder first.', vars: { bucket: '{ "users/7/a1.png": … }' } },
+        { line: 3, say: 'Save a second one, for another user.', vars: { bucket: '{ "users/7/a1.png": …, "users/8/b2.png": … }' } },
+        { line: 4, say: 'Object.keys gives a list of all the names.', vars: { bucket: '{ "users/7/a1.png": …, "users/8/b2.png": … }', keys: '["users/7/a1.png", "users/8/b2.png"]' } },
+        { line: 5, say: 'filter keeps the names that start with "users/7/". This list is all that a "folder" is.', vars: { bucket: '{ "users/7/a1.png": …, "users/8/b2.png": … }', keys: '["users/7/a1.png", "users/8/b2.png"]', folder: '["users/7/a1.png"]' } },
+        { line: 6, say: 'One object belongs to user 7.', vars: { bucket: '{ "users/7/a1.png": …, "users/8/b2.png": … }', folder: '["users/7/a1.png"]' }, out: 'users/7/a1.png' },
+        { line: 7, say: 'Now a "rename". First copy the object to the new key.', vars: { bucket: '{ "users/7/a1.png": …, "users/8/b2.png": …, "users/7/c3.png": … }' } },
+        { line: 8, say: 'Then delete the old key.', vars: { bucket: '{ "users/8/b2.png": …, "users/7/c3.png": … }' } },
+        { line: 9, say: 'Two steps, because a standard bucket has no rename.', vars: { bucket: '{ "users/8/b2.png": …, "users/7/c3.png": … }' }, out: 'users/8/b2.png, users/7/c3.png' },
+      ],
     },
     {
       kind: 'text',
@@ -1383,6 +2053,72 @@ const objectStorage: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'storage-warmup',
+      title: 'A Bucket of Your Own',
+      brief: 'Save, list and rename objects in a small model of a bucket: a plain JavaScript object.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `bucket[key] = { type: type, size: size };`.',
+        'Job 2: `return Object.keys(bucket).filter((key) => key.startsWith("users/" + userId + "/"));`. Keep the last slash, or user 7 also gets the files of user 71.',
+        'Job 3: copy with `bucket[newKey] = bucket[oldKey];`, then `delete bucket[oldKey];`.',
+      ],
+      starterCode: `// A bucket is a plain object here: { "users/7/a1.png": { type, size } }.
+
+// 1. Save an object under this key. Store { type: type, size: size }.
+function save(bucket, key, type, size) {
+
+}
+
+// 2. Give back a list of all keys that start with "users/<userId>/".
+//    For user 7, that is "users/7/".
+function keysOf(bucket, userId) {
+  return [];
+}
+
+// 3. A bucket has no rename. Copy the object to newKey,
+//    then delete oldKey.
+function move(bucket, oldKey, newKey) {
+
+}
+
+const bucket = {};
+save(bucket, "users/7/a1.png", "image/png", 500);
+save(bucket, "users/71/b2.png", "image/png", 900);
+console.log(keysOf(bucket, 7));
+move(bucket, "users/7/a1.png", "users/7/c3.png");
+console.log(bucket);
+`,
+      tests: [
+        beCheck('t1', 'save stores the type and the size under the key', 'const b = {}; save(b, "users/7/a1.png", "image/png", 500); must(b["users/7/a1.png"] !== undefined, "Nothing is stored under users/7/a1.png."); same("The saved object", b["users/7/a1.png"], { type: "image/png", size: 500 });'),
+        beCheck('t2', 'keysOf lists the keys of one user only', 'const b = { "users/7/a.png": {}, "users/8/b.png": {}, "users/7/c.png": {} }; gave("For user 7 with a.png and c.png, keysOf", keysOf(b, 7), ["users/7/a.png", "users/7/c.png"]);'),
+        beCheck('t3', 'User 7 does not get the files of user 71', 'const b = { "users/7/a.png": {}, "users/71/b.png": {} }; gave("For user 7, keysOf", keysOf(b, 7), ["users/7/a.png"]);'),
+        beCheck('t4', 'After move, the object has the new key and the old key is gone', 'const b = { "old.png": { type: "image/png", size: 5 } }; move(b, "old.png", "new.png"); same("The object under new.png", b["new.png"], { type: "image/png", size: 5 }); must(!("old.png" in b), "The old key old.png is still in the bucket.");'),
+      ],
+      solution: `function save(bucket, key, type, size) {
+  bucket[key] = { type: type, size: size };
+}
+
+function keysOf(bucket, userId) {
+  return Object.keys(bucket).filter((key) => key.startsWith("users/" + userId + "/"));
+}
+
+function move(bucket, oldKey, newKey) {
+  bucket[newKey] = bucket[oldKey];
+  delete bucket[oldKey];
+}
+
+const bucket = {};
+save(bucket, "users/7/a1.png", "image/png", 500);
+save(bucket, "users/71/b2.png", "image/png", 900);
+console.log(keysOf(bucket, 7));
+move(bucket, "users/7/a1.png", "users/7/c3.png");
+console.log(bucket);
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'storage-lab',
       title: 'Keys and Signed Links',
       brief: 'Write `makeKey` to build safe object keys, and `checkRequest` to decide, like the store does, whether a presigned link may be used.',
@@ -1395,13 +2131,13 @@ const objectStorage: Lesson = {
       ],
       starterCode: '// A small model of presigned links. Real stores sign with a secret key;\n// this toy signature just glues text, so do not use it for real.\nfunction toySign(method, key, expires) {\n  return "sig[" + method + " " + key + " " + expires + "]";\n}\n\n// Your server makes a link (this part is done for you).\nfunction presign(method, key, now, seconds) {\n  const expires = now + seconds;\n  return { method: method, key: key, expires: expires, signature: toySign(method, key, expires) };\n}\n\nconst endings = { "image/png": ".png", "image/jpeg": ".jpg" };\n\n// 1. makeKey(userId, newId, type, originalName)\n//    Give back "users/" + userId + "/" + newId + the ending for type.\n//    Type not in endings: give back null.\n//    Never use originalName in the key.\nfunction makeKey(userId, newId, type, originalName) {\n  return "users/" + originalName;\n}\n\n// 2. checkRequest(url, request): what the store does.\n//    request looks like { method: "PUT", key: "users/7/a1.png", now: 1100 }\n//    a. url.signature must equal toySign(url.method, url.key, url.expires).\n//       If not: { status: 403, reason: "bad signature" }\n//    b. request.method and request.key must equal url.method and url.key.\n//       If not: { status: 403, reason: "not this link" }\n//    c. If request.now is later than url.expires: { status: 403, reason: "expired" }\n//    d. Otherwise: { status: 200 }\nfunction checkRequest(url, request) {\n  return { status: 200 };\n}\n\nconst key = makeKey(7, "a1", "image/png", "me.png");\nconst link = presign("PUT", key, 1000, 300);\nconsole.log(key, link.expires);\nconsole.log(checkRequest(link, { method: "PUT", key: key, now: 1400 }));\n',
       tests: [
-        { id: 't1', description: 'makeKey builds users/<user>/<id><ending> for an allowed type', assert: 'makeKey(7, "a1", "image/png", "me.png") === "users/7/a1.png" && makeKey(12, "b2", "image/jpeg", "cat.png") === "users/12/b2.jpg"' },
-        { id: 't2', description: 'makeKey never uses the name the user sent', assert: 'makeKey(7, "c3", "image/png", "../../secret.png").indexOf("secret") === -1' },
-        { id: 't3', description: 'makeKey gives back null for a type that is not allowed', assert: 'makeKey(7, "d4", "application/x-msdownload", "setup.exe") === null' },
-        { id: 't4', description: 'A fresh link, used as signed and in time, is allowed', assert: 'checkRequest(presign("PUT", "users/7/a1.png", 1000, 300), { method: "PUT", key: "users/7/a1.png", now: 1100 }).status === 200' },
-        { id: 't5', description: 'Using the link exactly at its expiry time is still allowed; one second later is refused as expired', assert: '(() => { const u = presign("PUT", "users/7/a1.png", 1000, 300); const a = checkRequest(u, { method: "PUT", key: "users/7/a1.png", now: 1300 }); const b = checkRequest(u, { method: "PUT", key: "users/7/a1.png", now: 1301 }); return a.status === 200 && b.status === 403 && b.reason === "expired"; })()' },
-        { id: 't6', description: 'A link whose expiry was edited is refused for a bad signature', assert: '(() => { const u = presign("PUT", "users/7/a1.png", 1000, 300); u.expires = 99999; const r = checkRequest(u, { method: "PUT", key: "users/7/a1.png", now: 1100 }); return r.status === 403 && r.reason === "bad signature"; })()' },
-        { id: 't7', description: 'A PUT link cannot be used for GET, or for another key', assert: '(() => { const u = presign("PUT", "users/7/a1.png", 1000, 300); const a = checkRequest(u, { method: "GET", key: "users/7/a1.png", now: 1100 }); const b = checkRequest(u, { method: "PUT", key: "users/8/x.png", now: 1100 }); return a.status === 403 && a.reason === "not this link" && b.status === 403 && b.reason === "not this link"; })()' },
+        gives('t1', 'makeKey builds users/<user>/<id><ending> for an allowed type', ['makeKey(7, "a1", "image/png", "me.png")', 'users/7/a1.png'], ['makeKey(12, "b2", "image/jpeg", "cat.png")', 'users/12/b2.jpg']),
+        beCheck('t2', 'makeKey never uses the name the user sent', 'const got = makeKey(7, "c3", "image/png", "../../secret.png"); must(typeof got === "string", "makeKey gave back " + show(got) + ". It should be a text."); must(!got.includes("secret"), "The key is " + show(got) + ". It contains the name the user sent.");'),
+        gives('t3', 'makeKey gives back null for a type that is not allowed', ['makeKey(7, "d4", "application/x-msdownload", "setup.exe")', null]),
+        atStore('t4', 'A fresh link, used as signed and in time, is allowed', 'ask("a fresh link", "PUT", "users/7/a1.png", 1100, 200);'),
+        atStore('t5', 'Using the link exactly at its expiry time is still allowed; one second later is refused as expired', 'ask("a link at its last second", "PUT", "users/7/a1.png", 1300, 200); ask("a link one second too late", "PUT", "users/7/a1.png", 1301, 403, "expired");'),
+        atStore('t6', 'A link whose expiry was edited is refused for a bad signature', 'u.expires = 99999; ask("a link with an edited expiry", "PUT", "users/7/a1.png", 1100, 403, "bad signature");'),
+        atStore('t7', 'A PUT link cannot be used for GET, or for another key', 'ask("a GET with a PUT link", "GET", "users/7/a1.png", 1100, 403, "not this link"); ask("a PUT to another key", "PUT", "users/8/x.png", 1100, 403, "not this link");'),
       ],
       solution: '// A small model of presigned links. Real stores sign with a secret key;\n// this toy signature just glues text, so do not use it for real.\nfunction toySign(method, key, expires) {\n  return "sig[" + method + " " + key + " " + expires + "]";\n}\n\n// Your server makes a link (this part is done for you).\nfunction presign(method, key, now, seconds) {\n  const expires = now + seconds;\n  return { method: method, key: key, expires: expires, signature: toySign(method, key, expires) };\n}\n\nconst endings = { "image/png": ".png", "image/jpeg": ".jpg" };\n\nfunction makeKey(userId, newId, type, originalName) {\n  const ending = endings[type];\n  if (ending === undefined) return null;\n  return "users/" + userId + "/" + newId + ending;\n}\n\nfunction checkRequest(url, request) {\n  if (url.signature !== toySign(url.method, url.key, url.expires)) {\n    return { status: 403, reason: "bad signature" };\n  }\n  if (request.method !== url.method || request.key !== url.key) {\n    return { status: 403, reason: "not this link" };\n  }\n  if (request.now > url.expires) {\n    return { status: 403, reason: "expired" };\n  }\n  return { status: 200 };\n}\n\nconst key = makeKey(7, "a1", "image/png", "me.png");\nconst link = presign("PUT", key, 1000, 300);\nconsole.log(key, link.expires);\nconsole.log(checkRequest(link, { method: "PUT", key: key, now: 1400 }));\n',
       solutionAfterAttempts: 3,

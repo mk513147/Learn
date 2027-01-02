@@ -1,4 +1,5 @@
 import type { Lesson, TopicId } from '../types';
+import { givesBack, holds } from './fund-kit';
 
 /**
  * Lessons for: tools.lint-format, tools.debugger, tools.devtools, tools.docs, tools.first-project.
@@ -13,7 +14,7 @@ import type { Lesson, TopicId } from '../types';
 /* ================================================================== */
 
 const lintFormat: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Say what a formatter does, what a linter does, and why you want both.' },
     { id: 'o2', text: 'Install Prettier and run it on a project, by command and on every save.' },
@@ -29,6 +30,7 @@ const lintFormat: Lesson = {
     { term: 'rule', plain: 'One thing a linter checks for. Each has a name, such as `no-unused-vars`.' },
     { term: 'config file', plain: 'A file that holds the settings of a tool. ESLint reads `eslint.config.js`.' },
     { term: 'dev dependency', plain: 'A package you need while writing the project, but not to run it. `--save-dev` installs one.' },
+    { term: 'TypeScript', plain: 'JavaScript with extra labels that say what kind of value each name holds. You do not need it here.', concept: 'typescript' },
     { term: 'npx', plain: 'A command that comes with npm. It runs a tool that is installed in your project.' },
   ],
   sections: [
@@ -91,6 +93,18 @@ const lintFormat: Lesson = {
       caption: 'The first command asks what kind of project you have, installs ESLint and writes the config file. When it asks where your code runs, choose Node for programs you start with node.',
     },
     {
+      kind: 'steps',
+      heading: 'The questions, and answers that suit this course',
+      steps: [
+        { title: 'What do you want to lint?', detail: 'JavaScript. Move with the arrow keys, mark a choice with the space bar, and press Enter to go on.' },
+        { title: 'How would you like to use ESLint?', detail: 'To check syntax and find problems.' },
+        { title: 'What type of modules does your project use?', detail: 'JavaScript modules, the kind with `import` and `export`.' },
+        { title: 'Which framework does your project use?', detail: 'None of these. If it asks about [[TypeScript]], answer No.' },
+        { title: 'Where does your code run?', detail: 'Node. If Browser is marked, press the space bar on it to remove the mark, and mark Node instead.' },
+        { title: 'Would you like to install them now?', detail: 'Yes, with npm. The exact questions change a little from version to version.' },
+      ],
+    },
+    {
       kind: 'code',
       heading: 'The config file it writes',
       language: 'js',
@@ -104,6 +118,13 @@ const lintFormat: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'A file with a few problems',
+      language: 'js',
+      code: 'const tips = [2, 5];\nconst best = 5;\nlet total = 0;\nfor (const tip of tips) {\n  total = total + tip;\n}\nconsole.log(totl);',
+      caption: 'This is index.js. Read it yourself first. What would you tell the person who wrote it?',
+    },
+    {
+      kind: 'code',
       heading: 'Reading an ESLint report',
       language: 'text',
       code: 'C:\\code\\tips\\index.js\n  2:7   error  \'best\' is assigned a value but never used  no-unused-vars\n  7:13  error  \'totl\' is not defined                      no-undef\n\n✖ 2 problems (2 errors, 0 warnings)',
@@ -112,7 +133,33 @@ const lintFormat: Lesson = {
     {
       kind: 'text',
       heading: 'From report to fix',
-      body: 'Take the line that starts with `7:13`. Go to line 7, column 13. In VS Code, Ctrl+click the file name in the terminal (Mac: Cmd+click) to open it.\n\nIf the message is not clear, search for the name of the [[rule]]. The ESLint website has a page for each one, with wrong and right examples.\n\nThe ESLint extension for VS Code shows the same problems as wavy lines while you type.',
+      body: 'Take the line that starts with `7:13`. Go to line 7, column 13. In VS Code, Ctrl+click the file name in the terminal (Mac: Cmd+click) to open it.\n\nCorrect `totl` to `total`, and that message is gone. Then ask why `best` is there. If nothing needs it, remove that line.\n\nIf a message is not clear, search for the name of the [[rule]]. The ESLint website has a page for each one, with wrong and right examples.\n\nThe ESLint extension for VS Code shows the same problems as wavy lines while you type.',
+    },
+    {
+      kind: 'steps',
+      heading: 'Rules you will meet first',
+      steps: [
+        { title: 'no-unused-vars', detail: 'You made a variable and never used it. Did you forget a step, or is the line left over?' },
+        { title: 'no-undef', detail: 'You used a name that was never made. Check the spelling.' },
+        { title: 'no-cond-assign', detail: 'There is a single `=` inside an `if`. It stores a value. To compare, write `===`, `<` or `>`.' },
+        { title: 'no-const-assign', detail: 'You gave a `const` a new value. Use `let` if it has to change.' },
+        { title: 'no-unreachable', detail: 'There is code after a `return`, so it can never run.' },
+      ],
+    },
+    {
+      kind: 'trace',
+      heading: 'How a linter can know: a very small model',
+      intro: 'A linter reads your file as text and makes lists of names. Here both lists are written by hand, for the file you just saw.',
+      code: 'const made = ["tips", "total"];\nconst used = ["tips", "totl"];\nfor (const name of used) {\n  if (!made.includes(name)) {\n    console.log(name + " is not defined");\n  }\n}',
+      steps: [
+        { line: 1, say: 'These names were made with const or let.', vars: { made: '["tips", "total"]' } },
+        { line: 2, say: 'These names are used somewhere.', vars: { made: '["tips", "total"]', used: '["tips", "totl"]' } },
+        { line: 3, say: 'Take the first used name.', vars: { made: '["tips", "total"]', used: '["tips", "totl"]', name: '"tips"' } },
+        { line: 4, say: 'includes looks for "tips" in the list of made names. It is there, so all is well.', vars: { made: '["tips", "total"]', used: '["tips", "totl"]', name: '"tips"' } },
+        { line: 3, say: 'Take the next used name.', vars: { made: '["tips", "total"]', used: '["tips", "totl"]', name: '"totl"' } },
+        { line: 4, say: '"totl" is not in the list. The ! turns false into true, so the block runs.', vars: { made: '["tips", "total"]', used: '["tips", "totl"]', name: '"totl"' } },
+        { line: 5, say: 'The linter reports it. The program itself was never started.', vars: { made: '["tips", "total"]', used: '["tips", "totl"]', name: '"totl"' }, out: 'totl is not defined' },
+      ],
     },
     {
       kind: 'code',
@@ -161,14 +208,38 @@ const lintFormat: Lesson = {
         '`price` is never used, because the last line returns something else.',
         'Return `price` at the end instead of `fullPrice`.',
       ],
-      starterCode: '// 5:7  error  Expected a conditional expression and instead saw an assignment  no-cond-assign\n// 5:7  error  \'age\' is assigned a value but never used                         no-unused-vars\n// 6:5  error  \'price\' is assigned a value but never used                       no-unused-vars\n// (The line numbers count from the line that starts with "function".)\nfunction ticketPrice(age) {\n  const childPrice = 5;\n  const fullPrice = 12;\n  let price = fullPrice;\n  if (age = 12) {\n    price = childPrice;\n  }\n  return fullPrice;\n}\n',
+      starterCode: '// 5:7  error  Expected a conditional expression and instead saw an assignment  no-cond-assign\n// 5:7  error  \'age\' is assigned a value but never used                         no-unused-vars\n// 6:5  error  \'price\' is assigned a value but never used                       no-unused-vars\n// (The line numbers count from the line that starts with "function".)\nfunction ticketPrice(age) {\n  const childPrice = 5;\n  const fullPrice = 12;\n  let price = fullPrice;\n  if (age = 12) {\n    price = childPrice;\n  }\n  return fullPrice;\n}\n\nconsole.log(ticketPrice(8));\nconsole.log(ticketPrice(30));\n',
       tests: [
-        { id: 't1', description: 'A child of 8 pays 5', assert: 'ticketPrice(8) === 5' },
-        { id: 't2', description: 'An adult of 30 pays 12', assert: 'ticketPrice(30) === 12' },
-        { id: 't3', description: 'Someone who is exactly 12 pays 12', assert: 'ticketPrice(12) === 12' },
-        { id: 't4', description: 'Someone who is 11 pays 5', assert: 'ticketPrice(11) === 5' },
+        givesBack('t1', 'ticketPrice(8)', 5, 'A child of 8 pays 5'),
+        givesBack('t2', 'ticketPrice(30)', 12, 'An adult of 30 pays 12'),
+        givesBack('t3', 'ticketPrice(12)', 12, 'Someone who is exactly 12 pays 12'),
+        givesBack('t4', 'ticketPrice(11)', 5, 'Someone who is 11 pays 5'),
       ],
-      solution: 'function ticketPrice(age) {\n  const childPrice = 5;\n  const fullPrice = 12;\n  let price = fullPrice;\n  if (age < 12) {\n    price = childPrice;\n  }\n  return price;\n}\n',
+      solution: 'function ticketPrice(age) {\n  const childPrice = 5;\n  const fullPrice = 12;\n  let price = fullPrice;\n  if (age < 12) {\n    price = childPrice;\n  }\n  return price;\n}\n\nconsole.log(ticketPrice(8));\nconsole.log(ticketPrice(30));\n',
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
+      id: 'tiny-linter',
+      title: 'Build a Tiny Linter',
+      brief: 'Write two rules yourself. In this small model, somebody has already collected the names. Your functions compare the two lists.',
+      difficulty: 2,
+      xp: 80,
+      hints: [
+        'Job 1 is the small model from the lesson. Instead of printing, collect the name: `problems.push(name);`',
+        'Job 1, inside the loop: `if (!made.includes(name)) { problems.push(name); }`',
+        'Job 2 is the same the other way round. Loop over `made`, and ask whether `used` includes the name.',
+        'Job 3: call both functions and add the lengths: `return notDefined(made, used).length + neverUsed(made, used).length;`',
+      ],
+      starterCode: '// 1. The rule no-undef.\n//    Give back a list of the used names that were never made.\nfunction notDefined(made, used) {\n  const problems = [];\n  for (const name of used) {\n    // your check goes here\n  }\n  return problems;\n}\n\n// 2. The rule no-unused-vars.\n//    Give back a list of the made names that are never used.\nfunction neverUsed(made, used) {\n  const problems = [];\n\n  return problems;\n}\n\n// 3. Give back how many problems both rules find together.\nfunction countProblems(made, used) {\n  return 0;\n}\n\nconst made = ["menu", "cost", "day"];\nconst used = ["menu", "csot"];\nconsole.log(notDefined(made, used));\nconsole.log(neverUsed(made, used));\nconsole.log(countProblems(made, used));\n',
+      tests: [
+        givesBack('t1', 'notDefined(["menu", "cost", "day"], ["menu", "csot"])', ['csot'], 'Job 1 finds csot, which was never made'),
+        givesBack('t2', 'notDefined(["a", "b"], ["b", "a"])', [], 'Job 1 finds nothing when every used name was made'),
+        givesBack('t3', 'neverUsed(["menu", "cost", "day"], ["menu", "csot"])', ['cost', 'day'], 'Job 2 finds cost and day, which are never used'),
+        givesBack('t4', 'countProblems(["menu", "cost", "day"], ["menu", "csot"])', 3, 'Job 3 counts 3 problems in this file'),
+        givesBack('t5', 'countProblems(["a"], ["a"])', 0, 'Job 3 counts 0 problems in a clean file'),
+      ],
+      solution: 'function notDefined(made, used) {\n  const problems = [];\n  for (const name of used) {\n    if (!made.includes(name)) {\n      problems.push(name);\n    }\n  }\n  return problems;\n}\n\nfunction neverUsed(made, used) {\n  const problems = [];\n  for (const name of made) {\n    if (!used.includes(name)) {\n      problems.push(name);\n    }\n  }\n  return problems;\n}\n\nfunction countProblems(made, used) {\n  return notDefined(made, used).length + neverUsed(made, used).length;\n}\n\nconst made = ["menu", "cost", "day"];\nconst used = ["menu", "csot"];\nconsole.log(notDefined(made, used));\nconsole.log(neverUsed(made, used));\nconsole.log(countProblems(made, used));\n',
       solutionAfterAttempts: 3,
     },
     {
@@ -258,7 +329,7 @@ const lintFormat: Lesson = {
 /* ================================================================== */
 
 const debuggerLesson: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Pause a running program at a line you choose.' },
     { id: 'o2', text: 'Read the values of variables while the program is paused.' },
@@ -295,10 +366,17 @@ const debuggerLesson: Lesson = {
       body: 'Printing values works, and you will keep doing it. But each time you want to see one more value, you must edit the code and run it again.\n\nA [[debugger]] shows **every** variable at once, and you change no code. You can also follow the program line by line, and see which way each `if` goes.\n\nUse printing for a quick look. Use the debugger when you do not know where to look.',
     },
     {
+      kind: 'code',
+      heading: 'A program to practise on',
+      language: 'js',
+      code: 'const prices = [4, 6, 10];\nlet total = 0;\nfor (const price of prices) {\n  total = price;\n}\nconsole.log(total);',
+      caption: 'Save it as total.js. The prices add up to 20, but it prints 10. Perhaps you see why already. Use it to learn the tool.',
+    },
+    {
       kind: 'steps',
       heading: 'Try it on your computer: the first pause',
       steps: [
-        { title: 'Make a file', detail: 'Open a folder in VS Code and create total.js. Type in the program from the next section.' },
+        { title: 'Make a file', detail: 'Open your practice folder in VS Code and create total.js. Copy the program above into it and save.' },
         { title: 'Set a breakpoint', detail: 'Click just to the left of the number of line 4. A red dot appears. You can also put the cursor on the line and press F9.' },
         { title: 'Start debugging', detail: 'Press F5. If VS Code asks which debugger to use, choose Node.js.' },
         { title: 'Look at the paused line', detail: 'The program stops at line 4, which is now highlighted. That line has **not** run yet.' },
@@ -315,7 +393,7 @@ const debuggerLesson: Lesson = {
     {
       kind: 'trace',
       heading: 'Hunting a wrong total, one line at a time',
-      intro: 'The three prices add up to 20, but this program prints 10. Watch `total` at each pause, as you would in the debugger.',
+      intro: 'This is the same program. Watch `total` at each pause, as you would in the debugger.',
       code: 'const prices = [4, 6, 10];\nlet total = 0;\nfor (const price of prices) {\n  total = price;\n}\nconsole.log(total);',
       steps: [
         { line: 1, say: 'The list of prices is made.', vars: { prices: '[4, 6, 10]' } },
@@ -387,6 +465,31 @@ const debuggerLesson: Lesson = {
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'play-debugger',
+      title: 'Warm-Up: Be the Debugger',
+      brief: 'Work out what the Variables panel would show at each pause. Then use one wrong value to find a bug.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'The program pauses before line 4 runs. At the first pause, `total` still has the value from line 2.',
+        'After the first round, `total` is 1 * 2. That is what you see at the second pause. Then it is multiplied by 3.',
+        'After the last round, line 4 has run three times: 1 * 2 * 3 * 4.',
+        'Job 5: every cheap price puts 1 into `count`. It should add 1 to what is there: `count = count + 1;`',
+      ],
+      starterCode: '// There is a breakpoint on line 4 of this program:\n//\n//   1  const numbers = [2, 3, 4];\n//   2  let total = 1;\n//   3  for (const number of numbers) {\n//   4    total = total * number;      <- breakpoint\n//   5  }\n//\n// What does the Variables panel show for total? Replace each 0.\n\n// 1. At the first pause:\nconst firstPause = 0;\n\n// 2. At the second pause:\nconst secondPause = 0;\n\n// 3. At the third pause:\nconst thirdPause = 0;\n\n// 4. After the loop has ended:\nconst atTheEnd = 0;\n\n// 5. This function should count the prices under 10.\n//    The debugger shows: count is 1 after the first cheap price,\n//    and still 1 after the second. Repair it.\nfunction countCheap(prices) {\n  let count = 0;\n  for (const price of prices) {\n    if (price < 10) {\n      count = 1;\n    }\n  }\n  return count;\n}\n\nconsole.log(countCheap([5, 20, 8]));\n',
+      tests: [
+        holds('t1', 'firstPause', 1, 'Job 1: total at the first pause'),
+        holds('t2', 'secondPause', 2, 'Job 2: total at the second pause'),
+        holds('t3', 'thirdPause', 6, 'Job 3: total at the third pause'),
+        holds('t4', 'atTheEnd', 24, 'Job 4: total after the loop'),
+        givesBack('t5', 'countCheap([5, 20, 8])', 2, 'Job 5: two of the prices 5, 20 and 8 are under 10'),
+        givesBack('t6', 'countCheap([30])', 0, 'Job 5: a list without cheap prices gives 0'),
+      ],
+      solution: 'const firstPause = 1;\nconst secondPause = 2;\nconst thirdPause = 6;\nconst atTheEnd = 24;\n\nfunction countCheap(prices) {\n  let count = 0;\n  for (const price of prices) {\n    if (price < 10) {\n      count = count + 1;\n    }\n  }\n  return count;\n}\n\nconsole.log(countCheap([5, 20, 8]));\n',
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'debug',
       id: 'paused-rating',
       title: 'Paused at the Rating',
@@ -410,9 +513,9 @@ const debuggerLesson: Lesson = {
       ],
       buggyCode: 'function averageRating(ratings) {\n  let sum = 0;\n  let count = 0;\n  for (const rating of ratings) {\n    if (rating > 0) {\n      sum = sum + rating;\n    }\n    count = count + 1;\n  }\n  return sum / count;\n}\n',
       tests: [
-        { id: 't1', description: 'Ratings 4, 5 and one empty give 4.5', assert: 'averageRating([4, 5, 0]) === 4.5' },
-        { id: 't2', description: 'Without empty ratings, the average is still right', assert: 'averageRating([2, 4]) === 3' },
-        { id: 't3', description: 'Several empty ratings are all ignored', assert: 'averageRating([0, 5, 0, 0]) === 5' },
+        givesBack('t1', 'averageRating([4, 5, 0])', 4.5, 'Ratings 4, 5 and one empty give 4.5'),
+        givesBack('t2', 'averageRating([2, 4])', 3, 'Without empty ratings, the average is still right: 2 and 4 give 3'),
+        givesBack('t3', 'averageRating([0, 5, 0, 0])', 5, 'Several empty ratings are all ignored: 0, 5, 0 and 0 give 5'),
       ],
       rootCause: 'On pass 3 the rating was 0. `sum` stayed at 9, which is right. But `count` went from 2 to 3: the first wrong value.\n\nThe line that adds to `count` was outside the `if`, so it also counted empty ratings. Inside the `if`, it only counts real ones.',
       solution: 'function averageRating(ratings) {\n  let sum = 0;\n  let count = 0;\n  for (const rating of ratings) {\n    if (rating > 0) {\n      sum = sum + rating;\n      count = count + 1;\n    }\n  }\n  return sum / count;\n}\n',
@@ -503,7 +606,7 @@ const debuggerLesson: Lesson = {
 /* ================================================================== */
 
 const devtools: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 30,
   objectives: [
     { id: 'o1', text: 'Open DevTools and choose the right panel for a problem.' },
     { id: 'o2', text: 'Inspect an element, and try out CSS changes on the live page.' },
@@ -546,18 +649,18 @@ const devtools: Lesson = {
     {
       kind: 'text',
       heading: 'Which panel answers which question?',
-      body: 'Start from the question you have, then open one [[panel]]:\n\n- "Why does it **look** wrong?" Open **Elements**.\n- "Why does **nothing happen** when I click?" Open **Console**, and look for red text.\n- "Why is the **data** missing?" Open **Network**, and look for a failed request.\n- "What is my **code** doing, line by line?" Open **Sources**.\n- "What has this site **stored** in my browser?" Open **Application**.',
+      body: 'Start from the question you have, then open one [[panel]]:\n\n- "Why does it **look** wrong?" Open **Elements**.\n- "Why does **nothing happen** when I click?" Open **Console**, and look for red text.\n- "Why is the **data** missing?" Open **Network**, and look for a failed request.\n- "What is my **code** doing, line by line?" Open **Sources**.\n- "What has this site **stored** in my browser?" Open **Application**.\n\nThis lesson shows the most useful part of each panel. The module **Browser Developer Tools** goes further, one tool at a time.',
     },
     {
-      kind: 'pipeline',
+      kind: 'devtools',
       heading: 'A dead button, solved in the Console',
-      intro: 'A "Save" button does nothing when you click it. Step through the search.',
-      stages: [
-        { name: 'See the problem', detail: 'You click Save. Nothing changes, and the page shows no message.', view: '[ Save ]   click... nothing' },
-        { name: 'Open the Console', detail: 'Press F12 and choose Console. Reload the page, because errors from page load may have been missed.', view: 'Elements   Console   Sources   Network\n           ^^^^^^^' },
-        { name: 'Read the red error', detail: 'Something is null, and the code tried to use it. The right side names the file and the line.', view: 'Uncaught TypeError: Cannot read\nproperties of null (reading\n\'addEventListener\')      app.js:3' },
-        { name: 'Click app.js:3', detail: 'The Sources panel opens at line 3. The button was never found, so it must have come from a wrong selector.', view: '1  const button =\n2    document.querySelector("#save-btn");\n3  button.addEventListener("click", save);' },
-        { name: 'Check in Elements', detail: 'Inspect the button. Its id is "save", not "save-btn". That is the bug.', view: '<button id="save">Save</button>' },
+      intro: 'A "Save" button does nothing when you click it. This drawing of DevTools shows the search, step by step.',
+      steps: [
+        { panel: 'Elements', page: '[ Save ]  (click... nothing)', rows: [{ text: '<body>' }, { text: '  <h1>New note</h1>' }, { text: '  <button id="save">Save</button>' }, { text: '</body>' }], note: 'You click Save. Nothing changes, and the page shows no message. So you press F12. DevTools opens.' },
+        { panel: 'Console', page: '[ Save ]  (click... nothing)', rows: [{ text: 'Uncaught TypeError: Cannot read properties of null (reading \'addEventListener\')\n    at app.js:3:8', tone: 'error', at: 'app.js:3' }], note: 'You choose **Console**. There is a red error. Something is null, and the code tried to use it. At the right is the place: app.js, line 3.' },
+        { panel: 'Sources', page: '[ Save ]  (click... nothing)', rows: [{ line: 1, text: 'const button =' }, { line: 2, text: '  document.querySelector("#save-btn");' }, { line: 3, text: 'button.addEventListener("click", save);', here: true }], note: 'You click `app.js:3`, and **Sources** opens at that line. So `button` is null. The line above looked for `#save-btn` and found nothing.' },
+        { panel: 'Elements', page: '[ Save ]  (click... nothing)', rows: [{ text: '<body>' }, { text: '  <h1>New note</h1>' }, { text: '  <button id="save">Save</button>', here: true }, { text: '</body>' }], note: 'You right-click the button and choose Inspect. Its id is `save`, not `save-btn`. That is the bug.' },
+        { panel: 'Console', page: '[ Save ]  Saved!', rows: [], note: 'You correct the selector in your file, save it and reload. The Console is empty, and the button works.' },
       ],
     },
     {
@@ -596,16 +699,19 @@ const devtools: Lesson = {
       body: 'Open the Network panel, **then** reload the page. It only records while DevTools is open.\n\nEach row is one request. The Status column shows its status code: 200 is fine, 404 means "not found", and 500 means the server failed. Failed rows are red.\n\nClick a row for the details. **Response** shows what the server sent back.',
     },
     {
-      kind: 'code',
-      heading: 'What the Network panel might show',
-      language: 'text',
-      code: 'Name           Status   Type         Size      Time\nmenu.html      200      document     2.1 kB    45 ms\nstyle.css      200      stylesheet   1.4 kB    20 ms\nlogo.png       404      png          0.3 kB    18 ms\nprices         500      fetch        0.2 kB    310 ms',
-      caption: 'Two problems. The logo is missing: check the file name. And the server failed while making the prices, so the page itself may be fine.',
+      kind: 'devtools',
+      heading: 'Two failed requests',
+      intro: 'A menu page has no logo and no prices. Look at its requests.',
+      steps: [
+        { panel: 'Network', page: 'Our menu  (no logo, no prices)', columns: ['Name', 'Status', 'Type', 'Time'], rows: [{ text: ['menu.html', '200', 'document', '45 ms'] }, { text: ['style.css', '200', 'stylesheet', '20 ms'] }, { text: ['logo.png', '404', 'png', '18 ms'], tone: 'error' }, { text: ['prices', '500', 'fetch', '310 ms'], tone: 'error' }], note: 'The page and its style arrived. Two rows are red, so there are two separate problems.' },
+        { panel: 'Network', page: 'Our menu  (no logo, no prices)', columns: ['Name', 'Status', 'Type', 'Time'], rows: [{ text: ['menu.html', '200', 'document', '45 ms'] }, { text: ['style.css', '200', 'stylesheet', '20 ms'] }, { text: ['logo.png', '404', 'png', '18 ms'], tone: 'error', here: true }, { text: ['prices', '500', 'fetch', '310 ms'], tone: 'error' }], note: 'The logo has status 404: the server has no file with this name. Check the name and the folder in your HTML.' },
+        { panel: 'Network', page: 'Our menu  (no logo, no prices)', columns: ['Name', 'Status', 'Type', 'Time'], rows: [{ text: ['menu.html', '200', 'document', '45 ms'] }, { text: ['style.css', '200', 'stylesheet', '20 ms'] }, { text: ['logo.png', '404', 'png', '18 ms'], tone: 'error' }, { text: ['prices', '500', 'fetch', '310 ms'], tone: 'error', here: true }], side: { title: 'Response', rows: [{ text: '{"error": "Price list not found"}' }] }, note: 'You click `prices` and open **Response**. Status 500 means that the server failed, and its answer says why. Your page may be fine.' },
+      ],
     },
     {
       kind: 'text',
       heading: 'Three useful switches',
-      body: 'At the top of the Network panel:\n\n- **Disable cache** makes the browser download every file again. Use it when you still see old CSS from the [[cache]]. It works while DevTools is open.\n- **Preserve log** keeps the list when you move to another page.\n- The **No throttling** menu turns on [[throttling]]. Choose a slow option to see what visitors on a bad connection see.',
+      body: 'At the top of the Network panel:\n\n- **Disable cache** makes the browser download every file again. Use it when you still see old CSS from the [[cache]]. It works while DevTools is open.\n- **Keep log** keeps the list when you move to another page. Older versions call it "Preserve log".\n- The **No throttling** menu turns on [[throttling]]. Choose a slow option to see what visitors on a bad connection see.',
     },
     {
       kind: 'text',
@@ -669,7 +775,7 @@ const devtools: Lesson = {
         js: 'const button = document.querySelector("#add");\nconst count = document.querySelector("#count");\nlet total = 0;\n\nbutton.addEventListener("click", () => {\n  total = total + 1;\n  count.textContent = total;\n});\n',
       },
       tests: [
-        { id: 'click', description: 'Two clicks on the button make the number 2', assert: '(() => { $t.click("#add"); $t.click("#add"); return $t.text("#count") === "2"; })()' },
+        { id: 'click', description: 'Two clicks on the button make the number 2', assert: '(() => { $t.click("#add"); $t.click("#add"); const got = $t.text("#count"); if (got !== "2") throw new Error("After two clicks, the number is " + got + "."); return true; })()' },
         { id: 'flex', description: 'The row uses display: flex', render: { check: 'style', selector: '.row', property: 'display', equals: 'flex' } },
         { id: 'beside', description: 'The number sits to the right of the button', render: { check: 'relation', selector: '#count', relation: 'right-of', other: '#add' } },
       ],
@@ -762,7 +868,7 @@ const devtools: Lesson = {
           prompt: 'You changed style.css and saved it, but the page still shows the old style after a reload. What do you try in the Network panel?',
           options: [
             { id: 'a', text: 'Tick Disable cache, then reload' },
-            { id: 'b', text: 'Tick Preserve log', feedback: 'That keeps the list of requests between pages. It does not load newer files.' },
+            { id: 'b', text: 'Tick Keep log', feedback: 'That keeps the list of requests between pages. It does not load newer files.' },
             { id: 'c', text: 'Choose a slow option in the throttling menu', feedback: 'That only makes the downloads slower.' },
           ],
           correct: ['a'],
@@ -779,7 +885,7 @@ const devtools: Lesson = {
 /* ================================================================== */
 
 const docs: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Find the right page in the docs and get an answer from it quickly.' },
     { id: 'o2', text: 'Read a function\'s syntax, parameters and return value.' },
@@ -843,6 +949,13 @@ const docs: Lesson = {
       kind: 'text',
       heading: 'Square brackets mean "you may leave this out"',
       body: 'Some docs, such as those of Node, write the syntax in one line:\n\n`path.basename(path[, suffix])`\n\nThe square brackets are not part of the code. They mark an [[optional parameter]]. So you may write `path.basename(path)`, or give a suffix as well.\n\nMDN writes each form on a line of its own instead.',
+    },
+    {
+      kind: 'code',
+      heading: 'The same function, called both ways',
+      language: 'text',
+      code: 'import path from "node:path";\n\npath.basename("photos/cat.png")           gives  cat.png\npath.basename("photos/cat.png", ".png")   gives  cat',
+      caption: 'This function of Node gives the last part of a file path. With a suffix, it also cuts off that ending. You never type the square brackets.',
     },
     {
       kind: 'text',
@@ -919,6 +1032,29 @@ const docs: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'ask-the-docs',
+      title: 'Warm-Up: Two Entries from the Docs',
+      brief: 'Two short pieces of docs are at the top of the editor. The answer to each small job is in them.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: the item at `end` is not included. For the items at 0, 1 and 2, the end must be 3.',
+        'Job 2: the docs of slice say what a negative start does: `return scores.slice(-2);`',
+        'Job 3: call includes on the message: `return message.includes("free");`',
+      ],
+      starterCode: '// slice(start, end)   for a list\n//   Gives back a copy of a part of the list.\n//   start  Where to begin. A negative start counts from the end of the list:\n//          -1 is the last item.\n//   end    (optional) Where to stop. The item at end is not included.\n//          Without it, the copy goes on to the end of the list.\n//\n// includes(part)      for a text\n//   Gives back true if the text contains part, and false if not.\n//   Capital letters matter: "Tea" does not contain "tea".\n\n// 1. Give back the first three scores. Now it gives only two. Why?\nfunction firstThree(scores) {\n  return scores.slice(0, 2);\n}\n\n// 2. Give back the last two scores, for a list of any length.\nfunction lastTwo(scores) {\n\n}\n\n// 3. Give back true if the message contains the word "free".\nfunction looksLikeSpam(message) {\n\n}\n\nconsole.log(firstThree([9, 7, 5, 3]));\nconsole.log(lastTwo([9, 7, 5, 3]));\nconsole.log(looksLikeSpam("Get a free phone"));\n',
+      tests: [
+        givesBack('t1', 'firstThree([9, 7, 5, 3])', [9, 7, 5]),
+        givesBack('t2', 'lastTwo([9, 7, 5, 3])', [5, 3]),
+        givesBack('t3', 'lastTwo([1, 2, 3, 4, 5, 6])', [5, 6]),
+        givesBack('t4', 'looksLikeSpam("Get a free phone")', true),
+        givesBack('t5', 'looksLikeSpam("See you at six")', false),
+      ],
+      solution: 'function firstThree(scores) {\n  return scores.slice(0, 3);\n}\n\nfunction lastTwo(scores) {\n  return scores.slice(-2);\n}\n\nfunction looksLikeSpam(message) {\n  return message.includes("free");\n}\n\nconsole.log(firstThree([9, 7, 5, 3]));\nconsole.log(lastTwo([9, 7, 5, 3]));\nconsole.log(looksLikeSpam("Get a free phone"));\n',
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'use-the-docs',
       title: 'Read the Docs, Use the Function',
       brief: 'The docs for `padEnd` are at the top of the editor. Use it in `menuLine`, so that dots fill the space after the name.',
@@ -929,13 +1065,13 @@ const docs: Lesson = {
         'The first parameter is the length of the whole result, so it is 12. The second is what to fill with.',
         'Join the parts: `name.padEnd(12, ".") + price`.',
       ],
-      starterCode: '// padEnd() returns a new string, filled at the end until it reaches a length.\n//\n// Syntax:       padEnd(targetLength)\n//               padEnd(targetLength, padString)\n// targetLength  The length of the whole result. If the string is already\n//               this long, it is returned as it is.\n// padString     (optional) What to fill with. A space if you leave it out.\n// Example:      "ab".padEnd(5, "-") gives "ab---"\n\n// Make menuLine("Tea", 2) return "Tea.........2".\n// The name and its dots take 12 characters. Then comes the price.\nfunction menuLine(name, price) {\n  return name + price;\n}\n',
+      starterCode: '// padEnd() returns a new string, filled at the end until it reaches a length.\n//\n// Syntax:       padEnd(targetLength)\n//               padEnd(targetLength, padString)\n// targetLength  The length of the whole result. If the string is already\n//               this long, it is returned as it is.\n// padString     (optional) What to fill with. A space if you leave it out.\n// Example:      "ab".padEnd(5, "-") gives "ab---"\n\n// Make menuLine("Tea", 2) return "Tea.........2".\n// The name and its dots take 12 characters. Then comes the price.\nfunction menuLine(name, price) {\n  return name + price;\n}\n\nconsole.log(menuLine("Tea", 2));\nconsole.log(menuLine("Pancakes", 7));\n',
       tests: [
-        { id: 't1', description: 'menuLine("Tea", 2) returns "Tea.........2"', assert: 'menuLine("Tea", 2) === "Tea.........2"' },
-        { id: 't2', description: 'A longer name gets fewer dots: "Pancakes....7"', assert: 'menuLine("Pancakes", 7) === "Pancakes....7"' },
-        { id: 't3', description: 'A name that already has 12 characters gets no dots', assert: 'menuLine("Tomato soups", 5) === "Tomato soups5"' },
+        givesBack('t1', 'menuLine("Tea", 2)', 'Tea.........2', 'menuLine("Tea", 2) returns "Tea.........2"'),
+        givesBack('t2', 'menuLine("Pancakes", 7)', 'Pancakes....7', 'A longer name gets fewer dots: "Pancakes....7"'),
+        givesBack('t3', 'menuLine("Tomato soups", 5)', 'Tomato soups5', 'A name that already has 12 characters gets no dots: "Tomato soups5"'),
       ],
-      solution: 'function menuLine(name, price) {\n  return name.padEnd(12, ".") + price;\n}\n',
+      solution: 'function menuLine(name, price) {\n  return name.padEnd(12, ".") + price;\n}\n\nconsole.log(menuLine("Tea", 2));\nconsole.log(menuLine("Pancakes", 7));\n',
       solutionAfterAttempts: 3,
     },
     {
@@ -1046,7 +1182,7 @@ const docs: Lesson = {
 /* ================================================================== */
 
 const firstProject: Lesson = {
-  estimatedMinutes: 60,
+  estimatedMinutes: 75,
   objectives: [
     { id: 'o1', text: 'Start a project from an empty folder, with Git and npm set up.' },
     { id: 'o2', text: 'Split a small program into two files and run it with an npm script.' },
@@ -1101,7 +1237,7 @@ const firstProject: Lesson = {
       heading: 'Step 1: folder, Git and npm',
       language: 'shell',
       code: 'mkdir tip-splitter\ncd tip-splitter\ngit init -b main              # start the history, on a branch called main\nnpm init -y                   # write package.json with default answers\nnpm pkg set type=module       # allow import and export\ncode .                        # open the folder in VS Code',
-      caption: 'If code is not found, open VS Code and choose File > Open Folder instead. If git init does not know -b, your Git is old: update it.',
+      caption: 'Type only the part before each #. If code is not found, open VS Code and choose File > Open Folder instead. If git init does not know -b, your Git is old: update it.',
     },
     {
       kind: 'code',
@@ -1114,7 +1250,7 @@ const firstProject: Lesson = {
       kind: 'code',
       heading: 'Step 3: the sums, in split.js',
       language: 'js',
-      code: 'export function splitBill(total, people) {\n  const withTip = total * 1.1;\n  return withTip / people;\n}',
+      code: 'export function splitBill(total, people) {\n  const withTip = total + total / 10;   // a tenth is 10%\n  return withTip / people;\n}',
       caption: 'This file only calculates. It prints nothing, so you can use it anywhere.',
     },
     {
@@ -1142,6 +1278,13 @@ const firstProject: Lesson = {
         { line: 5, say: '66 shared by 4 people is 16.5 each.', vars: { typed: '["60", "4"]', total: '60', people: '4', withTip: '66', share: '16.5' } },
         { line: 6, say: 'toFixed(2) writes it with two digits after the point.', vars: { typed: '["60", "4"]', total: '60', people: '4', withTip: '66', share: '16.5' }, out: 'Each person pays 16.50' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'Any tip, and two ways to round',
+      language: 'js',
+      code: '// 15 percent of 60: multiply by 15, then divide by 100\nconsole.log(60 * 15 / 100);                     // 9\n\nconst share = 100 / 3;\nconsole.log(share);                             // 33.333333333333336\nconsole.log(share.toFixed(2));                  // 33.33, a text to show\nconsole.log(Math.round(share * 100) / 100);     // 33.33, a number to go on with',
+      caption: 'The last line moves the point two places to the right, rounds to a whole number (3333), and moves the point back. You need this in the exercise.',
     },
     {
       kind: 'code',
@@ -1179,6 +1322,11 @@ const firstProject: Lesson = {
       caption: 'First make an empty repository on github.com, with New repository. Do not let GitHub add a README, because you already have one. Use your own address.',
     },
     {
+      kind: 'text',
+      heading: 'What to add next',
+      body: 'The first version works, and it is safe on GitHub. Now add one thing at a time, and commit after each one:\n\n- Run `npm start` with nothing after it. It prints NaN, which means "not a number". Show a friendly message instead, as in the lesson about Node.\n- Let people type the tip as a third value.\n- Say what happens when the number of people is 0.\n\nEach of them is a small change that you can test at once.',
+    },
+    {
       kind: 'callout',
       tone: 'tip',
       title: 'The real test: a fresh copy',
@@ -1214,6 +1362,28 @@ const firstProject: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'bill-in-pieces',
+      title: 'Warm-Up: The Bill in Pieces',
+      brief: 'Write the three small sums behind the tip splitter, one function for each.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: 10 percent of 60 is `60 * 10 / 100`. So write `return total * percent / 100;`',
+        'Job 2: share the amount out: `return amount / people;`',
+        'Job 3: `return amount.toFixed(2);` gives a text with two digits after the point.',
+      ],
+      starterCode: '// 1. Give back the tip. For a total of 60 and 10 percent, that is 6.\nfunction tipFor(total, percent) {\n\n}\n\n// 2. Give back what each person pays. 66 for 4 people is 16.5.\nfunction perPerson(amount, people) {\n\n}\n\n// 3. Give back the amount as text, with two digits after the point.\n//    16.5 becomes "16.50".\nfunction asPrice(amount) {\n\n}\n\nconsole.log(tipFor(60, 10));\nconsole.log(perPerson(66, 4));\nconsole.log(asPrice(16.5));\n',
+      tests: [
+        givesBack('t1', 'tipFor(60, 10)', 6),
+        givesBack('t2', 'tipFor(80, 25)', 20),
+        givesBack('t3', 'perPerson(66, 4)', 16.5),
+        givesBack('t4', 'asPrice(16.5)', '16.50'),
+      ],
+      solution: 'function tipFor(total, percent) {\n  return total * percent / 100;\n}\n\nfunction perPerson(amount, people) {\n  return amount / people;\n}\n\nfunction asPrice(amount) {\n  return amount.toFixed(2);\n}\n\nconsole.log(tipFor(60, 10));\nconsole.log(perPerson(66, 4));\nconsole.log(asPrice(16.5));\n',
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'write-split-bill',
       title: 'Write the Heart of the Project',
       brief: 'Write `splitBill`. This version lets the user choose the tip, and it must not break when there are no people.',
@@ -1221,15 +1391,15 @@ const firstProject: Lesson = {
       xp: 130,
       hints: [
         'The tip is `total * tipPercent / 100`. Add it to the total.',
-        'To round to two digits, multiply by 100, use `Math.round`, then divide by 100.',
-        'Check for 0 people first, and return 0 before you divide.',
+        'Check for 0 people first, before you divide: `if (people === 0) { return 0; }`',
+        'To round to two digits: `return Math.round(share * 100) / 100;`. Here `share` is what one person pays before rounding.',
       ],
-      starterCode: '// Return what each person pays:\n// 1. Add the tip. tipPercent is a number such as 10.\n// 2. Share the result between the people.\n// 3. Round to two digits after the point.\n// If people is 0, return 0.\nfunction splitBill(total, people, tipPercent) {\n  return total / people;\n}\n',
+      starterCode: '// Return what each person pays:\n// 1. Add the tip. tipPercent is a number such as 10.\n// 2. Share the result between the people.\n// 3. Round to two digits after the point.\n// If people is 0, return 0.\nfunction splitBill(total, people, tipPercent) {\n  return total / people;\n}\n\nconsole.log(splitBill(60, 4, 10));\nconsole.log(splitBill(100, 3, 0));\nconsole.log(splitBill(60, 0, 10));\n',
       tests: [
-        { id: 't1', description: 'A bill of 60 for 4 people with a 10% tip is 16.5 each', assert: 'splitBill(60, 4, 10) === 16.5' },
-        { id: 't2', description: 'Without a tip, 50 for 2 people is 25 each', assert: 'splitBill(50, 2, 0) === 25' },
-        { id: 't3', description: 'The answer is rounded: 100 for 3 people without a tip is 33.33', assert: 'splitBill(100, 3, 0) === 33.33' },
-        { id: 't4', description: 'With 0 people, the answer is 0', assert: 'splitBill(60, 0, 10) === 0' },
+        givesBack('t1', 'splitBill(60, 4, 10)', 16.5, 'A bill of 60 for 4 people with a 10% tip is 16.5 each'),
+        givesBack('t2', 'splitBill(50, 2, 0)', 25, 'Without a tip, 50 for 2 people is 25 each'),
+        givesBack('t3', 'splitBill(100, 3, 0)', 33.33, 'The answer is rounded: 100 for 3 people without a tip is 33.33'),
+        givesBack('t4', 'splitBill(60, 0, 10)', 0, 'With 0 people, the answer is 0'),
       ],
       solution: 'function splitBill(total, people, tipPercent) {\n  if (people === 0) {\n    return 0;\n  }\n  const withTip = total + (total * tipPercent) / 100;\n  const share = withTip / people;\n  return Math.round(share * 100) / 100;\n}\n',
       solutionAfterAttempts: 3,
@@ -1253,7 +1423,7 @@ const firstProject: Lesson = {
         '/home/learner/': '',
         '/home/learner/tip-splitter/': '',
         '/home/learner/tip-splitter/index.js': 'import { splitBill } from "./split.js";\n\nconst total = Number(process.argv[2]);\nconst people = Number(process.argv[3]);\nconst share = splitBill(total, people);\n\nconsole.log("Each person pays " + share.toFixed(2));\n',
-        '/home/learner/tip-splitter/split.js': 'export function splitBill(total, people) {\n  const withTip = total * 1.1;\n  return withTip / people;\n}\n',
+        '/home/learner/tip-splitter/split.js': 'export function splitBill(total, people) {\n  const withTip = total + total / 10;\n  return withTip / people;\n}\n',
         '/home/learner/tip-splitter/package.json': '{\n  "name": "tip-splitter",\n  "version": "1.0.0",\n  "type": "module",\n  "scripts": {\n    "start": "node index.js"\n  }\n}\n',
         '/home/learner/tip-splitter/.env': 'SECRET_KEY=do-not-share-this\n',
         '/home/learner/tip-splitter/node_modules/': '',

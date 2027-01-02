@@ -1,4 +1,5 @@
 import type { Lesson } from '../types';
+import { codeHas, found, printsLine } from './java-kit';
 
 /**
  * Lessons for: java.classes, java.constructors, java.interfaces, java.inheritance, java.records-enums.
@@ -12,7 +13,7 @@ import type { Lesson } from '../types';
 /* ================================================================== */
 
 const classes: Lesson = {
-  estimatedMinutes: 45,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Write a class with fields and methods.' },
     { id: 'o2', text: 'Make objects with new, and give each one its own values.' },
@@ -61,6 +62,22 @@ first.colour = "red";        // give it a colour
 first.km = 120;
 System.out.println(first.colour + ", " + first.km + " km");`,
       caption: 'The two variables inside the class are fields. `new Bike()` makes an object. The dot reaches into it.',
+    },
+    {
+      kind: 'steps',
+      heading: 'One line, piece by piece: Bike first = new Bike();',
+      steps: [
+        { title: '`Bike`', detail: 'The type of the variable, like `int` or `String`. This one is a type that you made.' },
+        { title: '`first`', detail: 'The name of the variable. You choose it.' },
+        { title: '`new`', detail: 'Makes a new object from the plan. You have seen it in `new Scanner(System.in)`.' },
+        { title: '`Bike()`', detail: 'Which plan to use. The brackets are empty, because this plan needs nothing from you yet.' },
+      ],
+    },
+    {
+      kind: 'callout',
+      tone: 'tip',
+      title: 'Where does each part go?',
+      body: 'The class `Bike` stands on its own, outside `Main`. The lines after it belong in the main method.\n\nThe short examples here leave out `Main`, as before. The first trace below shows a whole program.',
     },
     {
       kind: 'text',
@@ -116,7 +133,7 @@ System.out.println(first.colour + " " + first.km);   // green 12`,
     },
     {
       kind: 'text',
-      heading: 'What does this mean?',
+      heading: 'The word this',
       body: 'In `first.ride(12)`, the object before the dot is `first`. Inside the method, that object is called [[this]].\n\nMost of the time you can leave it out. `km` and `this.km` mean the same field.\n\nYou need it when something else has the same name. In `paint`, the word `colour` alone means the value that came in. `this.colour` means the field.',
     },
     {
@@ -241,6 +258,86 @@ System.out.println(first.cost());  // 15`,
     'Java\'s own `Scanner` is a class too. You have been making objects from it with `new` already.',
   ],
   activities: [
+    {
+      kind: 'java',
+      id: 'first-object',
+      title: 'Warm-Up: A Growing Plant',
+      brief: 'Your first class of your own. Give a plant a height, let it grow, then make one. Use the tabs to switch between the two files.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'A field is a variable inside the class, above the methods: `int height;`.',
+        'In `grow`, change the field: `height = height + cm;`.',
+        'In Main.java, make the object first: `Plant rose = new Plant();`.',
+        'Call the method on the object: `rose.grow(5);`. Then print `rose.height`.',
+      ],
+      starter: [
+        {
+          name: 'Plant.java',
+          source: `class Plant {
+    // 1. Add a field for a whole number, called height.
+
+    // 2. Add cm to the height of this plant.
+    void grow(int cm) {
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        System.out.println("My garden");
+
+        // 3. Make a Plant and call it rose.
+
+        // 4. Let the rose grow by 5. Then print its height, like this:
+        //    Rose: 5
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'Plant.java',
+          source: `class Plant {
+    // 1. Add a field for a whole number, called height.
+    int height;
+
+    // 2. Add cm to the height of this plant.
+    void grow(int cm) {
+        height = height + cm;
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        System.out.println("My garden");
+
+        // 3. Make a Plant and call it rose.
+        Plant rose = new Plant();
+
+        // 4. Let the rose grow by 5. Then print its height, like this:
+        //    Rose: 5
+        rose.grow(5);
+        System.out.println("Rose: " + rose.height);
+    }
+}
+`,
+        },
+      ],
+      tests: [
+        { id: 't1', description: 'A new plant has a field called height, and it is 0', assert: 'Check.same(0, new Plant().height)' },
+        { id: 't2', description: 'After grow(5) and grow(3), the height is 8', assert: '{ Plant p = new Plant(); p.grow(5); p.grow(3); return Check.same(8, p.height); }' },
+        { id: 't3', description: 'Main.java makes a Plant with new', assert: codeHas('Main.java', ['newPlant()'], 'new Plant() in Main.java', 'no new Plant() in Main.java') },
+        { id: 't4', description: 'The program prints Rose: 5', assert: printsLine('Rose:', 'Rose: 5') },
+      ],
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'java',
       id: 'coffee-card',
@@ -588,7 +685,7 @@ System.out.println(Door.all + " " + back.mine);`,
 /* ================================================================== */
 
 const constructors: Lesson = {
-  estimatedMinutes: 45,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Write a constructor that gives every field its first value.' },
     { id: 'o2', text: 'Explain why `new Account()` can stop working after you write your own constructor.' },
@@ -622,6 +719,21 @@ const constructors: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'The long way: make it, then fill it',
+      language: 'java',
+      code: `class Account {
+    String owner;
+    int balance;
+}
+
+Account account = new Account();
+account.owner = "Mia";      // easy to forget
+account.balance = 50;
+System.out.println(account.owner + " has " + account.balance);`,
+      caption: 'Three lines for each account. Leave one out, and Java says nothing.',
+    },
+    {
+      kind: 'code',
       heading: 'A constructor',
       language: 'java',
       code: `class Account {
@@ -636,7 +748,7 @@ const constructors: Lesson = {
 
 Account account = new Account("Mia", 50);  // both values are needed
 System.out.println(account.owner + " has " + account.balance);`,
-      caption: 'A constructor looks like a method, but it has no return type. Not even void.',
+      caption: 'A constructor looks like a method, but it has no return type. Not even void. Now one line makes a complete account.',
     },
     {
       kind: 'callout',
@@ -663,6 +775,30 @@ System.out.println(account.owner + " has " + account.balance);`,
 
 Account account = new Account();`,
       caption: 'This does not build: the constructor wants an owner. If you also want the empty form, write that constructor yourself.',
+    },
+    {
+      kind: 'code',
+      heading: 'A getter and a setter',
+      language: 'java',
+      code: `class Player {
+    private int level = 1;           // a field can have a start value
+
+    int getLevel() {                 // the getter: others may look
+        return level;
+    }
+
+    void setLevel(int level) {       // the setter: others may change it
+        if (level > 0) {             // but only to a value that makes sense
+            this.level = level;
+        }
+    }
+}
+
+Player player = new Player();
+player.setLevel(5);
+player.setLevel(-3);                 // ignored
+System.out.println(player.getLevel());   // 5`,
+      caption: 'The word private closes the field. The two methods are the only way to it. Their names start with get and set by habit.',
     },
     {
       kind: 'code',
@@ -803,6 +939,87 @@ System.out.println(new Account("Ben").describe());     // Ben has 0`,
   activities: [
     {
       kind: 'java',
+      id: 'first-constructor',
+      title: 'Warm-Up: The Library Book',
+      brief: 'Give a book a constructor, so that nobody can make one without a title. Then close its field and add a getter.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Write `private` in front of `String title;`.',
+        'The field is on the left, with `this`: `this.title = title;`.',
+        'The getter gives back the field: `return title;`.',
+        'In Main.java, put the title in the brackets: `new Book("Moon Trip")`.',
+      ],
+      starter: [
+        {
+          name: 'Book.java',
+          source: `class Book {
+    // 1. Make this field private.
+    String title;
+
+    // 2. Store the title that comes in: put it in the field.
+    Book(String title) {
+    }
+
+    // 3. Give back the title.
+    String getTitle() {
+        return "";
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        // 4. Give this book the title Moon Trip.
+        Book book = new Book("?");
+        System.out.println("On the desk: " + book.getTitle());
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'Book.java',
+          source: `class Book {
+    // 1. Make this field private.
+    private String title;
+
+    // 2. Store the title that comes in: put it in the field.
+    Book(String title) {
+        this.title = title;
+    }
+
+    // 3. Give back the title.
+    String getTitle() {
+        return title;
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        // 4. Give this book the title Moon Trip.
+        Book book = new Book("Moon Trip");
+        System.out.println("On the desk: " + book.getTitle());
+    }
+}
+`,
+        },
+      ],
+      tests: [
+        { id: 't1', description: 'A book keeps the title that it is made with, and getTitle gives it back', assert: 'Check.same("Rain", new Book("Rain").getTitle())' },
+        { id: 't2', description: 'The field title is private', assert: found('java.lang.reflect.Modifier.isPrivate(Book.class.getDeclaredField("title").getModifiers())', 'a private field called title', 'title is open to every class') },
+        { id: 't3', description: 'The program prints On the desk: Moon Trip', assert: 'Check.same("On the desk: Moon Trip", Check.run("Main"))' },
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'java',
       id: 'bus-card',
       title: 'The Bus Card',
       brief: 'Travellers put money on a card and pay for each ride with it. Finish the class, so that the card can never go below zero. The money is counted in cents.',
@@ -930,7 +1147,7 @@ System.out.println(new Account("Ben").describe());     // Ben has 0`,
         },
       ],
       tests: [
-        { id: 't1', description: 'Both fields, owner and cents, are private', assert: '{ boolean ok = true; for (String name : new String[] { "owner", "cents" }) ok = ok && java.lang.reflect.Modifier.isPrivate(BusCard.class.getDeclaredField(name).getModifiers()); return ok; }' },
+        { id: 't1', description: 'Both fields, owner and cents, are private', assert: '{ String open = ""; for (String name : new String[] { "owner", "cents" }) if (!java.lang.reflect.Modifier.isPrivate(BusCard.class.getDeclaredField(name).getModifiers())) open += name + " is not private. "; return Check.same("two private fields", open.isEmpty() ? "two private fields" : open.strip()); }' },
         { id: 't2', description: 'The constructor fills both fields', assert: 'Check.same("Zoe has 340 cents", new BusCard("Zoe", 340).describe())' },
         { id: 't3', description: 'A card with a start value of -50 has 0 cents', assert: 'Check.same("Zoe has 0 cents", new BusCard("Zoe", -50).describe())' },
         { id: 't4', description: 'topUp adds money, and ignores -100', assert: '{ BusCard c = new BusCard("Zoe", 100); c.topUp(250); c.topUp(-100); return Check.same("Zoe has 350 cents", c.describe()); }' },
@@ -1184,7 +1401,7 @@ System.out.println(tank.getLitres());`,
 /* ================================================================== */
 
 const interfaces: Lesson = {
-  estimatedMinutes: 45,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Write an interface that lists what something can do.' },
     { id: 'o2', text: 'Write classes that implement it, with @Override above each method.' },
@@ -1214,11 +1431,27 @@ const interfaces: Lesson = {
     {
       kind: 'text',
       heading: 'The problem',
-      body: 'A cinema has several discounts. Students pay half. Members pay 2 euros less. More kinds will follow next year.\n\nThe till should not care which one it gets. It only wants to ask: "What is the price now?"\n\nSo you write down the question once, as an [[interface]]. Each kind of discount becomes a class with its own answer.',
+      body: 'A cinema has several discounts. Students pay half. Members pay 2 euros less. More kinds will follow next year.\n\nThe till is the desk where you pay. It should not care which one it gets. It only wants to ask: "What is the price now?"\n\nSo you write down the question once, as an [[interface]]. Each kind of discount becomes a class with its own answer.',
     },
     {
       kind: 'code',
-      heading: 'The agreement and two classes',
+      heading: 'The agreement and one class',
+      language: 'java',
+      code: `interface Discount {
+    int apply(int cents);          // no code, only what it looks like
+}
+
+class StudentDiscount implements Discount {
+    @Override
+    public int apply(int cents) {
+        return cents / 2;
+    }
+}`,
+      caption: 'The interface says what: a discount takes cents and gives back cents. The class says how: here, by dividing by 2.',
+    },
+    {
+      kind: 'code',
+      heading: 'A second class with its own answer',
       language: 'java',
       code: `interface Discount {
     int apply(int cents);          // no code, only what it looks like
@@ -1237,7 +1470,7 @@ class MemberDiscount implements Discount {
         return cents - 200;
     }
 }`,
-      caption: 'The interface says what. Each class says how.',
+      caption: 'Both classes signed up for the same list, so both have a method apply. Only the code inside is different.',
     },
     {
       kind: 'steps',
@@ -1377,7 +1610,7 @@ System.out.println(till.price(900));   // 900`,
     int apply(int cents);
 
     default String label() {           // classes get this for free
-        return "Special price";
+        return "1000 becomes " + apply(1000);
     }
 }
 
@@ -1388,8 +1621,8 @@ class StudentDiscount implements Discount {
     }
 }
 
-System.out.println(new StudentDiscount().label());   // Special price`,
-      caption: 'A default method is a ready answer. A class that wants another one writes its own label method.',
+System.out.println(new StudentDiscount().label());   // 1000 becomes 500`,
+      caption: 'A default method is a ready answer. It can call the other methods on the list, such as apply. A class that wants another answer writes its own label method.',
     },
     {
       kind: 'summary',
@@ -1413,6 +1646,102 @@ System.out.println(new StudentDiscount().label());   // Special price`,
     'Java\'s own building blocks work like this too. You choose the class, and the rest of your code knows only the interface.',
   ],
   activities: [
+    {
+      kind: 'java',
+      id: 'first-interface',
+      title: 'Warm-Up: Two Greeters',
+      brief: 'The interface Greeter and one class are ready. Write the second class, then use it in main.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Look at PoliteGreeter.java. Your class needs the same lines, with another name and another text.',
+        'The first line is `class ShortGreeter implements Greeter {`.',
+        'The method is the same as in the interface, with `public` in front: `public String greet(String name)`.',
+        'The text is `"Hi " + name`. In Main.java, add `, new ShortGreeter()` inside the braces.',
+      ],
+      starter: [
+        {
+          name: 'ShortGreeter.java',
+          source: `// 1. Let this class implement Greeter.
+class ShortGreeter {
+
+    // 2. Write the method greet, with @Override above it.
+    //    For Mia, it gives back: Hi Mia
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        // 3. Add a new ShortGreeter at the end of the array.
+        Greeter[] greeters = { new PoliteGreeter() };
+
+        for (Greeter greeter : greeters) {
+            System.out.println(greeter.greet("Mia"));
+        }
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'ShortGreeter.java',
+          source: `// 1. Let this class implement Greeter.
+class ShortGreeter implements Greeter {
+
+    // 2. Write the method greet, with @Override above it.
+    //    For Mia, it gives back: Hi Mia
+    @Override
+    public String greet(String name) {
+        return "Hi " + name;
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        // 3. Add a new ShortGreeter at the end of the array.
+        Greeter[] greeters = { new PoliteGreeter(), new ShortGreeter() };
+
+        for (Greeter greeter : greeters) {
+            System.out.println(greeter.greet("Mia"));
+        }
+    }
+}
+`,
+        },
+      ],
+      support: [
+        {
+          name: 'Greeter.java',
+          source: `interface Greeter {
+    String greet(String name);
+}
+`,
+        },
+        {
+          name: 'PoliteGreeter.java',
+          source: `class PoliteGreeter implements Greeter {
+    @Override
+    public String greet(String name) {
+        return "Good morning, " + name;
+    }
+}
+`,
+        },
+      ],
+      tests: [
+        { id: 't1', description: 'ShortGreeter implements Greeter', assert: found('Greeter.class.isAssignableFrom(ShortGreeter.class)', 'a ShortGreeter that implements Greeter', 'a class that has not signed up for Greeter') },
+        { id: 't2', description: 'For Ben, greet gives back Hi Ben', assert: 'Check.same("Hi Ben", new ShortGreeter().greet("Ben"))' },
+        { id: 't3', description: '@Override stands above the method', assert: codeHas('ShortGreeter.java', ['@Override'], '@Override in ShortGreeter.java', 'no @Override in ShortGreeter.java') },
+        { id: 't4', description: 'The program prints both greetings', assert: 'Check.same("Good morning, Mia\\nHi Mia", Check.run("Main"))' },
+      ],
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'java',
       id: 'playlist',
@@ -1839,7 +2168,7 @@ System.out.println(item.lyrics());`,
 /* ================================================================== */
 
 const inheritance: Lesson = {
-  estimatedMinutes: 50,
+  estimatedMinutes: 60,
   objectives: [
     { id: 'o1', text: 'Build a class on top of another one with extends and super.' },
     { id: 'o2', text: 'Replace a method of the class above, and predict which version runs.' },
@@ -1876,7 +2205,26 @@ const inheritance: Lesson = {
     },
     {
       kind: 'code',
-      heading: 'extends and super',
+      heading: 'The smallest example',
+      language: 'java',
+      code: `class Vehicle {
+    String honk() {
+        return "Beep!";
+    }
+}
+
+class Tram extends Vehicle {       // a tram is a vehicle
+    int stops = 12;                // and adds something of its own
+}
+
+Tram tram = new Tram();
+System.out.println(tram.honk());   // Beep!
+System.out.println(tram.stops);    // 12`,
+      caption: 'Tram has no method honk in its own code. The word `extends` gives it everything that Vehicle has.',
+    },
+    {
+      kind: 'code',
+      heading: 'When the class above has a constructor',
       language: 'java',
       code: `class Employee {
     private final String name;
@@ -1910,13 +2258,34 @@ System.out.println(ada.getName() + " drives bus " + ada.getBus());`,
     {
       kind: 'text',
       heading: 'What super(...) does',
-      body: 'A driver has an employee part inside. That part must be set up as well, by a constructor of `Employee`.\n\n`super(name)` calls it. It is normally the first line of the constructor.\n\nThe field `name` is private, so `Driver` cannot use it directly. It uses `getName()`, like everybody else. There is also the word `protected`: it opens a member to subclasses. Use it rarely.',
+      body: 'A driver has an employee part inside. That part must be set up as well, by a constructor of `Employee`.\n\n`super(name)` calls it. It is normally the first line of the constructor.\n\nThe field `name` is private, so `Driver` cannot use it directly. It uses `getName()`, like everybody else. There is also the word `protected`. It opens a field or a method to [[subclass|subclasses]]. Use it rarely.',
     },
     {
       kind: 'callout',
       tone: 'warning',
       title: 'Constructors are not passed on',
       body: 'Everything else comes along, but each class needs its own constructors.\n\nIf you leave out `super(...)`, Java calls the empty constructor of the class above for you. If there is none, you see "constructor Employee in class Employee cannot be applied to given types".\n\nThe message looks odd, because it points at your Driver. The fix is to write `super(name);` there.',
+    },
+    {
+      kind: 'code',
+      heading: 'Replace a method',
+      language: 'java',
+      code: `class Vehicle {
+    String honk() {
+        return "Beep!";
+    }
+}
+
+class Ship extends Vehicle {
+    @Override
+    String honk() {                // this version replaces the old one
+        return "Hooot!";
+    }
+}
+
+System.out.println(new Vehicle().honk());   // Beep!
+System.out.println(new Ship().honk());      // Hooot!`,
+      caption: 'To [[override]] means to write your own version of a method from above. The normal vehicle keeps the old one.',
     },
     {
       kind: 'trace',
@@ -1969,8 +2338,8 @@ public class Main {
     },
     {
       kind: 'text',
-      heading: 'Your own version of a method',
-      body: 'When you [[override]] a method, your version replaces the one from above. Write `@Override`, as you do with an interface. Then Java checks the name for you.\n\nYou often want the old result plus something more. `super.describe()` gives you the old result.\n\nDo not forget the word `super`. A plain `describe()` in that place would call itself again and again, until the program stops with a `StackOverflowError`.',
+      heading: 'Keep the old result and add to it',
+      body: 'Write `@Override` above your version, as you do with an interface. Then Java checks the name for you.\n\nYou often want the old result plus something more. `super.describe()` gives you the old result.\n\nDo not forget the word `super`. A plain `describe()` in that place would call itself again and again, until the program stops with a `StackOverflowError`.',
     },
     {
       kind: 'code',
@@ -2078,6 +2447,17 @@ System.out.println(new Bus().leave());`,
       body: 'Sometimes nobody should build on your class.\n\n- `final class Ticket` cannot be extended at all. Java\'s own `String` is final.\n- `sealed interface Payment permits Card, Cash` allows exactly these two classes, and no others.\n\nA class that is allowed by a [[sealed]] type must say how it goes on. The simplest choice is to make it `final` too.\n\nYou will not need this often. But now you can read it.',
     },
     {
+      kind: 'code',
+      heading: 'What sealed looks like',
+      language: 'java',
+      code: `sealed interface Payment permits Card, Cash { }
+
+final class Card implements Payment { }
+
+final class Cash implements Payment { }`,
+      caption: 'The word permits means "allows". If a third class tries to implement Payment, the compiler refuses it.',
+    },
+    {
       kind: 'summary',
       points: [
         'class Driver extends Employee: a driver has everything an employee has, and more.',
@@ -2099,6 +2479,107 @@ System.out.println(new Bus().leave());`,
     'Many teams have a rule: at most one or two levels of extends. More levels are hard to follow.',
   ],
   activities: [
+    {
+      kind: 'java',
+      id: 'first-subclass',
+      title: 'Warm-Up: A Dog Is a Pet',
+      brief: 'The class Pet is ready. Build Dog on top of it, and give the dog its own sound.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'The first line becomes `class Dog extends Pet {`.',
+        'In the constructor, hand the name up: `super(name);`.',
+        'Write `@Override` and then the same first line as in Pet: `String sound() {`. Give back `"Woof"`.',
+        'Do jobs 1 and 2 together before you press Run. Without `super(name);`, Java refuses to build.',
+      ],
+      starter: [
+        {
+          name: 'Dog.java',
+          source: `// 1. Let this class extend Pet.
+class Dog {
+    Dog(String name) {
+        // 2. Hand the name up to Pet with super.
+    }
+
+    // 3. Override sound(). A dog says Woof.
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        Pet pet = new Pet("Coco");
+        System.out.println(pet.describe());
+
+        // 4. Make a Dog called Rex, and print its describe() too.
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'Dog.java',
+          source: `// 1. Let this class extend Pet.
+class Dog extends Pet {
+    Dog(String name) {
+        // 2. Hand the name up to Pet with super.
+        super(name);
+    }
+
+    // 3. Override sound(). A dog says Woof.
+    @Override
+    String sound() {
+        return "Woof";
+    }
+}
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        Pet pet = new Pet("Coco");
+        System.out.println(pet.describe());
+
+        // 4. Make a Dog called Rex, and print its describe() too.
+        Dog dog = new Dog("Rex");
+        System.out.println(dog.describe());
+    }
+}
+`,
+        },
+      ],
+      support: [
+        {
+          name: 'Pet.java',
+          source: `class Pet {
+    private final String name;
+
+    Pet(String name) {
+        this.name = name;
+    }
+
+    String sound() {
+        return "nothing";
+    }
+
+    String describe() {
+        return name + " says " + sound();
+    }
+}
+`,
+        },
+      ],
+      tests: [
+        { id: 't1', description: 'Dog extends Pet', assert: found('Pet.class.isAssignableFrom(Dog.class)', 'a Dog that extends Pet', 'a class that does not extend Pet') },
+        { id: 't2', description: 'A dog says Woof', assert: 'Check.same("Woof", new Dog("Bo").sound())' },
+        { id: 't3', description: 'A dog called Bo describes itself: Bo says Woof', assert: 'Check.same("Bo says Woof", new Dog("Bo").describe())' },
+        { id: 't4', description: 'The program prints one line for Coco and one for Rex', assert: 'Check.same("Coco says nothing\\nRex says Woof", Check.run("Main"))' },
+      ],
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'java',
       id: 'theme-park',
@@ -2265,10 +2746,10 @@ class AnnualPass extends Ticket {
         },
       ],
       tests: [
-        { id: 't1', description: 'Ticket is abstract, and so is its method price', assert: 'java.lang.reflect.Modifier.isAbstract(Ticket.class.getModifiers()) && java.lang.reflect.Modifier.isAbstract(Ticket.class.getDeclaredMethod("price").getModifiers())' },
+        { id: 't1', description: 'Ticket is abstract, and so is its method price', assert: `${found('java.lang.reflect.Modifier.isAbstract(Ticket.class.getModifiers())', 'an abstract class Ticket', 'a Ticket that is not abstract')} && ${found('java.lang.reflect.Modifier.isAbstract(Ticket.class.getDeclaredMethod("price").getModifiers())', 'an abstract method price', 'a price method with code')}` },
         { id: 't2', description: 'A day ticket for Lena prints Lena pays 30 euros', assert: 'Check.same("Lena pays 30 euros", String.valueOf(new DayTicket("Lena")))' },
         { id: 't3', description: 'A child ticket costs 15, and the text says so too', assert: '{ Ticket t = new ChildTicket("Finn"); return Check.same("15, Finn pays 15 euros", t.price() + ", " + t); }' },
-        { id: 't4', description: 'ChildTicket asks for the day price with super.price()', assert: 'Check.source("ChildTicket.java").replaceAll("\\\\s", "").contains("super.price()")' },
+        { id: 't4', description: 'ChildTicket asks for the day price with super.price()', assert: codeHas('ChildTicket.java', ['super.price()'], 'super.price() in ChildTicket.java', 'no super.price() in ChildTicket.java') },
         { id: 't5', description: 'An annual pass is a Ticket and costs 120', assert: '{ Ticket t = new AnnualPass("Lena"); return Check.same(120, t.price()); }' },
         { id: 't6', description: 'An annual pass for Lena prints Lena pays 120 euros (all year)', assert: 'Check.same("Lena pays 120 euros (all year)", String.valueOf(new AnnualPass("Lena")))' },
         { id: 't7', description: 'The program prints the tickets of Mia, Ben and Zoe', assert: 'Check.same("Mia pays 30 euros\\nBen pays 15 euros\\nZoe pays 120 euros (all year)", Check.run("Main"))' },
@@ -2518,7 +2999,7 @@ System.out.println("A " + new Coin());`,
 /* ================================================================== */
 
 const recordsEnums: Lesson = {
-  estimatedMinutes: 45,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Write a record for plain data, and use what Java adds for free.' },
     { id: 'o2', text: 'Compare two records with equals, and say why == is not enough.' },
@@ -2553,7 +3034,32 @@ const recordsEnums: Lesson = {
     },
     {
       kind: 'code',
-      heading: 'One line is enough',
+      heading: 'The long way: a normal class',
+      language: 'java',
+      code: `class Shirt {
+    private final String colour;
+    private final int cents;
+
+    Shirt(String colour, int cents) {
+        this.colour = colour;
+        this.cents = cents;
+    }
+
+    String colour() {
+        return colour;
+    }
+
+    int cents() {
+        return cents;
+    }
+}
+
+System.out.println(new Shirt("red", 1500).colour());   // red`,
+      caption: 'Nothing here is a surprise. Every class that only holds data looks like this.',
+    },
+    {
+      kind: 'code',
+      heading: 'The short way: one line is enough',
       language: 'java',
       code: `record Shirt(String colour, int cents) { }
 
@@ -2651,11 +3157,29 @@ System.out.println(new Shirt(" red ", -5));   // Shirt[colour=red, cents=0]`,
     },
     {
       kind: 'code',
-      heading: 'An enum, plain and with a field',
+      heading: 'A plain enum',
       language: 'java',
       code: `enum Colour { RED, GREEN, BLUE }
 
-enum Size {
+Colour mine = Colour.GREEN;          // the type, a dot, the value
+System.out.println(mine);            // GREEN
+System.out.println(mine == Colour.RED);   // false
+
+for (Colour colour : Colour.values()) {
+    System.out.println(colour);      // RED, then GREEN, then BLUE
+}`,
+      caption: 'The list is the whole enum. `Colour.values()` gives you an array with all of them, so a loop can go through it.',
+    },
+    {
+      kind: 'text',
+      heading: 'Each value can know something',
+      body: 'A large shirt costs more than a small one. The extra price belongs to the size, so the size itself can hold it.\n\nFor that, you give the enum a field, a constructor and a method, just like a class. In the list, each name hands its value to the constructor: `LARGE(250)`.\n\nThe list comes first and ends with a semicolon. The rest follows.',
+    },
+    {
+      kind: 'code',
+      heading: 'An enum with a field',
+      language: 'java',
+      code: `enum Size {
     SMALL(0), MEDIUM(100), LARGE(250);   // the value for each one
 
     private final int extraCents;
@@ -2679,7 +3203,7 @@ System.out.println(Size.values().length);  // 3`,
       kind: 'callout',
       tone: 'tip',
       title: 'Two handy things about enums',
-      body: '`Size.values()` gives you an array with all the values, in the order of the list. You can go through it with a loop.\n\nThere is only one `LARGE` in the whole program. So for an enum, `size == Size.LARGE` is right and safe.',
+      body: '`Size.values()` gives you the values in the order of the list. Its `length` tells you how many there are.\n\nThere is only one `LARGE` in the whole program. So for an enum, `size == Size.LARGE` is right and safe.',
     },
     {
       kind: 'code',
@@ -2734,6 +3258,88 @@ System.out.println(perBox);   // 15`,
     'Java has an enum called `DayOfWeek`, with seven values from MONDAY to SUNDAY.',
   ],
   activities: [
+    {
+      kind: 'java',
+      id: 'first-record',
+      title: 'Warm-Up: Tea and Cups',
+      brief: 'Write a record in one line, add a value to an enum, and use both.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'The values of a record stand in the round brackets, with a comma: `record Tea(String name, int minutes) { }`.',
+        'Add a comma after BIG, then the new name: `SMALL, BIG, HUGE`.',
+        'After job 1, the record needs two values: `new Tea("Mint", 7)`. Without the 7, Java refuses to build.',
+        'The method has the name of the value: `tea.minutes()`.',
+      ],
+      starter: [
+        {
+          name: 'Tea.java',
+          source: `// 1. Add a second value: int minutes.
+record Tea(String name) { }
+`,
+        },
+        {
+          name: 'Cup.java',
+          source: `// 2. Add a third value: HUGE.
+enum Cup { SMALL, BIG }
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        // 3. Give this tea 7 minutes.
+        Tea tea = new Tea("Mint");
+        System.out.println(tea);
+
+        // 4. Print only the minutes, like this:
+        //    Wait: 7
+
+        System.out.println("Kinds of cups: " + Cup.values().length);
+    }
+}
+`,
+        },
+      ],
+      solution: [
+        {
+          name: 'Tea.java',
+          source: `// 1. Add a second value: int minutes.
+record Tea(String name, int minutes) { }
+`,
+        },
+        {
+          name: 'Cup.java',
+          source: `// 2. Add a third value: HUGE.
+enum Cup { SMALL, BIG, HUGE }
+`,
+        },
+        {
+          name: 'Main.java',
+          source: `public class Main {
+    public static void main(String[] args) {
+        // 3. Give this tea 7 minutes.
+        Tea tea = new Tea("Mint", 7);
+        System.out.println(tea);
+
+        // 4. Print only the minutes, like this:
+        //    Wait: 7
+        System.out.println("Wait: " + tea.minutes());
+
+        System.out.println("Kinds of cups: " + Cup.values().length);
+    }
+}
+`,
+        },
+      ],
+      tests: [
+        { id: 't1', description: 'A Tea has a name and minutes, in this order', assert: 'Check.same("Tea[name=Black, minutes=4]", String.valueOf(new Tea("Black", 4)))' },
+        { id: 't2', description: 'The cups are SMALL, BIG and HUGE', assert: 'Check.same("[SMALL, BIG, HUGE]", Arrays.toString(Cup.values()))' },
+        { id: 't3', description: 'The first line is Tea[name=Mint, minutes=7]', assert: 'Check.same("Tea[name=Mint, minutes=7]", Check.run("Main").lines().findFirst().orElse("(nothing)"))' },
+        { id: 't4', description: 'The program prints Wait: 7', assert: printsLine('Wait:', 'Wait: 7') },
+      ],
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'java',
       id: 'parcels',
@@ -2875,8 +3481,8 @@ record Parcel(String to, int kilos, Zone zone) {
         { id: 't3', description: 'A parcel of 0 kilos or less counts as 1 kilo', assert: 'Check.same("1 and 1 and 2", new Parcel("Ben", 0, Zone.CITY).kilos() + " and " + new Parcel("Ben", -4, Zone.CITY).kilos() + " and " + new Parcel("Ben", 2, Zone.CITY).kilos())' },
         { id: 't4', description: 'The price is the zone plus 2 euros a kilo: 5 kilos in the COUNTRY zone cost 16', assert: 'Check.same("16 and 6", new Parcel("Ben", 5, Zone.COUNTRY).price() + " and " + new Parcel("Ben", 1, Zone.CITY).price())' },
         { id: 't5', description: 'sendTo gives back a parcel for the new person, and the old parcel stays the same', assert: '{ Parcel p = new Parcel("Ben", 5, Zone.COUNTRY); Parcel q = p.sendTo("Lena"); return Check.same(new Parcel("Lena", 5, Zone.COUNTRY), q) && Check.same("Ben", p.to()); }' },
-        { id: 't6', description: 'days uses a switch, and gives 1, 2 and 7', assert: '{ String all = ""; for (Zone z : Zone.values()) all += Main.days(z) + " "; return Check.same("1 2 7", all.strip()) && Check.source("Main.java").contains("switch"); }' },
-        { id: 't7', description: 'The program prints the price of the parcel for Mia, 21, in its last line', assert: '{ String out = Check.run("Main"); return Check.same("City: 1 day", out.lines().findFirst().orElse("")) && out.lines().count() > 1 && out.lines().reduce("", (a, b) -> b).contains("21"); }' },
+        { id: 't6', description: 'days uses a switch, and gives 1, 2 and 7', assert: '{ String all = ""; for (Zone z : Zone.values()) all += Main.days(z) + " "; return Check.same("1 2 7", all.strip()) && Check.same("a switch in Main.java", Check.source("Main.java").contains("switch") ? "a switch in Main.java" : "no switch in Main.java"); }' },
+        { id: 't7', description: 'The program prints the price of the parcel for Mia, 21, in its last line', assert: '{ String out = Check.run("Main"); String last = out.lines().reduce("", (a, b) -> b); return Check.same("City: 1 day", out.lines().findFirst().orElse("(nothing)")) && Check.same("a last line with 21", out.lines().count() < 2 ? "only one line" : last.contains("21") ? "a last line with 21" : last); }' },
       ],
       solutionAfterAttempts: 3,
     },
@@ -2982,8 +3588,8 @@ record Parcel(String to, int kilos, Zone zone) {
       tests: [
         { id: 't1', description: 'From row 5, column 5, the steps UP, UP, LEFT lead to row 3, column 4', assert: 'Check.same(new Position(3, 4), Main.walk(new Position(5, 5), new Direction[] { Direction.UP, Direction.UP, Direction.LEFT }))' },
         { id: 't2', description: 'With no steps, the robot stays where it is', assert: 'Check.same(new Position(2, 7), Main.walk(new Position(2, 7), new Direction[0]))' },
-        { id: 't3', description: 'The robot charges when it stands on the same row and column as the charger', assert: 'Main.isCharging(new Position(300, 4), new Position(300, 4))' },
-        { id: 't4', description: 'It does not charge next to the charger', assert: '!Main.isCharging(new Position(3, 4), new Position(3, 5)) && !Main.isCharging(new Position(3, 4), new Position(4, 4))' },
+        { id: 't3', description: 'The robot charges when it stands on the same row and column as the charger', assert: 'Check.same("charging: true", "charging: " + Main.isCharging(new Position(300, 4), new Position(300, 4)))' },
+        { id: 't4', description: 'It does not charge next to the charger', assert: 'Check.same("charging: false and false", "charging: " + Main.isCharging(new Position(3, 4), new Position(3, 5)) + " and " + Main.isCharging(new Position(3, 4), new Position(4, 4)))' },
         { id: 't5', description: 'The program prints row 1, column 2, and Charging: true', assert: 'Check.same("Position[row=1, column=2]\\nCharging: true", Check.run("Main"))' },
       ],
       solutionAfterAttempts: 4,

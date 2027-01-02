@@ -40,7 +40,7 @@ Code Odyssey is a **static, single-page application** with no backend. Everythin
 |---|---|---|---|
 | 1 | Application shell | `src/app/App.tsx`, `main.tsx` | Top bar, nav, notices, per-screen error boundary, boot sequence, unsaved-changes guard |
 | 2 | Navigation & skill tree | `src/app/router.ts`, `src/features/map/` | Hash routing; `layout.ts` (deterministic layout), `SkillMap.tsx`, `Minimap.tsx`, `MapScreen.tsx` (search), `TopicPanel.tsx` |
-| 3 | Curriculum content | `src/content/` | `types.ts` (model), `curriculum.ts` (17 modules, 283 topics), `lessons/*.ts`, `registry.ts`, `validate.ts`, `concepts.ts` (concept lexicon), `lint.ts` (beginner-friendliness checks) |
+| 3 | Curriculum content | `src/content/` | `types.ts` (model), `curriculum.ts` (18 modules, 312 topics), `lessons/*.ts`, `registry.ts`, `validate.ts`, `concepts.ts` (concept lexicon), `lint.ts` (beginner-friendliness checks) |
 | 4 | Lesson renderer | `src/features/lesson/` | Renders `LessonSection` data; `diagrams.tsx` registry of interactive diagrams; `explainers.tsx` (analogy cards, animated walk-throughs, summaries, New words box) |
 | 5 | Game engine | `src/engine/progress/` | Node states, unlocking, levels |
 | 6 | Exercise engine | `src/engine/grading/`, `src/features/activities/` | Pure graders + one `ActivityHost` that every activity kind plugs into |
@@ -101,7 +101,7 @@ All learning material is typed data (`src/content/types.ts`):
 
 | Type | Role |
 |---|---|
-| `Course` / `CourseModule` | 17 modules, each with an order and a colour hue |
+| `Course` / `CourseModule` | 18 modules, each with an order and a colour hue |
 | `Topic` | One map node: `prerequisites` (blocking), `related` (non-blocking), optional `lesson` |
 | `Lesson` | Objectives, `newTerms` (plain-language definitions), sections (`text`, `code`, `callout`, `diagram`, `steps`, `analogy`, `trace`, `summary`), common mistakes, real-world uses, activities, and `masteryRequires` |
 | `Activity` | Discriminated union: `quiz`, `order`, `match`, `code`, `debug`, `terminal` |
@@ -130,7 +130,7 @@ All learning material is typed data (`src/content/types.ts`):
 |---|---|
 | **The map is one SVG; pan and zoom write a single `transform` attribute directly, outside React** | React re-renders only on *settle*, which updates the minimap and level of detail. Measured pan frame times: median 17.8 ms, p95 22.2 ms over 120 frames in headless Edge (≈ vsync). |
 | **Level of detail** | Three zoom bands (`far`, `mid`, `near`) switch labels and edges with CSS classes. No per-node work happens on zoom. |
-| **`MapNode` is memoised; the layout is computed once per session** | Avoids re-rendering and re-laying-out 283 nodes. |
+| **`MapNode` is memoised; the layout is computed once per session** | Avoids re-rendering and re-laying-out 308 nodes. |
 | **2.5D depth** | Static gradients, shadows, a parallax starfield that moves only when you pan, and one `rotateX` grid plane. There are no `requestAnimationFrame` loops when idle and no blur filters on large layers. |
 | **Animations only on events** | Panel slide-in and the unlock pop. Reduced motion (the Windows setting or the in-app override) disables all of them through a global CSS rule. |
 | **Code splitting** | The activity screen (38 KB), profile, settings and the CodeMirror chunk (506 KB) load on demand. The main chunk is 371 KB (120 KB gzipped), including React and all curriculum data. |

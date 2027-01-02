@@ -75,6 +75,17 @@ export function lessonPieces(lesson: Lesson, diagrams: DiagramText = {}): Piece[
         add(at, s.heading, 'prose'); add(at, s.intro, 'prose'); add(at, s.html, 'markup'); add(at, s.css, 'markup');
         s.variants?.forEach((v, j) => { add(`${at} variant ${j + 1}`, v.label, 'auto'); add(`${at} variant ${j + 1}`, v.css, 'markup'); add(`${at} variant ${j + 1}`, v.note, 'prose'); });
         break;
+      case 'devtools':
+        add(at, s.heading, 'prose'); add(at, s.intro, 'prose');
+        s.steps.forEach((st, j) => {
+          const here = `${at} step ${j + 1}`;
+          add(here, st.note, 'prose'); add(here, st.page, 'markup'); add(here, st.side?.title, 'markup');
+          st.columns?.forEach((c) => add(here, c, 'markup'));
+          const mode = st.panel === 'Sources' ? 'js' : 'markup';
+          for (const r of st.rows) for (const t of [r.text].flat()) add(here, t, r.tone === 'input' ? 'auto' : mode);
+          for (const r of st.side?.rows ?? []) for (const t of [r.text].flat()) add(here, t, 'markup');
+        });
+        break;
     }
   });
   lesson.commonMistakes.forEach((m, i) => { add(`mistake ${i + 1}`, m.mistake, 'prose'); add(`mistake ${i + 1}`, m.why, 'prose'); add(`mistake ${i + 1}`, m.fix, 'prose'); });
@@ -281,60 +292,79 @@ export function allowedConcepts(topic: Topic, byId: TopicLookup): Set<string> {
   return allowed;
 }
 
-interface Hit { concept: Concept; match: string }
+/** Text of one kind, taken from a lesson piece: code is checked with the code patterns, words with the prose patterns. */
+interface Source { where: string; text: string; kind: 'code' | 'prose' }
 
 /** Topics of these modules show Java: code is checked with each concept's `java` patterns instead of its JavaScript ones. */
 const JAVA_MODULES = new Set(['java', 'spring']);
 /** Their words are ordinary English in a Java lesson: "a record", "a promise", "a container for values". */
 const NOT_IN_JAVA = new Set(['dns-records', 'promises', 'docker']);
 
-function scan(text: string, mode: Mode, blocked: Concept[], java = false): Hit[] {
-  const hits: Hit[] = [];
-  const test = (src: string, kind: 'code' | 'prose') => {
-    for (const c of blocked) {
-      const patterns = kind === 'code' ? (java ? c.java : c.code) : java ? [...(NOT_IN_JAVA.has(c.id) ? [] : c.prose ?? []), ...(c.javaWords ?? [])] : c.prose;
-      for (const re of patterns ?? []) {
-        const m = re.exec(src);
-        if (m) { hits.push({ concept: c, match: m[0].trim() || m[0] }); break; }
-      }
-    }
-  };
-  const scanJs = (src: string) => {
+function patternsFor(c: Concept, kind: Source['kind'], java: boolean): RegExp[] {
+  if (kind === 'code') return (java ? c.java : c.code) ?? [];
+  if (!java) return c.prose ?? [];
+  return [...(NOT_IN_JAVA.has(c.id) ? [] : c.prose ?? []), ...(c.javaWords ?? [])];
+}
+
+/** Splits a piece into its code and its words. */
+function sourcesOf({ where, text, mode }: Piece, java: boolean): Source[] {
+  const out: Source[] = [];
+  const add = (src: string, kind: Source['kind']) => out.push({ where, text: src, kind });
+  const addJs = (src: string) => {
     const { code, words } = splitJs(src);
-    test(code, 'code');
-    test(words, 'prose');
+    add(code, 'code');
+    add(words, 'prose');
   };
   if (mode === 'js' || (mode === 'auto' && looksLikeCode(text))) {
-    scanJs(text);
+    addJs(text);
   } else if (mode === 'markup') {
     // Words in HTML and CSS are checked as words; a <script> in HTML is checked as JavaScript.
     const scripts = [...text.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1] ?? '');
-    test(text.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, ' '), 'prose');
-    for (const s of scripts) scanJs(s);
+    add(text.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, ' '), 'prose');
+    for (const s of scripts) addJs(s);
   } else {
     const { code, words } = splitProse(text);
-    test(words, 'prose');
-    for (const c of code) scanJs(c);
+    add(words, 'prose');
+    for (const c of code) addJs(c);
     // In Java lessons every `span` is read as code too: `record` alone is already a new idea.
-    if (java) for (const m of text.matchAll(/`([^`]+)`/g)) if (!code.includes(m[1]!)) test(splitJs(m[1]!).code, 'code');
+    if (java) for (const m of text.matchAll(/`([^`]+)`/g)) if (!code.includes(m[1]!)) add(splitJs(m[1]!).code, 'code');
   }
-  return hits;
+  return out;
 }
+
+/** Stands between the texts when a whole lesson is searched at once. No lesson contains it. */
+const SEPARATOR = '\0';
+/** Patterns with ^, $, or "not before/after" can behave differently in a joined text, so they are always tried piece by piece. */
+const NEEDS_PIECES = /\(\?<?!|(^|[^[\\])\^|\$/;
 
 export function checkForwardReferences(topics: Topic[], diagrams: DiagramText = {}): string[] {
   const byId = new Map(topics.map((t) => [t.id, t]));
   const problems: string[] = [];
   for (const topic of topics) {
     if (!topic.lesson) continue;
+    const java = JAVA_MODULES.has(topic.moduleId);
     const allowed = allowedConcepts(topic, byId);
-    const blocked = concepts.filter((c) => !allowed.has(c.id));
+    const sources = lessonPieces(topic.lesson, diagrams).flatMap((p) => sourcesOf(p, java));
+    // Most patterns match nowhere in a lesson. One search through the whole text finds that out, instead of one per piece.
+    const joined = { code: '', prose: '' };
+    for (const s of sources) joined[s.kind] += s.text + SEPARATOR;
+    const blocked = { code: [] as { concept: Concept; patterns: RegExp[] }[], prose: [] as { concept: Concept; patterns: RegExp[] }[] };
+    for (const concept of concepts) {
+      if (allowed.has(concept.id)) continue;
+      for (const kind of ['code', 'prose'] as const) {
+        const patterns = patternsFor(concept, kind, java).filter((re) => NEEDS_PIECES.test(re.source) || re.test(joined[kind]));
+        if (patterns.length) blocked[kind].push({ concept, patterns });
+      }
+    }
     const reported = new Set<string>();
-    for (const piece of lessonPieces(topic.lesson, diagrams)) {
-      for (const hit of scan(piece.text, piece.mode, blocked, JAVA_MODULES.has(topic.moduleId))) {
-        const key = `${piece.where}|${hit.concept.id}`;
+    for (const { where, text, kind } of sources) {
+      for (const { concept, patterns } of blocked[kind]) {
+        const key = `${where}|${concept.id}`;
         if (reported.has(key)) continue;
+        const match = patterns.map((re) => re.exec(text)?.[0]).find((m) => m !== undefined);
+        if (match === undefined) continue;
         reported.add(key);
-        problems.push(`${topic.id} › ${piece.where}: uses "${hit.concept.label}" (matched "${hit.match}"), which is taught later in ${taughtIn(hit.concept).join(' / ')}`);
+        problems.push(`${topic.id} › ${where}: uses "${concept.label}" (matched "${match.trim() || match}"), which is taught later in ${taughtIn(concept).join(' / ')}`);
       }
     }
   }

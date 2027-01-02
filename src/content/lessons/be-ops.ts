@@ -1,4 +1,5 @@
-import type { Lesson, TopicId } from '../types';
+import type { CodeTest, Lesson, TopicId } from '../types';
+import { beCheck } from './be-kit';
 
 /**
  * Lessons for: be.file-uploads, be.background-jobs, be.scheduled-jobs, be.rate-limiting, be.logging, be.api-docs.
@@ -20,12 +21,51 @@ import type { Lesson, TopicId } from '../types';
  *   are modelled with plain objects and functions, and the labs say so.
  */
 
+/* Checks for the labs of this file. Each says in plain words what it found. */
+
+/** Each call (code) gives back exactly this value. */
+const gives = (id: string, description: string, ...pairs: [call: string, want: unknown][]): CodeTest =>
+  beCheck(id, description, pairs.map(([call, want]) => `gave(${JSON.stringify(call)}, ${call}, ${JSON.stringify(want)});`).join(' '));
+
+/** A call (code) gives back an object with at least these fields. */
+const fields = (id: string, description: string, call: string, want: Record<string, unknown>): CodeTest =>
+  beCheck(id, description, `const r = ${call}; must(r !== undefined && r !== null, "It gave back " + show(r) + ". Is there a return?"); ${Object.entries(want).map(([k, v]) => `same("The field ${k}", r.${k}, ${JSON.stringify(v)});`).join(' ')}`);
+
+/** The limits of the upload lab (code). */
+const RULES = '{ maxBytes: 5000000, types: { "image/png": ".png", "image/jpeg": ".jpg" } }';
+
+/** The queue lab: a job of this type is in the list, after this many tries. */
+const jobIn = (list: string, type: string, tries: number) =>
+  `const job = ${list}.find((j) => j.type === "${type}"); must(job !== undefined, "There is no ${type} job in the list ${list}."); same("job.attempts of the ${type} job", job.attempts, ${tries});`;
+
+/** matchesCron for moments written as [minute, hour, day, month, weekday]. */
+const cronIs = (id: string, description: string, expr: string, ...moments: [at: number[], want: boolean][]): CodeTest =>
+  beCheck(id, description, moments.map(([[minute, hour, day, month, weekday], want]) => { const time = JSON.stringify({ minute, hour, day, month, weekday }); return `gave("matchesCron(${expr}) for the time " + show(${time}), matchesCron("${expr}", ${time}), ${want});`; }).join(' '));
+
+/** One bucket (code), and the requests that reach it: [time, let in or not]. */
+const allows = (id: string, description: string, bucket: string, ...requests: [now: number, want: boolean][]): CodeTest =>
+  beCheck(id, description, `const b = ${bucket}; ${requests.map(([now, want], i) => `gave("Request ${i + 1}, at time ${now}: allow", allow(b, ${now}), ${want});`).join(' ')}`);
+
+/** The logger lab: the line with this index holds these fields. `more` checks the rest, with the line in l. */
+const lineHas = (id: string, description: string, index: number, want: Record<string, unknown>, more = ''): CodeTest =>
+  beCheck(id, description, `must(lines.length > ${index}, "The log has " + lines.length + " lines, so there is no line ${index + 1} yet."); const l = JSON.parse(lines[${index}]); ${Object.entries(want).map(([k, v]) => `same("The field ${k} in line ${index + 1}", l.${k}, ${JSON.stringify(v)});`).join(' ')} ${more}`);
+
+/* Schemas (code) for the schema lab. */
+const NOTE = '{ type: "object", required: ["id", "text"], properties: { id: { type: "integer" }, text: { type: "string" } } }';
+const PINNED = '{ type: "object", required: ["id"], properties: { id: { type: "integer" }, pinned: { type: "boolean" } } }';
+const INTEGERS = '{ type: "array", items: { type: "integer" } }';
+const NOTE_PAGE = `{ type: "object", required: ["notes"], properties: { notes: { type: "array", items: ${NOTE} } } }`;
+
+/** matchesSchema(value, schema) for several values (code). */
+const matches = (id: string, description: string, ...cases: [value: string, schema: string, want: boolean][]): CodeTest =>
+  beCheck(id, description, cases.map(([value, schema, want]) => `{ const schema = ${schema}; gave("For the value " + show(${value}) + " and a schema of type " + schema.type + ", matchesSchema", matchesSchema(${value}, schema), ${want}); }`).join(' '));
+
 /* ================================================================== */
 /* be.file-uploads                                                      */
 /* ================================================================== */
 
 const fileUploads: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain how a browser sends a file to a server as multipart/form-data, and why express.json() cannot read it.' },
     { id: 'o2', text: 'Choose limits for an upload, and the status code to send when an upload breaks them.' },
@@ -63,6 +103,17 @@ const fileUploads: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'The form on the page',
+      language: 'html',
+      code: `<form method="post" action="/avatars" enctype="multipart/form-data">
+  <input type="text" name="nickname">
+  <input type="file" name="avatar">
+  <button>Save</button>
+</form>`,
+      caption: 'Two fields and a button. `type="file"` lets the user choose a file. `enctype` says how to pack the form. The names, nickname and avatar, come back in the request below.',
+    },
+    {
+      kind: 'code',
       heading: 'What the request looks like',
       language: 'http',
       code: 'POST /avatars HTTP/1.1\nContent-Type: multipart/form-data; boundary=X42\nContent-Length: 48213\n\n--X42\nContent-Disposition: form-data; name="nickname"\n\nAda\n--X42\nContent-Disposition: form-data; name="avatar"; filename="me.png"\nContent-Type: image/png\n\n(48 000 bytes of picture)\n--X42--',
@@ -86,9 +137,38 @@ const fileUploads: Lesson = {
       body: 'A file arrives in small pieces over the connection. There are two ways to deal with them.\n\n- **Hold it:** collect every piece in memory, then save the whole file. Ten people sending a 500 MB video at once would need 5 GB of memory. The server runs out and stops.\n- **[[stream|Stream]] it:** write each piece to disk, or to file storage, as soon as it arrives. Memory use stays small, however big the file is.\n\nMulter with `dest` streams to disk. Multer\'s memory storage holds the whole file, so keep that for small files only.',
     },
     {
+      kind: 'trace',
+      heading: 'Hold or stream: count the memory',
+      intro: 'A small model. A file of 48 KB arrives in three pieces of 16 KB. One KB is about a thousand bytes, and one MB is about a million.',
+      code: `const pieces = [16, 16, 16];
+let memory = 0;
+for (const piece of pieces) {
+  memory = memory + piece;
+}
+console.log("Hold it:", memory, "KB in memory");
+
+let disk = 0;
+for (const piece of pieces) {
+  memory = piece;
+  disk = disk + piece;
+}
+console.log("Stream it:", memory, "KB in memory,", disk, "KB on disk");`,
+      steps: [
+        { line: 1, say: 'The sizes of the three pieces, in KB.', vars: { pieces: '[16, 16, 16]' } },
+        { line: 2, say: 'Nothing has arrived, so no memory is used yet.', vars: { pieces: '[16, 16, 16]', memory: '0' } },
+        { line: 4, say: 'The first way: keep every piece. After the first one, 16 KB are held.', vars: { pieces: '[16, 16, 16]', memory: '16', piece: '16' } },
+        { line: 4, say: 'After all three pieces, the whole file sits in memory.', vars: { pieces: '[16, 16, 16]', memory: '48', piece: '16' } },
+        { line: 6, say: 'For a film of 2000 MB, this number would be 2000 MB.', vars: { pieces: '[16, 16, 16]', memory: '48' }, out: 'Hold it: 48 KB in memory' },
+        { line: 10, say: 'The second way: each new piece takes the place of the last one.', vars: { pieces: '[16, 16, 16]', memory: '16', disk: '0', piece: '16' } },
+        { line: 11, say: 'The piece goes to disk at once, so nobody has to remember it.', vars: { pieces: '[16, 16, 16]', memory: '16', disk: '16', piece: '16' } },
+        { line: 11, say: 'After three pieces, the whole file is on disk.', vars: { pieces: '[16, 16, 16]', memory: '16', disk: '48', piece: '16' } },
+        { line: 13, say: 'Memory never went above one piece. That stays true for a file of any size.', vars: { pieces: '[16, 16, 16]', memory: '16', disk: '48' }, out: 'Stream it: 16 KB in memory, 48 KB on disk' },
+      ],
+    },
+    {
       kind: 'text',
       heading: 'Set limits, and refuse early',
-      body: 'Without limits, anyone can send you a 50 GB file and fill your disk. Decide the most you accept:\n\n- the largest size of one file;\n- how many files one request may carry;\n- how many plain fields it may have.\n\nMulter stops reading as soon as a file passes `fileSize`. Your app then answers **413 Content Too Large** (its older name is Payload Too Large).\n\nMany apps also have a [[proxy]] in front of them, with its own size limit. It refuses an oversized body before your app spends any work on it.',
+      body: 'Without limits, anyone can send you a 50 GB file and fill your disk. Decide the most you accept:\n\n- the largest size of one file;\n- how many files one request may carry;\n- how many plain fields it may have.\n\nMulter stops reading as soon as a file passes `fileSize`, and reports an error. Your app turns that into the answer **413 Content Too Large**. Its older name is Payload Too Large.\n\nAn empty file, of 0 bytes, is no use either. Answer **400 Bad Request**: something is wrong with the request.\n\nMany apps also have a [[proxy]] in front of them, with its own size limit. It refuses an oversized body before your app spends any work on it.',
     },
     {
       kind: 'pipeline',
@@ -107,7 +187,23 @@ const fileUploads: Lesson = {
     {
       kind: 'text',
       heading: 'Never trust the name or the type',
-      body: 'The user\'s computer writes the file name and the Content-Type. An attacker can write anything there.\n\n- A name such as `../../server.js` can point outside your upload folder.\n- A name such as `invoice.pdf.exe` pretends to be something it is not.\n- Two users who both send `photo.jpg` would overwrite each other.\n\nSo make your own name: a long random id. Add the ending from **your own** list of allowed types, never from the user\'s name.\n\nThe declared type is only a claim. Check it against your list, and refuse anything else with **415 Unsupported Media Type**. Checking what a file really contains comes in a later lesson.',
+      body: 'The user\'s computer writes the file name and the Content-Type. An attacker can write anything there.\n\n- A name such as `../../server.js` can point outside your upload folder. In a path, `..` means "one folder up".\n- A name such as `invoice.pdf.exe` pretends to be something it is not.\n- Two users who both send `photo.jpg` would overwrite each other.\n\nSo make your own name: a long random id. Add the ending from **your own** list of allowed types, never from the user\'s name.\n\nThe declared type is only a claim. Check it against your list, and refuse anything else with **415 Unsupported Media Type**. Checking what a file really contains comes in a later lesson.',
+    },
+    {
+      kind: 'code',
+      heading: 'Your own list of types',
+      language: 'js',
+      code: `// The types you accept, each with the ending you give it
+const types = { "image/png": ".png", "image/jpeg": ".jpg" };
+
+const ending = types["image/png"];
+console.log(ending);                     // .png
+console.log("7c9e41d2" + ending);        // 7c9e41d2.png
+
+const other = types["video/mp4"];
+console.log(other);                      // undefined: not on the list
+console.log(other === undefined);        // true, so answer 415`,
+      caption: 'One small object does two jobs. It says which types are allowed, and which ending each one gets. Square brackets look up a name that holds characters such as `/`.',
     },
     {
       kind: 'text',
@@ -176,6 +272,58 @@ const fileUploads: Lesson = {
     },
     {
       kind: 'code',
+      id: 'two-habits',
+      title: 'Warm-Up: Repair Two Bad Habits',
+      brief: 'This upload code runs, but it has the two classic mistakes. Repair one line in the first job, and the loop in the second. It is a model: `save` stands for writing to disk.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: the name must not use `file.originalName` at all. Join `id` and `ending` with `+`.',
+        'Job 2: call `save` inside the loop, once for each piece. Then nothing has to be collected.',
+        'Job 2, complete: the loop holds just `save(piece);`. The variable `all` and the last `save(all)` can go.',
+      ],
+      starterCode: `// 1. This name trusts the user. Repair it:
+//    give back the id, followed by the ending, such as "a1.png".
+function storedName(file, id, ending) {
+  return file.originalName;
+}
+
+// 2. This code collects the whole file in memory first.
+//    Repair it: save each piece as soon as it arrives.
+function receive(pieces, save) {
+  let all = "";
+  for (const piece of pieces) {
+    all = all + piece;
+  }
+  save(all);
+}
+
+// Try it:
+console.log(storedName({ originalName: "../../server.js" }, "a1", ".png"));
+receive(["first ", "second ", "third"], (piece) => console.log("to disk:", piece));
+`,
+      tests: [
+        gives('t1', 'The stored name is the id and the ending', ['storedName({ originalName: "me.png" }, "a1", ".png")', 'a1.png']),
+        beCheck('t2', 'A dangerous name from the user changes nothing', 'const got = storedName({ originalName: "../../server.js" }, "b2", ".jpg"); must(!String(got).includes("server"), "The name still uses what the user sent: " + got); same("The name", got, "b2.jpg");'),
+        beCheck('t3', 'Three pieces are saved one by one', 'const saved = []; receive(["a", "b", "c"], (p) => saved.push(p)); must(saved.length > 0, "save was never called."); must(saved.length !== 1, "save was called once, with the whole file: " + show(saved[0]) + "."); same("The list of saved pieces", saved, ["a", "b", "c"]);'),
+      ],
+      solution: `function storedName(file, id, ending) {
+  return id + ending;
+}
+
+function receive(pieces, save) {
+  for (const piece of pieces) {
+    save(piece);
+  }
+}
+
+console.log(storedName({ originalName: "../../server.js" }, "a1", ".png"));
+receive(["first ", "second ", "third"], (piece) => console.log("to disk:", piece));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'accept-upload',
       title: 'The Depot Door',
       brief: 'Write `acceptUpload(file, rules, newId)`: the checks an upload handler makes before it keeps a file. It gives back a decision, and a safe new name.',
@@ -188,14 +336,14 @@ const fileUploads: Lesson = {
       ],
       starterCode: '// A small model of the checks an upload handler makes.\n// file:  what the parser tells you, such as\n//        { originalName: "me.png", type: "image/png", size: 48213 }\n// rules: your own limits, such as\n//        { maxBytes: 5000000, types: { "image/png": ".png", "image/jpeg": ".jpg" } }\n// newId: a fresh random id for this file, such as "7c9e41d2"\n//\n// acceptUpload(file, rules, newId) gives back a decision object:\n// 1. If file.size is 0, give back { ok: false, status: 400 }.\n// 2. If file.size is more than rules.maxBytes, give back { ok: false, status: 413 }.\n// 3. Look up the ending for file.type in rules.types.\n//    If there is none, give back { ok: false, status: 415 }.\n// 4. Otherwise give back { ok: true, status: 201, name: newId + ending }.\n//    Never use file.originalName in the name.\nfunction acceptUpload(file, rules, newId) {\n  // your code here\n}\n\nconst rules = { maxBytes: 5000000, types: { "image/png": ".png", "image/jpeg": ".jpg" } };\nconsole.log(acceptUpload({ originalName: "me.png", type: "image/png", size: 48213 }, rules, "7c9e41d2"));\nconsole.log(acceptUpload({ originalName: "film.mp4", type: "video/mp4", size: 900000000 }, rules, "0b3f"));\n',
       tests: [
-        { id: 't1', description: 'A small PNG is accepted with status 201 and the name id + ".png"', assert: '(() => { const r = acceptUpload({ originalName: "me.png", type: "image/png", size: 48213 }, { maxBytes: 5000000, types: { "image/png": ".png", "image/jpeg": ".jpg" } }, "a1"); return r.ok === true && r.status === 201 && r.name === "a1.png"; })()' },
-        { id: 't2', description: 'The new name never uses the name the user sent', assert: '(() => { const r = acceptUpload({ originalName: "../../server.js", type: "image/png", size: 100 }, { maxBytes: 5000000, types: { "image/png": ".png" } }, "b2"); return r.ok === true && r.name === "b2.png"; })()' },
-        { id: 't3', description: 'The ending comes from your own list, not from the user\'s file name', assert: 'acceptUpload({ originalName: "cat.png", type: "image/jpeg", size: 100 }, { maxBytes: 5000000, types: { "image/png": ".png", "image/jpeg": ".jpg" } }, "c3").name === "c3.jpg"' },
-        { id: 't4', description: 'A file over the limit is refused with 413', assert: '(() => { const r = acceptUpload({ originalName: "big.png", type: "image/png", size: 5000001 }, { maxBytes: 5000000, types: { "image/png": ".png" } }, "d4"); return r.ok === false && r.status === 413; })()' },
-        { id: 't5', description: 'A file exactly at the limit is accepted', assert: 'acceptUpload({ originalName: "edge.png", type: "image/png", size: 5000000 }, { maxBytes: 5000000, types: { "image/png": ".png" } }, "e5").ok === true' },
-        { id: 't6', description: 'A type that is not on your list is refused with 415', assert: '(() => { const r = acceptUpload({ originalName: "setup.exe", type: "application/x-msdownload", size: 100 }, { maxBytes: 5000000, types: { "image/png": ".png" } }, "f6"); return r.ok === false && r.status === 415; })()' },
-        { id: 't7', description: 'An empty file is refused with 400', assert: '(() => { const r = acceptUpload({ originalName: "empty.png", type: "image/png", size: 0 }, { maxBytes: 5000000, types: { "image/png": ".png" } }, "g7"); return r.ok === false && r.status === 400; })()' },
-        { id: 't8', description: 'A file that is too big AND the wrong type gets 413, because size is checked first', assert: 'acceptUpload({ originalName: "x.exe", type: "application/x-msdownload", size: 9000000 }, { maxBytes: 5000000, types: { "image/png": ".png" } }, "h8").status === 413' },
+        fields('t1', 'A small PNG is accepted with status 201 and the name id + ".png"', `acceptUpload({ originalName: "me.png", type: "image/png", size: 48213 }, ${RULES}, "a1")`, { ok: true, status: 201, name: 'a1.png' }),
+        fields('t2', 'The new name never uses the name the user sent', `acceptUpload({ originalName: "../../server.js", type: "image/png", size: 100 }, ${RULES}, "b2")`, { ok: true, name: 'b2.png' }),
+        fields('t3', 'The ending comes from your own list, not from the user\'s file name', `acceptUpload({ originalName: "cat.png", type: "image/jpeg", size: 100 }, ${RULES}, "c3")`, { name: 'c3.jpg' }),
+        fields('t4', 'A file over the limit is refused with 413', `acceptUpload({ originalName: "big.png", type: "image/png", size: 5000001 }, ${RULES}, "d4")`, { ok: false, status: 413 }),
+        fields('t5', 'A file exactly at the limit is accepted', `acceptUpload({ originalName: "edge.png", type: "image/png", size: 5000000 }, ${RULES}, "e5")`, { ok: true }),
+        fields('t6', 'A type that is not on your list is refused with 415', `acceptUpload({ originalName: "setup.exe", type: "application/x-msdownload", size: 100 }, ${RULES}, "f6")`, { ok: false, status: 415 }),
+        fields('t7', 'An empty file is refused with 400', `acceptUpload({ originalName: "empty.png", type: "image/png", size: 0 }, ${RULES}, "g7")`, { ok: false, status: 400 }),
+        fields('t8', 'A file that is too big AND the wrong type gets 413, because size is checked first', `acceptUpload({ originalName: "x.exe", type: "application/x-msdownload", size: 9000000 }, ${RULES}, "h8")`, { status: 413 }),
       ],
       solution: 'function acceptUpload(file, rules, newId) {\n  if (file.size === 0) {\n    return { ok: false, status: 400 };\n  }\n  if (file.size > rules.maxBytes) {\n    return { ok: false, status: 413 };\n  }\n  const ending = rules.types[file.type];\n  if (ending === undefined) {\n    return { ok: false, status: 415 };\n  }\n  return { ok: true, status: 201, name: newId + ending };\n}\n\nconst rules = { maxBytes: 5000000, types: { "image/png": ".png", "image/jpeg": ".jpg" } };\nconsole.log(acceptUpload({ originalName: "me.png", type: "image/png", size: 48213 }, rules, "7c9e41d2"));\nconsole.log(acceptUpload({ originalName: "film.mp4", type: "video/mp4", size: 900000000 }, rules, "0b3f"));\n',
       solutionAfterAttempts: 3,
@@ -288,7 +436,7 @@ const fileUploads: Lesson = {
 /* ================================================================== */
 
 const backgroundJobs: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain why slow work should leave the request, and which status code to answer with.' },
     { id: 'o2', text: 'Follow a job from the web server, through a queue, to a worker, including a failed try.' },
@@ -330,6 +478,27 @@ const backgroundJobs: Lesson = {
       body: 'Instead, the handler writes a short note: a **[[background job]]**, such as "send the welcome email to user 7". It adds the job to a **[[job queue]]**, and answers straight away.\n\nA separate program, a **[[worker]]**, takes jobs from the queue and runs them. When the queue gets long, you can start more workers.\n\nWhich status code? If the request created something, such as an account, answer 201 Created. The email is just a side job. If the request asked for the slow work itself, such as "build my report", answer **[[202 Accepted]]**. Send back the job\'s id, so the client can ask how it is going.',
     },
     {
+      kind: 'trace',
+      heading: 'A queue is a list with two ends',
+      intro: 'In this small model, the queue is an array. New jobs join at the end, and work is taken from the front.',
+      code: `const queue = [];
+queue.push("email to Ada");
+queue.push("resize photo 5");
+console.log(queue.length);
+const job = queue.shift();
+console.log(job);
+console.log(queue);`,
+      steps: [
+        { line: 1, say: 'No jobs are waiting.', vars: { queue: '[]' } },
+        { line: 2, say: '`push` adds a job at the END of the list.', vars: { queue: '["email to Ada"]' } },
+        { line: 3, say: 'The next job lines up behind it.', vars: { queue: '["email to Ada", "resize photo 5"]' } },
+        { line: 4, say: 'Two jobs are waiting. The web server is done with them, and has answered already.', vars: { queue: '["email to Ada", "resize photo 5"]' }, out: '2' },
+        { line: 5, say: '`shift` takes the FIRST item out of the list, and gives it back. A worker does this.', vars: { queue: '["resize photo 5"]', job: '"email to Ada"' } },
+        { line: 6, say: 'The worker got the job that had waited longest.', vars: { queue: '["resize photo 5"]', job: '"email to Ada"' }, out: 'email to Ada' },
+        { line: 7, say: 'The other job is now at the front.', vars: { queue: '["resize photo 5"]', job: '"email to Ada"' }, out: '[ "resize photo 5" ]' },
+      ],
+    },
+    {
       kind: 'code',
       heading: 'The handler only adds a job',
       language: 'js',
@@ -363,14 +532,67 @@ const backgroundJobs: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'How a worker finds the right function',
+      language: 'js',
+      code: `// One function for each type of job
+const handlers = {
+  email: async (data) => console.log("send a mail to", data.to),
+  resize: async (data) => console.log("resize photo", data.photoId),
+};
+
+async function work(job) {
+  await handlers[job.type](job.data);   // look it up by name, then call it
+}
+
+work({ id: 31, type: "email", data: { to: "ada@example.com" } });`,
+      caption: 'Read the line with `await` in parts. `job.type` is "email". `handlers["email"]` is the function with that name. `(job.data)` calls it and hands over the details.',
+    },
+    {
       kind: 'text',
       heading: 'Jobs fail: plan for it',
       body: '- **[[retry|Retry]], with a limit.** Many failures are short-lived. Try again after a pause, and make each pause longer than the one before. Stop after a few tries, such as 3 or 5.\n- **Keep the jobs that keep failing.** After the last try, move the job to a list of failed jobs, with its error message. A person can look, fix the cause and run it again.\n- **Show the status.** A job is waiting, active, completed or failed. Keep that, so a page such as GET /reports/17 can say "still working".',
     },
     {
+      kind: 'code',
+      heading: 'One try, and what happens when it fails',
+      language: 'js',
+      code: `async function tryOnce(job, doWork) {
+  job.attempts = job.attempts + 1;     // count this try first
+  try {
+    await doWork();
+    return "done";
+  } catch (error) {
+    job.error = error.message;         // remember what went wrong
+    return job.attempts < 3 ? "try again" : "give up";
+  }
+}
+
+const job = { attempts: 2 };
+const busy = async () => { throw new Error("mail service busy"); };
+tryOnce(job, busy).then((answer) => console.log(answer, job));`,
+      caption: 'The failed job does not stop the worker, because `catch` handles the error. This was try 3 of 3, so it prints "give up". The job now also holds the error message.',
+    },
+    {
       kind: 'text',
       heading: 'A job may run twice',
       body: 'Imagine a worker sends the email, then crashes before it marks the job completed. The queue never heard "done", so it hands the job out again. The email goes out twice.\n\nMost queues promise that a job runs **at least once**, not exactly once. So make every job [[idempotency|idempotent]]: running it twice must have the same effect as running it once.\n\nFor example, record "welcome email sent to user 7" when it is sent. At the start of the job, look for that record, and stop if it is there. Many email and payment services also accept a unique id with each request, so they can ignore a repeat.',
+    },
+    {
+      kind: 'code',
+      heading: 'The same job, twice, with one email',
+      language: 'js',
+      code: `const mailed = [];   // ids of the users who have had their email
+
+function welcome(userId) {
+  if (mailed.includes(userId)) return "already sent";
+  mailed.push(userId);
+  return "sent";
+}
+
+console.log(welcome(7));   // sent
+console.log(welcome(7));   // already sent`,
+      caption: 'The second run finds the record and stops. In a real app, the record lives in the database, where every worker can see it.',
     },
     {
       kind: 'text',
@@ -407,6 +629,82 @@ const backgroundJobs: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'queue-parts',
+      title: 'Warm-Up: The Parts of a Queue',
+      brief: 'Write four tiny functions. The next exercise puts parts like these together.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `queue.push(job);` adds at the end.',
+        'Job 2: `if (queue.length === 0) return null;`. Below it: `return queue.shift();`.',
+        'Job 3: `if (attempts < 3) return "retry";`. Below it: `return "failed";`.',
+        'Job 4: `if (!mailed.includes(userId)) { mailed.push(userId); }`.',
+      ],
+      starterCode: `// 1. Add the job at the END of the queue.
+function add(queue, job) {
+
+}
+
+// 2. Take the FIRST job out of the queue and give it back.
+//    If the queue is empty, give back null.
+function take(queue) {
+
+}
+
+// 3. A job has just failed. attempts says how many tries it has had.
+//    Fewer than 3: give back "retry". Otherwise: give back "failed".
+function afterFailure(attempts) {
+
+}
+
+// 4. mailed is a list of user ids that have had their email.
+//    Add userId to it, but only if it is not in the list yet.
+function markMailed(mailed, userId) {
+
+}
+
+// Try it:
+const queue = ["email 1"];
+add(queue, "email 2");
+console.log(take(queue), queue);
+console.log(afterFailure(1), afterFailure(3));
+`,
+      tests: [
+        beCheck('t1', 'add puts the new job behind the others', 'const q = ["a"]; add(q, "b"); same("The queue", q, ["a", "b"]);'),
+        beCheck('t2', 'take gives back the first job, and it has left the queue', 'const q = ["a", "b"]; gave("take(queue)", take(q), "a"); same("The queue afterwards", q, ["b"]);'),
+        beCheck('t3', 'take gives back null for an empty queue', 'gave("take([])", take([]), null);'),
+        gives('t4', 'After 1 or 2 tries it says "retry", after 3 "failed"', ['afterFailure(1)', 'retry'], ['afterFailure(2)', 'retry'], ['afterFailure(3)', 'failed']),
+        beCheck('t5', 'markMailed twice for user 7 leaves one 7 in the list', 'const m = [4]; markMailed(m, 7); same("The list after one call", m, [4, 7]); markMailed(m, 7); same("The list after two calls", m, [4, 7]);'),
+      ],
+      solution: `function add(queue, job) {
+  queue.push(job);
+}
+
+function take(queue) {
+  if (queue.length === 0) return null;
+  return queue.shift();
+}
+
+function afterFailure(attempts) {
+  if (attempts < 3) return "retry";
+  return "failed";
+}
+
+function markMailed(mailed, userId) {
+  if (!mailed.includes(userId)) {
+    mailed.push(userId);
+  }
+}
+
+const queue = ["email 1"];
+add(queue, "email 2");
+console.log(take(queue), queue);
+console.log(afterFailure(1), afterFailure(3));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'job-queue-lab',
       title: 'Build a Tiny Job Queue',
       brief: 'Write `enqueue` and `runNext` for a small job queue kept in plain arrays. Failed jobs are retried, up to 3 tries, then kept in a list of failed jobs.',
@@ -419,13 +717,13 @@ const backgroundJobs: Lesson = {
       ],
       starterCode: '// A small model of a job queue, kept in plain arrays.\n// Real queues keep jobs in Redis or a database, so they survive a restart.\nconst MAX_ATTEMPTS = 3;\nconst queue = [];    // jobs waiting to run, oldest first\nconst done = [];     // jobs that worked\nconst failed = [];   // jobs that used up all their tries\nlet lastId = 0;\n\n// 1. enqueue(type, data): make a job { id, type, data, attempts: 0 }.\n//    Ids count up: the first job gets 1, the next gets 2, and so on.\n//    Add the job to the END of queue, and give back its id.\nfunction enqueue(type, data) {\n  // your code here\n}\n\n// 2. runNext(handlers): run the oldest waiting job.\n//    - If queue is empty, give back false.\n//    - Take the FIRST job out of queue, and add 1 to job.attempts.\n//    - Run it with: await handlers[job.type](job.data)\n//    - If that works, push the job into done.\n//    - If it throws, save error.message in job.error. Then:\n//        if job.attempts is less than MAX_ATTEMPTS, push it back on the END of queue;\n//        otherwise, push it into failed.\n//    - Give back true.\nasync function runNext(handlers) {\n  // your code here\n}\n\n// These lines check your work. Leave them as they are.\nconst sent = [];\nlet shakyTries = 0;\nconst handlers = {\n  email: async (data) => {\n    sent.push(data.to);\n  },\n  shaky: async () => {\n    shakyTries++;\n    if (shakyTries < 3) {\n      throw new Error("mail service busy");\n    }\n  },\n  broken: async () => {\n    throw new Error("no such template");\n  },\n};\nconst results = {};\nasync function workAll() {\n  results.firstId = enqueue("email", { to: "ada@example.com" });\n  enqueue("shaky", {});\n  enqueue("broken", {});\n  let runs = 0;\n  while (runs < 20 && (await runNext(handlers)) === true) {\n    runs++;\n  }\n  results.runs = runs;\n  results.emptyAnswer = await runNext(handlers);\n}\nworkAll()\n  .then(() => console.log("done:", done.length, "failed:", failed.length, "runs:", results.runs))\n  .catch((error) => console.log("Your code stopped:", error.message));\n',
       tests: [
-        { id: 't1', description: 'enqueue gives the first job the id 1', assert: 'results.firstId === 1' },
-        { id: 't2', description: 'The email job runs once and ends up in done', assert: 'sent.length === 1 && sent[0] === "ada@example.com" && done.some((j) => j.type === "email" && j.attempts === 1)' },
-        { id: 't3', description: 'A job that fails twice, then works, is retried and ends up in done after 3 tries', assert: 'shakyTries === 3 && done.some((j) => j.type === "shaky" && j.attempts === 3)' },
-        { id: 't4', description: 'A job that always fails stops after 3 tries and goes into failed', assert: 'failed.length === 1 && failed[0].type === "broken" && failed[0].attempts === 3' },
-        { id: 't5', description: 'The failed job keeps its last error message', assert: 'failed.length === 1 && failed[0].error === "no such template"' },
-        { id: 't6', description: 'runNext gives back false once the queue is empty', assert: 'results.emptyAnswer === false && queue.length === 0' },
-        { id: 't7', description: 'Seven runs in total: 1 for email, 3 for shaky, 3 for broken', assert: 'results.runs === 7' },
+        beCheck('t1', 'enqueue gives the first job the id 1', 'same("The id of the first job", results.firstId, 1);'),
+        beCheck('t2', 'The email job runs once and ends up in done', `same("The list of sent emails", sent, ["ada@example.com"]); ${jobIn('done', 'email', 1)}`),
+        beCheck('t3', 'A job that fails twice, then works, is retried and ends up in done after 3 tries', `same("The number of tries of the shaky job", shakyTries, 3); ${jobIn('done', 'shaky', 3)}`),
+        beCheck('t4', 'A job that always fails stops after 3 tries and goes into failed', `${jobIn('failed', 'broken', 3)} same("The number of failed jobs", failed.length, 1);`),
+        beCheck('t5', 'The failed job keeps its last error message', 'must(failed.length > 0, "The list failed is empty."); same("job.error", failed[0].error, "no such template");'),
+        beCheck('t6', 'runNext gives back false once the queue is empty', 'gave("runNext with an empty queue", results.emptyAnswer, false); same("The number of jobs still waiting", queue.length, 0);'),
+        beCheck('t7', 'Seven runs in total: 1 for email, 3 for shaky, 3 for broken', 'same("The number of runs", results.runs, 7);'),
       ],
       solution: '// A small model of a job queue, kept in plain arrays.\n// Real queues keep jobs in Redis or a database, so they survive a restart.\nconst MAX_ATTEMPTS = 3;\nconst queue = [];    // jobs waiting to run, oldest first\nconst done = [];     // jobs that worked\nconst failed = [];   // jobs that used up all their tries\nlet lastId = 0;\n\nfunction enqueue(type, data) {\n  lastId = lastId + 1;\n  queue.push({ id: lastId, type: type, data: data, attempts: 0 });\n  return lastId;\n}\n\nasync function runNext(handlers) {\n  if (queue.length === 0) {\n    return false;\n  }\n  const job = queue.shift();\n  job.attempts = job.attempts + 1;\n  try {\n    await handlers[job.type](job.data);\n    done.push(job);\n  } catch (error) {\n    job.error = error.message;\n    if (job.attempts < MAX_ATTEMPTS) {\n      queue.push(job);\n    } else {\n      failed.push(job);\n    }\n  }\n  return true;\n}\n\n// These lines check your work. Leave them as they are.\nconst sent = [];\nlet shakyTries = 0;\nconst handlers = {\n  email: async (data) => {\n    sent.push(data.to);\n  },\n  shaky: async () => {\n    shakyTries++;\n    if (shakyTries < 3) {\n      throw new Error("mail service busy");\n    }\n  },\n  broken: async () => {\n    throw new Error("no such template");\n  },\n};\nconst results = {};\nasync function workAll() {\n  results.firstId = enqueue("email", { to: "ada@example.com" });\n  enqueue("shaky", {});\n  enqueue("broken", {});\n  let runs = 0;\n  while (runs < 20 && (await runNext(handlers)) === true) {\n    runs++;\n  }\n  results.runs = runs;\n  results.emptyAnswer = await runNext(handlers);\n}\nworkAll()\n  .then(() => console.log("done:", done.length, "failed:", failed.length, "runs:", results.runs))\n  .catch((error) => console.log("Your code stopped:", error.message));\n',
       solutionAfterAttempts: 3,
@@ -516,7 +814,7 @@ const backgroundJobs: Lesson = {
 /* ================================================================== */
 
 const scheduledJobs: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Read a cron expression and say when it runs.' },
     { id: 'o2', text: 'Predict what happens when a job takes longer than the gap between its runs.' },
@@ -561,7 +859,7 @@ const scheduledJobs: Lesson = {
     {
       kind: 'text',
       heading: 'What each field can say',
-      body: 'Each field is a rule for one part of the time:\n\n- `*` means every value.\n- A number, such as `3`, means exactly that value.\n- `*/15` means every 15th value, counting from the start of the field. In the minute field, that is 0, 15, 30 and 45.\n- `1-5` is a range: 1, 2, 3, 4 and 5.\n- `1,15` is a list: just 1 and 15.\n\nThe job runs at every minute where all five fields match. In Node.js, libraries such as node-cron read the same fields. Some tools add a sixth field, for seconds, at the front.',
+      body: 'Each field is a rule for one part of the time:\n\n- `*` means every value.\n- A number, such as `3`, means exactly that value.\n- `*/15` means every 15th value, counting from the start of the field. In the minute field, that is 0, 15, 30 and 45.\n- `1-5` is a range: 1, 2, 3, 4 and 5.\n- `1,15` is a list: just 1 and 15.\n\nThe job runs at every minute where all five fields match. There is one exception. If you limit **both** day fields, classic cron runs when **either** of them matches. So leave one of them as `*`.\n\nIn Node.js, libraries such as node-cron read the same fields. Some tools add a sixth field, for seconds, at the front.',
     },
     {
       kind: 'steps',
@@ -572,6 +870,29 @@ const scheduledJobs: Lesson = {
         { title: '30 9 * * 1-5', detail: 'At 09:30, Monday to Friday.' },
         { title: '0 0 1 * *', detail: 'At midnight on the first day of every month.' },
         { title: '0 */6 * * *', detail: 'Every 6 hours, on the hour: 00:00, 06:00, 12:00 and 18:00.' },
+      ],
+    },
+    {
+      kind: 'trace',
+      heading: 'How a program checks one field',
+      intro: 'Is it time for a job whose minute field says every 15 minutes? The clock shows minute 45.',
+      code: `const field = "*/15";
+const minute = 45;
+console.log(field.startsWith("*/"));
+const step = Number(field.slice(2));
+console.log(step);
+console.log(minute % step);
+console.log(minute % step === 0);
+console.log(50 % step === 0);`,
+      steps: [
+        { line: 1, say: 'The minute field of the cron expression. It is a text.', vars: { field: '"*/15"' } },
+        { line: 2, say: 'What the clock shows now. This is a number.', vars: { field: '"*/15"', minute: '45' } },
+        { line: 3, say: '`startsWith` asks how a text begins. So this field is an "every ..." field.', vars: { field: '"*/15"', minute: '45' }, out: 'true' },
+        { line: 4, say: '`slice(2)` leaves out the first two characters, `*` and `/`. `Number` turns "15" into a number.', vars: { field: '"*/15"', minute: '45', step: '15' } },
+        { line: 5, say: 'The step is 15.', vars: { field: '"*/15"', minute: '45', step: '15' }, out: '15' },
+        { line: 6, say: '`%` gives what is left over after dividing. 45 is exactly 3 times 15, so nothing is left.', vars: { field: '"*/15"', minute: '45', step: '15' }, out: '0' },
+        { line: 7, say: 'Nothing left over means: this minute matches.', vars: { field: '"*/15"', minute: '45', step: '15' }, out: 'true' },
+        { line: 8, say: 'At minute 50, 5 is left over. So the job does not run then.', vars: { field: '"*/15"', minute: '45', step: '15' }, out: 'false' },
       ],
     },
     {
@@ -610,14 +931,69 @@ const scheduledJobs: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'A flag that is always cleared',
+      language: 'js',
+      code: `let copying = false;
+
+async function nightlyCopy(copyFiles) {
+  if (copying) return;        // the last run is still busy
+  copying = true;
+  try {
+    await copyFiles();
+  } catch (error) {
+    console.log("copy failed:", error.message);
+  } finally {
+    copying = false;          // runs after success AND after failure
+  }
+}
+
+nightlyCopy(async () => { throw new Error("disk full"); })
+  .then(() => console.log("busy?", copying));`,
+      caption: 'This run fails, and prints "copy failed: disk full", then "busy? false". Because the flag is cleared in `finally`, the next night can start as usual.',
+    },
+    {
       kind: 'text',
       heading: 'Many servers, one schedule',
       body: 'Busy apps run the same code on several servers. If every server starts the schedule, the 03:00 report is built once on each of them.\n\nA flag in memory cannot help here. Each server has its own memory, so each one sees only its own flag. Two common fixes:\n\n- **Run the scheduler in one place.** One small program owns the timetable. At 03:00 it only adds a background job to the queue. A worker runs it, as usual.\n- **Take a shared [[lock]].** Before it starts, each server tries to take a lock in shared storage, such as the [[database]]. Only the server that gets it does the work. Give the lock an end time, so a server that crashes cannot hold it forever.',
     },
     {
+      kind: 'code',
+      heading: 'A model of a shared lock',
+      language: 'js',
+      code: `let lockedUntil = 0;   // in shared storage, where every server sees it
+
+function takeLock(now, length) {
+  if (now < lockedUntil) return false;   // somebody else holds it
+  lockedUntil = now + length;            // mine, until this time
+  return true;
+}
+
+console.log("server A:", takeLock(100, 60));   // true: A does the work
+console.log("server B:", takeLock(101, 60));   // false: B skips it
+console.log("server B:", takeLock(200, 60));   // true: the lock has ended`,
+      caption: 'The times are in seconds. Real shared storage checks and takes the lock in one single step. Otherwise two servers could both see a free lock at the same moment.',
+    },
+    {
       kind: 'text',
       heading: 'Missed runs, and knowing it worked',
       body: 'If the server is down at 03:00, classic cron does not run the job later. That night is simply skipped.\n\nSo write jobs that catch up. "Send every reminder that is due and not yet sent" works after any gap. "Send today\'s reminders" does not. A job like the first one is also [[idempotency|idempotent]]: running it twice sends nothing extra.\n\nWrite a [[log]] line when each run starts and ends, with how long it took and whether it worked. Make sure a person is told when a run fails, or when no run has worked for too long.',
+    },
+    {
+      kind: 'code',
+      heading: 'A job that catches up',
+      language: 'js',
+      code: `const today = 14;
+const reminders = [
+  { id: 1, day: 13, sent: true },
+  { id: 2, day: 13, sent: false },   // missed: the server was down
+  { id: 3, day: 14, sent: false },
+  { id: 4, day: 15, sent: false },   // not due yet
+];
+
+const due = reminders.filter((r) => r.day <= today && !r.sent);
+console.log(due.map((r) => r.id));   // [ 2, 3 ]`,
+      caption: 'With `r.day === today`, reminder 2 would be lost for good. With `r.day <= today && !r.sent`, the next run finds it.',
     },
     {
       kind: 'callout',
@@ -649,6 +1025,66 @@ const scheduledJobs: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'clock-questions',
+      title: 'Warm-Up: Questions to the Clock',
+      brief: 'Write three short functions: one fixed time, one step, and one job that catches up.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: compare both parts and join them: `return time.hour === 3 && time.minute === 0;`.',
+        'Job 2: `value % step` is what is left over after dividing. `return value % step === 0;`.',
+        'Job 3: `return invoices.filter((i) => i.day <= today && !i.sent);`.',
+      ],
+      starterCode: `// 1. Is it exactly 03:00? time looks like { hour: 3, minute: 0 }.
+//    Give back true or false. This is the cron expression 0 3 * * *
+function isThreeOClock(time) {
+
+}
+
+// 2. Is value a multiple of step? 0, 15, 30 and 45 are multiples of 15.
+//    Give back true or false.
+function isEvery(value, step) {
+
+}
+
+// 3. Invoices look like { id: 2, day: 13, sent: false }.
+//    Give back a list of those that are due (day is today or earlier)
+//    and not sent yet.
+function dueInvoices(invoices, today) {
+
+}
+
+// Try it:
+console.log(isThreeOClock({ hour: 3, minute: 0 }));
+console.log(isEvery(50, 15));
+console.log(dueInvoices([{ id: 2, day: 13, sent: false }], 14));
+`,
+      tests: [
+        gives('t1', '03:00 is true, but 03:01 and 15:00 are false', ['isThreeOClock({ hour: 3, minute: 0 })', true], ['isThreeOClock({ hour: 3, minute: 1 })', false], ['isThreeOClock({ hour: 15, minute: 0 })', false]),
+        gives('t2', 'The minutes 0 and 45 fit "every 15", and 50 does not', ['isEvery(0, 15)', true], ['isEvery(45, 15)', true], ['isEvery(50, 15)', false]),
+        beCheck('t3', 'An invoice from yesterday that was not sent is still found', 'const r = dueInvoices([{ id: 1, day: 13, sent: false }, { id: 2, day: 14, sent: false }], 14); must(r !== undefined, "It gave back undefined. Is there a return?"); same("The list of ids", r.map((i) => i.id), [1, 2]);'),
+        beCheck('t4', 'Invoices that were sent, or are not due yet, are left out', 'const r = dueInvoices([{ id: 1, day: 13, sent: true }, { id: 2, day: 15, sent: false }, { id: 3, day: 14, sent: false }], 14); must(r !== undefined, "It gave back undefined. Is there a return?"); same("The list of ids", r.map((i) => i.id), [3]);'),
+      ],
+      solution: `function isThreeOClock(time) {
+  return time.hour === 3 && time.minute === 0;
+}
+
+function isEvery(value, step) {
+  return value % step === 0;
+}
+
+function dueInvoices(invoices, today) {
+  return invoices.filter((i) => i.day <= today && !i.sent);
+}
+
+console.log(isThreeOClock({ hour: 3, minute: 0 }));
+console.log(isEvery(50, 15));
+console.log(dueInvoices([{ id: 2, day: 13, sent: false }], 14));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'cron-lab',
       title: 'Does It Run Now?',
       brief: 'Write `matchesCron(expr, time)`, which says whether a cron expression matches one moment. It handles `*`, plain numbers and `*/n`.',
@@ -661,14 +1097,14 @@ const scheduledJobs: Lesson = {
       ],
       starterCode: '// matchesCron(expr, time): does the cron expression match this moment?\n// expr: five fields split by single spaces, such as "*/15 9 * * 1"\n//       (minute, hour, day of month, month, day of week)\n// time: { minute: 45, hour: 9, day: 3, month: 6, weekday: 1 }\n//       (weekday: 0 is Sunday, 1 is Monday, and so on up to 6 for Saturday)\n//\n// Each field is one of:\n//   "*"    matches every value\n//   "*/n"  matches values that are a multiple of n: "*/15" matches 0, 15, 30, 45\n//          (in this lab "*/n" is only used for minutes and hours, which count from 0)\n//   "7"    a plain number: matches only that value\n//\n// 1. fieldMatches(field, value): true if one field matches one value.\n// 2. matchesCron(expr, time): split expr into its five fields and check each\n//    one against the right part of time. All five must match.\nfunction fieldMatches(field, value) {\n  // your code here\n}\n\nfunction matchesCron(expr, time) {\n  // your code here\n}\n\nconst mondayMorning = { minute: 30, hour: 9, day: 3, month: 6, weekday: 1 };\nconsole.log(matchesCron("30 9 * * 1", mondayMorning));   // true\nconsole.log(matchesCron("0 3 * * *", mondayMorning));    // false\n',
       tests: [
-        { id: 't1', description: 'fieldMatches handles "*", "*/5" and a plain number', assert: 'fieldMatches("*", 7) === true && fieldMatches("*/5", 10) === true && fieldMatches("*/5", 12) === false && fieldMatches("12", 12) === true && fieldMatches("12", 13) === false' },
-        { id: 't2', description: '"0 3 * * *" matches 03:00 on any day', assert: 'matchesCron("0 3 * * *", { minute: 0, hour: 3, day: 14, month: 2, weekday: 5 }) === true && matchesCron("0 3 * * *", { minute: 0, hour: 3, day: 1, month: 9, weekday: 0 }) === true' },
-        { id: 't3', description: '"0 3 * * *" does not match 03:01 or 15:00', assert: 'matchesCron("0 3 * * *", { minute: 1, hour: 3, day: 14, month: 2, weekday: 5 }) === false && matchesCron("0 3 * * *", { minute: 0, hour: 15, day: 14, month: 2, weekday: 5 }) === false' },
-        { id: 't4', description: '"*/15 * * * *" matches minute 45 but not minute 50', assert: 'matchesCron("*/15 * * * *", { minute: 45, hour: 9, day: 3, month: 6, weekday: 1 }) === true && matchesCron("*/15 * * * *", { minute: 50, hour: 9, day: 3, month: 6, weekday: 1 }) === false' },
-        { id: 't5', description: '"30 9 * * 1" matches Monday at 09:30, but not Tuesday', assert: 'matchesCron("30 9 * * 1", { minute: 30, hour: 9, day: 3, month: 6, weekday: 1 }) === true && matchesCron("30 9 * * 1", { minute: 30, hour: 9, day: 4, month: 6, weekday: 2 }) === false' },
-        { id: 't6', description: '"0 0 1 1 *" matches only midnight on 1 January', assert: 'matchesCron("0 0 1 1 *", { minute: 0, hour: 0, day: 1, month: 1, weekday: 4 }) === true && matchesCron("0 0 1 1 *", { minute: 0, hour: 0, day: 1, month: 2, weekday: 0 }) === false && matchesCron("0 0 1 1 *", { minute: 0, hour: 0, day: 2, month: 1, weekday: 5 }) === false' },
-        { id: 't7', description: '"0 */6 * * *" matches 18:00 but not 20:00', assert: 'matchesCron("0 */6 * * *", { minute: 0, hour: 18, day: 3, month: 6, weekday: 1 }) === true && matchesCron("0 */6 * * *", { minute: 0, hour: 20, day: 3, month: 6, weekday: 1 }) === false' },
-        { id: 't8', description: '"* * * * *" matches every moment', assert: 'matchesCron("* * * * *", { minute: 17, hour: 23, day: 31, month: 12, weekday: 6 }) === true' },
+        gives('t1', 'fieldMatches handles "*", "*/5" and a plain number', ['fieldMatches("*", 7)', true], ['fieldMatches("*/5", 10)', true], ['fieldMatches("*/5", 12)', false], ['fieldMatches("12", 12)', true], ['fieldMatches("12", 13)', false]),
+        cronIs('t2', '"0 3 * * *" matches 03:00 on any day', '0 3 * * *', [[0, 3, 14, 2, 5], true], [[0, 3, 1, 9, 0], true]),
+        cronIs('t3', '"0 3 * * *" does not match 03:01 or 15:00', '0 3 * * *', [[1, 3, 14, 2, 5], false], [[0, 15, 14, 2, 5], false]),
+        cronIs('t4', '"*/15 * * * *" matches minute 45 but not minute 50', '*/15 * * * *', [[45, 9, 3, 6, 1], true], [[50, 9, 3, 6, 1], false]),
+        cronIs('t5', '"30 9 * * 1" matches Monday at 09:30, but not Tuesday', '30 9 * * 1', [[30, 9, 3, 6, 1], true], [[30, 9, 4, 6, 2], false]),
+        cronIs('t6', '"0 0 1 1 *" matches only midnight on 1 January', '0 0 1 1 *', [[0, 0, 1, 1, 4], true], [[0, 0, 1, 2, 0], false], [[0, 0, 2, 1, 5], false]),
+        cronIs('t7', '"0 */6 * * *" matches 18:00 but not 20:00', '0 */6 * * *', [[0, 18, 3, 6, 1], true], [[0, 20, 3, 6, 1], false]),
+        cronIs('t8', '"* * * * *" matches every moment', '* * * * *', [[17, 23, 31, 12, 6], true]),
       ],
       solution: 'function fieldMatches(field, value) {\n  if (field === "*") {\n    return true;\n  }\n  if (field.startsWith("*/")) {\n    const step = Number(field.slice(2));\n    return value % step === 0;\n  }\n  return Number(field) === value;\n}\n\nfunction matchesCron(expr, time) {\n  const fields = expr.split(" ");\n  return fieldMatches(fields[0], time.minute)\n    && fieldMatches(fields[1], time.hour)\n    && fieldMatches(fields[2], time.day)\n    && fieldMatches(fields[3], time.month)\n    && fieldMatches(fields[4], time.weekday);\n}\n\nconst mondayMorning = { minute: 30, hour: 9, day: 3, month: 6, weekday: 1 };\nconsole.log(matchesCron("30 9 * * 1", mondayMorning));   // true\nconsole.log(matchesCron("0 3 * * *", mondayMorning));    // false\n',
       solutionAfterAttempts: 3,
@@ -697,9 +1133,9 @@ const scheduledJobs: Lesson = {
       ],
       buggyCode: '// A small model of a scheduler. Here 1 ms stands for 1 minute.\nlet running = false;\nlet active = 0;       // how many syncs are working right now\nlet mostAtOnce = 0;   // the most that ever worked at the same time\nlet runs = 0;         // how many syncs started\n\n// The slow work: takes 7 minutes, and fails when asked to.\nfunction syncPrices(shouldFail) {\n  active++;\n  runs++;\n  if (active > mostAtOnce) {\n    mostAtOnce = active;\n  }\n  return new Promise((resolve, reject) => {\n    setTimeout(() => {\n      active--;\n      if (shouldFail) {\n        reject(new Error("price service timed out"));\n      } else {\n        resolve();\n      }\n    }, 7);\n  });\n}\n\n// The scheduler calls tick every 5 minutes.\nasync function tick(shouldFail) {\n  if (running) {\n    console.log("skipped: still busy");\n    return;\n  }\n  running = true;\n  try {\n    await syncPrices(shouldFail);\n    running = false;\n  } catch (error) {\n    console.log("sync failed: " + error.message);\n  }\n}\n\n// These lines play the clock. Leave them as they are.\n// tick runs at minutes 0, 5, 10, 15, 20 and 25. The run at minute 10 fails.\nfor (let minute = 0; minute <= 25; minute += 5) {\n  setTimeout(() => tick(minute === 10), minute);\n}\n',
       tests: [
-        { id: 't1', description: 'Never more than one sync works at the same time', assert: 'mostAtOnce === 1' },
-        { id: 't2', description: 'The sync starts again after the failed run: 3 runs in total', assert: 'runs === 3' },
-        { id: 't3', description: 'The running flag is false once everything has finished', assert: 'running === false' },
+        beCheck('t1', 'Never more than one sync works at the same time', 'must(mostAtOnce <= 1, mostAtOnce + " syncs worked at the same time."); same("The most syncs at once", mostAtOnce, 1);'),
+        beCheck('t2', 'The sync starts again after the failed run: 3 runs in total', 'must(runs !== 2, "Only 2 runs started. After the failed run, the sync never started again."); same("The number of runs", runs, 3);'),
+        beCheck('t3', 'The running flag is false once everything has finished', 'must(running === false, "Everything has finished, but running is still " + show(running) + ".");'),
       ],
       rootCause: 'The teammate\'s overlap check was right: it skips a run while `running` is true. The bug was in clearing the flag.\n\n**The flag stayed on after a failure.** `running = false` sat inside `try`, after the `await`. When `syncPrices` failed, that line was skipped, so `running` stayed true forever. The fix clears it in `finally`, which runs whether the work worked or failed.',
       solution: '// A small model of a scheduler. Here 1 ms stands for 1 minute.\nlet running = false;\nlet active = 0;       // how many syncs are working right now\nlet mostAtOnce = 0;   // the most that ever worked at the same time\nlet runs = 0;         // how many syncs started\n\n// The slow work: takes 7 minutes, and fails when asked to.\nfunction syncPrices(shouldFail) {\n  active++;\n  runs++;\n  if (active > mostAtOnce) {\n    mostAtOnce = active;\n  }\n  return new Promise((resolve, reject) => {\n    setTimeout(() => {\n      active--;\n      if (shouldFail) {\n        reject(new Error("price service timed out"));\n      } else {\n        resolve();\n      }\n    }, 7);\n  });\n}\n\n// The scheduler calls tick every 5 minutes.\nasync function tick(shouldFail) {\n  if (running) {\n    console.log("skipped: still busy");\n    return;\n  }\n  running = true;\n  try {\n    await syncPrices(shouldFail);\n  } catch (error) {\n    console.log("sync failed: " + error.message);\n  } finally {\n    running = false;\n  }\n}\n\n// These lines play the clock. Leave them as they are.\n// tick runs at minutes 0, 5, 10, 15, 20 and 25. The run at minute 10 fails.\nfor (let minute = 0; minute <= 25; minute += 5) {\n  setTimeout(() => tick(minute === 10), minute);\n}\n',
@@ -796,7 +1232,7 @@ const scheduledJobs: Lesson = {
 /* ================================================================== */
 
 const rateLimiting: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Explain why servers limit requests per client, and what to answer when a client is over its limit.' },
     { id: 'o2', text: 'Compare fixed windows, sliding windows and token buckets, and predict how each treats a burst.' },
@@ -861,9 +1297,50 @@ const rateLimiting: Lesson = {
       ],
     },
     {
+      kind: 'trace',
+      heading: 'A fixed window in a few lines',
+      intro: 'The limit is 2 requests per minute. `minute` is the number of the clock minute in which the request arrives.',
+      code: `const counter = { minute: 0, count: 0 };
+function allow(minute) {
+  if (minute !== counter.minute) {
+    counter.minute = minute;
+    counter.count = 0;
+  }
+  counter.count = counter.count + 1;
+  return counter.count <= 2;
+}
+console.log(allow(0), allow(0), allow(0));
+console.log(allow(1));`,
+      steps: [
+        { line: 1, say: 'For this client, we keep the current minute and a count.', vars: { counter: '{ minute: 0, count: 0 }' } },
+        { line: 7, say: 'The first request, in minute 0. Count it.', vars: { counter: '{ minute: 0, count: 1 }', minute: '0' } },
+        { line: 8, say: '1 is within the limit of 2, so the answer is true.', vars: { counter: '{ minute: 0, count: 1 }', minute: '0' } },
+        { line: 7, say: 'By the third request in the same minute, the count is 3.', vars: { counter: '{ minute: 0, count: 3 }', minute: '0' } },
+        { line: 10, say: 'Two got in, and the third was refused.', vars: { counter: '{ minute: 0, count: 3 }' }, out: 'true true false' },
+        { line: 5, say: 'A new minute has started. Remember it, and count from zero again.', vars: { counter: '{ minute: 1, count: 0 }', minute: '1' } },
+        { line: 11, say: 'So this request gets in.', vars: { counter: '{ minute: 1, count: 1 }' }, out: 'true' },
+      ],
+    },
+    {
       kind: 'text',
       heading: 'The token bucket, in numbers',
       body: 'A bucket has a **size**, such as 3, and a **refill rate**, such as 1 token per second. For each client you keep two numbers: the tokens left, and the time you last counted.\n\nWhen a request arrives, first add the tokens earned since last time: seconds passed × refill rate. Never go above the size. Then, if there is at least one token, take one and let the request in. If not, refuse it.\n\nSo a client can burst up to the size at once. Over a long time, it averages out at the refill rate.',
+    },
+    {
+      kind: 'code',
+      heading: 'Two small helpers: Math.min and Math.ceil',
+      language: 'js',
+      code: `// Math.min gives back the smaller number.
+console.log(Math.min(3, 2));      // 2: there is room in the bucket
+console.log(Math.min(3, 59));     // 3: the bucket is full, the rest is lost
+
+// Math.ceil rounds UP to a whole number.
+console.log(Math.ceil(1.2));      // 2
+console.log(Math.ceil(2));        // 2: already whole
+
+// How long until 1 token is there, at 0.4 tokens per second?
+console.log(Math.ceil(1 / 0.4));  // 3, because 1 / 0.4 is 2.5`,
+      caption: '`Math.min(size, tokens)` keeps the bucket from holding too much. `Math.ceil` gives a whole number for Retry-After. Rounding down would send the client back too early.',
     },
     {
       kind: 'trace',
@@ -936,6 +1413,73 @@ const rateLimiting: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'bucket-parts',
+      title: 'Warm-Up: Tokens In, Tokens Out',
+      brief: 'Write four one-line functions: the sums behind a token bucket.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: multiply: `return seconds * perSecond;`.',
+        'Job 2: add first, then keep the smaller number: `return Math.min(size, tokens + earned);`.',
+        'Job 3: `if (tokens >= 1) return 200;`. Below it: `return 429;`.',
+        'Job 4: `return Math.ceil(missing / perSecond);`.',
+      ],
+      starterCode: `// 1. How many tokens were earned in this many seconds?
+function earnedIn(seconds, perSecond) {
+
+}
+
+// 2. Add the earned tokens to the bucket, but never go above size.
+//    Give back the new number of tokens.
+function refill(tokens, earned, size) {
+
+}
+
+// 3. A request arrives. With 1 token or more, give back 200.
+//    Otherwise give back 429.
+function statusFor(tokens) {
+
+}
+
+// 4. So many tokens are missing. How many seconds does it take
+//    to earn them? Round UP to a whole number.
+function secondsToWait(missing, perSecond) {
+
+}
+
+// Try it:
+console.log(earnedIn(4, 2), refill(1, 8, 5), statusFor(0), secondsToWait(1, 0.4));
+`,
+      tests: [
+        gives('t1', '4 seconds at 2 tokens per second earn 8', ['earnedIn(4, 2)', 8], ['earnedIn(3, 0.5)', 1.5]),
+        gives('t2', 'A bucket with room takes every token', ['refill(1, 2, 5)', 3]),
+        gives('t3', 'A bucket of size 5 never holds more than 5', ['refill(1, 8, 5)', 5]),
+        gives('t4', 'With a token the answer is 200, without one it is 429', ['statusFor(1)', 200], ['statusFor(3)', 200], ['statusFor(0)', 429], ['statusFor(0.5)', 429]),
+        gives('t5', 'One token at 0.4 per second takes 3 seconds, rounded up', ['secondsToWait(1, 0.4)', 3], ['secondsToWait(1, 1)', 1]),
+      ],
+      solution: `function earnedIn(seconds, perSecond) {
+  return seconds * perSecond;
+}
+
+function refill(tokens, earned, size) {
+  return Math.min(size, tokens + earned);
+}
+
+function statusFor(tokens) {
+  if (tokens >= 1) return 200;
+  return 429;
+}
+
+function secondsToWait(missing, perSecond) {
+  return Math.ceil(missing / perSecond);
+}
+
+console.log(earnedIn(4, 2), refill(1, 8, 5), statusFor(0), secondsToWait(1, 0.4));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'token-bucket-lab',
       title: 'Build a Token Bucket',
       brief: 'Write `allow(bucket, now)`, which refills the bucket and decides whether a request may pass. Then write `retryAfter(bucket)`, the number for the Retry-After header.',
@@ -948,13 +1492,13 @@ const rateLimiting: Lesson = {
       ],
       starterCode: '// A token bucket for one client. now is the time in seconds.\n// bucket looks like { size: 3, perSecond: 1, tokens: 3, last: 0 }\n//   size:      the most tokens the bucket can hold\n//   perSecond: how many tokens it earns each second (it can be 0.5)\n//   tokens:    how many it has right now (it can be a part, such as 0.5)\n//   last:      the time, in seconds, when tokens was last worked out\n//\n// 1. allow(bucket, now): add the tokens earned since bucket.last,\n//    but never go above bucket.size. Then set bucket.last to now.\n//    If there is at least 1 token, take 1 and give back true.\n//    Otherwise take nothing, and give back false.\nfunction allow(bucket, now) {\n  // your code here\n}\n\n// 2. retryAfter(bucket): how many whole seconds until the bucket has\n//    1 token again? Round UP with Math.ceil.\n//    If it already has 1 token or more, give back 0.\nfunction retryAfter(bucket) {\n  // your code here\n}\n\nconst b = { size: 3, perSecond: 1, tokens: 3, last: 0 };\nconsole.log(allow(b, 0), allow(b, 0), allow(b, 0), allow(b, 0));   // true true true false\nconsole.log(retryAfter(b));                                        // 1\n',
       tests: [
-        { id: 't1', description: 'A full bucket of 3 lets 3 requests in at once, then refuses the 4th', assert: '(() => { const b = { size: 3, perSecond: 1, tokens: 3, last: 0 }; return allow(b, 0) === true && allow(b, 0) === true && allow(b, 0) === true && allow(b, 0) === false; })()' },
-        { id: 't2', description: 'A refused request takes nothing: tokens never go below 0', assert: '(() => { const b = { size: 2, perSecond: 1, tokens: 2, last: 0 }; for (let i = 0; i < 5; i++) allow(b, 0); return b.tokens === 0; })()' },
-        { id: 't3', description: 'The bucket refills: 2 seconds after it ran dry, 2 more requests pass, and a 3rd does not', assert: '(() => { const b = { size: 3, perSecond: 1, tokens: 0, last: 0 }; return allow(b, 2) === true && allow(b, 2) === true && allow(b, 2) === false; })()' },
-        { id: 't4', description: 'It never holds more than its size, however long the wait', assert: '(() => { const b = { size: 3, perSecond: 1, tokens: 0, last: 0 }; const r = [allow(b, 1000), allow(b, 1000), allow(b, 1000), allow(b, 1000)]; return r.join(" ") === "true true true false"; })()' },
-        { id: 't5', description: 'Parts of a token add up: at 0.5 a second, a refused client gets in 1 second later', assert: '(() => { const b = { size: 1, perSecond: 0.5, tokens: 1, last: 0 }; return allow(b, 0) === true && allow(b, 1) === false && allow(b, 2) === true; })()' },
-        { id: 't6', description: 'bucket.last is set to the time of each request', assert: '(() => { const b = { size: 3, perSecond: 1, tokens: 3, last: 0 }; allow(b, 7); return b.last === 7; })()' },
-        { id: 't7', description: 'retryAfter gives 1 for an empty bucket at 1 a second, 2 at 0.5 a second, and 0 when a token is there', assert: 'retryAfter({ size: 3, perSecond: 1, tokens: 0, last: 0 }) === 1 && retryAfter({ size: 3, perSecond: 0.5, tokens: 0, last: 0 }) === 2 && retryAfter({ size: 3, perSecond: 0.5, tokens: 0.5, last: 0 }) === 1 && retryAfter({ size: 3, perSecond: 1, tokens: 2, last: 0 }) === 0' },
+        allows('t1', 'A full bucket of 3 lets 3 requests in at once, then refuses the 4th', '{ size: 3, perSecond: 1, tokens: 3, last: 0 }', [0, true], [0, true], [0, true], [0, false]),
+        beCheck('t2', 'A refused request takes nothing: tokens never go below 0', 'const b = { size: 2, perSecond: 1, tokens: 2, last: 0 }; for (let i = 0; i < 5; i++) allow(b, 0); same("The number of tokens after 5 requests", b.tokens, 0);'),
+        allows('t3', 'The bucket refills: 2 seconds after it ran dry, 2 more requests pass, and a 3rd does not', '{ size: 3, perSecond: 1, tokens: 0, last: 0 }', [2, true], [2, true], [2, false]),
+        allows('t4', 'It never holds more than its size, however long the wait', '{ size: 3, perSecond: 1, tokens: 0, last: 0 }', [1000, true], [1000, true], [1000, true], [1000, false]),
+        allows('t5', 'Parts of a token add up: at 0.5 a second, a refused client gets in 1 second later', '{ size: 1, perSecond: 0.5, tokens: 1, last: 0 }', [0, true], [1, false], [2, true]),
+        beCheck('t6', 'bucket.last is set to the time of each request', 'const b = { size: 3, perSecond: 1, tokens: 3, last: 0 }; allow(b, 7); same("bucket.last after a request at time 7", b.last, 7);'),
+        gives('t7', 'retryAfter gives 1 for an empty bucket at 1 a second, 2 at 0.5 a second, and 0 when a token is there', ['retryAfter({ size: 3, perSecond: 1, tokens: 0, last: 0 })', 1], ['retryAfter({ size: 3, perSecond: 0.5, tokens: 0, last: 0 })', 2], ['retryAfter({ size: 3, perSecond: 0.5, tokens: 0.5, last: 0 })', 1], ['retryAfter({ size: 3, perSecond: 1, tokens: 2, last: 0 })', 0]),
       ],
       solution: 'function allow(bucket, now) {\n  const earned = (now - bucket.last) * bucket.perSecond;\n  bucket.tokens = Math.min(bucket.size, bucket.tokens + earned);\n  bucket.last = now;\n  if (bucket.tokens < 1) {\n    return false;\n  }\n  bucket.tokens = bucket.tokens - 1;\n  return true;\n}\n\nfunction retryAfter(bucket) {\n  if (bucket.tokens >= 1) {\n    return 0;\n  }\n  return Math.ceil((1 - bucket.tokens) / bucket.perSecond);\n}\n\nconst b = { size: 3, perSecond: 1, tokens: 3, last: 0 };\nconsole.log(allow(b, 0), allow(b, 0), allow(b, 0), allow(b, 0));   // true true true false\nconsole.log(retryAfter(b));                                        // 1\n',
       solutionAfterAttempts: 3,
@@ -1074,7 +1618,7 @@ const rateLimiting: Lesson = {
 /* ================================================================== */
 
 const logging: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Write log lines as JSON objects with a level, a message and useful fields.' },
     { id: 'o2', text: 'Choose the right level for an event: debug, info, warn or error.' },
@@ -1123,6 +1667,25 @@ const logging: Lesson = {
       body: 'A **[[structured log]]** line is one JSON object. Every line has the same basic fields: a level, a time and a short message. Then come fields that help you search, such as the route, the status, how long it took, and who asked.\n\nKeep the message short and fixed, such as "payment failed". Put the changing details in fields. Then a search for "payment failed" finds every one of them.',
     },
     {
+      kind: 'trace',
+      heading: 'From an object to a log line',
+      intro: 'You do not type the JSON yourself. You fill an object, and `JSON.stringify` turns it into one line of text.',
+      code: `const entry = { level: "info", msg: "signed in" };
+entry.userId = 7;
+const line = JSON.stringify(entry);
+console.log(line);
+const back = JSON.parse(line);
+console.log(back.userId === 7);`,
+      steps: [
+        { line: 1, say: 'An object with the basic fields: how serious it is, and a short message.', vars: { entry: '{ level: "info", msg: "signed in" }' } },
+        { line: 2, say: 'Add a detail as a field of its own. The message stays the same for every user.', vars: { entry: '{ level: "info", msg: "signed in", userId: 7 }' } },
+        { line: 3, say: 'Turn the object into one piece of text.', vars: { entry: '{ level: "info", msg: "signed in", userId: 7 }', line: "'{\"level\":\"info\",\"msg\":\"signed in\",\"userId\":7}'" } },
+        { line: 4, say: 'This is the log line.', vars: { line: "'{\"level\":\"info\",\"msg\":\"signed in\",\"userId\":7}'" }, out: '{"level":"info","msg":"signed in","userId":7}' },
+        { line: 5, say: 'Later, a search tool reads the line and turns it back into an object.', vars: { back: '{ level: "info", msg: "signed in", userId: 7 }' } },
+        { line: 6, say: 'So it can ask exact questions, such as: is this about user 7?', vars: { back: '{ level: "info", msg: "signed in", userId: 7 }' }, out: 'true' },
+      ],
+    },
+    {
       kind: 'steps',
       heading: 'Four log levels',
       steps: [
@@ -1131,6 +1694,11 @@ const logging: Lesson = {
         { title: 'warn', detail: 'Something unexpected that was handled: a slow answer, a retry that worked, a request the client got wrong.' },
         { title: 'error', detail: 'Something failed and needs a person to look: a payment did not go through, a job gave up.' },
       ],
+    },
+    {
+      kind: 'text',
+      heading: 'A level from the status code',
+      body: 'For finished requests, many servers choose the level from the status code:\n\n- **500 and above**: the server failed, so `error`.\n- **400 to 499**: the client got something wrong, so `warn`.\n- **everything else**: `info`.\n\nIn code, ask about the biggest numbers first. A status of 502 is also "400 or more", so the other order would call it a warning.',
     },
     {
       kind: 'code',
@@ -1150,6 +1718,20 @@ const logging: Lesson = {
       language: 'js',
       code: 'app.use((req, res, next) => {\n  req.id = req.get("x-request-id") || crypto.randomUUID();   // reuse it, or make one\n  res.set("X-Request-Id", req.id);                           // tell the caller\n  next();\n});',
       caption: '`req.get` reads a request header. `crypto.randomUUID()` makes a long random id. Only reuse an incoming id if it looks like one: short, with just letters, digits and dashes.',
+    },
+    {
+      kind: 'code',
+      heading: 'How long did the request take?',
+      language: 'js',
+      code: `app.use((req, res, next) => {
+  const start = performance.now();          // a stopwatch, in milliseconds
+  res.on("finish", () => {                  // runs once the answer has gone out
+    const durationMs = Math.round(performance.now() - start);
+    logger.info({ requestId: req.id, status: res.statusCode, durationMs }, "request finished");
+  });
+  next();                                   // now let the route do its work
+});`,
+      caption: 'Read the clock before, read it again after, and take the difference. The route may still be working when `next()` comes back. So the line is written when the "finish" event says that the answer has been sent.',
     },
     {
       kind: 'sequence',
@@ -1179,6 +1761,22 @@ const logging: Lesson = {
       kind: 'text',
       heading: 'Never log secrets',
       body: 'Logs are read by many people and tools, and they are often kept for months. A password in a log line is a leaked password.\n\nNever write these into a log:\n\n- passwords, and the codes in password-reset links;\n- sign-in tokens and access keys;\n- full card numbers;\n- any other secret.\n\nIf a value might hold one, [[redact]] it first: write "[REDACTED]" in its place. Logging libraries, pino included, can do this for named fields.',
+    },
+    {
+      kind: 'code',
+      heading: 'Copy an object, and change the copy only',
+      language: 'js',
+      code: `const body = { email: "ada@example.com", password: "hunter2" };
+
+const copy = {};
+for (const key of Object.keys(body)) {   // "email", then "password"
+  copy[key] = body[key];
+}
+copy.password = "[REDACTED]";
+
+console.log(copy.password);   // [REDACTED]
+console.log(body.password);   // hunter2: the original is unchanged`,
+      caption: '`Object.keys(body)` is a list of the names in an object. The loop copies one field after another. Change only the copy: the route still needs the real password to check the sign-in.',
     },
     {
       kind: 'text',
@@ -1215,6 +1813,79 @@ const logging: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'first-lines',
+      title: 'Warm-Up: Four Entries for the Logbook',
+      brief: 'Write four small functions for log lines. The next exercise builds a whole logger from such parts.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return JSON.stringify({ level: level, msg: msg, userId: userId });`. Keep this order of fields.',
+        'Job 2: `if (durationMs > 1000) return "warn";`. Below it: `return "info";`.',
+        'Job 3: `if (incoming !== undefined) return incoming;`. Below it: `return fresh;`.',
+        'Job 4: make a new object: `return { email: body.email, password: "[REDACTED]" };`.',
+      ],
+      starterCode: `// 1. Give back one log line: the JSON text of an object
+//    with the fields level, msg and userId, in this order.
+function makeLine(level, msg, userId) {
+
+}
+
+// 2. A request took this many milliseconds.
+//    More than 1000 is slow: give back "warn". Otherwise "info".
+function levelForTime(durationMs) {
+
+}
+
+// 3. Choose the request id. incoming is the id the request carried,
+//    or undefined if it carried none. Then use the fresh one.
+function chooseId(incoming, fresh) {
+
+}
+
+// 4. body looks like { email: "...", password: "..." }.
+//    Give back a NEW object with the same email,
+//    and "[REDACTED]" as the password.
+function hidePassword(body) {
+
+}
+
+// Try it:
+console.log(makeLine("info", "signed in", 7));
+console.log(levelForTime(1840), chooseId(undefined, "req-1"));
+console.log(hidePassword({ email: "ada@example.com", password: "hunter2" }));
+`,
+      tests: [
+        gives('t1', 'makeLine gives back one line of JSON text', ['makeLine("info", "signed in", 7)', '{"level":"info","msg":"signed in","userId":7}']),
+        gives('t2', '1840 milliseconds is a warning, 35 and exactly 1000 are not', ['levelForTime(1840)', 'warn'], ['levelForTime(35)', 'info'], ['levelForTime(1000)', 'info']),
+        gives('t3', 'An id that came with the request is kept, otherwise the fresh one is used', ['chooseId("abc-123", "req-1")', 'abc-123'], ['chooseId(undefined, "req-1")', 'req-1']),
+        beCheck('t4', 'hidePassword gives back a new object, and the old one keeps its password', 'const b = { email: "a@example.com", password: "x1" }; gave("hidePassword", hidePassword(b), { email: "a@example.com", password: "[REDACTED]" }); must(b.password === "x1", "The original object was changed too. Make a new object.");'),
+      ],
+      solution: `function makeLine(level, msg, userId) {
+  return JSON.stringify({ level: level, msg: msg, userId: userId });
+}
+
+function levelForTime(durationMs) {
+  if (durationMs > 1000) return "warn";
+  return "info";
+}
+
+function chooseId(incoming, fresh) {
+  if (incoming !== undefined) return incoming;
+  return fresh;
+}
+
+function hidePassword(body) {
+  return { email: body.email, password: "[REDACTED]" };
+}
+
+console.log(makeLine("info", "signed in", 7));
+console.log(levelForTime(1840), chooseId(undefined, "req-1"));
+console.log(hidePassword({ email: "ada@example.com", password: "hunter2" }));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'logger-lab',
       title: 'The Ship\'s Logger',
       brief: 'Write logging middleware that gives each request an id, times it, and writes one JSON line, with secrets redacted.',
@@ -1227,14 +1898,14 @@ const logging: Lesson = {
       ],
       starterCode: '// A small model of a request logger. Here next() runs the whole route at once.\n// (Real Express would wait for the response to finish before logging.)\nconst lines = [];   // every line the logger writes ends up here\nfunction writeLine(entry) {\n  lines.push(JSON.stringify(entry));\n}\nconst SECRET_FIELDS = ["password", "token", "cardNumber"];\nlet lastId = 0;\n\n// 1. redact(body): give back a NEW object with the same fields as body,\n//    but every field named in SECRET_FIELDS is set to "[REDACTED]".\n//    Do not change body itself.\nfunction redact(body) {\n  // your code here\n}\n\n// 2. levelFor(status): "error" for 500 and above, "warn" for 400 to 499,\n//    and "info" for everything else.\nfunction levelFor(status) {\n  // your code here\n}\n\n// 3. requestLogger(req, res, next, clock): logging middleware.\n//    - req.id: use req.headers["x-request-id"] if it is there.\n//      Otherwise add 1 to lastId, and use "req-" + lastId.\n//    - Put the same id in res.headers["x-request-id"].\n//    - Read clock() before and after next(), to work out durationMs.\n//    - Then write ONE line with writeLine:\n//      { level, msg: "request finished", requestId, method, path, status, durationMs, body }\n//      where level is levelFor(res.status), status is res.status,\n//      and body is redact(req.body).\nfunction requestLogger(req, res, next, clock) {\n  // your code here\n}\n\n// These lines try your logger. Leave them as they are.\nlet time = 1000;\nconst clock = () => time;\nfunction handle(req, status, ms) {\n  const res = { status: 200, headers: {} };\n  requestLogger(req, res, () => {\n    time = time + ms;\n    res.status = status;\n  }, clock);\n  return res;\n}\nconst signInBody = { email: "ada@example.com", password: "hunter2" };\nconst res1 = handle({ method: "POST", path: "/sign-in", headers: {}, body: signInBody }, 200, 35);\nconst res2 = handle({ method: "GET", path: "/orders/9", headers: { "x-request-id": "abc-123" }, body: {} }, 404, 4);\nconst res3 = handle({ method: "POST", path: "/pay", headers: {}, body: { cardNumber: "4111111111111111", amount: 20 } }, 502, 1840);\nlines.forEach((line) => console.log(line));\n',
       tests: [
-        { id: 't1', description: 'redact hides the password and keeps the other fields', assert: '(() => { const r = redact({ email: "a@example.com", password: "x" }); return r.password === "[REDACTED]" && r.email === "a@example.com"; })()' },
-        { id: 't2', description: 'redact gives back a new object, and leaves the original alone', assert: '(() => { const o = { token: "t1", n: 1 }; const r = redact(o); return r !== o && o.token === "t1" && r.token === "[REDACTED]" && r.n === 1; })()' },
-        { id: 't3', description: 'levelFor gives error for 500 and 502, warn for 400 and 404, info for 200 and 302', assert: 'levelFor(500) === "error" && levelFor(502) === "error" && levelFor(400) === "warn" && levelFor(404) === "warn" && levelFor(200) === "info" && levelFor(302) === "info"' },
-        { id: 't4', description: 'Exactly one JSON line is written for each request', assert: 'lines.length === 3 && lines.every((l) => typeof JSON.parse(l) === "object")' },
-        { id: 't5', description: 'A request without an id gets a new one, and it is sent back in the response', assert: 'JSON.parse(lines[0]).requestId === "req-1" && res1.headers["x-request-id"] === "req-1"' },
-        { id: 't6', description: 'An incoming x-request-id is reused, and new ids keep counting: req-2 comes next', assert: 'JSON.parse(lines[1]).requestId === "abc-123" && res2.headers["x-request-id"] === "abc-123" && JSON.parse(lines[2]).requestId === "req-2" && res3.headers["x-request-id"] === "req-2"' },
-        { id: 't7', description: 'Each line has the level, message, method, path, status and duration', assert: '(() => { const l = JSON.parse(lines[2]); return l.level === "error" && l.msg === "request finished" && l.method === "POST" && l.path === "/pay" && l.status === 502 && l.durationMs === 1840; })()' },
-        { id: 't8', description: 'No secret reaches the log, and the original body still holds its password', assert: '!lines.join("").includes("hunter2") && !lines.join("").includes("4111111111111111") && JSON.parse(lines[0]).body.email === "ada@example.com" && signInBody.password === "hunter2"' },
+        gives('t1', 'redact hides the password and keeps the other fields', ['redact({ email: "a@example.com", password: "x" })', { email: 'a@example.com', password: '[REDACTED]' }]),
+        beCheck('t2', 'redact gives back a new object, and leaves the original alone', 'const o = { token: "t1", n: 1 }; const r = redact(o); gave("redact", r, { token: "[REDACTED]", n: 1 }); must(r !== o && o.token === "t1", "The original object was changed. Fill a new object instead.");'),
+        gives('t3', 'levelFor gives error for 500 and 502, warn for 400 and 404, info for 200 and 201', ['levelFor(500)', 'error'], ['levelFor(502)', 'error'], ['levelFor(400)', 'warn'], ['levelFor(404)', 'warn'], ['levelFor(200)', 'info'], ['levelFor(201)', 'info']),
+        beCheck('t4', 'Exactly one JSON line is written for each request', 'same("The number of lines after 3 requests", lines.length, 3);'),
+        lineHas('t5', 'A request without an id gets a new one, and it is sent back in the response', 0, { requestId: 'req-1' }, 'same("The id in the headers of the response", res1.headers["x-request-id"], "req-1");'),
+        lineHas('t6', 'An incoming x-request-id is reused, and new ids keep counting: req-2 comes next', 1, { requestId: 'abc-123' }, 'same("The id in the headers of response 2", res2.headers["x-request-id"], "abc-123"); must(lines.length > 2, "There is no line 3."); same("The requestId in line 3", JSON.parse(lines[2]).requestId, "req-2"); same("The id in the headers of response 3", res3.headers["x-request-id"], "req-2");'),
+        lineHas('t7', 'Each line has the level, message, method, path, status and duration', 2, { level: 'error', msg: 'request finished', method: 'POST', path: '/pay', status: 502, durationMs: 1840 }),
+        lineHas('t8', 'No secret reaches the log, and the original body still holds its password', 0, {}, 'const all = lines.join(" "); must(!all.includes("hunter2"), "The password hunter2 is in the log."); must(!all.includes("4111111111111111"), "The card number is in the log."); must(l.body !== undefined, "The line has no body."); same("The email in line 1", l.body.email, "ada@example.com"); same("The password in the original body", signInBody.password, "hunter2");'),
       ],
       solution: '// A small model of a request logger. Here next() runs the whole route at once.\n// (Real Express would wait for the response to finish before logging.)\nconst lines = [];   // every line the logger writes ends up here\nfunction writeLine(entry) {\n  lines.push(JSON.stringify(entry));\n}\nconst SECRET_FIELDS = ["password", "token", "cardNumber"];\nlet lastId = 0;\n\nfunction redact(body) {\n  const copy = {};\n  for (const key of Object.keys(body)) {\n    if (SECRET_FIELDS.includes(key)) {\n      copy[key] = "[REDACTED]";\n    } else {\n      copy[key] = body[key];\n    }\n  }\n  return copy;\n}\n\nfunction levelFor(status) {\n  if (status >= 500) {\n    return "error";\n  }\n  if (status >= 400) {\n    return "warn";\n  }\n  return "info";\n}\n\nfunction requestLogger(req, res, next, clock) {\n  if (req.headers["x-request-id"] !== undefined) {\n    req.id = req.headers["x-request-id"];\n  } else {\n    lastId = lastId + 1;\n    req.id = "req-" + lastId;\n  }\n  res.headers["x-request-id"] = req.id;\n  const start = clock();\n  next();\n  writeLine({\n    level: levelFor(res.status),\n    msg: "request finished",\n    requestId: req.id,\n    method: req.method,\n    path: req.path,\n    status: res.status,\n    durationMs: clock() - start,\n    body: redact(req.body),\n  });\n}\n\n// These lines try your logger. Leave them as they are.\nlet time = 1000;\nconst clock = () => time;\nfunction handle(req, status, ms) {\n  const res = { status: 200, headers: {} };\n  requestLogger(req, res, () => {\n    time = time + ms;\n    res.status = status;\n  }, clock);\n  return res;\n}\nconst signInBody = { email: "ada@example.com", password: "hunter2" };\nconst res1 = handle({ method: "POST", path: "/sign-in", headers: {}, body: signInBody }, 200, 35);\nconst res2 = handle({ method: "GET", path: "/orders/9", headers: { "x-request-id": "abc-123" }, body: {} }, 404, 4);\nconst res3 = handle({ method: "POST", path: "/pay", headers: {}, body: { cardNumber: "4111111111111111", amount: 20 } }, 502, 1840);\nlines.forEach((line) => console.log(line));\n',
       solutionAfterAttempts: 3,
@@ -1324,7 +1995,7 @@ const logging: Lesson = {
 /* ================================================================== */
 
 const apiDocs: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'List what a client needs to know about every endpoint.' },
     { id: 'o2', text: 'Read an OpenAPI description: paths, methods, parameters, request bodies, responses and schemas.' },
@@ -1371,6 +2042,24 @@ const apiDocs: Lesson = {
       body: 'A page written once by hand soon goes out of date. Someone renames the field name to title in the code, and forgets the page. Every app built from the page now breaks.\n\nThe fix: keep one exact description that programs can read, next to the code. Then check the server against it automatically.',
     },
     {
+      kind: 'code',
+      heading: 'YAML next to JSON',
+      language: 'text',
+      code: `The same data, written twice.
+
+JSON:
+{ "note": { "id": 1, "text": "Buy milk", "tags": ["food", "home"] } }
+
+YAML:
+note:
+  id: 1
+  text: Buy milk
+  tags:
+    - food
+    - home`,
+      caption: '[[YAML]] has no brackets here. Lines that are further to the right belong to the line above them. A dash starts one item of a list. A short list may also be written as [food, home].',
+    },
+    {
       kind: 'text',
       heading: 'OpenAPI: the whole API in one file',
       body: '**[[OpenAPI]]** is the most common format for that description. You write it in **[[YAML]]**, or in JSON. Its main parts:\n\n- **info**: the API\'s name, and the version of this description.\n- **paths**: every path, then each method on it. Each method lists its parameters, its request body and its responses.\n- **responses**: one entry for each status code, each with a [[schema]] for the body.\n- **components**: shapes that are used in many places, defined once. Other parts point to them with [[$ref]].',
@@ -1401,6 +2090,64 @@ const apiDocs: Lesson = {
       language: 'text',
       code: '  /notes:\n    post:\n      summary: Create a note\n      requestBody:\n        required: true\n        content:\n          application/json:\n            schema:\n              $ref: "#/components/schemas/NewNote"\n            example:\n              text: Buy milk\n      responses:\n        "201":\n          description: The new note, with its id\n        "400":\n          description: The text is missing or empty',
       caption: 'requestBody says what to send. The example shows a real one. Both the success and the error are described.',
+    },
+    {
+      kind: 'text',
+      heading: 'Checking a value against a schema',
+      body: 'A [[schema]] is exact, so a program can compare a real answer with it. Contract tests do that. In JavaScript, a schema is a plain object:\n\n`{ type: "object", required: ["id", "text"], properties: { id: { type: "integer" }, text: { type: "string" } } }`\n\nThe checker asks simple questions. Is the value of the right type? Is every required field there? Does each field match its own small schema?',
+    },
+    {
+      kind: 'code',
+      heading: 'What kind of value is this?',
+      language: 'js',
+      code: `console.log(typeof "milk");          // string
+console.log(typeof 3.5);             // number
+console.log(Number.isInteger(3.5));  // false: not a whole number
+
+// typeof says "object" for three very different things:
+console.log(typeof { id: 1 });       // object
+console.log(typeof [1, 2]);          // object, but it is a list
+console.log(typeof null);            // object, but it is empty
+
+console.log(Array.isArray([1, 2]));    // true: this finds the lists
+console.log(Array.isArray({ id: 1 })); // false`,
+      caption: 'So a real object has three signs: `typeof` says "object", it is not `null`, and `Array.isArray` says false.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Which required fields are missing?',
+      intro: 'The schema wants an id and a text. The value has only a text.',
+      code: `const schema = { type: "object", required: ["id", "text"] };
+const value = { text: "Buy milk" };
+for (const name of schema.required) {
+  console.log(name, value[name] !== undefined);
+}
+console.log(Object.keys(value));
+console.log(schema.properties || {});`,
+      steps: [
+        { line: 1, say: 'The schema lists the fields that must be there.', vars: { schema: '{ type: "object", required: ["id", "text"] }' } },
+        { line: 2, say: 'The answer of the server, to be checked.', vars: { value: '{ text: "Buy milk" }' } },
+        { line: 3, say: 'Go through the list of required names.', vars: { value: '{ text: "Buy milk" }', name: '"id"' } },
+        { line: 4, say: '`value["id"]` is undefined, so the id is missing. This value breaks the contract.', vars: { value: '{ text: "Buy milk" }', name: '"id"' }, out: 'id false' },
+        { line: 4, say: 'The text is there.', vars: { value: '{ text: "Buy milk" }', name: '"text"' }, out: 'text true' },
+        { line: 6, say: '`Object.keys` gives a list of the names in an object. With it you can loop over every field.', vars: { value: '{ text: "Buy milk" }' }, out: '[ "text" ]' },
+        { line: 7, say: 'This schema has no properties. `|| {}` means: if there is nothing, use an empty object. Then a loop over it simply does nothing.', vars: { value: '{ text: "Buy milk" }' }, out: '{}' },
+      ],
+    },
+    {
+      kind: 'code',
+      heading: 'Every item of a list',
+      language: 'js',
+      code: `const ids = [1, 2, "3"];
+
+let allFine = true;
+for (const id of ids) {
+  if (!Number.isInteger(id)) allFine = false;
+}
+console.log(allFine);                                 // false
+
+console.log(ids.every((id) => Number.isInteger(id))); // false, in one line`,
+      caption: '`every` runs the test on the items. It gives back true only if all of them pass. For an empty list it gives back true, because no item fails.',
     },
     {
       kind: 'text',
@@ -1476,6 +2223,74 @@ const apiDocs: Lesson = {
     },
     {
       kind: 'code',
+      id: 'first-contract',
+      title: 'Warm-Up: Write a Small Contract',
+      brief: 'Describe a book with a schema of your own. Then write two small checks, which the next exercise joins into one.',
+      difficulty: 2,
+      xp: 60,
+      hints: [
+        'Job 1: `required: ["id", "title"],` and below it `properties: { id: { type: "integer" }, title: { type: "string" }, pages: { type: "integer" } },`.',
+        'Job 2: `if (type === "integer") return Number.isInteger(value);`. Below it: `return typeof value === type;`.',
+        'Job 3: `return required.filter((name) => value[name] === undefined);` keeps the names that are not there.',
+      ],
+      starterCode: `// 1. Complete the schema of a book:
+//    - id, a whole number, and title, a text, must be there
+//    - pages, a whole number, may be left out
+const bookSchema = {
+  type: "object",
+  required: [],
+  properties: {},
+};
+
+// 2. Does the value have this type? type is "string", "number",
+//    "boolean" or "integer" (a whole number). Give back true or false.
+function hasType(value, type) {
+
+}
+
+// 3. Give back a list of the required names that the value does not have.
+//    missingFields({ id: 1 }, ["id", "title"]) gives back ["title"].
+function missingFields(value, required) {
+
+}
+
+// Try it:
+console.log(hasType(3.5, "integer"));
+console.log(missingFields({ id: 1 }, ["id", "title"]));
+`,
+      tests: [
+        beCheck('t1', 'The schema says that id and title are required', 'const names = bookSchema.required; must(Array.isArray(names), "required should be a list of names."); for (const n of ["id", "title"]) must(names.includes(n), "required does not hold \\"" + n + "\\" yet."); must(!names.includes("pages"), "pages may be left out, so it is not required.");'),
+        beCheck('t2', 'The schema gives each of the three fields its type', 'for (const [n, type] of [["id", "integer"], ["title", "string"], ["pages", "integer"]]) { const p = bookSchema.properties[n]; must(p !== undefined, "properties has no " + n + " yet."); same("The type of " + n, p.type, type); }'),
+        gives('t3', 'hasType knows texts, numbers and true/false', ['hasType("hi", "string")', true], ['hasType(5, "string")', false], ['hasType(3.5, "number")', true], ['hasType(true, "boolean")', true]),
+        gives('t4', '3 is an integer. 3.5 and "3" are not', ['hasType(3, "integer")', true], ['hasType(3.5, "integer")', false], ['hasType("3", "integer")', false]),
+        gives('t5', 'missingFields lists exactly the names that are missing', ['missingFields({ id: 1 }, ["id", "title"])', ['title']], ['missingFields({ id: 1, title: "Emma" }, ["id", "title"])', []], ['missingFields({}, ["id", "title"])', ['id', 'title']]),
+      ],
+      solution: `const bookSchema = {
+  type: "object",
+  required: ["id", "title"],
+  properties: {
+    id: { type: "integer" },
+    title: { type: "string" },
+    pages: { type: "integer" },
+  },
+};
+
+function hasType(value, type) {
+  if (type === "integer") return Number.isInteger(value);
+  return typeof value === type;
+}
+
+function missingFields(value, required) {
+  return required.filter((name) => value[name] === undefined);
+}
+
+console.log(hasType(3.5, "integer"));
+console.log(missingFields({ id: 1 }, ["id", "title"]));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'schema-lab',
       title: 'Does It Match the Contract?',
       brief: 'Write `matchesSchema(value, schema)`: a tiny checker for a small part of the schema language that OpenAPI uses.',
@@ -1488,14 +2303,14 @@ const apiDocs: Lesson = {
       ],
       starterCode: '// A tiny checker for a small part of the schema language OpenAPI uses.\n// A schema is an object, such as:\n//   { type: "string" }\n//   { type: "integer" }        a whole number\n//   { type: "number" }         any number\n//   { type: "boolean" }\n//   { type: "array", items: { type: "integer" } }\n//   { type: "object", required: ["id", "text"],\n//     properties: { id: { type: "integer" }, text: { type: "string" } } }\n//\n// matchesSchema(value, schema) gives back true if value has that shape.\n// 1. "string", "number", "boolean": compare typeof value with schema.type.\n// 2. "integer": use Number.isInteger(value).\n// 3. "array": value must be an array (use Array.isArray). If schema.items\n//    is given, EVERY item must match schema.items. Call matchesSchema again.\n// 4. "object": value must be typeof "object", not null and not an array.\n//    Every name in schema.required must be there (not undefined).\n//    Every field in schema.properties that IS there must match its schema.\n//    Extra fields that the schema does not list are allowed.\n// 5. Any other type: give back false.\nfunction matchesSchema(value, schema) {\n  // your code here\n}\n\nconst note = {\n  type: "object",\n  required: ["id", "text"],\n  properties: { id: { type: "integer" }, text: { type: "string" } },\n};\nconsole.log(matchesSchema({ id: 1, text: "Buy milk" }, note));     // true\nconsole.log(matchesSchema({ id: "1", text: "Buy milk" }, note));   // false\n',
       tests: [
-        { id: 't1', description: 'Strings, numbers and booleans are checked with typeof', assert: 'matchesSchema("hi", { type: "string" }) === true && matchesSchema(5, { type: "string" }) === false && matchesSchema(3.5, { type: "number" }) === true && matchesSchema(true, { type: "boolean" }) === true && matchesSchema("true", { type: "boolean" }) === false' },
-        { id: 't2', description: 'An integer must be a whole number', assert: 'matchesSchema(3, { type: "integer" }) === true && matchesSchema(3.5, { type: "integer" }) === false && matchesSchema("3", { type: "integer" }) === false' },
-        { id: 't3', description: 'A note with an integer id and a text matches', assert: 'matchesSchema({ id: 1, text: "a" }, { type: "object", required: ["id", "text"], properties: { id: { type: "integer" }, text: { type: "string" } } }) === true' },
-        { id: 't4', description: 'A missing required field, or a field of the wrong type, does not match', assert: '(() => { const s = { type: "object", required: ["id", "text"], properties: { id: { type: "integer" }, text: { type: "string" } } }; return matchesSchema({ text: "a" }, s) === false && matchesSchema({ id: "1", text: "a" }, s) === false; })()' },
-        { id: 't5', description: 'Extra fields are allowed, and an optional field is only checked when it is there', assert: '(() => { const s = { type: "object", required: ["id"], properties: { id: { type: "integer" }, pinned: { type: "boolean" } } }; return matchesSchema({ id: 1, colour: "red" }, s) === true && matchesSchema({ id: 1 }, s) === true && matchesSchema({ id: 1, pinned: "yes" }, s) === false; })()' },
-        { id: 't6', description: 'null and arrays are not objects', assert: 'matchesSchema(null, { type: "object" }) === false && matchesSchema([1], { type: "object" }) === false' },
-        { id: 't7', description: 'An array must hold items of the right type', assert: 'matchesSchema([1, 2, 3], { type: "array", items: { type: "integer" } }) === true && matchesSchema([1, "2"], { type: "array", items: { type: "integer" } }) === false && matchesSchema("1,2", { type: "array", items: { type: "integer" } }) === false && matchesSchema([], { type: "array", items: { type: "integer" } }) === true' },
-        { id: 't8', description: 'Shapes inside shapes are checked all the way down', assert: '(() => { const note = { type: "object", required: ["id", "text"], properties: { id: { type: "integer" }, text: { type: "string" } } }; const page = { type: "object", required: ["notes"], properties: { notes: { type: "array", items: note } } }; return matchesSchema({ notes: [{ id: 1, text: "a" }, { id: 2, text: "b" }] }, page) === true && matchesSchema({ notes: [{ id: 1, text: "a" }, { id: 2 }] }, page) === false; })()' },
+        matches('t1', 'Strings, numbers and booleans are checked with typeof', ['"hi"', '{ type: "string" }', true], ['5', '{ type: "string" }', false], ['3.5', '{ type: "number" }', true], ['true', '{ type: "boolean" }', true], ['"true"', '{ type: "boolean" }', false]),
+        matches('t2', 'An integer must be a whole number', ['3', '{ type: "integer" }', true], ['3.5', '{ type: "integer" }', false], ['"3"', '{ type: "integer" }', false]),
+        matches('t3', 'A note with an integer id and a text matches', ['{ id: 1, text: "a" }', NOTE, true]),
+        matches('t4', 'A missing required field, or a field of the wrong type, does not match', ['{ text: "a" }', NOTE, false], ['{ id: "1", text: "a" }', NOTE, false]),
+        matches('t5', 'Extra fields are allowed, and an optional field is only checked when it is there', ['{ id: 1, colour: "red" }', PINNED, true], ['{ id: 1 }', PINNED, true], ['{ id: 1, pinned: "yes" }', PINNED, false]),
+        matches('t6', 'null and arrays are not objects', ['null', '{ type: "object" }', false], ['[1]', '{ type: "object" }', false]),
+        matches('t7', 'An array must hold items of the right type', ['[1, 2, 3]', INTEGERS, true], ['[1, "2"]', INTEGERS, false], ['"1,2"', INTEGERS, false], ['[]', INTEGERS, true]),
+        matches('t8', 'Shapes inside shapes are checked all the way down', ['{ notes: [{ id: 1, text: "a" }, { id: 2, text: "b" }] }', NOTE_PAGE, true], ['{ notes: [{ id: 1, text: "a" }, { id: 2 }] }', NOTE_PAGE, false]),
       ],
       solution: 'function matchesSchema(value, schema) {\n  if (schema.type === "string" || schema.type === "number" || schema.type === "boolean") {\n    return typeof value === schema.type;\n  }\n  if (schema.type === "integer") {\n    return Number.isInteger(value);\n  }\n  if (schema.type === "array") {\n    if (!Array.isArray(value)) {\n      return false;\n    }\n    if (schema.items === undefined) {\n      return true;\n    }\n    return value.every((item) => matchesSchema(item, schema.items));\n  }\n  if (schema.type === "object") {\n    if (typeof value !== "object" || value === null || Array.isArray(value)) {\n      return false;\n    }\n    for (const name of schema.required || []) {\n      if (value[name] === undefined) {\n        return false;\n      }\n    }\n    const properties = schema.properties || {};\n    for (const name of Object.keys(properties)) {\n      if (value[name] !== undefined && !matchesSchema(value[name], properties[name])) {\n        return false;\n      }\n    }\n    return true;\n  }\n  return false;\n}\n\nconst note = {\n  type: "object",\n  required: ["id", "text"],\n  properties: { id: { type: "integer" }, text: { type: "string" } },\n};\nconsole.log(matchesSchema({ id: 1, text: "Buy milk" }, note));     // true\nconsole.log(matchesSchema({ id: "1", text: "Buy milk" }, note));   // false\n',
       solutionAfterAttempts: 3,

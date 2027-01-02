@@ -69,13 +69,14 @@ describe('beginner-friendliness lint', () => {
       const kinds = new Set(t.lesson!.sections.map((s) => s.kind));
       expect(kinds.has('analogy'), `${t.id} analogy`).toBe(true);
       expect(kinds.has('summary'), `${t.id} summary`).toBe(true);
-      expect(['trace', 'diagram', 'sequence', 'pipeline', 'preview'].some((k) => kinds.has(k as never)), `${t.id} trace, diagram, sequence, pipeline or live preview`).toBe(true);
+      expect(['trace', 'diagram', 'sequence', 'pipeline', 'preview', 'devtools'].some((k) => kinds.has(k as never)), `${t.id} trace, diagram, sequence, pipeline or live preview`).toBe(true);
     }
   });
 
-  it('every lesson of the first three modules has an exercise in which the learner writes or repairs code', () => {
-    for (const t of topics.filter((x) => ['fund', 'js', 'web'].includes(x.moduleId) && x.lesson)) {
-      expect(t.lesson!.activities.some((a) => a.kind === 'code' || a.kind === 'debug'), t.id).toBe(true);
+  it('every lesson has an exercise in which the learner writes or repairs something: code, a page, a project or commands', () => {
+    const doing = new Set(['code', 'debug', 'page', 'java', 'java-setup', 'project', 'terminal']);
+    for (const t of topics.filter((x) => x.lesson)) {
+      expect(t.lesson!.activities.some((a) => doing.has(a.kind)), t.id).toBe(true);
     }
   });
 

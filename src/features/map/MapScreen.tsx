@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { modules } from '../../content/curriculum';
-import { getModule, getTopic, topics } from '../../content/registry';
-import { navigate } from '../../app/router';
+import { modules as allModules } from '../../content/curriculum';
+import { getModule, getTopic, topics as allTopics } from '../../content/registry';
+import { mapRoute, navigate } from '../../app/router';
 import { useAppState } from '../../app/store';
 import { activityKey, dueReviews, isReviewDue, nodeState } from '../../engine/progress/engine';
 import { curriculum } from '../../app/store';
 import { SkillMap, type SkillMapHandle } from './SkillMap';
 import { TopicPanel } from './TopicPanel';
 import { computeLayout, type MapLayout } from './layout';
+
+/** The guided projects have a map of their own, behind the Projects tab. */
+const modules = allModules.filter((m) => m.id !== 'proj');
+const topics = allTopics.filter((t) => t.moduleId !== 'proj');
+const onThisMap = (id: string) => topics.some((t) => t.id === id);
 
 let layoutCache: MapLayout | null = null;
 const getLayout = (): MapLayout => (layoutCache ??= computeLayout(modules, topics));
@@ -17,13 +22,15 @@ export function MapScreen({ topicId }: { topicId?: string }) {
   const showMinimap = useAppState((s) => s.settings.showMinimap);
   const progress = useAppState((s) => s.progress);
   const preview = useAppState((s) => s.settings.previewMode);
-  const selected = topicId && getTopic(topicId) ? topicId : undefined;
+  const selected = topicId && onThisMap(topicId) ? topicId : undefined;
 
   const select = (id: string) => navigate({ name: 'map', topicId: id }, { replace: Boolean(selected) });
   const close = () => navigate({ name: 'map' }, { replace: true });
 
   useEffect(() => {
-    if (topicId && !getTopic(topicId)) close();
+    if (!topicId || selected) return;
+    if (getTopic(topicId)) navigate(mapRoute(topicId), { replace: true });
+    else close();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topicId]);
 

@@ -67,12 +67,14 @@ export function sectionText(s: LessonSection): string {
       return lines(s.intro, ...s.stages.map((x, i) => `${i + 1}. ${x.name}: ${x.detail}`));
     case 'preview':
       return [s.intro && plain(s.intro), s.html, s.css].filter(Boolean).join('\n');
+    case 'devtools':
+      return lines(s.intro, ...s.steps.map((x, i) => `${i + 1}. ${x.panel}: ${x.note}`));
   }
 }
 
 const KIND_LABEL: Record<LessonSection['kind'], string> = {
   text: 'Explanation', code: 'Code example', callout: 'Note', diagram: 'Diagram', steps: 'Steps', analogy: 'Everyday comparison',
-  trace: 'Walk-through', summary: 'Summary', sequence: 'Message diagram', pipeline: 'Stages', preview: 'Live example',
+  trace: 'Walk-through', summary: 'Summary', sequence: 'Message diagram', pipeline: 'Stages', preview: 'Live example', devtools: 'DevTools walk-through',
 };
 
 /** Parts of the lesson the learner can point at. */

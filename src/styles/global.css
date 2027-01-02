@@ -1688,6 +1688,35 @@ fieldset:disabled .option { cursor: default; }
 .trace-progress .dot.on { background: var(--accent); }
 .trace-progress .dot.here { transform: scale(1.35); }
 
+/* A drawing of the DevTools window: tabs, rows and a side part. */
+.dt-window { border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--editor-bg); overflow: hidden; }
+.dt-page { display: flex; align-items: baseline; gap: 12px; padding: 10px 14px; background: var(--panel-2); border-bottom: 1px solid var(--border-strong); }
+.dt-page-label { flex: none; font-size: 0.75rem; color: var(--text-dim); }
+.dt-page pre { margin: 0; white-space: pre-wrap; font-family: var(--font-mono); font-size: 0.9rem; }
+.dt-tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--border); font-size: 0.8rem; color: var(--text-dim); }
+.dt-tabs span { padding: 7px 11px; border-bottom: 2px solid transparent; }
+.dt-tabs .on { color: var(--accent); border-bottom-color: var(--accent); font-weight: 650; }
+.dt-body { animation: out-in 0.4s var(--ease); font-family: var(--font-mono); font-size: 0.86rem; min-height: 120px; }
+.dt-body.split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.dt-side { border-left: 1px solid var(--border-strong); }
+.dt-side-title { padding: 5px 10px; font-family: var(--font-ui); font-size: 0.78rem; font-weight: 650; color: var(--text-dim); border-bottom: 1px solid var(--border); }
+.dt-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 4px 10px; border-bottom: 1px solid var(--border); border-left: 3px solid transparent; }
+.dt-row:has(.dt-at) { grid-template-columns: minmax(0, 1fr) auto; }
+.dt-head { font-family: var(--font-ui); font-size: 0.78rem; font-weight: 650; color: var(--text-dim); }
+.dt-cell { min-width: 0; }
+.dt-cell code { white-space: pre-wrap; overflow-wrap: anywhere; background: none; border: 0; padding: 0; color: inherit; font: inherit; }
+.dt-at { color: var(--accent-3); text-decoration: underline; }
+.dt-icon { display: inline-block; min-width: 1.3em; font-size: 0.8em; }
+.dt-line { display: inline-block; min-width: 2.4em; margin-right: 8px; padding: 0 6px 0 0; text-align: right; color: var(--text-dim); }
+.dt-line.breakpoint { background: var(--accent-3); color: var(--bg); border-radius: 3px 9px 9px 3px; font-weight: 700; }
+.dt-row.here { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); }
+.dt-row.tone-error { color: var(--danger); background: color-mix(in srgb, var(--danger) 9%, transparent); }
+.dt-row.tone-warning { color: var(--warning); background: color-mix(in srgb, var(--warning) 9%, transparent); }
+.dt-row.tone-good { color: var(--success); }
+.dt-row.tone-off code { text-decoration: line-through; color: var(--text-dim); }
+.dt-row.tone-input { color: var(--accent); }
+@media (max-width: 800px) { .dt-body.split { grid-template-columns: 1fr; } .dt-side { border-left: 0; border-top: 1px solid var(--border-strong); } }
+
 /* Message sequence diagrams: lanes across the top, one row per message. */
 .seq-board { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel); padding: 12px 0 14px; overflow-x: auto; }
 .seq-lanes, .seq-rows { min-width: calc(var(--lanes) * 120px); }

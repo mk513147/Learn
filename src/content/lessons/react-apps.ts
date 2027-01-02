@@ -1,4 +1,6 @@
 import type { Lesson, TopicId } from '../types';
+import { givesBack, holds } from './fund-kit';
+import { reactCheck } from './react-kit';
 
 /**
  * Lessons for: react.routing, react.forms, react.api-integration, react.server-vs-local-state, react.error-boundaries.
@@ -27,7 +29,7 @@ import type { Lesson, TopicId } from '../types';
 /* ================================================================== */
 
 const routing: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain why a single-page app still changes the address when the screen changes.' },
     { id: 'o2', text: 'Read a list of React Router routes and predict which component shows for an address.' },
@@ -84,6 +86,16 @@ const routing: Lesson = {
       body: '[[React Router]] is the router most React apps use. You list your [[route|routes]] inside `<Routes>`. Each `<Route>` has a `path` and an `element`: the component to show for that path.\n\nFor moving between screens, use `<Link to="/notes">` instead of `<a href="/notes">`. A Link still draws a real `<a>` element. But when you click it, it stops the browser loading a new page. It changes the address with the History API, and the router swaps the screen.',
     },
     {
+      kind: 'steps',
+      heading: 'One route, piece by piece',
+      steps: [
+        { title: '`<Route`', detail: 'One line of the lobby board: this address, that screen.' },
+        { title: '`path="/notes"`', detail: 'The address this route is for.' },
+        { title: '`element={<NoteList />}`', detail: 'What to show there. The curly braces hold JSX: your own component.' },
+        { title: '`/>`', detail: 'A route has nothing inside it here, so it closes itself.' },
+      ],
+    },
+    {
       kind: 'code',
       heading: 'An app with four routes',
       language: 'jsx',
@@ -103,6 +115,27 @@ const routing: Lesson = {
       ],
     },
     {
+      kind: 'trace',
+      heading: 'How a router compares a path',
+      intro: 'A small model in plain JavaScript. `split("/")` cuts a text at every slash and gives back an array of the parts. Then the parts are compared, one pair at a time.',
+      code: `const pattern = "/notes/:id".split("/");
+const path = "/notes/42".split("/");
+console.log(pattern);
+console.log(path);
+console.log(pattern[1] === path[1]);
+console.log(pattern[2].startsWith(":"));
+console.log(pattern[2].slice(1), "is", path[2]);`,
+      steps: [
+        { line: 1, say: 'Cut the pattern at every slash.', vars: { pattern: '[ "", "notes", ":id" ]' } },
+        { line: 2, say: 'Cut the address in the same way.', vars: { pattern: '[ "", "notes", ":id" ]', path: '[ "", "notes", "42" ]' } },
+        { line: 3, say: 'There are three parts. The first is an empty text, because nothing stands before the first slash.', vars: { pattern: '[ "", "notes", ":id" ]', path: '[ "", "notes", "42" ]' }, out: '[ "", "notes", ":id" ]' },
+        { line: 4, say: 'The address has three parts too. With a different number, the route could not match.', vars: { pattern: '[ "", "notes", ":id" ]', path: '[ "", "notes", "42" ]' }, out: '[ "", "notes", "42" ]' },
+        { line: 5, say: 'An ordinary part must be exactly the same. "notes" is "notes", so this pair fits.', vars: { pattern: '[ "", "notes", ":id" ]', path: '[ "", "notes", "42" ]' }, out: 'true' },
+        { line: 6, say: '`startsWith(":")` asks whether the text begins with a colon. It does, so this part fits anything.', vars: { pattern: '[ "", "notes", ":id" ]', path: '[ "", "notes", "42" ]' }, out: 'true' },
+        { line: 7, say: '`slice(1)` gives the text without its first character: "id". So the router remembers that id is "42".', vars: { pattern: '[ "", "notes", ":id" ]', path: '[ "", "notes", "42" ]' }, out: 'id is 42' },
+      ],
+    },
+    {
       kind: 'text',
       heading: 'Reading the id from the address',
       body: 'In `/notes/:id`, the `:id` part is a [[route parameter]]. It matches any text in that place: /notes/42, /notes/7 or /notes/shopping.\n\nInside the screen, call `useParams()`. It gives back an object with one property per parameter. On /notes/42 that is `{ id: "42" }`.\n\n`useParams` is a [[hook]]: a special React function whose name starts with use. Call it at the top of your component, not inside an `if`.',
@@ -115,9 +148,50 @@ const routing: Lesson = {
       caption: 'Parameters always arrive as text, because the address is text. Turn them into a number with Number() before you compare them with numbers.',
     },
     {
+      kind: 'code',
+      heading: 'For the exercise: fill an object as you go',
+      language: 'js',
+      code: `const params = {};        // an empty object
+const name = "id";
+
+params[name] = "42";      // the name of the property is in a variable
+console.log(params);      // { id: "42" }
+console.log(params.id);   // 42`,
+      caption: 'Square brackets use the value of the variable as the name. `params.name = "42"` would make a property called "name" instead. A router fills its params object in this way.',
+    },
+    {
       kind: 'text',
-      heading: 'Moving from code, nesting and "Page not found"',
-      body: 'Sometimes your code must change the screen itself, for example after saving a note. `useNavigate()` gives you a function for that: `navigate("/notes")`.\n\nRoutes can sit inside other routes. A parent route can draw a layout, such as a sidebar, with an `<Outlet />` where the child screen goes.\n\nThe [[catch-all route]] `path="*"` matches any address that no other route matched. React Router picks the most specific route that matches, so "*" only wins when nothing else does.',
+      heading: 'When no route matches',
+      body: 'People mistype addresses, and old links point to screens that are gone. The [[catch-all route]] `path="*"` matches any address that no other route matched.\n\nIts place in the list does not matter. React Router picks the route that fits the address most exactly, so "*" only wins when nothing else does.',
+    },
+    {
+      kind: 'text',
+      heading: 'Screens inside screens',
+      body: 'Sometimes one part should stay while another part changes. Think of a list of notes on the left, and the open note on the right.\n\nFor this, put a route inside another route. The outer component shows an `<Outlet />`. That is an empty place, which the router fills with the inner screen.',
+    },
+    {
+      kind: 'code',
+      heading: 'A list that stays, a note that changes',
+      language: 'jsx',
+      code: `function NotesLayout() {
+  return (
+    <div>
+      <NoteList />
+      <Outlet />
+    </div>
+  );
+}
+
+// Inside <Routes>:
+<Route path="/notes" element={<NotesLayout />}>
+  <Route path=":id" element={<Note />} />
+</Route>`,
+      caption: 'The inner path continues the outer one, so together they mean /notes/:id. On /notes/42 you see the list and note 42. On /notes you see only the list, and the Outlet stays empty.',
+    },
+    {
+      kind: 'text',
+      heading: 'Changing the screen from your code',
+      body: 'Sometimes nobody clicks a link, and the screen must change anyway. After a note is saved, for example, you want to go back to the list.\n\nThe [[hook]] `useNavigate()` gives you a function for that. Call it `navigate`. Then `navigate("/notes")` does the same as a click on a Link to /notes.',
     },
     {
       kind: 'sequence',
@@ -166,6 +240,77 @@ const routing: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'routing-warmup',
+      title: 'Warm-Up: Take a Path Apart',
+      brief: 'Four one-line jobs with addresses. They are the parts of the router that you build in the next exercise.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return path.split("/");`.',
+        'Job 2: `return part.startsWith(":");`. It is already true or false, so no if is needed.',
+        'Job 3: `slice(1)` leaves out the first character: `return part.slice(1);`.',
+        'Job 4: turn the text into a number before you compare: `return Number(params.id) === 42;`.',
+      ],
+      starterCode: `// 1. Cut the path at every slash, and give back the parts.
+//    "/notes/42" gives ["", "notes", "42"].
+function partsOf(path) {
+
+}
+
+// 2. Give back true when a part of a pattern begins with a colon.
+//    ":id" gives true, "notes" gives false.
+function isParameter(part) {
+
+}
+
+// 3. Give back the name of a parameter, without the colon.
+//    ":id" gives "id".
+function nameOf(part) {
+
+}
+
+// 4. Repair this one. params is what useParams() gives on /notes/42.
+//    It should be true for note 42, but it is always false. Why?
+function isNote42(params) {
+  return params.id === 42;
+}
+
+console.log(partsOf("/notes/42"));
+console.log(isParameter(":id"), isParameter("notes"));
+console.log(nameOf(":id"));
+console.log(isNote42({ id: "42" }));
+`,
+      tests: [
+        givesBack('t1', 'partsOf("/users/7/edit")', ['', 'users', '7', 'edit']),
+        reactCheck('t2', 'isParameter is true for ":id" and false for "notes"', 'gave(isParameter(":id"), true, "For \\":id\\", it"); gave(isParameter("notes"), false, "For \\"notes\\", it");'),
+        givesBack('t3', 'nameOf(":noteId")', 'noteId'),
+        reactCheck('t4', 'isNote42 is true on /notes/42 and false on /notes/7', 'gave(isNote42({ id: "42" }), true, "For { id: \\"42\\" }, it"); gave(isNote42({ id: "7" }), false, "For { id: \\"7\\" }, it");'),
+      ],
+      solution: `function partsOf(path) {
+  return path.split("/");
+}
+
+function isParameter(part) {
+  return part.startsWith(":");
+}
+
+function nameOf(part) {
+  return part.slice(1);
+}
+
+function isNote42(params) {
+  return Number(params.id) === 42;
+}
+
+console.log(partsOf("/notes/42"));
+console.log(isParameter(":id"), isParameter("notes"));
+console.log(nameOf(":id"));
+console.log(isNote42({ id: "42" }));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'route-matcher',
       title: 'Build a Tiny Router',
       brief: 'Write the heart of a router in plain JavaScript: `matchRoute` compares a path pattern with an address, and `findScreen` picks the screen to show. It is a small model of what React Router does for you.',
@@ -179,13 +324,13 @@ const routing: Lesson = {
       ],
       starterCode: '// 1. matchRoute(pattern, path)\n//    Split both at "/". If they have a different number of parts, give back null.\n//    A pattern part that starts with ":" matches anything: store it in params.\n//    Every other part must be exactly equal, or give back null.\n//    At the end, give back params ({} when the pattern has no parameters).\nfunction matchRoute(pattern, path) {\n  // your code here\n}\n\n// 2. findScreen(routes, path)\n//    routes is an array of { path, screen }.\n//    Give back the screen of the first route that matches.\n//    If none matches, give back the screen of the route whose path is "*".\nfunction findScreen(routes, path) {\n  // your code here\n}\n\nconsole.log(matchRoute("/notes/:id", "/notes/42")); // { id: "42" }\nconsole.log(matchRoute("/notes/:id", "/about"));    // null\n',
       tests: [
-        { id: 't1', description: '/notes/:id matches /notes/42 and gives { id: "42" }', assert: '(() => { const p = matchRoute("/notes/:id", "/notes/42"); return p !== null && typeof p === "object" && p.id === "42" && Object.keys(p).length === 1; })()' },
-        { id: 't2', description: 'The parameter is text, not a number', assert: 'typeof matchRoute("/notes/:id", "/notes/42").id === "string"' },
-        { id: 't3', description: 'A different number of parts gives null: /notes/:id does not match /notes', assert: 'matchRoute("/notes/:id", "/notes") === null && matchRoute("/notes/:id", "/notes/42/edit") === null' },
-        { id: 't4', description: 'Fixed parts must be equal: /about matches /about, but not /contact', assert: '(() => { const p = matchRoute("/about", "/about"); return p !== null && typeof p === "object" && Object.keys(p).length === 0 && matchRoute("/about", "/contact") === null; })()' },
-        { id: 't5', description: 'Two parameters are both read', assert: '(() => { const p = matchRoute("/users/:userId/notes/:noteId", "/users/7/notes/3"); return p !== null && p.userId === "7" && p.noteId === "3"; })()' },
-        { id: 't6', description: 'findScreen picks the screen of the route that matches', assert: 'findScreen([{ path: "/", screen: "Home" }, { path: "/notes/:id", screen: "Note" }, { path: "*", screen: "NotFound" }], "/notes/9") === "Note"' },
-        { id: 't7', description: 'The "*" route is only used when nothing else matches, even when it is listed first', assert: '(() => { const routes = [{ path: "*", screen: "NotFound" }, { path: "/", screen: "Home" }, { path: "/notes", screen: "NoteList" }]; return findScreen(routes, "/notes") === "NoteList" && findScreen(routes, "/nope") === "NotFound"; })()' },
+        givesBack('t1', 'matchRoute("/notes/:id", "/notes/42")', { id: '42' }, '/notes/:id matches /notes/42 and gives { id: "42" }'),
+        reactCheck('t2', 'The parameter is text, not a number', 'const p = matchRoute("/notes/:id", "/notes/42"); must(p !== undefined && p !== null, "It gave back " + show(p) + ", so there is no id to look at."); must(typeof p.id === "string", "id is " + show(p.id) + ", which is not text.");'),
+        reactCheck('t3', 'A different number of parts gives null: /notes/:id does not match /notes', 'gave(matchRoute("/notes/:id", "/notes"), null, "For /notes, it"); gave(matchRoute("/notes/:id", "/notes/42/edit"), null, "For /notes/42/edit, it");'),
+        reactCheck('t4', 'Fixed parts must be equal: /about matches /about, but not /contact', 'gave(matchRoute("/about", "/about"), {}, "For the pattern /about and the address /about, it"); gave(matchRoute("/about", "/contact"), null, "For the pattern /about and the address /contact, it");'),
+        reactCheck('t5', 'Two parameters are both read', 'const p = matchRoute("/users/:userId/notes/:noteId", "/users/7/notes/3"); must(p !== undefined && p !== null, "It gave back " + show(p) + "."); must(p.userId === "7" && p.noteId === "3", "For /users/7/notes/3, it gave back " + show(p) + ".");'),
+        reactCheck('t6', 'findScreen picks the screen of the route that matches', 'gave(findScreen([{ path: "/", screen: "Home" }, { path: "/notes/:id", screen: "Note" }, { path: "*", screen: "NotFound" }], "/notes/9"), "Note", "For /notes/9, it");'),
+        reactCheck('t7', 'The "*" route is only used when nothing else matches, even when it is listed first', 'const routes = [{ path: "*", screen: "NotFound" }, { path: "/", screen: "Home" }, { path: "/notes", screen: "NoteList" }]; gave(findScreen(routes, "/notes"), "NoteList", "For /notes, it"); gave(findScreen(routes, "/nope"), "NotFound", "For /nope, it");'),
       ],
       solution: 'function matchRoute(pattern, path) {\n  const patternParts = pattern.split("/");\n  const pathParts = path.split("/");\n  if (patternParts.length !== pathParts.length) {\n    return null;\n  }\n  const params = {};\n  for (let i = 0; i < patternParts.length; i++) {\n    const part = patternParts[i];\n    if (part.startsWith(":")) {\n      params[part.slice(1)] = pathParts[i];\n    } else if (part !== pathParts[i]) {\n      return null;\n    }\n  }\n  return params;\n}\n\nfunction findScreen(routes, path) {\n  let notFound = null;\n  for (const route of routes) {\n    if (route.path === "*") {\n      notFound = route.screen;\n    } else if (matchRoute(route.path, path) !== null) {\n      return route.screen;\n    }\n  }\n  return notFound;\n}\n',
       solutionAfterAttempts: 3,
@@ -279,7 +424,7 @@ const routing: Lesson = {
 /* ================================================================== */
 
 const forms: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Build a controlled input from `value` and `onChange`, and explain who holds its value.' },
     { id: 'o2', text: 'Choose between a controlled and an uncontrolled field for a given form.' },
@@ -323,6 +468,16 @@ const forms: Lesson = {
       caption: '`value={name}` makes the field show the state. `onChange` runs on every key press: `e.target` is the field, and `e.target.value` is its new text. In JSX a label uses `htmlFor`, not `for`.',
     },
     {
+      kind: 'steps',
+      heading: 'One line, piece by piece: onChange={(e) => setName(e.target.value)}',
+      steps: [
+        { title: '`onChange={...}`', detail: 'Give React a function. React calls it each time the field changes.' },
+        { title: '`(e) =>`', detail: 'The function gets the event object, just like a listener in a plain page. Here it has the short name e.' },
+        { title: '`e.target.value`', detail: 'e.target is the field that changed. Its value is the whole new text, not only the last letter.' },
+        { title: '`setName(...)`', detail: 'Store that text in state. React draws the component again, and the field shows the new text.' },
+      ],
+    },
+    {
       kind: 'pipeline',
       heading: 'One key press in a controlled field',
       intro: 'The field says "Ad". Step through what happens when you press "a".',
@@ -347,6 +502,23 @@ const forms: Lesson = {
       caption: 'Whatever you type appears in capitals, because the state holds the capital version. The button stays off until there are at least 5 characters.',
     },
     {
+      kind: 'code',
+      heading: 'Checking answers with plain JavaScript',
+      language: 'js',
+      code: `const name = "   ";
+const email = "ada.example.com";
+
+console.log(name.trim() === "");   // true: trim takes the spaces off both ends
+console.log(email.includes("@"));  // false: there is no @ in the text
+console.log(!email.includes("@")); // true: ! turns false into true
+
+const errors = {};
+errors.email = "Email needs an @";
+console.log(Object.keys(errors));        // [ "email" ]: the names of the properties
+console.log(Object.keys(errors).length); // 1: one problem found`,
+      caption: 'A common habit: collect one message for each problem in an object called errors. When it has no properties, the form can be sent.',
+    },
+    {
       kind: 'text',
       heading: 'Sending the form',
       body: 'Put `onSubmit` on the `<form>`, not on the button. It runs however the form is sent: a click or the Enter key.\n\nCall `e.preventDefault()` first, just as in a plain page. Otherwise the browser sends the form away and loads a new page, and the app starts again. Then use the values you already have in state.',
@@ -361,7 +533,25 @@ const forms: Lesson = {
     {
       kind: 'text',
       heading: 'Many fields, one state object',
-      body: 'A form with many fields can keep them all in one object: `{ name: "", email: "" }`. One `handleChange` function then serves every field. It reads the field\'s `name` attribute to know which property to change.\n\nIt builds a **new** object with a [[spread]]: `{ ...form }` copies every property. A [[computed key]], `[e.target.name]`, then sets the one that changed.\n\nNever change the old object, as in `form.email = "a@b.c"`. React compares the old and new state. If it is the same object, React thinks nothing changed and does not draw again.',
+      body: 'A form with ten fields would need ten states and ten functions. So larger forms often keep all answers in one object: `{ name: "", email: "" }`.\n\nOne function can then serve every field. It needs to know which field changed. For that, each field gets a `name` attribute, and the function reads `e.target.name`.\n\nNever change the old object, as in `form.email = "a@b.c"`. React compares the old and new state. If it is the same object, React thinks nothing changed and does not draw again. Make a new one with a [[spread]].',
+    },
+    {
+      kind: 'code',
+      heading: 'When the name of the property is in a variable',
+      language: 'js',
+      code: `const form = { name: "Ada", email: "" };
+const field = "email";                  // which property to change
+
+// The long way: copy the object, then change the copy
+const longWay = { ...form };
+longWay[field] = "ada@example.com";
+console.log(longWay);    // { name: "Ada", email: "ada@example.com" }
+
+// The short way: both in one line
+const shortWay = { ...form, [field]: "ada@example.com" };
+console.log(shortWay);   // { name: "Ada", email: "ada@example.com" }
+console.log(form);       // { name: "Ada", email: "" }: unchanged`,
+      caption: 'The square brackets in `[field]: ...` make a [[computed key]]. They mean "use the value of field as the name". Without them, the new property would be called "field".',
     },
     {
       kind: 'code',
@@ -371,9 +561,22 @@ const forms: Lesson = {
       caption: 'Typing in the email field calls handleChange with `e.target.name` equal to "email". The new object has the same name and a new email.',
     },
     {
-      kind: 'text',
+      kind: 'code',
       heading: 'Tick boxes, drop-down lists and text areas',
-      body: '- A tick box uses `checked`, not `value`: `checked={agree}`, and `setAgree(e.target.checked)` in onChange.\n- A `<select>` takes `value` and `onChange`, just like an input. React picks the matching `<option>` for you.\n- A `<textarea>` also takes `value`, instead of text between its tags.',
+      language: 'jsx',
+      code: `<input
+  type="checkbox"
+  checked={agree}
+  onChange={(e) => setAgree(e.target.checked)}
+/>
+
+<select value={size} onChange={(e) => setSize(e.target.value)}>
+  <option value="s">Small</option>
+  <option value="l">Large</option>
+</select>
+
+<textarea value={note} onChange={(e) => setNote(e.target.value)} />`,
+      caption: 'A tick box uses `checked`, which is true or false, in both places. A select takes `value`, and React picks the matching option for you. A textarea takes `value` too, instead of text between its tags.',
     },
     {
       kind: 'text',
@@ -422,6 +625,94 @@ const forms: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'forms-warmup',
+      title: 'Warm-Up: From Key Press to State',
+      brief: 'Four small jobs from a React form. The state is a plain variable here, and `setName` stores a new value in it.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: the new text is in e.target.value. Hand it over: `setName(e.target.value);`.',
+        'Job 2: a tick box keeps its answer in `checked`, not in `value`.',
+        'Job 3: two steps, one after the other: `return text.trim().toUpperCase();`.',
+        'Job 4: copy the old object, then write the change after it: `return { ...form, city: city };`.',
+      ],
+      starterCode: `// A model of two pieces of state. You do not have to change it.
+let name = "";
+let agree = false;
+function setName(next) { name = next; }
+function setAgree(next) { agree = next; }
+
+// 1. React calls this on every key press in the name field.
+//    Store the new text of the field with setName.
+function handleName(e) {
+
+}
+
+// 2. Repair this one. It runs when somebody clicks the tick box,
+//    but agree becomes the text "on" instead of true or false.
+function handleAgree(e) {
+  setAgree(e.target.value);
+}
+
+// 3. Tidy a postcode: no spaces at the ends, and all capital letters.
+//    " ab12 " gives "AB12".
+function tidy(text) {
+
+}
+
+// 4. Give back a NEW form object with the same answers and a new city.
+function withCity(form, city) {
+
+}
+
+// We play the browser: type a name, then tick the box.
+handleName({ target: { value: "Ada" } });
+handleAgree({ target: { value: "on", checked: true } });
+console.log("name:", name);
+console.log("agree:", agree);
+console.log(tidy(" ab12 "));
+console.log(withCity({ name: "Ada", city: "Paris" }, "Rome"));
+`,
+      tests: [
+        reactCheck('t1', 'Typing in the name field changes the state', 'setName(""); handleName({ target: { value: "Grace" } }); must(name === "Grace", "After typing Grace, name is " + show(name) + ".");'),
+        reactCheck('t2', 'The tick box stores true or false', 'handleAgree({ target: { value: "on", checked: true } }); must(agree === true, "After a tick, agree is " + show(agree) + "."); handleAgree({ target: { value: "on", checked: false } }); must(agree === false, "After the tick is removed, agree is " + show(agree) + ".");'),
+        givesBack('t3', 'tidy("  sw1a 1aa ")', 'SW1A 1AA'),
+        reactCheck('t4', 'withCity gives back a new object, and leaves the old one as it was', 'const old = { name: "Ada", city: "Paris" }; const next = withCity(old, "Rome"); gave(next, { name: "Ada", city: "Rome" }); must(next !== old, "It gave back the same object, not a new one."); must(old.city === "Paris", "The old object now has the city " + show(old.city) + ".");'),
+      ],
+      solution: `// A model of two pieces of state. You do not have to change it.
+let name = "";
+let agree = false;
+function setName(next) { name = next; }
+function setAgree(next) { agree = next; }
+
+function handleName(e) {
+  setName(e.target.value);
+}
+
+function handleAgree(e) {
+  setAgree(e.target.checked);
+}
+
+function tidy(text) {
+  return text.trim().toUpperCase();
+}
+
+function withCity(form, city) {
+  return { ...form, city: city };
+}
+
+// We play the browser: type a name, then tick the box.
+handleName({ target: { value: "Ada" } });
+handleAgree({ target: { value: "on", checked: true } });
+console.log("name:", name);
+console.log("agree:", agree);
+console.log(tidy(" ab12 "));
+console.log(withCity({ name: "Ada", city: "Paris" }, "Rome"));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'form-state',
       title: 'Form State in Plain JavaScript',
       brief: 'React forms keep their answers in one state object. Write the functions behind such a form: update one field without changing the old object, check the answers, and decide whether the form can be sent.',
@@ -435,13 +726,13 @@ const forms: Lesson = {
       ],
       starterCode: '// form is the state object, for example { name: "Ada", email: "ada@example.com" }\n\n// 1. updateField(form, name, value)\n//    Give back a NEW object with that one field changed.\n//    Do not change form itself.\nfunction updateField(form, name, value) {\n  form[name] = value; // wrong: this changes the old object\n  return form;\n}\n\n// 2. validate(form)\n//    Give back an object with one message per problem:\n//    errors.name  = "Name is required"   when the name is empty or only spaces\n//    errors.email = "Email needs an @"   when the email has no @ in it\n//    No problems: give back {}\nfunction validate(form) {\n  // your code here\n}\n\n// 3. canSend(form): true only when validate(form) finds no problems.\nfunction canSend(form) {\n  // your code here\n}\n\nconst start = { name: "", email: "" };\nconst next = updateField(start, "name", "Ada");\nconsole.log(start.name, "→", next.name); // "" → Ada\n',
       tests: [
-        { id: 't1', description: 'updateField gives back the new value', assert: 'updateField({ name: "", email: "" }, "name", "Ada").name === "Ada"' },
-        { id: 't2', description: 'updateField keeps the other fields', assert: 'updateField({ name: "Ada", email: "a@b.c" }, "name", "Grace").email === "a@b.c"' },
-        { id: 't3', description: 'updateField gives back a new object and leaves the old one as it was', assert: '(() => { const f = Object.freeze({ name: "", email: "" }); try { const g = updateField(f, "email", "x@y.z"); return g !== f && f.email === "" && g.email === "x@y.z"; } catch (e) { return false; } })()' },
-        { id: 't4', description: 'validate says "Name is required" for an empty name, or one with only spaces', assert: 'validate({ name: "", email: "a@b.c" }).name === "Name is required" && validate({ name: "   ", email: "a@b.c" }).name === "Name is required"' },
-        { id: 't5', description: 'validate says "Email needs an @" for an email without an @', assert: 'validate({ name: "Ada", email: "ada.example.com" }).email === "Email needs an @"' },
-        { id: 't6', description: 'validate gives back an empty object when every answer is fine', assert: '(() => { const e = validate({ name: "Ada", email: "ada@example.com" }); return e !== null && typeof e === "object" && Object.keys(e).length === 0; })()' },
-        { id: 't7', description: 'canSend is true only when there are no problems', assert: 'canSend({ name: "Ada", email: "ada@example.com" }) === true && canSend({ name: "Ada", email: "nope" }) === false && canSend({ name: "", email: "a@b.c" }) === false' },
+        reactCheck('t1', 'updateField gives back the new value', 'const g = updateField({ name: "", email: "" }, "name", "Ada"); must(g !== undefined, "It gave back undefined. Is there a return?"); must(g.name === "Ada", "The name in the result is " + show(g.name) + ".");'),
+        reactCheck('t2', 'updateField keeps the other fields', 'gave(updateField({ name: "Ada", email: "a@b.c" }, "name", "Grace"), { name: "Grace", email: "a@b.c" });'),
+        reactCheck('t3', 'updateField gives back a new object and leaves the old one as it was', 'const f = { name: "", email: "" }; const g = updateField(f, "email", "x@y.z"); must(f.email === "", "The old object was changed: its email is now " + show(f.email) + "."); must(g !== f, "It gave back the same object, not a new one."); gave(g, { name: "", email: "x@y.z" });'),
+        reactCheck('t4', 'validate says "Name is required" for an empty name, or one with only spaces', 'for (const name of ["", "   "]) { const e = validate({ name: name, email: "a@b.c" }); must(e !== undefined, "It gave back undefined. Is there a return?"); must(e.name === "Name is required", "For the name " + show(name) + ", errors.name is " + show(e.name) + "."); }'),
+        reactCheck('t5', 'validate says "Email needs an @" for an email without an @', 'const e = validate({ name: "Ada", email: "ada.example.com" }); must(e !== undefined, "It gave back undefined. Is there a return?"); must(e.email === "Email needs an @", "errors.email is " + show(e.email) + ".");'),
+        givesBack('t6', 'validate({ name: "Ada", email: "ada@example.com" })', {}, 'validate gives back an empty object when every answer is fine'),
+        reactCheck('t7', 'canSend is true only when there are no problems', 'gave(canSend({ name: "Ada", email: "ada@example.com" }), true, "For two good answers, it"); gave(canSend({ name: "Ada", email: "nope" }), false, "For an email without an @, it"); gave(canSend({ name: "", email: "a@b.c" }), false, "For an empty name, it");'),
       ],
       solution: 'function updateField(form, name, value) {\n  return { ...form, [name]: value };\n}\n\nfunction validate(form) {\n  const errors = {};\n  if (form.name.trim() === "") {\n    errors.name = "Name is required";\n  }\n  if (!form.email.includes("@")) {\n    errors.email = "Email needs an @";\n  }\n  return errors;\n}\n\nfunction canSend(form) {\n  return Object.keys(validate(form)).length === 0;\n}\n\nconst start = { name: "", email: "" };\nconst next = updateField(start, "name", "Ada");\nconsole.log(start.name, "→", next.name);\n',
       solutionAfterAttempts: 3,
@@ -530,7 +821,7 @@ const forms: Lesson = {
 /* ================================================================== */
 
 const apiIntegration: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 60,
   objectives: [
     { id: 'o1', text: 'Fetch data inside an effect, and show a loading, an error and a success state.' },
     { id: 'o2', text: 'Explain why fetch does not fail on a 404 or a 500, and check response.ok.' },
@@ -572,6 +863,20 @@ const apiIntegration: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'What the answer looks like',
+      language: 'js',
+      code: `// Inside an async function:
+const response = await fetch("/api/users/7");   // 1. wait for the answer
+
+response.status;   // 200, the status code
+response.ok;       // true, because 200 means it worked
+
+const user = await response.json();             // 2. wait for the data in it
+user.name;         // "Ada"`,
+      caption: 'There are two waits. First the answer arrives, with its [[status code]]. Then `response.json()` reads the text in it, and turns that [[JSON]] into an object.',
+    },
+    {
+      kind: 'code',
       heading: 'Ask the server for one user',
       language: 'js',
       code: 'async function loadUser(id) {\n  const response = await fetch("/api/users/" + id);\n  if (!response.ok) {\n    throw new Error("Request failed: " + response.status);\n  }\n  return await response.json(); // the user, as an object\n}',
@@ -584,16 +889,76 @@ const apiIntegration: Lesson = {
       body: 'fetch only rejects when no answer arrives at all: you are offline, the server cannot be reached, or the request was cancelled.\n\nA 404 or a 500 is still an answer, so the promise is fulfilled. If you skip the check, you treat the server\'s error message as your data. Always check `response.ok` before you use the body.',
     },
     {
+      kind: 'code',
+      heading: 'Two kinds of failure',
+      language: 'js',
+      code: `async function checkAddress(url) {
+  let response;                    // made here, so the last lines can use it
+  try {
+    response = await fetch(url);
+  } catch (error) {
+    return "No answer at all";     // offline, or the server is unreachable
+  }
+  if (!response.ok) {
+    return "An answer, but a bad one: " + response.status;
+  }
+  return "It worked";
+}`,
+      caption: 'The `!` turns false into true, so `!response.ok` means "the request did not work". Only the fetch stands inside try. So the catch part means one thing: no answer came. `let response` stands above try, because a variable made inside the curly braces is gone after them.',
+    },
+    {
+      kind: 'text',
+      heading: 'When should a component ask?',
+      body: 'A component cannot simply call fetch in its body. The body runs on every render. The answer changes the state, which causes a render, which sends the next request. It would never stop.\n\nSo you ask in an effect. It runs after the render, and only again when one of its dependencies changed.',
+    },
+    {
+      kind: 'code',
+      heading: 'The smallest version',
+      language: 'jsx',
+      code: `const [user, setUser] = useState(null);   // null: nothing here yet
+
+useEffect(() => {
+  async function load() {
+    const data = await loadUser(userId);
+    setUser(data);                        // causes a render with the data
+  }
+  load();
+}, [userId]);                             // again when userId changes`,
+      caption: 'The effect function itself cannot be async: React expects it to give back nothing or a cleanup function. So it makes an async function inside, and calls it.',
+    },
+    {
       kind: 'text',
       heading: 'Show every state',
       body: 'While a request is on its way, your component has three possible states. Show each one on screen:\n\n- **Loading**: the answer has not arrived yet. Show "Loading…" or a grey placeholder.\n- **Error**: something went wrong. Say so, and offer a way to try again.\n- **Success**: show the data. If it is an empty list, say "No notes yet" instead of showing nothing.\n\nOne `status` state with the text "loading", "error" or "success" keeps this simple. It can never be loading and failed at the same time.',
     },
     {
       kind: 'code',
-      heading: 'A component that fetches its data',
+      heading: 'A component that shows all three',
       language: 'jsx',
-      code: 'function UserCard(props) {\n  const userId = props.userId;\n  const [status, setStatus] = useState("loading");\n  const [user, setUser] = useState(null);\n\n  useEffect(() => {\n    let ignore = false;\n    async function load() {\n      setStatus("loading");\n      try {\n        const data = await loadUser(userId);\n        if (!ignore) {\n          setUser(data);\n          setStatus("success");\n        }\n      } catch (error) {\n        if (!ignore) setStatus("error");\n      }\n    }\n    load();\n    return () => { ignore = true; }; // cleanup: ignore this answer\n  }, [userId]);\n\n  if (status === "loading") return <p>Loading…</p>;\n  if (status === "error") return <p>Could not load the user.</p>;\n  return <h2>{user.name}</h2>;\n}',
-      caption: 'The effect runs after the first render, and again whenever userId changes. The effect function itself cannot be async: React expects it to give back nothing or a cleanup function. So it defines an async function inside, and calls it.',
+      code: `function UserCard(props) {
+  const userId = props.userId;
+  const [status, setStatus] = useState("loading");
+  const [user, setUser] = useState(null);
+
+  useEffect(() => {
+    async function load() {
+      setStatus("loading");
+      try {
+        const data = await loadUser(userId);
+        setUser(data);
+        setStatus("success");
+      } catch (error) {
+        setStatus("error");
+      }
+    }
+    load();
+  }, [userId]);
+
+  if (status === "loading") return <p>Loading…</p>;
+  if (status === "error") return <p>Could not load the user.</p>;
+  return <h2>{user.name}</h2>;
+}`,
+      caption: 'Only the last line reads `user.name`. By then the status is "success", so the user is there. This version still has one hidden mistake, which comes next.',
     },
     {
       kind: 'text',
@@ -619,7 +984,7 @@ const apiIntegration: Lesson = {
     {
       kind: 'text',
       heading: 'Fix 1: ignore stale answers',
-      body: 'Look again at UserCard. Each run of the effect makes its own `ignore` variable, set to false. Its cleanup sets that same variable to true.\n\nWhen userId changes, React runs the old effect\'s cleanup before it runs the effect again. So the old request\'s ignore becomes true. When its answer finally arrives, the code sees `ignore` and leaves the state alone.',
+      body: 'You cannot stop a late answer from arriving. But you can refuse it at the door.\n\nEach run of the effect makes its own variable `ignore`, set to false. Its cleanup sets that same variable to true. Before the code stores an answer, it looks at `ignore`.\n\nWhen userId changes, React runs the old cleanup before it runs the effect again. So the old request\'s `ignore` becomes true, and its late answer changes nothing.',
     },
     {
       kind: 'trace',
@@ -638,6 +1003,29 @@ const apiIntegration: Lesson = {
         { line: 13, say: 'At 300 ms the old "ca" answer arrives. Its ignore is true.', vars: { shown: '"results for cat"', ignore: 'true', result: '"results for ca"' } },
         { line: 14, say: 'So the old answer is ignored. The screen keeps the results for "cat".', vars: { shown: '"results for cat"' }, out: 'ignored: results for ca' },
       ],
+    },
+    {
+      kind: 'code',
+      heading: 'UserCard with the ignore flag',
+      language: 'jsx',
+      code: `useEffect(() => {
+  let ignore = false;                 // new: this run is still wanted
+  async function load() {
+    setStatus("loading");
+    try {
+      const data = await loadUser(userId);
+      if (!ignore) {                  // new: is it still wanted?
+        setUser(data);
+        setStatus("success");
+      }
+    } catch (error) {
+      if (!ignore) setStatus("error");
+    }
+  }
+  load();
+  return () => { ignore = true; };    // new: the cleanup
+}, [userId]);`,
+      caption: 'Three small additions repair the hidden mistake in UserCard. An old error is ignored too. Otherwise an old failure could hide the new data.',
     },
     {
       kind: 'text',
@@ -686,6 +1074,104 @@ const apiIntegration: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'api-warmup',
+      title: 'Warm-Up: Read the Answer',
+      brief: 'Four small jobs around one request. The answers are plain objects that look like the ones from fetch, so no network is needed.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return "/api/users/" + id;`.',
+        'Job 2: ask `if (response.ok)` first. After it, return the text with response.status at the end.',
+        'Job 3: two ifs, one for "loading" and one for "error". After them, only success is left: `return user.name;`.',
+        'Job 4: json() gives back a promise, so wait for it: `const user = await response.json();`.',
+      ],
+      starterCode: `// 1. Give back the address of one user: 7 gives "/api/users/7".
+function userUrl(id) {
+
+}
+
+// 2. Give back "OK" when the request worked.
+//    Otherwise give back "Request failed: " and the status code.
+function report(response) {
+
+}
+
+// 3. Give back what the screen shows:
+//    "loading" gives "Please wait", "error" gives "Something went wrong",
+//    and "success" gives the name of the user.
+function screen(status, user) {
+
+}
+
+// 4. Repair this one. It should give back the name of the user,
+//    but it forgets to wait for the data.
+async function nameFrom(response) {
+  const user = response.json();
+  return user.name;
+}
+
+// An answer like the ones that fetch gives you.
+const good = { ok: true, status: 200, json: () => Promise.resolve({ name: "Ada" }) };
+const bad = { ok: false, status: 404 };
+
+console.log(userUrl(7));
+console.log(report(good));
+console.log(report(bad));
+console.log(screen("loading", null));
+
+// This line keeps the result of job 4. Leave it as it is.
+let loadedName = "";
+nameFrom(good).then((name) => { loadedName = name; console.log("Loaded:", name); });
+`,
+      tests: [
+        givesBack('t1', 'userUrl(42)', '/api/users/42'),
+        reactCheck('t2', 'report says "OK", or "Request failed: 404"', 'gave(report({ ok: true, status: 200 }), "OK", "For status 200, it"); gave(report({ ok: false, status: 404 }), "Request failed: 404", "For status 404, it"); gave(report({ ok: false, status: 500 }), "Request failed: 500", "For status 500, it");'),
+        reactCheck('t3', 'screen shows the right text for each status', 'gave(screen("loading", null), "Please wait", "For \\"loading\\", it"); gave(screen("error", null), "Something went wrong", "For \\"error\\", it"); gave(screen("success", { name: "Grace" }), "Grace", "For \\"success\\" and Grace, it");'),
+        reactCheck('t4', 'nameFrom waits for the data, and gives the name "Ada"', 'must(loadedName !== undefined, "nameFrom gave undefined. It read the name before the data was there."); must(loadedName === "Ada", loadedName === "" ? "nameFrom stopped with an error." : "nameFrom gave " + show(loadedName) + ".");'),
+      ],
+      solution: `function userUrl(id) {
+  return "/api/users/" + id;
+}
+
+function report(response) {
+  if (response.ok) {
+    return "OK";
+  }
+  return "Request failed: " + response.status;
+}
+
+function screen(status, user) {
+  if (status === "loading") {
+    return "Please wait";
+  }
+  if (status === "error") {
+    return "Something went wrong";
+  }
+  return user.name;
+}
+
+async function nameFrom(response) {
+  const user = await response.json();
+  return user.name;
+}
+
+// An answer like the ones that fetch gives you.
+const good = { ok: true, status: 200, json: () => Promise.resolve({ name: "Ada" }) };
+const bad = { ok: false, status: 404 };
+
+console.log(userUrl(7));
+console.log(report(good));
+console.log(report(bad));
+console.log(screen("loading", null));
+
+// This line keeps the result of job 4. Leave it as it is.
+let loadedName = "";
+nameFrom(good).then((name) => { loadedName = name; console.log("Loaded:", name); });
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'load-user',
       title: 'Load a User Safely',
       brief: 'Write `loadUser`, which fetches one user and always gives back a clear state object: success, a failed request, or no connection. The fetch here is a fake, so the lab runs without a network.',
@@ -697,12 +1183,12 @@ const apiIntegration: Lesson = {
         'Declare the response before the try block, so you can use it after: `let response;`.',
         'On success: `const user = await response.json(); return { status: "success", user: user };`.',
       ],
-      starterCode: '// A fake fetch. After 50 ms it answers with a response object,\n// just like the real fetch: ok, status and json().\nconst users = { 7: { id: 7, name: "Ada" } };\n\nfunction fakeFetch(url) {\n  return new Promise((resolve) => {\n    setTimeout(() => {\n      const id = url.split("/").pop();\n      const user = users[id];\n      resolve({\n        ok: user !== undefined,\n        status: user ? 200 : 404,\n        json: () => Promise.resolve(user ? user : { error: "Not found" }),\n      });\n    }, 50);\n  });\n}\n\n// Another fake fetch, for when the network is down: no answer ever arrives.\nfunction offlineFetch(url) {\n  return new Promise((resolve, reject) => {\n    setTimeout(() => reject(new TypeError("Failed to fetch")), 50);\n  });\n}\n\n// loadUser(fetchFn, id). fetchFn works like fetch.\n// 1. Await fetchFn("/api/users/" + id).\n// 2. If fetchFn rejects (no answer at all),\n//    give back { status: "error", message: "No connection" }.\n// 3. If response.ok is false,\n//    give back { status: "error", message: "Request failed: " + response.status }.\n// 4. Otherwise give back { status: "success", user: (the body, from response.json()) }.\nasync function loadUser(fetchFn, id) {\n  // your code here\n}\n\n// These lines check your work. Leave them as they are.\nconst results = {};\nloadUser(fakeFetch, 7).then((r) => { results.found = r; });\nloadUser(fakeFetch, 99).then((r) => { results.missing = r; });\nloadUser(offlineFetch, 7).then((r) => { results.offline = r; });\n',
+      starterCode: '// A fake fetch. After 50 ms it answers with a response object,\n// just like the real fetch: ok, status and json().\n// You do not have to understand or change the two fakes.\nconst users = { 7: { id: 7, name: "Ada" } };\n\nfunction fakeFetch(url) {\n  return new Promise((resolve) => {\n    setTimeout(() => {\n      const id = url.split("/").pop(); // the last part of the address\n      const user = users[id];\n      resolve({\n        ok: user !== undefined,\n        status: user ? 200 : 404,\n        json: () => Promise.resolve(user ? user : { error: "Not found" }),\n      });\n    }, 50);\n  });\n}\n\n// Another fake fetch, for when the network is down: no answer ever arrives.\nfunction offlineFetch(url) {\n  return new Promise((resolve, reject) => {\n    setTimeout(() => reject(new TypeError("Failed to fetch")), 50);\n  });\n}\n\n// loadUser(fetchFn, id). fetchFn works like fetch.\n// 1. Await fetchFn("/api/users/" + id).\n// 2. If fetchFn rejects (no answer at all),\n//    give back { status: "error", message: "No connection" }.\n// 3. If response.ok is false,\n//    give back { status: "error", message: "Request failed: " + response.status }.\n// 4. Otherwise give back { status: "success", user: (the body, from response.json()) }.\nasync function loadUser(fetchFn, id) {\n  // your code here\n}\n\n// These lines check your work. Leave them as they are.\nconst results = {};\nloadUser(fakeFetch, 7).then((r) => { results.found = r; });\nloadUser(fakeFetch, 99).then((r) => { results.missing = r; });\nloadUser(offlineFetch, 7).then((r) => { results.offline = r; });\n',
       tests: [
-        { id: 't1', description: 'User 7 exists: success, with the user from the body', assert: 'results.found !== undefined && results.found.status === "success" && results.found.user.name === "Ada"' },
-        { id: 't2', description: 'User 99 gets a 404: an error saying "Request failed: 404"', assert: 'results.missing !== undefined && results.missing.status === "error" && results.missing.message === "Request failed: 404"' },
-        { id: 't3', description: 'The 404 body is not treated as a user', assert: 'results.missing !== undefined && results.missing.user === undefined' },
-        { id: 't4', description: 'No answer at all: an error saying "No connection"', assert: 'results.offline !== undefined && results.offline.status === "error" && results.offline.message === "No connection"' },
+        reactCheck('t1', 'User 7 exists: success, with the user from the body', 'const r = results.found; must(r !== undefined, "For user 7, loadUser gave back undefined. Is there a return?"); must(r.status === "success", "For user 7, the status is " + show(r.status) + "."); must(r.user !== undefined, "For user 7, the result has no user."); must(r.user.name === "Ada", "For user 7, user is " + show(r.user) + ". Did you wait for response.json()?");'),
+        reactCheck('t2', 'User 99 gets a 404: an error saying "Request failed: 404"', 'const r = results.missing; must(r !== undefined, "For user 99, loadUser gave back undefined."); must(r.status === "error", "For user 99, the status is " + show(r.status) + "."); must(r.message === "Request failed: 404", "For user 99, the message is " + show(r.message) + ".");'),
+        reactCheck('t3', 'The 404 body is not treated as a user', 'const r = results.missing; must(r !== undefined, "For user 99, loadUser gave back undefined."); must(r.user === undefined, "For user 99, the result has the user " + show(r.user) + ".");'),
+        reactCheck('t4', 'No answer at all: an error saying "No connection"', 'const r = results.offline; must(r !== undefined, "Without a network, loadUser gave back nothing. Did fetchFn stop it with an error?"); must(r.status === "error", "Without a network, the status is " + show(r.status) + "."); must(r.message === "No connection", "Without a network, the message is " + show(r.message) + ".");'),
       ],
       solution: 'const users = { 7: { id: 7, name: "Ada" } };\n\nfunction fakeFetch(url) {\n  return new Promise((resolve) => {\n    setTimeout(() => {\n      const id = url.split("/").pop();\n      const user = users[id];\n      resolve({\n        ok: user !== undefined,\n        status: user ? 200 : 404,\n        json: () => Promise.resolve(user ? user : { error: "Not found" }),\n      });\n    }, 50);\n  });\n}\n\nfunction offlineFetch(url) {\n  return new Promise((resolve, reject) => {\n    setTimeout(() => reject(new TypeError("Failed to fetch")), 50);\n  });\n}\n\nasync function loadUser(fetchFn, id) {\n  let response;\n  try {\n    response = await fetchFn("/api/users/" + id);\n  } catch (error) {\n    return { status: "error", message: "No connection" };\n  }\n  if (!response.ok) {\n    return { status: "error", message: "Request failed: " + response.status };\n  }\n  const user = await response.json();\n  return { status: "success", user: user };\n}\n\nconst results = {};\nloadUser(fakeFetch, 7).then((r) => { results.found = r; });\nloadUser(fakeFetch, 99).then((r) => { results.missing = r; });\nloadUser(offlineFetch, 7).then((r) => { results.offline = r; });\n',
       solutionAfterAttempts: 3,
@@ -732,8 +1218,8 @@ const apiIntegration: Lesson = {
       ],
       buggyCode: '// A small model of a search box. Each time the query changes,\n// React runs the last cleanup, then runs the effect again.\nlet shown = "";\nlet cleanup = () => {};\n\n// A fake fetch: two-letter searches take 300 ms, others take 100 ms.\nfunction fakeFetch(query) {\n  const ms = query.length === 2 ? 300 : 100;\n  return new Promise((resolve) => {\n    setTimeout(() => resolve("results for " + query), ms);\n  });\n}\n\nfunction runEffect(query) {\n  cleanup(); // React runs the last cleanup first\n  fakeFetch(query).then((result) => {\n    shown = result;\n  });\n  cleanup = () => {}; // this cleanup does nothing\n}\n\n// The person types. Leave these lines as they are.\nrunEffect("ca");                                  // at 0 ms\nsetTimeout(() => runEffect("cat"), 40);           // at 40 ms\nlet atHalfSecond = "";\nsetTimeout(() => { atHalfSecond = shown; }, 500); // the screen at 500 ms\nsetTimeout(() => runEffect("cats"), 1000);        // at 1000 ms\n',
       tests: [
-        { id: 't1', description: 'At 500 ms the screen shows the results for "cat", the last word typed by then', assert: 'atHalfSecond === "results for cat"' },
-        { id: 't2', description: 'The newest answer still reaches the screen: it ends with the results for "cats"', assert: 'shown === "results for cats"' },
+        holds('t1', 'atHalfSecond', 'results for cat', 'At 500 ms the screen shows the results for "cat", the last word typed by then'),
+        holds('t2', 'shown', 'results for cats', 'The newest answer still reaches the screen: it ends with the results for "cats"'),
       ],
       rootCause: 'The answers arrived in a different order from the requests. The "ca" request was slower, so its answer came last and replaced the "cat" results. That is a race condition.\n\nThe cleanup did nothing, so nothing marked the old request as stale. The fix gives each run of the effect its own `ignore` flag. The cleanup sets it to true, and a stale answer is dropped.',
       solution: '// A small model of a search box. Each time the query changes,\n// React runs the last cleanup, then runs the effect again.\nlet shown = "";\nlet cleanup = () => {};\n\n// A fake fetch: two-letter searches take 300 ms, others take 100 ms.\nfunction fakeFetch(query) {\n  const ms = query.length === 2 ? 300 : 100;\n  return new Promise((resolve) => {\n    setTimeout(() => resolve("results for " + query), ms);\n  });\n}\n\nfunction runEffect(query) {\n  cleanup(); // React runs the last cleanup first\n  let ignore = false;\n  fakeFetch(query).then((result) => {\n    if (!ignore) {\n      shown = result;\n    }\n  });\n  cleanup = () => { ignore = true; }; // mark this request as stale\n}\n\n// The person types. Leave these lines as they are.\nrunEffect("ca");                                  // at 0 ms\nsetTimeout(() => runEffect("cat"), 40);           // at 40 ms\nlet atHalfSecond = "";\nsetTimeout(() => { atHalfSecond = shown; }, 500); // the screen at 500 ms\nsetTimeout(() => runEffect("cats"), 1000);        // at 1000 ms\n',
@@ -825,7 +1311,7 @@ const apiIntegration: Lesson = {
 /* ================================================================== */
 
 const serverVsLocalState: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Sort values into local state, server state and values you can work out from other state.' },
     { id: 'o2', text: 'Explain why a copy of server data can go stale, and what server state needs that local state does not.' },
@@ -921,6 +1407,24 @@ const serverVsLocalState: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'Which titles contain the search text?',
+      language: 'js',
+      code: `const notes = [
+  { id: 1, title: "Shopping list" },
+  { id: 2, title: "Garden" },
+];
+
+console.log("Shopping list".includes("list"));  // true: the text is in there
+console.log("Garden".includes("list"));         // false
+
+// Keep only the notes whose title includes "list"
+const shown = notes.filter((note) => note.title.includes("list"));
+console.log(shown.length);                      // 1
+console.log("Garden".includes(""));             // true: an empty search fits all`,
+      caption: '`includes` asks whether one text contains another. `filter` keeps every item for which the answer is true.',
+    },
+    {
+      kind: 'code',
       heading: 'Calculate during render',
       language: 'jsx',
       code: 'const [notes, setNotes] = useState([]);    // server data (a copy)\nconst [search, setSearch] = useState("");  // local state\n\n// Derived: worked out on every render, never stored\nconst shown = notes.filter((note) => note.title.includes(search));\nconst count = shown.length;',
@@ -930,6 +1434,29 @@ const serverVsLocalState: Lesson = {
       kind: 'text',
       heading: 'Store ids, not copies of objects',
       body: 'Which note is chosen? Store its id, `selectedId`, not the note object itself.\n\nA stored note object is one more copy. When fresh notes arrive from the server, the stored object still holds the old title. With an id, you look the note up in the latest list, every render.',
+    },
+    {
+      kind: 'code',
+      heading: 'Find one item by its id',
+      language: 'js',
+      code: `const notes = [
+  { id: 1, title: "Shopping" },
+  { id: 2, title: "Garden" },
+];
+
+// The long way: look at each note until the id fits
+let found;
+for (const note of notes) {
+  if (note.id === 2) {
+    found = note;
+  }
+}
+console.log(found.title);                                // Garden
+
+// The short way: find gives back the first item that fits
+console.log(notes.find((note) => note.id === 2).title);  // Garden
+console.log(notes.find((note) => note.id === 9));        // undefined`,
+      caption: '`filter` gives back an array. `find` gives back one item, or undefined when nothing fits. So check for undefined when the note may have been deleted.',
     },
     {
       kind: 'trace',
@@ -950,6 +1477,32 @@ const serverVsLocalState: Lesson = {
       tone: 'warning',
       title: 'A copy in useState stops following the server',
       body: '`useState(note.title)` only uses `note.title` on the first render. When fresh data arrives later, the state keeps the old title. Now the screen and the server disagree.\n\nRead server data straight from its one copy. An edit form is the exception: there, the copy is a draft. Call it a draft, send it to the server on Save, then fetch again.',
+    },
+    {
+      kind: 'text',
+      heading: 'How a cache knows the age of its data',
+      body: 'A [[cache]] can be a plain object. The name of each entry is the address the data came from. Next to the data, it stores the time of the fetch, in milliseconds.\n\nLater you ask: is "now minus the time of the fetch" more than the age I allow? If so, the copy is [[stale]].\n\nTo [[invalidate]] an entry, you do not delete it. You only mark it. The old data can stay on screen until the new data arrives.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Fresh, stale or missing',
+      intro: 'The notes were fetched at time 1000. Here a copy may be 5000 ms old, which is five seconds.',
+      code: `const maxAge = 5000;
+const cache = {};
+cache["/api/notes"] = { data: "3 notes", fetchedAt: 1000 };
+const entry = cache["/api/notes"];
+console.log(3000 - entry.fetchedAt > maxAge);
+console.log(9000 - entry.fetchedAt > maxAge);
+console.log(cache["/api/users"]);`,
+      steps: [
+        { line: 1, say: 'A copy counts as stale when it is older than 5000 ms.', vars: { maxAge: '5000' } },
+        { line: 2, say: 'The cache starts as an empty object.', vars: { maxAge: '5000', cache: '{}' } },
+        { line: 3, say: 'Store the data under its address, with the time of the fetch.', vars: { maxAge: '5000', cache: '{ "/api/notes": … }' } },
+        { line: 4, say: 'Read the entry back, with the same address in square brackets.', vars: { maxAge: '5000', cache: '{ "/api/notes": … }', entry: '{ data: "3 notes", fetchedAt: 1000 }' } },
+        { line: 5, say: 'The time is now 3000, so the copy is 2000 ms old. That is not more than 5000: it is still fresh.', vars: { maxAge: '5000', entry: '{ data: "3 notes", fetchedAt: 1000 }' }, out: 'false' },
+        { line: 6, say: 'At time 9000, the copy is 8000 ms old. Now it is stale.', vars: { maxAge: '5000', entry: '{ data: "3 notes", fetchedAt: 1000 }' }, out: 'true' },
+        { line: 7, say: 'Nobody fetched the users yet. An entry that is not there is undefined.', vars: { maxAge: '5000', cache: '{ "/api/notes": … }' }, out: 'undefined' },
+      ],
     },
     {
       kind: 'summary',
@@ -1002,6 +1555,98 @@ const serverVsLocalState: Lesson = {
     },
     {
       kind: 'code',
+      id: 'derive-warmup',
+      title: 'Warm-Up: Work It Out',
+      brief: 'Four one-line jobs for a notes app. Each one works a value out of the data, so nothing has to be stored twice.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: the count is the length of the list: `return notes.length;`. The variable `count` can go.',
+        'Job 2: `return notes.filter((note) => note.title.includes(search));`.',
+        'Job 3: find the note first, then read its title: `notes.find((note) => note.id === selectedId).title`.',
+        'Job 4: `return now - entry.fetchedAt;`.',
+      ],
+      starterCode: `let notes = [
+  { id: 1, title: "Shopping list" },
+  { id: 2, title: "Garden" },
+];
+
+// 1. Repair this one. It gives back a count that was stored once,
+//    so it is wrong as soon as a note is added. Work the count out.
+const count = 2;
+function noteCount(notes) {
+  return count;
+}
+
+// 2. Give back the notes whose title includes the search text.
+function matching(notes, search) {
+
+}
+
+// 3. Give back the title of the note with the id selectedId.
+function selectedTitle(notes, selectedId) {
+
+}
+
+// 4. Give back how many milliseconds old an entry of the cache is.
+//    entry.fetchedAt is the time of the fetch.
+function ageOf(entry, now) {
+
+}
+
+// Fresh data arrives: one note has a new title, and there is a third note.
+notes = [
+  { id: 1, title: "Shopping list" },
+  { id: 2, title: "Garden plan" },
+  { id: 3, title: "Packing list" },
+];
+console.log(noteCount(notes));
+console.log(matching(notes, "list"));
+console.log(selectedTitle(notes, 2));
+console.log(ageOf({ data: notes, fetchedAt: 1000 }, 1500));
+`,
+      tests: [
+        reactCheck('t1', 'noteCount is always the length of the list', 'gave(noteCount([1, 2, 3].map((id) => ({ id: id, title: "x" }))), 3, "For three notes, it"); gave(noteCount([]), 0, "For an empty list, it");'),
+        reactCheck('t2', 'matching keeps the notes whose title includes the text', 'const list = [{ id: 1, title: "Tea" }, { id: 2, title: "Teapot" }, { id: 3, title: "Jam" }]; const r = matching(list, "Tea"); must(Array.isArray(r), "It gave back " + show(r) + ", not a list."); gave(r.map((n) => n.title), ["Tea", "Teapot"], "For the search \\"Tea\\", it");'),
+        givesBack('t3', 'selectedTitle([{ id: 4, title: "Tea" }, { id: 7, title: "Jam" }], 7)', 'Jam', 'selectedTitle finds the note by its id'),
+        givesBack('t4', 'ageOf({ data: "x", fetchedAt: 2000 }, 9000)', 7000, 'An entry fetched at 2000 is 7000 ms old at time 9000'),
+      ],
+      solution: `let notes = [
+  { id: 1, title: "Shopping list" },
+  { id: 2, title: "Garden" },
+];
+
+function noteCount(notes) {
+  return notes.length;
+}
+
+function matching(notes, search) {
+  return notes.filter((note) => note.title.includes(search));
+}
+
+function selectedTitle(notes, selectedId) {
+  return notes.find((note) => note.id === selectedId).title;
+}
+
+function ageOf(entry, now) {
+  return now - entry.fetchedAt;
+}
+
+// Fresh data arrives: one note has a new title, and there is a third note.
+notes = [
+  { id: 1, title: "Shopping list" },
+  { id: 2, title: "Garden plan" },
+  { id: 3, title: "Packing list" },
+];
+console.log(noteCount(notes));
+console.log(matching(notes, "list"));
+console.log(selectedTitle(notes, 2));
+console.log(ageOf({ data: notes, fetchedAt: 1000 }, 1500));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'tiny-cache',
       title: 'A Tiny Cache That Knows Its Age',
       brief: 'Write a small cache for server data. It stores each answer with the time it was fetched. It says whether a copy is fresh or stale, and can mark a copy as out of date.',
@@ -1015,14 +1660,14 @@ const serverVsLocalState: Lesson = {
       ],
       starterCode: '// A tiny cache for server data. Each key is an address (url).\n// Each entry looks like { data, fetchedAt, invalid }.\n// fetchedAt and now are times in milliseconds.\n\n// 1. saveToCache(cache, url, data, now)\n//    Store a fresh entry: { data: data, fetchedAt: now, invalid: false }.\nfunction saveToCache(cache, url, data, now) {\n  // your code here\n}\n\n// 2. isStale(entry, now, maxAgeMs)\n//    true when the entry is invalid,\n//    or when it is older than maxAgeMs: now - fetchedAt > maxAgeMs.\nfunction isStale(entry, now, maxAgeMs) {\n  // your code here\n}\n\n// 3. readCache(cache, url, now, maxAgeMs)\n//    No entry:     give back { status: "missing" }\n//    Stale entry:  give back { status: "stale", data: entry.data }\n//                  (show it, but fetch again)\n//    Otherwise:    give back { status: "fresh", data: entry.data }\nfunction readCache(cache, url, now, maxAgeMs) {\n  // your code here\n}\n\n// 4. invalidate(cache, url)\n//    Mark the entry as invalid, so the next read fetches again.\n//    Keep its data. If there is no entry, do nothing.\nfunction invalidate(cache, url) {\n  // your code here\n}\n\nconst cache = {};\nsaveToCache(cache, "/api/notes", ["Shopping"], 1000);\nconsole.log(readCache(cache, "/api/notes", 1500, 5000)); // fresh\n',
       tests: [
-        { id: 't1', description: 'saveToCache stores the data, the time and invalid: false', assert: '(() => { const c = {}; saveToCache(c, "/a", 42, 100); const e = c["/a"]; return e !== undefined && e.data === 42 && e.fetchedAt === 100 && e.invalid === false; })()' },
-        { id: 't2', description: 'isStale is false for a young entry, and true for an old one', assert: 'isStale({ data: 1, fetchedAt: 1000, invalid: false }, 1500, 1000) === false && isStale({ data: 1, fetchedAt: 1000, invalid: false }, 2500, 1000) === true' },
-        { id: 't3', description: 'An entry exactly maxAgeMs old is not stale yet', assert: 'isStale({ data: 1, fetchedAt: 1000, invalid: false }, 2000, 1000) === false' },
-        { id: 't4', description: 'An invalid entry is always stale, however young', assert: 'isStale({ data: 1, fetchedAt: 1000, invalid: true }, 1000, 1000) === true' },
-        { id: 't5', description: 'readCache says "missing" when there is no entry', assert: '(() => { const r = readCache({}, "/a", 0, 1000); return r !== undefined && r.status === "missing"; })()' },
-        { id: 't6', description: 'readCache gives "fresh" with the data for a young entry', assert: '(() => { const c = { "/a": { data: "x", fetchedAt: 100, invalid: false } }; const r = readCache(c, "/a", 500, 1000); return r !== undefined && r.status === "fresh" && r.data === "x"; })()' },
-        { id: 't7', description: 'readCache gives "stale" for an old entry, and still gives its data', assert: '(() => { const c = { "/a": { data: "x", fetchedAt: 100, invalid: false } }; const r = readCache(c, "/a", 5000, 1000); return r !== undefined && r.status === "stale" && r.data === "x"; })()' },
-        { id: 't8', description: 'invalidate makes the next read stale, keeps the data, and ignores a missing url', assert: '(() => { const c = {}; saveToCache(c, "/a", "x", 100); invalidate(c, "/a"); invalidate(c, "/nothing"); const r = readCache(c, "/a", 100, 1000); return r !== undefined && r.status === "stale" && r.data === "x" && c["/nothing"] === undefined; })()' },
+        reactCheck('t1', 'saveToCache stores the data, the time and invalid: false', 'const c = {}; saveToCache(c, "/a", 42, 100); const e = c["/a"]; must(e !== undefined, "After saving under /a, the cache has no entry with that name."); must(e.data === 42, "data is " + show(e.data) + ", not 42."); must(e.fetchedAt === 100, "fetchedAt is " + show(e.fetchedAt) + ", not 100."); must(e.invalid === false, "invalid is " + show(e.invalid) + ".");'),
+        reactCheck('t2', 'isStale is false for a young entry, and true for an old one', 'gave(isStale({ data: 1, fetchedAt: 1000, invalid: false }, 1500, 1000), false, "For an entry that is 500 ms old, with 1000 allowed, it"); gave(isStale({ data: 1, fetchedAt: 1000, invalid: false }, 2500, 1000), true, "For an entry that is 1500 ms old, with 1000 allowed, it");'),
+        reactCheck('t3', 'An entry exactly maxAgeMs old is not stale yet', 'gave(isStale({ data: 1, fetchedAt: 1000, invalid: false }, 2000, 1000), false, "For an entry that is exactly 1000 ms old, with 1000 allowed, it");'),
+        reactCheck('t4', 'An invalid entry is always stale, however young', 'gave(isStale({ data: 1, fetchedAt: 1000, invalid: true }, 1000, 1000), true, "For a new entry marked as invalid, it");'),
+        reactCheck('t5', 'readCache says "missing" when there is no entry', 'gave(readCache({}, "/a", 0, 1000), { status: "missing" }, "For an empty cache, it");'),
+        reactCheck('t6', 'readCache gives "fresh" with the data for a young entry', 'const c = { "/a": { data: "x", fetchedAt: 100, invalid: false } }; const r = readCache(c, "/a", 500, 1000); must(r !== undefined, "It gave back undefined. Is there a return?"); must(r.status === "fresh", "For a young entry, the status is " + show(r.status) + "."); must(r.data === "x", "The status is right, but data is " + show(r.data) + ".");'),
+        reactCheck('t7', 'readCache gives "stale" for an old entry, and still gives its data', 'const c = { "/a": { data: "x", fetchedAt: 100, invalid: false } }; const r = readCache(c, "/a", 5000, 1000); must(r !== undefined, "It gave back undefined. Is there a return?"); must(r.status === "stale", "For an old entry, the status is " + show(r.status) + "."); must(r.data === "x", "The status is right, but data is " + show(r.data) + ".");'),
+        reactCheck('t8', 'invalidate makes the next read stale, keeps the data, and ignores a missing url', 'const c = { "/a": { data: "x", fetchedAt: 100, invalid: false } }; invalidate(c, "/a"); invalidate(c, "/nothing"); must(c["/nothing"] === undefined, "invalidate made an entry for an address that was never saved."); must(c["/a"] !== undefined, "The entry is gone. Mark it, but keep it."); must(c["/a"].invalid === true, "After invalidate, invalid is " + show(c["/a"].invalid) + "."); const r = readCache(c, "/a", 100, 1000); must(r !== undefined, "readCache gave back undefined."); must(r.status === "stale" && r.data === "x", "After invalidate, readCache gave back " + show(r) + ".");'),
       ],
       solution: 'function saveToCache(cache, url, data, now) {\n  cache[url] = { data: data, fetchedAt: now, invalid: false };\n}\n\nfunction isStale(entry, now, maxAgeMs) {\n  return entry.invalid || now - entry.fetchedAt > maxAgeMs;\n}\n\nfunction readCache(cache, url, now, maxAgeMs) {\n  const entry = cache[url];\n  if (entry === undefined) {\n    return { status: "missing" };\n  }\n  if (isStale(entry, now, maxAgeMs)) {\n    return { status: "stale", data: entry.data };\n  }\n  return { status: "fresh", data: entry.data };\n}\n\nfunction invalidate(cache, url) {\n  if (cache[url]) {\n    cache[url].invalid = true;\n  }\n}\n\nconst cache = {};\nsaveToCache(cache, "/api/notes", ["Shopping"], 1000);\nconsole.log(readCache(cache, "/api/notes", 1500, 5000));\n',
       solutionAfterAttempts: 3,
@@ -1113,7 +1758,7 @@ const serverVsLocalState: Lesson = {
 /* ================================================================== */
 
 const errorBoundaries: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Explain what happens to the page when a component throws while React draws it.' },
     { id: 'o2', text: 'Wrap a part of the page in an error boundary with a fallback and a "Try again" button.' },
@@ -1159,6 +1804,19 @@ const errorBoundaries: Lesson = {
       caption: 'Reading a property of undefined throws a TypeError. Without a boundary, this one badge would blank the whole app.',
     },
     {
+      kind: 'code',
+      heading: 'First aid: check before you read',
+      language: 'jsx',
+      code: `function UserBadge() {
+  const user = undefined; // imagine the data is missing
+  if (user === undefined) {
+    return <p>No user yet</p>;
+  }
+  return <p>Hello, {user.name}</p>;
+}`,
+      caption: 'When you know that data can be missing, ask first. This is always better than an error. But nobody thinks of every case, so you also need a safety net.',
+    },
+    {
       kind: 'text',
       heading: 'Catch it with a boundary',
       body: 'An [[error boundary]] is a component you wrap around part of the page. If a component inside it throws while React draws it, the boundary catches the error. It shows its [[fallback]] instead, and only that part is lost.\n\nReact itself only lets a [[class component]] be a boundary. Most apps use the [[react-error-boundary]] library, which gives you a ready-made one. You give it the fallback as one of its [[props]].',
@@ -1184,6 +1842,18 @@ const errorBoundaries: Lesson = {
         { line: 12, say: 'A real boundary would send the error to your error log here.', out: 'caught: Cannot read properties of undefined (reading \'name\')' },
         { line: 13, say: 'The boundary gives back its fallback instead of the badge.', out: 'Could not show the badge.' },
         { line: 18, say: 'The program carries on. Only the badge was replaced.', out: 'the rest of the page still works' },
+      ],
+    },
+    {
+      kind: 'pipeline',
+      heading: 'An error looks for the nearest boundary',
+      intro: 'A page can have several boundaries, one inside another. Follow one error on its way up.',
+      stages: [
+        { name: 'The page', detail: 'One boundary stands around the whole app. A second one stands around the comments only.', view: 'outer boundary\n  Menu\n  inner boundary\n    Comments\n      Comment' },
+        { name: 'A component throws', detail: 'Comment stands two levels inside the inner boundary. It throws while React draws it.', view: 'outer boundary\n  Menu\n  inner boundary\n    Comments\n      Comment   ✘ error' },
+        { name: 'The error travels up', detail: 'React looks at the components above it, one by one. Comments is not a boundary, so the search goes on.', view: 'outer boundary\n  Menu\n  inner boundary\n    Comments    ↑ not a boundary\n      Comment   ✘' },
+        { name: 'The nearest boundary catches it', detail: 'The inner boundary shows its fallback in place of everything inside it. The error stops there.', view: 'outer boundary\n  Menu\n  inner boundary  ✔ caught\n    "Could not show the comments."' },
+        { name: 'The rest stays', detail: 'The outer boundary never notices. The menu still works.', view: 'Menu\nCould not show the comments.' },
       ],
     },
     {
@@ -1223,6 +1893,11 @@ const errorBoundaries: Lesson = {
     },
     {
       kind: 'text',
+      heading: 'What the fallback function does',
+      body: 'Look at `fallbackRender` once more. Its value is a function: `(info) => ( ... )`. The library calls it after an error, and shows the JSX that it gives back.\n\nThe library hands it an object, here called info. You find two things in it: `info.error` is the error, and `info.resetErrorBoundary` is a function.\n\nThe button gets that function without round brackets. So it runs on the click, not straight away.',
+    },
+    {
+      kind: 'text',
       heading: 'Inside the box: a class component',
       body: 'React has no function version of a boundary yet. A boundary must be a [[class component]], with a method called getDerivedStateFromError. This is roughly what the library does for you. You only need to recognise it.',
     },
@@ -1232,6 +1907,27 @@ const errorBoundaries: Lesson = {
       language: 'jsx',
       code: 'import { Component } from "react";\n\nclass ErrorBoundary extends Component {\n  state = { hasError: false };\n\n  static getDerivedStateFromError(error) {\n    return { hasError: true }; // switch to the fallback\n  }\n\n  componentDidCatch(error, info) {\n    console.log("Logged:", error.message); // send it to your error log\n  }\n\n  render() {\n    if (this.state.hasError) {\n      return this.props.fallback;\n    }\n    return this.props.children; // the components inside the boundary\n  }\n}',
       caption: 'getDerivedStateFromError flips hasError to true, so render shows the fallback. componentDidCatch is for keeping a record. [[this]] means the boundary itself.',
+    },
+    {
+      kind: 'code',
+      heading: 'For the exercise: three small tools',
+      language: 'js',
+      code: `function Menu() {
+  return "Menu";
+}
+
+// 1. Is it a function, or something else?
+console.log(typeof Menu);              // function
+console.log(typeof { child: Menu });   // object
+
+// 2. A function can be a property. Call it with round brackets.
+const box = { child: Menu };
+console.log(box.child());              // Menu
+
+// 3. join makes one text of an array, with your text between the items
+const parts = ["Menu", "Footer"];
+console.log(parts.join(" | "));        // Menu | Footer`,
+      caption: 'In the exercise, a page is an array with two kinds of items: components (functions) and boundaries (objects).',
     },
     {
       kind: 'summary',
@@ -1257,6 +1953,90 @@ const errorBoundaries: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'boundary-warmup',
+      title: 'Warm-Up: Stop the Fall',
+      brief: 'Three small jobs: check for missing data, catch an error while drawing, and catch an error in a click. Components give back text here.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: put this above the return: `if (user === undefined) { return "No user yet"; }`.',
+        'Job 2: `try { return component(); } catch (error) { return fallback; }`.',
+        'Job 3: the same shape. In the try part, call save() and return "Saved". In the catch part, use error.message.',
+      ],
+      starterCode: `// 1. Repair badge. Without a user, it stops with an error.
+//    Then it should give back "No user yet".
+function badge(user) {
+  return "Hello, " + user.name;
+}
+
+// 2. You are the boundary. Call component() and give back its text.
+//    If it stops with an error, give back the fallback instead.
+function drawSafely(component, fallback) {
+
+}
+
+// 3. A click handler. Call save(), then give back "Saved".
+//    If save stops with an error, give back
+//    "Could not save: " and the message of the error.
+function handleClick(save) {
+
+}
+
+function Chart() { throw new Error("No data"); }
+function Menu() { return "Menu"; }
+function brokenSave() { throw new Error("You are offline"); }
+
+console.log(drawSafely(Menu, "Oh no"));
+console.log(drawSafely(Chart, "Could not show the chart."));
+console.log(handleClick(brokenSave));
+console.log(badge({ name: "Ada" }));
+// When job 1 is done, take away the two slashes in front of the next line:
+// console.log(badge(undefined));
+`,
+      tests: [
+        reactCheck('t1', 'badge works with a user and without one', 'gave(badge({ name: "Ada" }), "Hello, Ada", "For Ada, it"); let text = ""; try { text = badge(undefined); } catch (error) { throw new Error("Without a user, it stopped with an error: " + error.message); } gave(text, "No user yet", "Without a user, it");'),
+        reactCheck('t2', 'drawSafely gives back the text of a component that works', 'gave(drawSafely(() => "Menu", "Oh no"), "Menu", "For a working component, it");'),
+        reactCheck('t3', 'drawSafely gives back the fallback for a broken component', 'let text = ""; try { text = drawSafely(() => { throw new Error("No data"); }, "Oh no"); } catch (error) { throw new Error("The error was not caught."); } gave(text, "Oh no", "For a broken component, it");'),
+        reactCheck('t4', 'handleClick says "Saved", or says what went wrong', 'let count = 0; gave(handleClick(() => { count = count + 1; }), "Saved", "When save works, it"); must(count === 1, "save was called " + count + " times."); let text = ""; try { text = handleClick(() => { throw new Error("You are offline"); }); } catch (error) { throw new Error("The error was not caught."); } gave(text, "Could not save: You are offline", "When save fails, it");'),
+      ],
+      solution: `function badge(user) {
+  if (user === undefined) {
+    return "No user yet";
+  }
+  return "Hello, " + user.name;
+}
+
+function drawSafely(component, fallback) {
+  try {
+    return component();
+  } catch (error) {
+    return fallback;
+  }
+}
+
+function handleClick(save) {
+  try {
+    save();
+    return "Saved";
+  } catch (error) {
+    return "Could not save: " + error.message;
+  }
+}
+
+function Chart() { throw new Error("No data"); }
+function Menu() { return "Menu"; }
+function brokenSave() { throw new Error("You are offline"); }
+
+console.log(drawSafely(Menu, "Oh no"));
+console.log(drawSafely(Chart, "Could not show the chart."));
+console.log(handleClick(brokenSave));
+console.log(badge({ name: "Ada" }));
+console.log(badge(undefined));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'safe-render',
       title: 'Draw a Page That Survives',
       brief: 'Write `renderPage`, a small model of React drawing a page. Boundaries catch errors from their child and use the fallback, while an error outside any boundary still stops everything.',
@@ -1268,14 +2048,14 @@ const errorBoundaries: Lesson = {
         'For a boundary: `try { parts.push(item.child()); } catch (error) { ... }`.',
         'In the catch, push `error.message` into errorLog, then push `item.fallback` into parts. Do not put a try around plain components.',
       ],
-      starterCode: '// A small model of React drawing a page.\n// A component is a function that gives back its text.\n// A boundary is an object: { fallback: "text to show", child: aComponent }.\n\nfunction Menu() { return "Menu"; }\nfunction Comments() { return "3 comments"; }\nfunction BrokenChart() { throw new Error("Chart failed"); }\nfunction Footer() { return "Footer"; }\n\n// errorLog plays the part of componentDidCatch: it collects error messages.\nconst errorLog = [];\n\n// renderPage(items): items is an array of components and boundaries.\n// 1. Draw each item, then join their texts with " | ".\n// 2. A component (typeof item === "function"): call it and use its text.\n// 3. A boundary: call item.child() inside try.\n//    If it throws, push error.message into errorLog and use item.fallback.\n// 4. Do not catch errors from components outside a boundary.\n//    As in React, an error with no boundary must stop renderPage.\nfunction renderPage(items) {\n  return "";\n}\n\nconsole.log(renderPage([Menu, { fallback: "Chart unavailable", child: BrokenChart }, Footer]));\n',
+      starterCode: '// A small model of React drawing a page.\n// It runs as it is, but it draws an empty page.\n// A component is a function that gives back its text.\n// A boundary is an object: { fallback: "text to show", child: aComponent }.\n\nfunction Menu() { return "Menu"; }\nfunction Comments() { return "3 comments"; }\nfunction BrokenChart() { throw new Error("Chart failed"); }\nfunction Footer() { return "Footer"; }\n\n// errorLog plays the part of componentDidCatch: it collects error messages.\nconst errorLog = [];\n\n// renderPage(items): items is an array of components and boundaries.\n// 1. Draw each item, then join their texts with " | ".\n// 2. A component (typeof item === "function"): call it and use its text.\n// 3. A boundary: call item.child() inside try.\n//    If it throws, push error.message into errorLog and use item.fallback.\n// 4. Do not catch errors from components outside a boundary.\n//    As in React, an error with no boundary must stop renderPage.\nfunction renderPage(items) {\n  return "";\n}\n\nconsole.log(renderPage([Menu, { fallback: "Chart unavailable", child: BrokenChart }, Footer]));\n',
       tests: [
-        { id: 't1', description: 'Plain components are drawn in order: "Menu | Footer"', assert: 'renderPage([Menu, Footer]) === "Menu | Footer"' },
-        { id: 't2', description: 'A boundary with a working child shows the child', assert: 'renderPage([Menu, { fallback: "x", child: Comments }]) === "Menu | 3 comments"' },
-        { id: 't3', description: 'A boundary around a broken child shows its fallback, and the rest still draws', assert: 'renderPage([Menu, { fallback: "Chart unavailable", child: BrokenChart }, Footer]) === "Menu | Chart unavailable | Footer"' },
-        { id: 't4', description: 'Each boundary only replaces its own child', assert: 'renderPage([{ fallback: "No chart", child: BrokenChart }, { fallback: "No comments", child: Comments }]) === "No chart | 3 comments"' },
-        { id: 't5', description: 'A caught error\'s message is added to errorLog', assert: '(() => { errorLog.length = 0; renderPage([{ fallback: "x", child: BrokenChart }]); return errorLog.length === 1 && errorLog[0] === "Chart failed"; })()' },
-        { id: 't6', description: 'An error outside any boundary is not caught: it stops renderPage', assert: '(() => { try { renderPage([Menu, BrokenChart]); return false; } catch (e) { return e.message === "Chart failed"; } })()' },
+        givesBack('t1', 'renderPage([Menu, Footer])', 'Menu | Footer', 'Plain components are drawn in order: "Menu | Footer"'),
+        givesBack('t2', 'renderPage([Menu, { fallback: "x", child: Comments }])', 'Menu | 3 comments', 'A boundary with a working child shows the child'),
+        reactCheck('t3', 'A boundary around a broken child shows its fallback, and the rest still draws', 'let text = ""; try { text = renderPage([Menu, { fallback: "Chart unavailable", child: BrokenChart }, Footer]); } catch (error) { throw new Error("The boundary did not catch the error: " + error.message); } gave(text, "Menu | Chart unavailable | Footer");'),
+        reactCheck('t4', 'Each boundary only replaces its own child', 'let text = ""; try { text = renderPage([{ fallback: "No chart", child: BrokenChart }, { fallback: "No comments", child: Comments }]); } catch (error) { throw new Error("The boundary did not catch the error: " + error.message); } gave(text, "No chart | 3 comments");'),
+        reactCheck('t5', 'A caught error\'s message is added to errorLog', 'errorLog.length = 0; try { renderPage([{ fallback: "x", child: BrokenChart }]); } catch (error) { throw new Error("The boundary did not catch the error: " + error.message); } must(show(errorLog) === show(["Chart failed"]), "After one broken chart, errorLog is " + show(errorLog) + ".");'),
+        reactCheck('t6', 'An error outside any boundary is not caught: it stops renderPage', 'let stopped = "nothing"; let text; try { text = renderPage([Menu, BrokenChart]); } catch (error) { stopped = error.message; } must(stopped !== "nothing", "renderPage did not stop. It gave back " + show(text) + "."); must(stopped === "Chart failed", "It stopped with another error: " + stopped);'),
       ],
       solution: 'function Menu() { return "Menu"; }\nfunction Comments() { return "3 comments"; }\nfunction BrokenChart() { throw new Error("Chart failed"); }\nfunction Footer() { return "Footer"; }\n\nconst errorLog = [];\n\nfunction renderPage(items) {\n  const parts = [];\n  for (const item of items) {\n    if (typeof item === "function") {\n      parts.push(item()); // no boundary: an error here stops everything\n    } else {\n      try {\n        parts.push(item.child());\n      } catch (error) {\n        errorLog.push(error.message);\n        parts.push(item.fallback);\n      }\n    }\n  }\n  return parts.join(" | ");\n}\n\nconsole.log(renderPage([Menu, { fallback: "Chart unavailable", child: BrokenChart }, Footer]));\n',
       solutionAfterAttempts: 3,

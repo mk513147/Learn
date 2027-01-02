@@ -198,7 +198,7 @@ export function TraceStepper({ section: s }: { section: Of<'trace'> }) {
 const plainText = (s: string) => s.replace(/[`*]/g, '');
 
 /** Step state with an optional auto-play, shared by the step-through sections. -1 = not started. */
-function useStepPlayer(count: number, startAt = -1) {
+export function useStepPlayer(count: number, startAt = -1) {
   const [step, setStep] = useState(startAt);
   const [playing, setPlaying] = useState(false);
   const last = count - 1;
@@ -217,7 +217,7 @@ function useStepPlayer(count: number, startAt = -1) {
   return { step, playing, last, go, togglePlay };
 }
 
-function StepControls({ player, count, startAt = -1, noun }: { player: ReturnType<typeof useStepPlayer>; count: number; startAt?: number; noun: string }) {
+export function StepControls({ player, count, startAt = -1, noun }: { player: ReturnType<typeof useStepPlayer>; count: number; startAt?: number; noun: string }) {
   const { step, playing, last, go, togglePlay } = player;
   return (
     <div className="trace-controls">

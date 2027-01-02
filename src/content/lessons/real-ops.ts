@@ -1,4 +1,5 @@
-import type { Lesson, TopicId } from '../types';
+import type { CodeTest, Lesson, TopicId } from '../types';
+import { beCheck } from './be-kit';
 
 /**
  * Lessons for: real.memory-leaks, real.bottlenecks, real.deploy-failures, real.bad-migrations, real.restore-backup, real.data-recovery.
@@ -61,7 +62,7 @@ console.log("charts kept:", charts.size);
 `;
 
 const memoryLeaks: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Explain how a listener, a timer or a cache keeps memory reachable after it is no longer needed.' },
     { id: 'o2', text: 'Read a memory graph and a heap snapshot comparison to find what is growing, and what keeps it alive.' },
@@ -74,9 +75,9 @@ const memoryLeaks: Lesson = {
     { term: 'subscribe', plain: 'To ask a source of news, such as a live price feed, to call your function every time something new arrives. Unsubscribing asks it to stop.' },
     { term: 'cache', plain: 'A store of answers you already worked out, kept so the next request for the same thing is fast.', concept: 'caching' },
     { term: 'Map', plain: 'A built-in lookup: you store a value under a key with set, and read it back with get. A Map remembers the order in which keys were added.', concept: 'map-set' },
-    { term: 'heap snapshot', plain: 'A saved list of every object in the heap at one moment, with its size and the chain of arrows that keeps it reachable.' },
+    { term: 'heap snapshot', plain: 'A saved list of every object in the heap at one moment, with its size and the chain of arrows that keeps it reachable.', concept: 'heap-snapshot' },
     { term: 'retainers', plain: 'In a heap snapshot, the objects and variables that point to an object and so keep it reachable. Following them back leads to a root.' },
-    { term: 'detached element', plain: 'A page element that has been removed from the page, but is still reachable from your code. It cannot be seen, yet its memory cannot be freed.' },
+    { term: 'detached element', plain: 'A page element that has been removed from the page, but is still reachable from your code. It cannot be seen, yet its memory cannot be freed.', concept: 'detached-element' },
     { term: 'LRU', plain: 'Least recently used. An LRU cache has a size limit. When it is full, it removes the entry that nobody has used for the longest time.' },
     { term: 'WeakMap', plain: 'A built-in lookup whose keys must be objects. An entry does not keep its key reachable: once nothing else points to the key, the entry can be freed.' },
     { term: 'Node.js', plain: 'A program that runs JavaScript outside the browser, most often on servers. It uses the same kind of heap and garbage collection.', concept: 'node' },
@@ -115,6 +116,45 @@ const memoryLeaks: Lesson = {
         { title: 'Closures that keep big objects', detail: 'A small function can keep a huge array alive, just by using one value from the scope around it. The whole variable stays reachable while the function does.' },
         { title: 'Lists that only grow', detail: 'A global array of log messages or undo steps, with nothing ever taken out.' },
         { title: 'Detached elements', detail: 'Your code removes an element from the page, but keeps it in a variable or an array. It is a [[detached element]]: invisible, but still in memory, with all its children.' },
+      ],
+    },
+    {
+      kind: 'code',
+      heading: 'Joining a list, and leaving it again',
+      language: 'js',
+      code: `const listeners = [];
+const onPrice = (price) => console.log("new price: " + price);
+
+listeners.push(onPrice);                     // join
+console.log(listeners.length);               // 1
+
+const place = listeners.indexOf(onPrice);    // where is it in the list?
+console.log(place);                          // 0: the first place
+listeners.splice(place, 1);                  // from there, take out 1 entry
+console.log(listeners.length);               // 0`,
+      caption: '`indexOf` gives the place of a value in a list, or -1 if it is not there. `splice(place, count)` takes entries out. Only these two lines let go of the function. Nobody does it for you.',
+    },
+    {
+      kind: 'trace',
+      heading: 'The healthy way: join, then leave',
+      intro: 'A tidy `subscribe` gives back a second function that undoes the first step. Keep it, and call it when you are done.',
+      code: `const listeners = [];
+function subscribe(fn) {
+  listeners.push(fn);
+  return () => listeners.splice(listeners.indexOf(fn), 1);
+}
+const leave = subscribe(() => "draw");
+console.log(listeners.length);
+leave();
+console.log(listeners.length);`,
+      steps: [
+        { line: 1, say: 'Nobody is listening yet.', vars: { listeners: '[]' } },
+        { line: 3, say: 'The new listener joins the list.', vars: { listeners: '[listener]' } },
+        { line: 4, say: '`subscribe` gives back a function. That function does not run now. It remembers which listener to take out later.', vars: { listeners: '[listener]' } },
+        { line: 6, say: 'We keep it under the name `leave`.', vars: { listeners: '[listener]', leave: 'a function' } },
+        { line: 7, say: 'While the panel is open, there is one listener.', vars: { listeners: '[listener]', leave: 'a function' }, out: '1' },
+        { line: 8, say: 'The panel closes, so we call `leave`. It takes the listener out of the list.', vars: { listeners: '[]', leave: 'a function' } },
+        { line: 9, say: 'No arrow from the list any more. The listener can be freed.', vars: { listeners: '[]', leave: 'a function' }, out: '0' },
       ],
     },
     {
@@ -193,6 +233,25 @@ console.log(listeners.length);`,
     },
     {
       kind: 'code',
+      heading: 'A Map in a few lines',
+      language: 'js',
+      code: `const cache = new Map();
+cache.set("a", "picture of a");        // store a value under a key
+cache.set("b", "picture of b");
+
+console.log(cache.get("a"));           // picture of a
+console.log(cache.has("z"));           // false: no such key
+console.log(cache.size);               // 2
+
+const oldest = cache.keys().next().value;
+console.log(oldest);                   // a: the key that was added first
+
+cache.delete(oldest);
+console.log(cache.size);               // 1`,
+      caption: '`keys()` lets you walk through the keys in the order they were added. `next()` takes one step, and `value` is the key found there. So the long line simply means: give me the first key.',
+    },
+    {
+      kind: 'code',
       heading: 'A cache with a limit of 50',
       language: 'js',
       code: `const MAX = 50;
@@ -235,6 +294,71 @@ function remember(key, value) {
     'Many teams add an automated check that repeats one action many times and fails if memory keeps climbing.',
   ],
   activities: [
+    {
+      kind: 'code',
+      id: 'let-go',
+      title: 'Warm-Up: Letting Go',
+      brief: 'Write the three small moves that prevent most leaks: leave a list, hand on the cleanup, and keep a cache small.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `listeners.splice(listeners.indexOf(fn), 1);`.',
+        'Job 2: give back what `subscribe` gives you: `return subscribe(draw);`.',
+        'Job 3: `if (cache.size > max) cache.delete(cache.keys().next().value);`.',
+      ],
+      starterCode: `// 1. Take the function fn out of the list listeners.
+function leave(listeners, fn) {
+
+}
+
+// 2. subscribe(draw) starts listening. It gives back a function that stops it.
+//    Call subscribe(draw), and give that function back.
+function startTicker(subscribe, draw) {
+
+}
+
+// 3. cache is a Map. If it holds more than max entries,
+//    delete the key that was added first.
+function trim(cache, max) {
+
+}
+
+// Try it:
+const cache = new Map();
+cache.set("a", 1);
+cache.set("b", 2);
+cache.set("c", 3);
+trim(cache, 2);
+console.log(cache.size, cache.has("a"));
+`,
+      tests: [
+        beCheck('t1', 'leave takes out the right function, and no other', 'const a = () => 1; const b = () => 2; const c = () => 3; const list = [a, b, c]; leave(list, b); must(list.length === 2, "The list holds " + list.length + " functions. It should hold 2."); must(list[0] === a && list[1] === c, "The wrong function was taken out.");'),
+        beCheck('t2', 'startTicker starts listening with draw', 'let got = null; const draw = () => 1; startTicker((fn) => { got = fn; return () => 0; }, draw); must(got !== null, "subscribe was never called."); must(got === draw, "subscribe should get the function draw itself.");'),
+        beCheck('t3', 'startTicker gives back the function that stops it', 'const stop = () => 0; const got = startTicker(() => stop, () => 1); must(got !== undefined, "startTicker gave back undefined. Is there a return?"); must(got === stop, "startTicker should give back what subscribe gave it.");'),
+        beCheck('t4', 'A cache over its limit loses its oldest entry', 'const m = new Map(); m.set("x", 1); m.set("y", 2); m.set("z", 3); trim(m, 2); same("The size of the cache", m.size, 2); must(!m.has("x"), "The oldest key, x, is still there."); must(m.has("z"), "The newest key, z, was deleted.");'),
+        beCheck('t5', 'A cache within its limit keeps everything', 'const m = new Map(); m.set("x", 1); m.set("y", 2); trim(m, 2); same("The size of the cache", m.size, 2);'),
+      ],
+      solution: `function leave(listeners, fn) {
+  listeners.splice(listeners.indexOf(fn), 1);
+}
+
+function startTicker(subscribe, draw) {
+  return subscribe(draw);
+}
+
+function trim(cache, max) {
+  if (cache.size > max) cache.delete(cache.keys().next().value);
+}
+
+const cache = new Map();
+cache.set("a", 1);
+cache.set("b", 2);
+cache.set("c", 3);
+trim(cache, 2);
+console.log(cache.size, cache.has("a"));
+`,
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'debug',
       id: 'leaky-ticker',
@@ -281,12 +405,12 @@ function getChart(key) {
 }
 ${LEAK_RUN}`,
       tests: [
-        { id: 't1', description: 'After 20 visits and one more open, the feed has exactly 1 listener', assert: 'listeners.length === 1' },
-        { id: 't2', description: 'One new price is drawn once, not 21 times', assert: 'updates === 1' },
-        { id: 't3', description: 'After 500 different charts, the cache keeps only 50', assert: 'charts.size === MAX_CHARTS' },
-        { id: 't4', description: 'The cache removes the oldest charts first', assert: '!charts.has("ZETA@0") && charts.has("ZETA@499")' },
-        { id: 't5', description: 'A chart that keeps being used is never removed', assert: '(() => { getChart("FAV"); for (let k = 0; k < 120; k++) { getChart("X" + k); getChart("FAV"); } return charts.has("FAV") && charts.size === MAX_CHARTS; })()' },
-        { id: 't6', description: 'Closing the tab removes its listener', assert: '(() => { unmount(); return listeners.length === 0; })()' },
+        beCheck('t1', 'After 20 visits and one more open, the feed has exactly 1 listener', 'must(listeners.length === 1, "The feed has " + listeners.length + " listeners. Only one tab is open, so there should be 1.");'),
+        beCheck('t2', 'One new price is drawn once, not 21 times', 'must(updates === 1, "One new price was drawn " + updates + " times. It should be drawn once.");'),
+        beCheck('t3', 'After 500 different charts, the cache keeps only 50', 'same("The number of charts in the cache", charts.size, MAX_CHARTS);'),
+        beCheck('t4', 'The cache removes the oldest charts first', 'must(!charts.has("ZETA@0"), "The oldest chart, ZETA@0, is still in the cache."); must(charts.has("ZETA@499"), "The newest chart, ZETA@499, is not in the cache.");'),
+        beCheck('t5', 'A chart that keeps being used is never removed', 'getChart("FAV"); for (let k = 0; k < 120; k++) { getChart("X" + k); getChart("FAV"); } must(charts.has("FAV"), "The chart FAV was used all the time, but it was removed. Move a chart to the newest end when it is used."); same("The number of charts in the cache", charts.size, MAX_CHARTS);'),
+        beCheck('t6', 'Closing the tab removes its listener', 'unmount(); must(listeners.length === 0, "The tab is closed, but " + listeners.length + " listeners are still there.");'),
       ],
       rootCause: 'There were two leaks.\n\n**A subscription with no cleanup.** `tickerEffect` subscribed a listener, but threw away the unsubscribe function that `subscribe` gave back. So `unmount` had nothing to call. Each visit left one more listener in the global list, and its closure kept its own `drawn` array alive. The fix gives back the unsubscribe function as the cleanup.\n\n**A cache with no limit.** `getChart` added an entry for every new key and never removed one. The fix keeps at most 50. When the cache is full, it deletes the first key, which is the least recently used, because every hit is moved to the end.',
       solution: `${LEAK_FEED}
@@ -430,7 +554,7 @@ console.log("best case without the price queries:", bestCase(spans, "120 price q
 const SLOW_PLAN = 'Seq Scan on prices  (cost=0.00..9459.00 rows=1 width=8) (actual time=0.031..29.874 rows=1 loops=1)\n  Filter: (product_id = 4417)\n  Rows Removed by Filter: 499999\nPlanning Time: 0.080 ms\nExecution Time: 29.902 ms';
 
 const bottlenecks: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Follow the evidence from a metric to a trace, a span and a query, instead of guessing.' },
     { id: 'o2', text: 'Work out the self time of a step from span timings, and find the biggest contributor.' },
@@ -443,7 +567,7 @@ const bottlenecks: Lesson = {
     { term: 'bottleneck', plain: 'The one slowest part that holds everything else up, like the narrow neck of a bottle that limits how fast it pours.' },
     { term: 'trace', plain: 'The record of one request\'s journey through the system, showing every step it took and how long each step lasted.' },
     { term: 'span', plain: 'One timed step inside a trace, such as "price items: 3,900 ms". Spans can sit inside other spans.' },
-    { term: 'self time', plain: 'The time a step spent on its own work: its whole time, minus the time of the steps inside it.' },
+    { term: 'self time', plain: 'The time a step spent on its own work: its whole time, minus the time of the steps inside it.', concept: 'self-time' },
     { term: 'profiler', plain: 'A tool that notes which function is running, many times a second, while a program works. Functions that show up often are the ones using the time.' },
     { term: 'flame graph', plain: 'A picture of a profiler\'s results. Each box is a function, sitting on top of the function that called it. The wider the box, the more time.', concept: 'flame-graph' },
     { term: 'Amdahl\'s law', plain: 'Speeding up one part can only save the time that part takes. A step that takes 5% of the total can save at most 5%, however fast you make it.' },
@@ -485,6 +609,51 @@ const bottlenecks: Lesson = {
       kind: 'text',
       heading: 'Self time: whose time is it?',
       body: 'A span\'s time includes every span inside it. "price items" took 3,900 ms, but 3,600 ms of that was its 120 queries.\n\nSo look at **[[self time]]**: a span\'s time minus the time of the spans directly inside it. "price items" has a self time of only 300 ms. The queries are where the time really goes.\n\nThis simple subtraction works when the inner steps run one after another. When they run at the same time, the slowest one decides how long the parent waits.',
+    },
+    {
+      kind: 'trace',
+      heading: 'Work out a self time',
+      intro: 'A trace can be written as a list of spans. `parent` is the id of the span around this one. The whole request has no span around it, so its parent is `null`. We want the self time of span 3.',
+      code: `const spans = [
+  { id: 1, name: "checkout", parent: null, ms: 4100 },
+  { id: 3, name: "price items", parent: 1, ms: 3900 },
+  { id: 4, name: "120 price queries", parent: 3, ms: 3600 },
+];
+let own = 0;
+let inner = 0;
+for (const span of spans) {
+  if (span.id === 3) own = span.ms;
+  if (span.parent === 3) inner = inner + span.ms;
+}
+console.log(own - inner);`,
+      steps: [
+        { line: 1, say: 'Three spans. Span 4 sits inside span 3, and span 3 sits inside span 1.', vars: { spans: '3 spans' } },
+        { line: 6, say: '`own` will hold the whole time of span 3.', vars: { spans: '3 spans', own: '0' } },
+        { line: 7, say: '`inner` will add up the time of everything directly inside it.', vars: { spans: '3 spans', own: '0', inner: '0' } },
+        { line: 8, say: 'Span 1 is not span 3, and it does not sit inside span 3. Nothing changes.', vars: { spans: '3 spans', own: '0', inner: '0', span: 'span 1' } },
+        { line: 9, say: 'This is span 3 itself. Keep its time.', vars: { spans: '3 spans', own: '3900', inner: '0', span: 'span 3' } },
+        { line: 10, say: 'The parent of span 4 is 3. So its time belongs to the inner steps.', vars: { spans: '3 spans', own: '3900', inner: '3600', span: 'span 4' } },
+        { line: 12, say: 'What is left is the self time: 300 ms. "price items" itself is not the slow part.', vars: { spans: '3 spans', own: '3900', inner: '3600' }, out: '300' },
+      ],
+    },
+    {
+      kind: 'code',
+      heading: 'Keep the biggest one so far',
+      language: 'js',
+      code: `const steps = [
+  { name: "load basket", self: 60 },
+  { name: "price queries", self: 3600 },
+  { name: "save order", self: 30 },
+];
+
+let biggest = steps[0];                 // start with the first one
+for (const step of steps) {
+  if (step.self > biggest.self) {
+    biggest = step;                     // a bigger one: keep this instead
+  }
+}
+console.log(biggest.name);              // price queries`,
+      caption: 'The variable holds a whole object, not just a number. So at the end you still know its name.',
     },
     {
       kind: 'text',
@@ -567,6 +736,80 @@ console.log(fasterPrices);`,
   activities: [
     {
       kind: 'code',
+      id: 'stopwatch-sums',
+      title: 'Warm-Up: Stopwatch Sums',
+      brief: 'Four small sums with milliseconds. They are all you need to find a bottleneck.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return whole - inner;`.',
+        'Job 2: divide the part by the total, then make it a percentage: `return part / total * 100;`.',
+        'Job 3: take the old part out and put the faster part in: `return total - part + part / times;`.',
+        'Job 4: `if (b.ms > a.ms) return b;`, and below it `return a;`.',
+      ],
+      starterCode: `// 1. Self time: the whole time of a step, minus the time of the steps inside it.
+function selfTimeOf(whole, inner) {
+
+}
+
+// 2. How many percent of the total does this part take?
+//    200 of 1000 is 20.
+function percentOf(part, total) {
+
+}
+
+// 3. Amdahl: one part gets faster (times = 10 means ten times faster).
+//    How long does the whole thing take then?
+//    Take out the old part, and put in part / times.
+function afterSpeedUp(total, part, times) {
+
+}
+
+// 4. Two steps, such as { name: "save", ms: 120 }.
+//    Give back the one with the larger ms.
+function slower(a, b) {
+
+}
+
+// Try it:
+console.log(selfTimeOf(3900, 3600));
+console.log(percentOf(200, 1000));
+console.log(afterSpeedUp(4100, 3900, 10));
+console.log(slower({ name: "save", ms: 120 }, { name: "price", ms: 3900 }));
+`,
+      tests: [
+        beCheck('t1', '3900 ms with 3600 ms inside leaves 300', 'gave("selfTimeOf(3900, 3600)", selfTimeOf(3900, 3600), 300);'),
+        beCheck('t2', '200 of 1000 is 20 percent', 'gave("percentOf(200, 1000)", percentOf(200, 1000), 20); gave("percentOf(500, 1000)", percentOf(500, 1000), 50);'),
+        beCheck('t3', 'A big part, ten times faster: 4100 becomes 590', 'gave("afterSpeedUp(4100, 3900, 10)", afterSpeedUp(4100, 3900, 10), 590);'),
+        beCheck('t4', 'A small part, ten times faster: 4100 becomes 3992', 'gave("afterSpeedUp(4100, 120, 10)", afterSpeedUp(4100, 120, 10), 3992);'),
+        beCheck('t5', 'slower finds the larger one, wherever it stands', 'const small = { name: "save", ms: 120 }; const big = { name: "price", ms: 3900 }; gave("slower, with the big one second,", slower(small, big), big); gave("slower, with the big one first,", slower(big, small), big);'),
+      ],
+      solution: `function selfTimeOf(whole, inner) {
+  return whole - inner;
+}
+
+function percentOf(part, total) {
+  return part / total * 100;
+}
+
+function afterSpeedUp(total, part, times) {
+  return total - part + part / times;
+}
+
+function slower(a, b) {
+  if (b.ms > a.ms) return b;
+  return a;
+}
+
+console.log(selfTimeOf(3900, 3600));
+console.log(percentOf(200, 1000));
+console.log(afterSpeedUp(4100, 3900, 10));
+console.log(slower({ name: "save", ms: 120 }, { name: "price", ms: 3900 }));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'span-detective',
       title: 'Find the Slow Step',
       brief: 'Write three functions that read a trace\'s spans: the self time of a step, the step with the biggest self time, and the best possible total if one step took no time at all.',
@@ -575,7 +818,8 @@ console.log(fasterPrices);`,
       hints: [
         'In selfTime, loop over every span. If its id matches, keep its ms. If its parent matches, add its ms to a children total.',
         'In biggestStep, start with the first span, and keep whichever span has the larger selfTime.',
-        'In bestCase, the whole request is the span whose parent is null. Take away the ms of the named step. Its inner spans go with it.',
+        'In bestCase, the whole request is the span whose parent is null: `if (span.parent === null) total = span.ms;`. Find the named step in the same loop.',
+        'Then give back `total - step`. The time of the inner spans is already part of the step, so do not take it away twice.',
       ],
       starterCode: `${SPANS_DATA}
 // 1. selfTime(spans, id): the span's ms, minus the ms of every span whose
@@ -597,13 +841,13 @@ function bestCase(spans, name) {
 }
 ${SPANS_RUN}`,
       tests: [
-        { id: 't1', description: 'The self time of "price items" is 3900 - 3600 = 300', assert: 'selfTime(spans, 3) === 300' },
-        { id: 't2', description: 'A step with nothing inside it keeps all its time', assert: 'selfTime(spans, 4) === 3600 && selfTime(spans, 2) === 60' },
-        { id: 't3', description: 'The whole checkout has a self time of 20 ms', assert: 'selfTime(spans, 1) === 20' },
-        { id: 't4', description: 'The biggest step is the 120 price queries', assert: 'biggestStep(spans) === "120 price queries"' },
-        { id: 't5', description: 'Without the price queries, checkout could be no faster than 500 ms', assert: 'bestCase(spans, "120 price queries") === 500' },
-        { id: 't6', description: 'Removing "save order" also removes the INSERT inside it', assert: 'bestCase(spans, "save order") === 3980' },
-        { id: 't7', description: 'It works for a different trace too', assert: '(() => { const t = [{ id: 1, name: "search", parent: null, ms: 900 }, { id: 2, name: "query", parent: 1, ms: 200 }, { id: 3, name: "rank results", parent: 1, ms: 650 }, { id: 4, name: "sort", parent: 3, ms: 50 }]; return selfTime(t, 3) === 600 && biggestStep(t) === "rank results" && bestCase(t, "query") === 700; })()' },
+        beCheck('t1', 'The self time of "price items" is 3900 - 3600 = 300', 'gave("selfTime(spans, 3)", selfTime(spans, 3), 300);'),
+        beCheck('t2', 'A step with nothing inside it keeps all its time', 'gave("selfTime(spans, 4)", selfTime(spans, 4), 3600); gave("selfTime(spans, 2)", selfTime(spans, 2), 60);'),
+        beCheck('t3', 'The whole checkout has a self time of 20 ms', 'gave("selfTime(spans, 1)", selfTime(spans, 1), 20);'),
+        beCheck('t4', 'The biggest step is the 120 price queries', 'gave("biggestStep(spans)", biggestStep(spans), "120 price queries");'),
+        beCheck('t5', 'Without the price queries, checkout could be no faster than 500 ms', 'gave("bestCase without the price queries", bestCase(spans, "120 price queries"), 500);'),
+        beCheck('t6', 'Removing "save order" also removes the INSERT inside it', 'gave(\'bestCase without "save order"\', bestCase(spans, "save order"), 3980);'),
+        beCheck('t7', 'It works for a different trace too', 'const t = [{ id: 1, name: "search", parent: null, ms: 900 }, { id: 2, name: "query", parent: 1, ms: 200 }, { id: 3, name: "rank results", parent: 1, ms: 650 }, { id: 4, name: "sort", parent: 3, ms: 50 }]; gave("For another trace, selfTime of step 3", selfTime(t, 3), 600); gave("For another trace, biggestStep", biggestStep(t), "rank results"); gave(\'For another trace, bestCase without "query"\', bestCase(t, "query"), 700);'),
       ],
       solution: `${SPANS_DATA}
 function selfTime(spans, id) {
@@ -748,11 +992,12 @@ try {
 
 const GOOD_ENV = '{ SHOP_NAME: "Corner Shop", PAYMENT_URL: "https://pay.example.com", PAYMENT_TIMEOUT_MS: "3000" }';
 
-/** A test that loadConfig(env) stops with an error whose message includes every word in `words`. */
-const refuses = (env: string, words: string[]) => `(() => { try { loadConfig(${env}); return false; } catch (e) { return ${words.map((w) => `e.message.includes("${w}")`).join(' && ')}; } })()`;
+/** Starts loadConfig with these settings. It must stop with an error that names every one of these words. */
+const refuses = (id: string, description: string, words: string[], ...envs: [what: string, env: string][]): CodeTest =>
+  beCheck(id, description, envs.map(([what, env]) => `{ let message = null; try { loadConfig(${env}); } catch (e) { message = e.message; } must(message !== null, "With ${what}, loadConfig did not stop with an error."); for (const word of ${JSON.stringify(words)}) must(message.includes(word), "With ${what}, the error message is: " + message + ". It should name " + word + "."); }`).join(' '));
 
 const deployFailures: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Respond to a bad release in the right order: detect, roll back, tell users, check the recovery, then investigate.' },
     { id: 'o2', text: 'Fix an app so it checks its settings when it starts, and refuses to start if one is missing or wrong.' },
@@ -823,6 +1068,29 @@ const deployFailures: Lesson = {
       kind: 'text',
       heading: 'Why did every health check pass?',
       body: 'The health check asked one question: "did the app start?" It did. The missing setting was only read when someone paid. So the problem stayed hidden until real users reached checkout.\n\nThe fix is to [[fail fast]]. At startup, the app checks every setting it needs. If one is missing or wrong, it refuses to start, with a clear message. Then the very first new instance fails, the rolling update stops, and the old version keeps serving.',
+    },
+    {
+      kind: 'code',
+      heading: 'Questions to ask about a setting',
+      language: 'js',
+      code: `const env = { SHOP_NAME: "Corner Shop", TIMEOUT: "soon", CITY: "" };
+
+// Is it there? A missing value and an empty one both count as "no".
+console.log(!env.PAYMENT_URL);    // true: undefined, so it is missing
+console.log(!env.CITY);           // true: empty
+console.log(!env.SHOP_NAME);      // false: it has a value
+
+// Does it start the right way?
+console.log("https://pay.example".startsWith("https://"));   // true
+
+// Is it a number? Settings always arrive as text.
+console.log(Number("3000") > 0);  // true
+console.log(Number("soon"));      // NaN: "not a number"
+console.log(Number("soon") > 0);  // false: no comparison with NaN is true
+
+// Put a list into one readable line.
+console.log(["CITY", "PAYMENT_URL"].join(", "));   // CITY, PAYMENT_URL`,
+      caption: 'Small questions, asked once at the start. Each one would otherwise be answered later, by an unhappy customer.',
     },
     {
       kind: 'trace',
@@ -900,6 +1168,82 @@ console.log(checkConfig({ SHOP_NAME: "Corner Shop" }));`,
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'ready-to-start',
+      title: 'Warm-Up: Ready to Start?',
+      brief: 'Write three questions an app asks about its settings, and the one decision a team makes after a deploy.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return !env[name];`. Both undefined and "" count as "no".',
+        'Job 2: `return address.startsWith("https://");`.',
+        'Job 3: `return Number(text) > 0;`.',
+        'Job 4: `if (errorRate > limit) return "roll back";`, and below it `return "carry on";`.',
+      ],
+      starterCode: `// env is an object with the settings of one machine.
+
+// 1. Is the setting with this name missing or empty? Give back true or false.
+function isMissing(env, name) {
+
+}
+
+// 2. Does the address start with https:// ?
+function isSafeAddress(address) {
+
+}
+
+// 3. Settings are text. Does this text stand for a number above 0?
+function isPositiveNumber(text) {
+
+}
+
+// 4. Just after a deploy: errorRate and limit are percentages.
+//    Give back "roll back" if errorRate is above the limit,
+//    and "carry on" if not.
+function afterDeploy(errorRate, limit) {
+
+}
+
+// Try it:
+const env = { SHOP_NAME: "Corner Shop", CITY: "" };
+console.log(isMissing(env, "CITY"));
+console.log(isSafeAddress("pay.example.com"));
+console.log(isPositiveNumber("soon"));
+console.log(afterDeploy(30, 2));
+`,
+      tests: [
+        beCheck('t1', 'A setting that is not there, or empty, is missing', 'gave("isMissing for a setting that is not there", isMissing({ A: "1" }, "B"), true); gave("isMissing for an empty setting", isMissing({ A: "" }, "A"), true);'),
+        beCheck('t2', 'A setting with a value is not missing', 'gave("isMissing for a setting with a value", isMissing({ A: "1" }, "A"), false);'),
+        beCheck('t3', 'Only an address with https:// at the start is safe', 'gave(\'isSafeAddress("https://pay.example.com")\', isSafeAddress("https://pay.example.com"), true); gave(\'isSafeAddress("pay.example.com")\', isSafeAddress("pay.example.com"), false);'),
+        beCheck('t4', '"3000" is a number above 0; "soon" and "0" are not', 'gave(\'isPositiveNumber("3000")\', isPositiveNumber("3000"), true); gave(\'isPositiveNumber("soon")\', isPositiveNumber("soon"), false); gave(\'isPositiveNumber("0")\', isPositiveNumber("0"), false);'),
+        beCheck('t5', 'Above the limit we roll back, otherwise we carry on', 'gave("afterDeploy(30, 2)", afterDeploy(30, 2), "roll back"); gave("afterDeploy(0.2, 2)", afterDeploy(0.2, 2), "carry on");'),
+      ],
+      solution: `function isMissing(env, name) {
+  return !env[name];
+}
+
+function isSafeAddress(address) {
+  return address.startsWith("https://");
+}
+
+function isPositiveNumber(text) {
+  return Number(text) > 0;
+}
+
+function afterDeploy(errorRate, limit) {
+  if (errorRate > limit) return "roll back";
+  return "carry on";
+}
+
+const env = { SHOP_NAME: "Corner Shop", CITY: "" };
+console.log(isMissing(env, "CITY"));
+console.log(isSafeAddress("pay.example.com"));
+console.log(isPositiveNumber("soon"));
+console.log(afterDeploy(30, 2));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'debug',
       id: 'missing-setting',
       title: 'The Setting Nobody Set',
@@ -935,13 +1279,13 @@ function loadConfig(env) {
 }
 ${CONFIG_APP}`,
       tests: [
-        { id: 't1', description: 'With every setting present, loadConfig gives back the settings, with numbers as numbers', assert: `(() => { const c = loadConfig(${GOOD_ENV}); return c.shopName === "Corner Shop" && c.paymentUrl === "https://pay.example.com" && c.paymentTimeoutMs === 3000; })()` },
-        { id: 't2', description: 'A missing PAYMENT_URL stops startup with a message that names it', assert: refuses('{ SHOP_NAME: "Corner Shop", PAYMENT_TIMEOUT_MS: "3000" }', ['PAYMENT_URL']) },
-        { id: 't3', description: 'Two missing settings are both named in one message', assert: refuses('{ PAYMENT_URL: "https://pay.example.com" }', ['SHOP_NAME', 'PAYMENT_TIMEOUT_MS']) },
-        { id: 't4', description: 'An empty value counts as missing', assert: refuses('{ SHOP_NAME: "Corner Shop", PAYMENT_URL: "", PAYMENT_TIMEOUT_MS: "3000" }', ['PAYMENT_URL']) },
-        { id: 't5', description: 'A PAYMENT_URL that does not start with https:// is refused', assert: refuses('{ SHOP_NAME: "Corner Shop", PAYMENT_URL: "pay.example.com", PAYMENT_TIMEOUT_MS: "3000" }', ['PAYMENT_URL']) },
-        { id: 't6', description: 'A PAYMENT_TIMEOUT_MS that is not a number above 0 is refused', assert: `${refuses('{ SHOP_NAME: "Corner Shop", PAYMENT_URL: "https://pay.example.com", PAYMENT_TIMEOUT_MS: "soon" }', ['PAYMENT_TIMEOUT_MS'])} && ${refuses('{ SHOP_NAME: "Corner Shop", PAYMENT_URL: "https://pay.example.com", PAYMENT_TIMEOUT_MS: "0" }', ['PAYMENT_TIMEOUT_MS'])}` },
-        { id: 't7', description: 'With the live machines\' settings, the app now fails at startup, not at checkout', assert: '(() => { try { startApp(liveEnv); return false; } catch (e) { return true; } })()' },
+        beCheck('t1', 'With every setting present, loadConfig gives back the settings, with numbers as numbers', `const c = loadConfig(${GOOD_ENV}); must(c !== undefined, "loadConfig gave back undefined. Is there a return?"); same("shopName", c.shopName, "Corner Shop"); same("paymentUrl", c.paymentUrl, "https://pay.example.com"); same("paymentTimeoutMs", c.paymentTimeoutMs, 3000);`),
+        refuses('t2', 'A missing PAYMENT_URL stops startup with a message that names it', ['PAYMENT_URL'], ['no PAYMENT_URL', '{ SHOP_NAME: "Corner Shop", PAYMENT_TIMEOUT_MS: "3000" }']),
+        refuses('t3', 'Two missing settings are both named in one message', ['SHOP_NAME', 'PAYMENT_TIMEOUT_MS'], ['two settings missing', '{ PAYMENT_URL: "https://pay.example.com" }']),
+        refuses('t4', 'An empty value counts as missing', ['PAYMENT_URL'], ['an empty PAYMENT_URL', '{ SHOP_NAME: "Corner Shop", PAYMENT_URL: "", PAYMENT_TIMEOUT_MS: "3000" }']),
+        refuses('t5', 'A PAYMENT_URL that does not start with https:// is refused', ['PAYMENT_URL'], ['the PAYMENT_URL pay.example.com', '{ SHOP_NAME: "Corner Shop", PAYMENT_URL: "pay.example.com", PAYMENT_TIMEOUT_MS: "3000" }']),
+        refuses('t6', 'A PAYMENT_TIMEOUT_MS that is not a number above 0 is refused', ['PAYMENT_TIMEOUT_MS'], ['the PAYMENT_TIMEOUT_MS soon', '{ SHOP_NAME: "Corner Shop", PAYMENT_URL: "https://pay.example.com", PAYMENT_TIMEOUT_MS: "soon" }'], ['the PAYMENT_TIMEOUT_MS 0', '{ SHOP_NAME: "Corner Shop", PAYMENT_URL: "https://pay.example.com", PAYMENT_TIMEOUT_MS: "0" }']),
+        beCheck('t7', 'With the live machines\' settings, the app now fails at startup, not at checkout', 'let started = true; try { startApp(liveEnv); } catch (e) { started = false; } must(!started, "The app started without a PAYMENT_URL. It should stop with an error.");'),
       ],
       rootCause: 'Release 3.8 read PAYMENT_URL only when someone paid. On the live machines it was missing, so `config.paymentUrl` was undefined. The app still started, and the health check only asked whether it had started. So every instance looked healthy, and every checkout failed.\n\nThe fix makes `loadConfig` fail fast. It lists every missing setting in one message, and refuses an address without https:// or a timeout that is not a number above 0. Now the first new instance fails to start, and the rollout stops before any user is affected.',
       solution: `// A small model of an app starting up with its settings.
@@ -1141,13 +1485,14 @@ const PLAN_HEAD = `// The plan for renaming users.name to users.full_name.
 // Each release lists the migration steps that run BEFORE its rollout,
 // and the columns its code reads and writes.
 // Release 0 is the version running today. Do not change it.
-// You may change, add or move releases 1 and later. Leave checkPlan alone.
+// You may change, add or move releases 1 and later. Leave checkPlan alone:
+// you do not have to understand it, only what it prints.
 `;
 
 const BAD_PLAN = '[{ release: 0, before: [], reads: ["name"], writes: ["name"] }, { release: 1, before: ["ADD full_name", "BACKFILL full_name"], reads: ["name"], writes: ["name", "full_name"] }, { release: 2, before: [], reads: ["full_name"], writes: ["name", "full_name"] }, { release: 3, before: ["DROP name"], reads: ["full_name"], writes: ["full_name"] }]';
 
 const badMigrations: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Explain how one migration can lock a busy table, break the running version, or quietly damage data.' },
     { id: 'o2', text: 'Fix a migration plan so every release works alongside the one before it.' },
@@ -1226,6 +1571,42 @@ const badMigrations: Lesson = {
       ],
     },
     {
+      kind: 'trace',
+      heading: 'Why an early backfill misses rows',
+      intro: 'A small model of renaming name to full_name. The backfill runs at once. But the old version of the app is still running, and it only knows name.',
+      code: `const rows = [{ name: "Ada" }];
+function saveWithOldVersion(name) {
+  rows.push({ name: name });
+}
+function backfill() {
+  for (const row of rows) {
+    row.full_name = row.name;
+  }
+}
+backfill();
+saveWithOldVersion("Bo");
+console.log(rows[0].full_name);
+console.log(rows[1].full_name);`,
+      steps: [
+        { line: 1, say: 'One user is in the table so far.', vars: { rows: '[ { name: "Ada" } ]' } },
+        { line: 7, say: 'The backfill copies the name of every row that exists now.', vars: { rows: '[ { name: "Ada", full_name: "Ada" } ]' } },
+        { line: 11, say: 'A moment later, Bo signs up through an old instance. That version has never heard of full_name.', vars: { rows: '[ { name: "Ada", full_name: "Ada" }, { name: "Bo" } ]' } },
+        { line: 12, say: 'Ada is fine.', vars: { rows: '[ { name: "Ada", full_name: "Ada" }, { name: "Bo" } ]' }, out: 'Ada' },
+        { line: 13, say: 'Bo came too late for the backfill, so his full_name is empty. The next release would show him without a name.', vars: { rows: '[ { name: "Ada", full_name: "Ada" }, { name: "Bo" } ]' }, out: 'undefined' },
+      ],
+    },
+    {
+      kind: 'pipeline',
+      heading: 'Two releases are always running',
+      intro: 'While a release rolls out, old and new instances run side by side. Follow the orders table through four releases, and ask each time: what do both of them need?',
+      stages: [
+        { name: 'Release 1: write both', detail: 'First the migration adds total_exact. Then the code starts to write both columns. Release 0 is still running and knows only total. That is fine, because total is still there.', view: 'running: 0 and 1\n0 writes total\n1 writes total + total_exact' },
+        { name: 'Release 2: backfill, read new', detail: 'Now every instance is on release 1 and fills both columns. So a backfill can no longer miss a row. Then release 2 starts to read total_exact.', view: 'running: 1 and 2\n1 writes total + total_exact\n2 writes total + total_exact' },
+        { name: 'Release 3: stop writing old', detail: 'Release 3 uses only total_exact. But release 2 is still running, and it still writes total. So the old column has to stay for now.', view: 'running: 2 and 3\n2 writes total + total_exact\n3 writes total_exact' },
+        { name: 'Release 4: drop the old one', detail: 'The last instance of release 2 is gone. Releases 3 and 4 do not use total. Now it can go.', view: 'running: 3 and 4\nneither uses total\nDROP COLUMN total  ✓' },
+      ],
+    },
+    {
       kind: 'text',
       heading: 'Why the names got shorter',
       body: 'The data migration said: `UPDATE users SET display_name = full_name::varchar(20);`\n\nThe `::varchar(20)` is an explicit cast. When you cast a longer text to varchar(20) like this, PostgreSQL cuts it to 20 characters **without an error**. Without the cast, storing a 30-character name in that column would have stopped with "value too long".\n\nData migrations need their own checks. Count the rows that will be affected **before** you run it. Compare the data **after**, such as how many display names now differ from the full name.',
@@ -1288,6 +1669,70 @@ const badMigrations: Lesson = {
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'who-still-uses-it',
+      title: 'Warm-Up: Who Still Uses It?',
+      brief: 'Write the small questions of a migration review. A release is a plain object here, with a list of the columns its code writes.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return release.writes.includes(column);`.',
+        'Job 2: use job 1 twice: `return !writesColumn(oldRelease, column) && !writesColumn(newRelease, column);`.',
+        'Job 3: `return name.length <= max;`.',
+      ],
+      starterCode: `// A release looks like { release: 2, writes: ["name", "full_name"] }.
+
+// 1. Does this release write the column? Give back true or false.
+function writesColumn(release, column) {
+
+}
+
+// 2. During a rollout, two releases run. May the column be dropped?
+//    Only if neither of them writes it. (A real review looks at reads too.)
+function canDrop(oldRelease, newRelease, column) {
+
+}
+
+// 3. A data migration: does this name fit into max characters?
+function fits(name, max) {
+
+}
+
+// Try it:
+const two = { release: 2, writes: ["name", "full_name"] };
+const three = { release: 3, writes: ["full_name"] };
+console.log(writesColumn(three, "name"));
+console.log(canDrop(two, three, "name"));
+console.log(fits("Ada", 20));
+`,
+      tests: [
+        beCheck('t1', 'writesColumn looks in the list of the release', 'const r = { release: 5, writes: ["city", "street"] }; gave("writesColumn for a column in the list", writesColumn(r, "street"), true); gave("writesColumn for another column", writesColumn(r, "phone"), false);'),
+        beCheck('t2', 'A column the old release still writes must stay', 'gave("canDrop, while the old release writes the column,", canDrop({ writes: ["a", "b"] }, { writes: ["b"] }, "a"), false);'),
+        beCheck('t3', 'A column the new release writes must stay too', 'gave("canDrop, while the new release writes the column,", canDrop({ writes: ["b"] }, { writes: ["a", "b"] }, "a"), false);'),
+        beCheck('t4', 'A column that neither of them writes can go', 'gave("canDrop, when neither release writes the column,", canDrop({ writes: ["b"] }, { writes: ["b"] }, "a"), true);'),
+        beCheck('t5', 'A name fits up to the limit, and not beyond', 'gave(\'fits("Ada", 3)\', fits("Ada", 3), true); gave(\'fits("Grace", 3)\', fits("Grace", 3), false);'),
+      ],
+      solution: `function writesColumn(release, column) {
+  return release.writes.includes(column);
+}
+
+function canDrop(oldRelease, newRelease, column) {
+  return !writesColumn(oldRelease, column) && !writesColumn(newRelease, column);
+}
+
+function fits(name, max) {
+  return name.length <= max;
+}
+
+const two = { release: 2, writes: ["name", "full_name"] };
+const three = { release: 3, writes: ["full_name"] };
+console.log(writesColumn(three, "name"));
+console.log(canDrop(two, three, "name"));
+console.log(fits("Ada", 20));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'debug',
       id: 'fix-the-plan',
       title: 'The Rename That Broke Saving',
@@ -1319,11 +1764,11 @@ const badMigrations: Lesson = {
 ];
 ${PLAN_CHECKER}`,
       tests: [
-        { id: 't1', description: 'The checker finds no problems in the plan', assert: 'checkPlan(plan).length === 0' },
-        { id: 't2', description: 'Release 0, the version running today, is unchanged', assert: 'plan[0].release === 0 && plan[0].before.length === 0 && plan[0].reads.join() === "name" && plan[0].writes.join() === "name"' },
-        { id: 't3', description: 'The plan still adds full_name and still drops name', assert: 'plan.some((r) => r.before.includes("ADD full_name")) && plan.some((r) => r.before.includes("DROP name"))' },
-        { id: 't4', description: 'The last release reads and writes only full_name', assert: '(() => { const last = plan[plan.length - 1]; return last.reads.join() === "full_name" && last.writes.join() === "full_name"; })()' },
-        { id: 't5', description: 'The checker still catches the original, broken plan', assert: `checkPlan(${BAD_PLAN}).length === 4` },
+        beCheck('t1', 'The checker finds no problems in the plan', 'const found = checkPlan(plan); must(found.length === 0, "The checker still finds " + found.length + " problems. The first one: " + found[0]);'),
+        beCheck('t2', 'Release 0, the version running today, is unchanged', 'same("The first entry of the plan", plan[0], { release: 0, before: [], reads: ["name"], writes: ["name"] });'),
+        beCheck('t3', 'The plan still adds full_name and still drops name', 'must(plan.some((r) => r.before.includes("ADD full_name")), "No release has the step ADD full_name."); must(plan.some((r) => r.before.includes("DROP name")), "No release has the step DROP name.");'),
+        beCheck('t4', 'The last release reads and writes only full_name', 'const last = plan[plan.length - 1]; same("What the last release reads", last.reads, ["full_name"]); same("What the last release writes", last.writes, ["full_name"]);'),
+        beCheck('t5', 'The checker still catches the original, broken plan', `must(checkPlan(${BAD_PLAN}).length === 4, "checkPlan was changed. Repair the plan, and leave the checker as it was.");`),
       ],
       rootCause: 'The plan broke the rule that every release must work alongside the one before it.\n\n**The backfill ran too early.** It ran right after full_name was added, while release 0 was still running. Release 0 only writes name, so rows saved during that rollout never got a full_name. The fix backfills just before release 2, when every instance runs release 1 and writes both columns.\n\n**The drop came too soon.** Release 3 dropped name while release 2, which still writes name, was running during the rollout. Every save on a release 2 instance failed. The fix moves the drop to its own release 4. By then no running version uses name.',
       solution: `${PLAN_HEAD}const plan = [
@@ -1430,6 +1875,7 @@ ${PLAN_CHECKER}`,
 
 const DRILL_HEAD = `// A teaching stand-in for a real checksum such as SHA-256.
 // It turns a row into one number. If any value changes, the number almost surely changes.
+// You only have to use it: checksum(row). How it works does not matter here.
 function checksum(row) {
   const text = Object.keys(row).sort().map((k) => k + "=" + row[k]).join("|");
   let sum = 7;
@@ -1456,7 +1902,7 @@ console.log(drillReport({ startedAt: 0, servingAt: 280, failureAt: 600, newestRe
 `;
 
 const restoreBackup: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 55,
   objectives: [
     { id: 'o1', text: 'Plan and run a restore drill: choose a backup and a target moment, restore it somewhere isolated, and check it.' },
     { id: 'o2', text: 'Explain the settings of a point-in-time recovery: restore_command, recovery_target_time and recovery.signal.' },
@@ -1537,6 +1983,49 @@ const restoreBackup: Lesson = {
       ],
     },
     {
+      kind: 'trace',
+      heading: 'The right number of rows, and still damaged',
+      intro: 'Two small copies of one table. Counting is quick, but it cannot see everything.',
+      code: `const live = [{ id: 1, name: "Ada" }, { id: 2, name: "Grace" }];
+const restored = [{ id: 1, name: "Ada" }, { id: 2, name: "Grac" }];
+console.log(live.length === restored.length);
+const original = live.find((row) => row.id === 2);
+const copy = restored.find((row) => row.id === 2);
+console.log(original.name === copy.name);`,
+      steps: [
+        { line: 1, say: 'The live table has two rows.', vars: { live: 'Ada, Grace' } },
+        { line: 2, say: 'The restored table has two rows as well. Look closely at the second one.', vars: { live: 'Ada, Grace', restored: 'Ada, Grac' } },
+        { line: 3, say: 'The first check compares the row counts. Two and two: it passes.', vars: { live: 'Ada, Grace', restored: 'Ada, Grac' }, out: 'true' },
+        { line: 4, say: 'The second check takes a sample: the row with id 2 from the live table.', vars: { live: 'Ada, Grace', restored: 'Ada, Grac', original: '{ id: 2, name: "Grace" }' } },
+        { line: 5, say: 'And the row with the same id from the restored table.', vars: { live: 'Ada, Grace', restored: 'Ada, Grac', original: '{ id: 2, name: "Grace" }', copy: '{ id: 2, name: "Grac" }' } },
+        { line: 6, say: 'They differ: one letter got lost. That is why a drill compares sample rows too.', vars: { live: 'Ada, Grace', restored: 'Ada, Grac', original: '{ id: 2, name: "Grace" }', copy: '{ id: 2, name: "Grac" }' }, out: 'false' },
+      ],
+    },
+    {
+      kind: 'text',
+      heading: 'One number for a whole row',
+      body: 'A real row may have 40 columns. Comparing each of them by hand is tedious. So we work out a [[checksum]] of each row, and compare two numbers instead.\n\nThe same row always gives the same number. If one letter differs, the number almost surely differs too. You need not know how the number is made. In the exercise below, `checksum(row)` is ready for you to use.',
+    },
+    {
+      kind: 'code',
+      heading: 'Every table in turn',
+      language: 'js',
+      code: `const source = { users: [{ id: 1 }, { id: 2 }], orders: [{ id: 1 }] };
+const restored = { users: [{ id: 1 }] };
+
+for (const table of Object.keys(source)) {   // "users", then "orders"
+  const rows = restored[table];              // the same table in the copy
+  if (!rows) {
+    console.log(table + ": table missing");
+    continue;                                // go on with the next table
+  }
+  console.log(table + ": " + rows.length + " of " + source[table].length + " rows");
+}
+// users: 1 of 2 rows
+// orders: table missing`,
+      caption: 'Here a database is an object, and each table is a list in it. `Object.keys(source)` gives the names of the tables. We loop over the source, not over the copy. Otherwise a missing table would never be noticed.',
+    },
+    {
       kind: 'text',
       heading: 'Measuring the real RTO and RPO',
       body: 'Your RTO and RPO are targets. A drill measures what you can really do:\n\n- **Real RTO**: the time from "we start" to "the app works on the restored data". Count everything: finding people, fetching keys, copying files, checks.\n- **Real RPO**: the time between the failure and the newest record you got back. With WAL archiving it can be seconds. With a nightly dump alone, up to a day.\n\nIf a real number is worse than its target, that is the most useful result a drill can give. Fix the cause, and drill again.',
@@ -1594,6 +2083,79 @@ console.log("real RPO:", rpo, "min, target 5");`,
   activities: [
     {
       kind: 'code',
+      id: 'drill-numbers',
+      title: 'Warm-Up: Numbers of a Drill',
+      brief: 'Write the small sums and questions that come up in every restore drill. All times are minutes on one clock.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return servingAt - startedAt;`.',
+        'Job 2: `return failureAt - newestRecordAt;`.',
+        'Job 3: exactly on target counts as good: `return real <= target;`.',
+        'Job 4: `return tables[name] === undefined;`.',
+      ],
+      starterCode: `// 1. Real RTO: how many minutes from the start of the drill
+//    until the app works again?
+function realRto(startedAt, servingAt) {
+
+}
+
+// 2. Real RPO: how many minutes of data are lost?
+//    That is the time from the newest record to the failure.
+function realRpo(failureAt, newestRecordAt) {
+
+}
+
+// 3. Is the real number within its target?
+//    Exactly on target is fine. Give back true or false.
+function onTarget(real, target) {
+
+}
+
+// 4. tables is an object, such as { users: [...], orders: [...] }.
+//    Is the table with this name missing? Give back true or false.
+function tableMissing(tables, name) {
+
+}
+
+// Try it:
+console.log(realRto(0, 280));
+console.log(realRpo(600, 595));
+console.log(onTarget(280, 60));
+console.log(tableMissing({ users: [] }, "orders"));
+`,
+      tests: [
+        beCheck('t1', 'From minute 100 to minute 152 is an RTO of 52', 'gave("realRto(100, 152)", realRto(100, 152), 52);'),
+        beCheck('t2', 'Failure at 600, newest record from 595: 5 minutes are lost', 'gave("realRpo(600, 595)", realRpo(600, 595), 5);'),
+        beCheck('t3', '52 is within a target of 60, and so is 60 itself', 'gave("onTarget(52, 60)", onTarget(52, 60), true); gave("onTarget(60, 60)", onTarget(60, 60), true);'),
+        beCheck('t4', '280 misses a target of 60', 'gave("onTarget(280, 60)", onTarget(280, 60), false);'),
+        beCheck('t5', 'A missing table is noticed, and an empty one is not missing', 'gave("tableMissing for a table that is not there", tableMissing({ users: [] }, "orders"), true); gave("tableMissing for an empty table", tableMissing({ users: [] }, "users"), false);'),
+      ],
+      solution: `function realRto(startedAt, servingAt) {
+  return servingAt - startedAt;
+}
+
+function realRpo(failureAt, newestRecordAt) {
+  return failureAt - newestRecordAt;
+}
+
+function onTarget(real, target) {
+  return real <= target;
+}
+
+function tableMissing(tables, name) {
+  return tables[name] === undefined;
+}
+
+console.log(realRto(0, 280));
+console.log(realRpo(600, 595));
+console.log(onTarget(280, 60));
+console.log(tableMissing({ users: [] }, "orders"));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'verify-restore',
       title: 'Check the Restored Copy',
       brief: 'Write the two checks of a restore drill: one that compares the restored tables with the originals, and one that measures the real RTO and RPO.',
@@ -1627,14 +2189,14 @@ function drillReport(times, targets) {
 }
 ${DRILL_RUN}`,
       tests: [
-        { id: 't1', description: 'An exact copy passes with no problems', assert: 'verifyRestore(source, source, [1, 2, 3]).length === 0' },
-        { id: 't2', description: 'A changed row is caught by its checksum', assert: 'verifyRestore(source, restored, [2]).includes("users id 2: checksum differs")' },
-        { id: 't3', description: 'A missing row is caught by the row count and by the sample', assert: '(() => { const p = verifyRestore(source, restored, [2]); return p.includes("orders: 2 rows expected, 1 restored") && p.includes("orders id 2: missing"); })()' },
-        { id: 't4', description: 'A missing table is reported once, by name', assert: '(() => { const p = verifyRestore(source, { users: source.users }, [1]); return p.length === 1 && p[0] === "orders: table missing"; })()' },
-        { id: 't5', description: 'Problems come in the order the brief describes', assert: 'verifyRestore(source, restored, [1, 2]).join(";") === "users id 2: checksum differs;orders: 2 rows expected, 1 restored;orders id 2: missing"' },
-        { id: 't6', description: 'drillReport works out the real RTO and RPO', assert: '(() => { const r = drillReport({ startedAt: 0, servingAt: 280, failureAt: 600, newestRecordAt: 595 }, { rtoMinutes: 60, rpoMinutes: 5 }); return r.rto === 280 && r.rpo === 5 && r.met === false; })()' },
-        { id: 't7', description: 'A drill within both targets is met, even exactly at a target', assert: 'drillReport({ startedAt: 100, servingAt: 152, failureAt: 700, newestRecordAt: 695 }, { rtoMinutes: 60, rpoMinutes: 5 }).met === true' },
-        { id: 't8', description: 'Missing the RPO target alone means the drill did not meet its targets', assert: 'drillReport({ startedAt: 0, servingAt: 30, failureAt: 700, newestRecordAt: 600 }, { rtoMinutes: 60, rpoMinutes: 5 }).met === false' },
+        beCheck('t1', 'An exact copy passes with no problems', 'gave("verifyRestore for an exact copy", verifyRestore(source, source, [1, 2, 3]), []);'),
+        beCheck('t2', 'A changed row is caught by its checksum', 'const p = verifyRestore(source, restored, [2]); must(p && p.includes("users id 2: checksum differs"), "The list of problems is " + show(p) + ". It should hold \\"users id 2: checksum differs\\".");'),
+        beCheck('t3', 'A missing row is caught by the row count and by the sample', 'const p = verifyRestore(source, restored, [2]); for (const text of ["orders: 2 rows expected, 1 restored", "orders id 2: missing"]) must(p && p.includes(text), "The list of problems is " + show(p) + ". It should hold \\"" + text + "\\".");'),
+        beCheck('t4', 'A missing table is reported once, by name', 'gave("verifyRestore without the orders table", verifyRestore(source, { users: source.users }, [1]), ["orders: table missing"]);'),
+        beCheck('t5', 'Problems come in the order the brief describes', 'gave("verifyRestore(source, restored, [1, 2])", verifyRestore(source, restored, [1, 2]), ["users id 2: checksum differs", "orders: 2 rows expected, 1 restored", "orders id 2: missing"]);'),
+        beCheck('t6', 'drillReport works out the real RTO and RPO', 'gave("drillReport for the first drill", drillReport({ startedAt: 0, servingAt: 280, failureAt: 600, newestRecordAt: 595 }, { rtoMinutes: 60, rpoMinutes: 5 }), { rto: 280, rpo: 5, met: false });'),
+        beCheck('t7', 'A drill within both targets is met, even exactly at a target', 'const r = drillReport({ startedAt: 100, servingAt: 152, failureAt: 700, newestRecordAt: 695 }, { rtoMinutes: 60, rpoMinutes: 5 }); same("With an RTO of 52 (target 60) and an RPO of 5 (target 5), met", r.met, true);'),
+        beCheck('t8', 'Missing the RPO target alone means the drill did not meet its targets', 'const r = drillReport({ startedAt: 0, servingAt: 30, failureAt: 700, newestRecordAt: 600 }, { rtoMinutes: 60, rpoMinutes: 5 }); same("With an RPO of 100 (target 5), met", r.met, false);'),
       ],
       solution: `${DRILL_HEAD}
 function verifyRestore(source, restored, sampleIds) {
@@ -1829,8 +2391,12 @@ const repaired = repair(snapshot, current, audit);
 for (const row of repaired) console.log(row.id, row.email, row.address);
 `;
 
+/** Repairs the data of the lab. customer(id) is one row of the result, or stops with a plain sentence. */
+const repairing = (id: string, description: string, body: string): CodeTest =>
+  beCheck(id, description, `const result = repair(snapshot, current, audit); must(Array.isArray(result), "repair should give back a list. It gave back " + show(result) + "."); const customer = (id, name) => { const row = result.find((r) => r.id === id); must(row !== undefined, name + " (id " + id + ") is not in the result."); return row; }; ${body}`);
+
 const dataRecovery: Lesson = {
-  estimatedMinutes: 45,
+  estimatedMinutes: 65,
   objectives: [
     { id: 'o1', text: 'Lead a data recovery in order: stop the damage, find its scope, restore to the side, repair, check and tell people.' },
     { id: 'o2', text: 'Choose a source of truth for each damaged field, from a point-in-time copy, the audit log and other systems.' },
@@ -1910,6 +2476,41 @@ console.log(last.by === "cleanup-job" ? "restore from snapshot" : "keep current 
       ],
     },
     {
+      kind: 'pipeline',
+      heading: 'Five customers, five decisions',
+      intro: 'The job touched some customers, and others changed things themselves. Go through them one at a time. Ask each time: who was the last to change this?',
+      stages: [
+        { name: 'Ada: damaged', detail: 'The job cleared her address, and nobody has changed it since. So the old value comes back from the side database.', view: 'last change: cleanup-job\nlive:  address ""\nside:  address "1 Mill Lane"  ← use this' },
+        { name: 'Grace: fixed it herself', detail: 'The job cleared her address too. But then she typed in a new one. Her own value stays.', view: 'last change: customer\nlive:  address "9 River Rd"  ← keep this\nside:  address "2 High St"' },
+        { name: 'Barbara: new', detail: 'She signed up after the snapshot. The side database does not know her at all. Her row stays as it is.', view: 'live:  Barbara  ← keep this\nside:  (nothing)' },
+        { name: 'Edsger: deleted by the job', detail: 'His whole row is gone from the live table. The audit log says that the job deleted it. So his row comes back.', view: 'last change: cleanup-job, whole row\nlive:  (nothing)\nside:  Edsger  ← bring back' },
+        { name: 'Hedy: left on purpose', detail: 'Her row is gone as well. But she closed her account herself. Bringing her back would be wrong.', view: 'last change: customer, whole row\nlive:  (nothing)  ← leave it\nside:  Hedy' },
+      ],
+    },
+    {
+      kind: 'code',
+      heading: 'Four tools for the repair',
+      language: 'js',
+      code: `const live = [{ id: 3, address: "" }, { id: 1, address: "1 Mill Lane" }];
+
+// Work on a copy of a row. The live row stays as it is.
+const copy = Object.assign({}, live[0]);
+copy.address = "3 Park Rd";
+console.log(live[0].address === "");              // true: not changed
+
+// Is there a row with this id?
+console.log(live.some((row) => row.id === 4));    // false
+
+// "Was there a change at all, and was it by the job?"
+const last = null;                                // no entry was found
+if (last && last.by === "cleanup-job") console.log("restore");
+
+// Put rows in order of their id, smallest first.
+live.sort((a, b) => a.id - b.id);
+console.log(live[0].id);                          // 1`,
+      caption: 'In `last && last.by`, the second part only runs if the first one holds something. Without it, `null.by` would stop the program. `sort` gets a function that compares two rows: below 0 means a comes first.',
+    },
+    {
       kind: 'text',
       heading: 'Make the repair safe to run twice',
       body: 'Repairs get interrupted: a timeout, a lost connection, a batch that failed. You must be able to simply run the script again.\n\nSo make it **idempotent**. It should decide what to write from the side database and the audit log, never from "what it did last time". Running it twice then gives exactly the same result as running it once.\n\nAlso, let it report what it would change before it changes anything. Read that dry run. Does the count match the blast radius you found?',
@@ -1974,6 +2575,81 @@ console.log(last.by === "cleanup-job" ? "restore from snapshot" : "keep current 
     },
     {
       kind: 'code',
+      id: 'small-decisions',
+      title: 'Warm-Up: Small Decisions',
+      brief: 'Write the small parts of a repair. `last` is the newest entry of the audit log for one value, such as `{ by: "customer" }`, or `null` if there is none.',
+      difficulty: 2,
+      xp: 50,
+      hints: [
+        'Job 1: `return Object.assign({}, row);`.',
+        'Job 2: `if (last && last.by === "cleanup-job") return "side";`, and below it `return "live";`.',
+        'Job 3: `if (stillThere) return false;`. Then use job 2: `return whichValue(last) === "side";`.',
+        'Job 4: `return rows.sort((a, b) => a.id - b.id);`.',
+      ],
+      starterCode: `// 1. Give back a copy of the row, so that the original stays as it is.
+function copyRow(row) {
+
+}
+
+// 2. Which value is right? Give back "side" if the newest change
+//    was made by "cleanup-job", and "live" in all other cases.
+//    last may be null: then nobody changed the value.
+function whichValue(last) {
+
+}
+
+// 3. Must a whole row come back from the side database?
+//    Only if it is not there any more, and "cleanup-job" deleted it.
+//    stillThere is true or false. Give back true or false.
+function mustComeBack(stillThere, last) {
+
+}
+
+// 4. Give back the rows in order of their id, smallest first.
+function inOrder(rows) {
+
+}
+
+// Try it:
+console.log(whichValue({ by: "customer" }));
+console.log(whichValue(null));
+console.log(mustComeBack(false, { by: "cleanup-job" }));
+console.log(inOrder([{ id: 2 }, { id: 1 }]));
+`,
+      tests: [
+        beCheck('t1', 'copyRow gives a copy, not the same object', 'const row = { id: 1, address: "A" }; const copy = copyRow(row); gave("copyRow", copy, { id: 1, address: "A" }); must(copy !== row, "copyRow gave back the same object. Changing it would change the live row too.");'),
+        beCheck('t2', 'The job was last: the side database is right', 'gave("whichValue, when the job was last,", whichValue({ by: "cleanup-job" }), "side");'),
+        beCheck('t3', 'A customer was last, or nobody: the live value is right', 'gave("whichValue, when a customer was last,", whichValue({ by: "customer" }), "live"); let got; try { got = whichValue(null); } catch (e) { must(false, "whichValue(null) stopped with an error. Check first whether last holds something."); } gave("whichValue(null)", got, "live");'),
+        beCheck('t4', 'Only a row that the job deleted comes back', 'gave("mustComeBack for a row the job deleted", mustComeBack(false, { by: "cleanup-job" }), true); gave("mustComeBack for a row the customer deleted", mustComeBack(false, { by: "customer" }), false); gave("mustComeBack for a row that is still there", mustComeBack(true, { by: "cleanup-job" }), false);'),
+        beCheck('t5', 'The rows are sorted by id', 'gave("inOrder for the ids 10, 9, 2", inOrder([{ id: 10 }, { id: 9 }, { id: 2 }]), [{ id: 2 }, { id: 9 }, { id: 10 }]);'),
+      ],
+      solution: `function copyRow(row) {
+  return Object.assign({}, row);
+}
+
+function whichValue(last) {
+  if (last && last.by === "cleanup-job") return "side";
+  return "live";
+}
+
+function mustComeBack(stillThere, last) {
+  if (stillThere) return false;
+  return whichValue(last) === "side";
+}
+
+function inOrder(rows) {
+  return rows.sort((a, b) => a.id - b.id);
+}
+
+console.log(whichValue({ by: "customer" }));
+console.log(whichValue(null));
+console.log(mustComeBack(false, { by: "cleanup-job" }));
+console.log(inOrder([{ id: 2 }, { id: 1 }]));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'merge-repair',
       title: 'Repair Without Losing Anything',
       brief: 'The starter restores the whole snapshot, which throws away two days of real changes. Write a repair that puts back only what the cleanup job damaged.',
@@ -2000,14 +2676,14 @@ function repair(snapshot, current, audit) {
 }
 ${RECOVERY_RUN}`,
       tests: [
-        { id: 't1', description: 'Ada\'s address, cleared by the job, comes back from the snapshot', assert: 'repair(snapshot, current, audit).find((r) => r.id === 1).address === "1 Mill Lane"' },
-        { id: 't2', description: 'Grace keeps the address and email she changed after the job ran', assert: '(() => { const g = repair(snapshot, current, audit).find((r) => r.id === 2); return g.address === "9 River Rd" && g.email === "grace@new.example"; })()' },
-        { id: 't3', description: 'Barbara, who signed up after the snapshot, is kept', assert: 'repair(snapshot, current, audit).some((r) => r.id === 5 && r.name === "Barbara")' },
-        { id: 't4', description: 'Edsger, deleted by the job, comes back', assert: '(() => { const e = repair(snapshot, current, audit).find((r) => r.id === 4); return e !== undefined && e.address === "4 Bridge St"; })()' },
-        { id: 't5', description: 'Hedy, who closed her own account, stays deleted', assert: '!repair(snapshot, current, audit).some((r) => r.id === 6)' },
-        { id: 't6', description: 'The result holds customers 1 to 5, sorted by id, with Alan untouched', assert: '(() => { const r = repair(snapshot, current, audit); return r.map((x) => x.id).join() === "1,2,3,4,5" && r[2].address === "3 Park Rd"; })()' },
-        { id: 't7', description: 'Running the repair again on its own result changes nothing', assert: '(() => { const once = repair(snapshot, current, audit); return JSON.stringify(repair(snapshot, once, audit)) === JSON.stringify(once); })()' },
-        { id: 't8', description: 'The live list given to repair is not changed', assert: '(() => { repair(snapshot, current, audit); return current.length === 4 && current[0].address === ""; })()' },
+        repairing('t1', 'Ada\'s address, cleared by the job, comes back from the snapshot', 'same("The address of Ada", customer(1, "Ada").address, "1 Mill Lane");'),
+        repairing('t2', 'Grace keeps the address and email she changed after the job ran', 'same("The address of Grace", customer(2, "Grace").address, "9 River Rd"); same("The email of Grace", customer(2, "Grace").email, "grace@new.example");'),
+        repairing('t3', 'Barbara, who signed up after the snapshot, is kept', 'same("The name of customer 5", customer(5, "Barbara").name, "Barbara");'),
+        repairing('t4', 'Edsger, deleted by the job, comes back', 'same("The address of Edsger", customer(4, "Edsger").address, "4 Bridge St");'),
+        repairing('t5', 'Hedy, who closed her own account, stays deleted', 'must(!result.some((r) => r.id === 6), "Hedy (id 6) is in the result, but she closed her account herself.");'),
+        repairing('t6', 'The result holds customers 1 to 5, sorted by id, with Alan untouched', 'same("The list of ids", result.map((x) => x.id), [1, 2, 3, 4, 5]); same("The address of Alan", customer(3, "Alan").address, "3 Park Rd");'),
+        repairing('t7', 'Running the repair again on its own result changes nothing', 'const before = JSON.stringify(result); const twice = JSON.stringify(repair(snapshot, result, audit)); must(twice === before, "The second run gave a different list: " + twice);'),
+        repairing('t8', 'The live list given to repair is not changed', 'same("The number of rows in the live list", current.length, 4); same("The address of Ada in the live list", current[0].address, "");'),
       ],
       solution: `${RECOVERY_DATA}
 function repair(snapshot, current, audit) {

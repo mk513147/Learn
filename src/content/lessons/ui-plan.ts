@@ -1,4 +1,5 @@
 import type { Lesson, TopicId } from '../types';
+import { check, drawn, fail } from './proj-kit';
 
 /**
  * Lessons for: ui.user-flows, ui.wireframes, ui.screen-states, ui.form-design,
@@ -13,8 +14,11 @@ import type { Lesson, TopicId } from '../types';
 /* ui.user-flows                                                        */
 /* ================================================================== */
 
+/** The addresses of the links between the heading with this id and the next heading. */
+const LINKS_OF = 'const linksOf = (id) => { const h = $t.all("h2").find((e) => e.id === id); if (!h) throw new Error("There is no heading with id=" + id + "."); const found = []; for (let n = h.nextElementSibling; n && n.tagName !== "H2"; n = n.nextElementSibling) { if (n.tagName === "A") found.push(n); else found.push(...n.querySelectorAll("a")); } return found.map((a) => a.getAttribute("href")); };';
+
 const userFlows: Lesson = {
-  estimatedMinutes: 25,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Explain what a user flow is, and why you draw it before any screen.' },
     { id: 'o2', text: 'Draw a flow with four shapes: start or end, screen, question and arrow.' },
@@ -27,6 +31,7 @@ const userFlows: Lesson = {
     { term: 'error path', plain: 'A route people take when something goes wrong, such as a card that is refused.', concept: 'user-flow' },
     { term: 'decision point', plain: 'A place in a flow where the route splits, because a question has more than one answer.', concept: 'user-flow' },
     { term: 'dead end', plain: 'A step with no way forward and no way back. People get stuck there and leave.' },
+    { term: 'id', plain: 'An attribute that gives one element a name of its own, such as `id="time"`. Two elements on a page never share an id.' },
   ],
   sections: [
     {
@@ -113,6 +118,18 @@ const userFlows: Lesson = {
       body: 'Three clear screens are often easier than one crowded screen. Count the moments when people must stop and think, not only the taps.',
     },
     {
+      kind: 'text',
+      heading: 'In HTML, an arrow is a link',
+      body: 'You can write a small flow in HTML and click through it. All the screens stand on one page, one below the other.\n\n- **A screen** starts with a heading. Give the heading an [[id]], which is a name of its own: `<h2 id="time">`.\n- **An arrow** is a link to that name, with a hash sign in front: `<a href="#time">`. Click it, and the browser jumps to the heading.\n\nOn a real site, each screen is often a page of its own. Then the link holds the address of that page.',
+    },
+    {
+      kind: 'code',
+      heading: 'Three screens and their arrows',
+      language: 'html',
+      code: '<h2 id="time">Choose a time</h2>\n<p><a href="#details">Take 10:30</a></p>\n\n<h2 id="details">Your details</h2>\n<p><a href="#booked">Book it</a></p>\n<p><a href="#time">Choose another time</a></p>\n\n<h2 id="booked">Booked!</h2>\n<p>Saturday, 10:30, 5 High Street</p>',
+      caption: '"Your details" has two arrows: one goes on, and one goes back. "Booked!" has none, because it is the end. Any other screen without a link would be a [[dead end]].',
+    },
+    {
       kind: 'summary',
       points: [
         'A user flow shows every step of one task, from start to end.',
@@ -185,6 +202,81 @@ const userFlows: Lesson = {
         { id: 'c-card', label: 'The bank refuses the card', targetId: 'pay-again', wrongFeedback: 'The order is fine. Only the payment failed, so that is the step to repeat.' },
         { id: 'c-far', label: 'The address is too far away for delivery', targetId: 'collect', wrongFeedback: 'The address is typed correctly, but nobody can drive there. How else can the person get the pizza?' },
       ],
+    },
+    {
+      kind: 'page',
+      id: 'click-through-flow',
+      title: 'Give Every Screen a Way On',
+      brief: 'This pizza shop has four screens, but some arrows are missing. Repair the flow. The preview does not jump: when you click a link, it tells you where the link goes.',
+      difficulty: 2,
+      xp: 80,
+      hints: [
+        'For step 1, write the name of the next screen inside the quotes: `href="#pay"`.',
+        'For step 2, add a new line: `<p><a href="#choose">Change my pizza</a></p>`. Step 4 works in the same way, with `#pay`.',
+        'For step 3, say what happened and what is safe: "Your bank refused the card. Your pizza is still in the order."',
+        'For step 5, the start tag becomes `<h2 id="placed">`. For step 6, name the pizza and a time.',
+      ],
+      starter: {
+        html: `<!-- The flow:
+
+       Choose a pizza  ->  Pay  ->  Order placed (the end)
+                            |
+                            no
+                            |
+                       Card refused -->
+
+<h1>Pizza to go</h1>
+
+<h2 id="choose">Choose a pizza</h2>
+<!-- 1. This arrow leads nowhere. Let it go to the Pay screen: #pay -->
+<p><a href="#">Order a Margherita</a></p>
+
+<h2 id="pay">Pay</h2>
+<p><a href="#placed">Pay $9</a></p>
+<!-- 2. What if people want another pizza?
+        Add a link back to #choose: Change my pizza -->
+
+<h2 id="refused">Card refused</h2>
+<!-- 3. Say what happened, and that the order is not lost. -->
+<p class="why">Error.</p>
+<!-- 4. This screen is a dead end.
+        Add a link back to #pay: Try another card -->
+
+<!-- 5. The link "Pay $9" looks for a screen with the name placed.
+        Give this heading that id. -->
+<h2>Order placed</h2>
+<!-- 6. Say which pizza is coming, and at what time. -->
+<p class="end">Thanks!</p>
+`,
+      },
+      solution: {
+        html: `<h1>Pizza to go</h1>
+
+<h2 id="choose">Choose a pizza</h2>
+<p><a href="#pay">Order a Margherita</a></p>
+
+<h2 id="pay">Pay</h2>
+<p><a href="#placed">Pay $9</a></p>
+<p><a href="#choose">Change my pizza</a></p>
+
+<h2 id="refused">Card refused</h2>
+<p class="why">Your bank refused the card. Your pizza is still in the order.</p>
+<p><a href="#pay">Try another card</a></p>
+
+<h2 id="placed">Order placed</h2>
+<p class="end">Your Margherita is ready at 18:30.</p>
+`,
+      },
+      tests: [
+        check('choose-pay', '"Choose a pizza" leads to the Pay screen', `${LINKS_OF} const links = linksOf("choose"); ${fail('!links.includes("#pay")', '"The links of this screen go to: " + (links.join(", ") || "nowhere")')}`),
+        check('pay-back', 'The Pay screen has a way back to the pizzas', `${LINKS_OF} const links = linksOf("pay"); ${fail('!links.includes("#choose")', '"The links of this screen go to: " + (links.join(", ") || "nowhere")')}`),
+        check('refused-words', '"Card refused" says what happened, and that the order is safe', `const t = $t.text(".why"); ${fail('t.length < 20 || /^error/i.test(t)', '"It says only: " + (t || "nothing")')} ${fail('!/order|pizza/i.test(t)', '"It does not say what happens to the order."')}`),
+        check('refused-back', '"Card refused" has a way back to the Pay screen', `${LINKS_OF} const links = linksOf("refused"); ${fail('!links.includes("#pay")', '"The links of this screen go to: " + (links.join(", ") || "nowhere. It is a dead end")')}`),
+        check('end-id', 'The last screen has the name "placed"', `const h = $t.all("h2").find((e) => /order placed/i.test(e.textContent)); ${fail('!h', '"The heading Order placed is missing."')} ${fail('h.id !== "placed"', 'h.id ? "Its id is: " + h.id : "The heading has no id yet."')}`),
+        check('end-words', 'The last screen names the pizza and a time', `const t = $t.text(".end"); ${fail('!/margherita/i.test(t)', '"It does not name the pizza. It says: " + (t || "nothing")')} ${fail('!/[0-9]/.test(t)', '"It does not say a time. It says: " + t')}`),
+        check('no-lost-link', 'Every link leads to a screen that exists', `const names = $t.all("[id]").map((e) => "#" + e.id); const lost = $t.all("a").map((a) => a.getAttribute("href")).filter((h) => !names.includes(h)); ${fail('lost.length > 0', '"No screen has the name that this link looks for: " + lost[0]')}`),
+      ],
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'quiz',
@@ -277,7 +369,7 @@ const cafePage =
   '<main>\n<div class="nav"><strong>Corner Café</strong><span>Menu</span><span>Visit us</span></div>\n<div class="photo">Photo: the café in the morning</div>\n<h2>Fresh bread and coffee, every day</h2>\n<p>Open from 7:00 to 16:00. Find us at 5 High Street.</p>\n<button>Order for pickup</button>\n</main>';
 
 const wireframes: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Explain what a wireframe shows, and what it leaves out on purpose.' },
     { id: 'o2', text: 'Sketch several ideas on paper before you choose one.' },
@@ -360,6 +452,13 @@ const wireframes: Lesson = {
       ],
     },
     {
+      kind: 'code',
+      heading: 'A grey box in CSS',
+      language: 'css',
+      code: '/* Stands where a photo will be */\n.photo {\n  height: 120px;\n  border: 2px dashed gray;\n  background: #eeeeee;\n}\n\n/* Phones: the parts stand one below the other.\n   From 700px wide: side by side. */\n@media (min-width: 700px) {\n  .top {\n    display: flex;\n    gap: 16px;\n  }\n}',
+      caption: 'You can also make a tidy wireframe with the HTML and CSS you know. `dashed` draws the border as short lines, a common sign for "something comes here". Keep everything grey until the plan is right.',
+    },
+    {
       kind: 'callout',
       tone: 'tip',
       title: 'Which tool should you use?',
@@ -414,6 +513,155 @@ const wireframes: Lesson = {
         { before: 'try', after: 'look', reason: 'Find the confusing parts first. Changing grey boxes is much faster than changing finished art.' },
         { before: 'look', after: 'code', reason: 'Code is the slowest thing to change, so it comes last.' },
       ],
+    },
+    {
+      kind: 'page',
+      id: 'taxi-wireframe',
+      title: 'Turn a Sketch into Grey Boxes',
+      brief: 'You have a paper sketch for a taxi site. Build it as a wireframe: real words, grey boxes, phone size first. Steps 1 and 2 are in index.html, and steps 3 to 5 are in styles.css.',
+      difficulty: 2,
+      xp: 80,
+      hints: [
+        'For step 1, change only the words between the tags of `<h1>` and `<button>`.',
+        'For step 2, cut the whole line with `class="history"`. Paste it below the last `</div>`, before `</body>`.',
+        'Step 3 needs two lines in `.photo`: `height: 120px;` and `border: 2px dashed gray;`. Step 4 needs `width: 100%;` in `button`.',
+        'For step 5, write `display: flex;` and `gap: 16px;` in the `.top` rule inside the media query.',
+      ],
+      starter: {
+        html: `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>City Taxis</title>
+  </head>
+  <body>
+    <!-- The sketch, phone size:
+
+         +---------------------------+
+         |  A TAXI IN 10 MINUTES     |
+         |  From $8 in the city.     |
+         |  [      Book a taxi     ] |
+         |  +---------------------+  |
+         |  |        photo        |  |
+         |  +---------------------+  |
+         |  Our history              |
+         +---------------------------+
+
+         1. Write the real words on the heading and the button.
+         2. People come to book a taxi, not to read.
+            Move the history down, below the photo. -->
+    <p class="history">We have been driving people home since 1982.</p>
+    <div class="top">
+      <div class="words">
+        <h1>Heading</h1>
+        <p>From $8 in the city.</p>
+        <button>Button</button>
+      </div>
+      <div class="photo">Photo: a taxi at night</div>
+    </div>
+  </body>
+</html>
+`,
+        css: `body {
+  font-family: system-ui, sans-serif;
+  margin: 16px;
+  color: #333333;
+}
+
+/* 3. Make this a grey box: 120px high,
+      with the border 2px dashed gray. */
+.photo {
+  background: #eeeeee;
+}
+
+/* 4. Booking matters most.
+      Make the button as wide as its space: 100%. */
+button {
+  padding: 12px;
+  margin-bottom: 16px;
+  border: 2px solid #333333;
+  background: white;
+  font-size: 18px;
+}
+
+/* Both parts share a wide screen. Leave this rule as it is. */
+.words, .photo {
+  flex-grow: 1;
+}
+
+/* 5. From 700px wide, put the words and the photo
+      side by side, with a gap of 16px. */
+@media (min-width: 700px) {
+  .top {
+  }
+}
+`,
+      },
+      solution: {
+        html: `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>City Taxis</title>
+  </head>
+  <body>
+    <div class="top">
+      <div class="words">
+        <h1>A taxi in 10 minutes</h1>
+        <p>From $8 in the city.</p>
+        <button>Book a taxi</button>
+      </div>
+      <div class="photo">Photo: a taxi at night</div>
+    </div>
+    <p class="history">We have been driving people home since 1982.</p>
+  </body>
+</html>
+`,
+        css: `body {
+  font-family: system-ui, sans-serif;
+  margin: 16px;
+  color: #333333;
+}
+
+.photo {
+  height: 120px;
+  border: 2px dashed gray;
+  background: #eeeeee;
+}
+
+button {
+  width: 100%;
+  padding: 12px;
+  margin-bottom: 16px;
+  border: 2px solid #333333;
+  background: white;
+  font-size: 18px;
+}
+
+.words, .photo {
+  flex-grow: 1;
+}
+
+@media (min-width: 700px) {
+  .top {
+    display: flex;
+    gap: 16px;
+  }
+}
+`,
+      },
+      tests: [
+        check('heading', 'The heading has the words of the sketch', fail('!/a taxi in (10|ten) minutes/i.test($t.text("h1"))', '"The heading says: " + ($t.text("h1") || "nothing")')),
+        check('button', 'The button has the words of the sketch', fail('!/book a taxi/i.test($t.text("button"))', '"The button says: " + ($t.text("button") || "nothing")')),
+        drawn('history', 'On a phone, the history comes below the photo', { check: 'relation', selector: '.history', relation: 'below', other: '.photo' }, 360),
+        drawn('photo-height', 'The photo box is 120px high', { check: 'style', selector: '.photo', property: 'height', equals: '120px' }),
+        drawn('photo-border', 'The photo box has a dashed border', { check: 'style', selector: '.photo', property: 'border-top-style', equals: 'dashed' }),
+        drawn('wide-button', 'On a phone, the button is as wide as its space', { check: 'size', selector: 'button', minWidth: 300 }, 360),
+        drawn('phone', 'On a phone, the photo is below the words', { check: 'relation', selector: '.photo', relation: 'below', other: '.words' }, 360),
+        drawn('wide', 'On a wide screen, the photo is to the right of the words', { check: 'relation', selector: '.photo', relation: 'right-of', other: '.words' }, 900),
+        drawn('gap', 'On a wide screen, the gap between them is 16px', { check: 'style', selector: '.top', property: 'column-gap', equals: '16px' }, 900),
+      ],
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'quiz',
@@ -616,7 +864,7 @@ const screenStates: Lesson = {
   commonMistakes: [
     { mistake: 'Designing only the ideal state', why: 'New people see the empty screen first. A blank page looks broken.', fix: 'Draw all five states before you call the screen finished.' },
     { mistake: 'Writing "Something went wrong" and nothing else', why: 'People do not know if they should wait, try again or give up.', fix: 'Say what failed, and add a next step such as a "Try again" button.' },
-    { mistake: 'Showing a spinner that never stops', why: 'If the content never comes, people wait forever.', fix: 'After some time, change to the error state and offer another try.' },
+    { mistake: 'Showing a turning circle that never stops', why: 'If the content never comes, people wait forever.', fix: 'After some time, change to the error state and offer another try.' },
   ],
   realWorld: [
     'Email apps show a friendly picture and a few words when your inbox is empty.',
@@ -648,12 +896,12 @@ const screenStates: Lesson = {
         css: `${statesLabCss}\n.empty {\n  text-align: center;\n}\n\n.error {\n  border: 2px solid #b42318;\n}\n`,
       },
       tests: [
-        { id: 'empty-words', description: 'The empty state has a heading and a paragraph, both with words', assert: '$t.count(".empty h2") === 1 && $t.text(".empty h2").trim() !== "" && $t.count(".empty p") >= 1 && $t.text(".empty p").trim().length > 10' },
-        { id: 'empty-step', description: 'The empty state gives one next step: "Add a recipe"', assert: '$t.count(".empty a, .empty button") === 1 && /add a recipe/i.test($t.text(".empty a, .empty button"))' },
-        { id: 'error-words', description: 'The error state says what happened in a heading, and what to do in a paragraph', assert: '$t.count(".error h2") === 1 && $t.text(".error h2").trim().length > 5 && $t.count(".error p") >= 1 && $t.text(".error p").trim().length > 10' },
-        { id: 'no-code', description: 'The code ERR_0x80042 is gone', assert: '!$t.text("body").includes("0x80042")' },
-        { id: 'retry', description: 'The error state has a "Try again" button', assert: '$t.count(".error button") === 1 && /try again/i.test($t.text(".error button"))' },
-        { id: 'alert', description: 'The error section has role="alert", so a screen reader reads it aloud', assert: '$t.count("section.error[role=alert]") === 1' },
+        check('empty-words', 'The empty state has a heading and a paragraph, both with words', `${fail('$t.count(".empty h2") !== 1', '"The empty box needs one h2. It has " + $t.count(".empty h2") + "."')} ${fail('$t.text(".empty h2") === ""', '"The h2 in the empty box has no words yet."')} ${fail('$t.text(".empty p").length <= 10', '"The paragraph in the empty box is missing or very short."')}`),
+        check('empty-step', 'The empty state gives one next step: "Add a recipe"', `${fail('$t.count(".empty a, .empty button") !== 1', '"The empty box needs one link or button. It has " + $t.count(".empty a, .empty button") + "."')} ${fail('!/add a recipe/i.test($t.text(".empty a, .empty button"))', '"The next step says: " + ($t.text(".empty a, .empty button") || "nothing")')}`),
+        check('error-words', 'The error state says what happened in a heading, and what to do in a paragraph', `${fail('$t.count(".error h2") !== 1', '"The error box needs one h2. It has " + $t.count(".error h2") + "."')} ${fail('$t.text(".error h2").length <= 5', '"The h2 in the error box does not say what happened yet."')} ${fail('$t.text(".error p").length <= 10', '"The error box needs a paragraph that says what to do."')} ${fail('$t.text(".error p").includes("0x80042")', '"The paragraph still shows the code."')}`),
+        check('no-code', 'The code ERR_0x80042 is gone', fail('$t.text("body").includes("0x80042")', '"The code is still on the page."')),
+        check('retry', 'The error state has a "Try again" button', `${fail('$t.count(".error button") !== 1', '"The error box needs one button. It has " + $t.count(".error button") + "."')} ${fail('!/try again/i.test($t.text(".error button"))', '"The button says: " + ($t.text(".error button") || "nothing")')}`),
+        check('alert', 'The error section has role="alert", so a screen reader reads it aloud', `const role = $t.attr("section.error", "role"); ${fail('role !== "alert"', 'role ? "The role is: " + role : "The error section has no role yet."')}`),
         { id: 'empty-center', description: 'The text of the empty state is in the center', render: { check: 'style', selector: '.empty', property: 'text-align', equals: 'center' } },
         { id: 'error-border', description: 'The error state has a 2px red border', render: { check: 'style', selector: '.error', property: 'border-top-width', equals: '2px' } },
         { id: 'error-colour', description: 'The border colour is #b42318', render: { check: 'style', selector: '.error', property: 'border-top-color', equals: 'rgb(180, 35, 24)' } },
@@ -754,8 +1002,11 @@ const screenStates: Lesson = {
 const formLabCss =
   'body { font-family: system-ui, sans-serif; margin: 16px; color: #1f2933; }\ninput { display: block; width: 260px; padding: 10px; border: 1px solid #52606d; border-radius: 6px; font: inherit; }\nbutton { display: block; margin-top: 16px; padding: 12px 20px; font: inherit; }\n.error { margin: 4px 0 0; color: #b42318; }\n';
 
+/** Sends the booking form with an email that has no @. */
+const BAD_EMAIL = '$t.type("#name", "Ana"); $t.type("#email", "ana.example.com"); $t.click("form button");';
+
 const formDesign: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Cut every question a form does not need.' },
     { id: 'o2', text: 'Put a visible label above each field, and choose the right kind of field.' },
@@ -811,7 +1062,7 @@ const formDesign: Lesson = {
     {
       kind: 'text',
       heading: 'Pick the field that makes typing easy',
-      body: 'The right field does half of the work:\n\n- `type="email"` and `type="tel"` open a better keyboard on phones.\n- [[autocomplete]] lets the browser fill in a name or an address that it already knows.\n- **Radio buttons** suit two to five choices, because you see them all. Use a dropdown list for many choices.\n- **The width is a hint.** A short field for a postcode says "this answer is short".\n\nOn the button, write what happens: "Book my table" or "Send message". "Submit" says nothing.',
+      body: 'The right field does half of the work:\n\n- `type="email"` and `type="tel"` open a better keyboard on phones.\n- [[autocomplete]] lets the browser fill in an answer that it already knows. Its value names the answer: `name`, `email` or `tel`.\n- **Radio buttons** suit two to five choices, because you see them all. Use a dropdown list for many choices.\n- **The width is a hint.** A short field for a postcode says "this answer is short".\n\nOn the button, write what happens: "Book my table" or "Send message". "Submit" says nothing.',
     },
     {
       kind: 'code',
@@ -841,7 +1092,14 @@ const formDesign: Lesson = {
       kind: 'callout',
       tone: 'warning',
       title: 'Never clear the form',
-      body: 'Someone types ten answers, and one is wrong. If the form comes back empty, many people leave for good. Keep every answer. Only passwords and card codes are usually typed again.',
+      body: 'Someone types ten answers, and one is wrong. If the form comes back empty, many people leave for good. Keep every answer. Only passwords and card codes are usually typed again.\n\nIn a script, `form.reset()` empties every field. Never call it after a mistake.',
+    },
+    {
+      kind: 'code',
+      heading: 'Show and remove an error from a script',
+      language: 'js',
+      code: 'const email = document.querySelector("#email");\nconst emailError = document.querySelector("#email-error");\n\n// "change" comes when somebody has typed and then leaves the field\nemail.addEventListener("change", () => {\n  if (email.value.includes("@")) {\n    emailError.textContent = ""; // all is well: no message\n  } else {\n    emailError.textContent = "Add the @ sign, like ana@example.com";\n  }\n});',
+      caption: '`includes("@")` gives true when the text has an @ in it. The same `if` can also run when the form is sent. Write `novalidate` in the `<form>` tag to switch off the browser\'s own messages, so that only yours appear.',
     },
     {
       kind: 'summary',
@@ -866,6 +1124,54 @@ const formDesign: Lesson = {
     'Airlines ask for your passport details close to the flight, not when you compare prices.',
   ],
   activities: [
+    {
+      kind: 'page',
+      id: 'one-good-field',
+      title: 'Warm-up: One Good Field',
+      brief: 'A form with one field, and it is already hard to use. Repair it in four small steps. The CSS is ready, and you can only read it.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'The label goes on the line above the input. Its `for` is the same word as the `id` of the field.',
+        'Step 1 is `<label for="phone">Phone number</label>`. For step 2, delete `placeholder="Phone"`.',
+        'After step 3, the field is `<input id="phone" name="phone" type="tel" autocomplete="tel">`.',
+      ],
+      starter: {
+        html: `<h1>We call you back</h1>
+
+<!-- 1. Put a label above the field: Phone number
+     2. Take the placeholder out. The label does its job now.
+     3. Tell the browser what the answer is:
+        type="tel" and autocomplete="tel"
+     4. Say what the button does: Call me back -->
+<form>
+  <input id="phone" name="phone" type="text" placeholder="Phone">
+  <button type="submit">Submit</button>
+</form>
+`,
+        css: formLabCss,
+      },
+      solution: {
+        html: `<h1>We call you back</h1>
+
+<form>
+  <label for="phone">Phone number</label>
+  <input id="phone" name="phone" type="tel" autocomplete="tel">
+  <button type="submit">Call me back</button>
+</form>
+`,
+        css: formLabCss,
+      },
+      locked: ['css'],
+      tests: [
+        check('label', 'The field has a label with the words "Phone number"', `${fail('$t.count("label") !== 1', '"The form needs one label. It has " + $t.count("label") + "."')} ${fail('$t.attr("label", "for") !== "phone"', '"The label is not tied to the field. Its for is: " + ($t.attr("label", "for") || "missing")')} ${fail('!/phone number/i.test($t.text("label"))', '"The label says: " + ($t.text("label") || "nothing")')}`),
+        drawn('above', 'The label sits above the field', { check: 'relation', selector: 'label', relation: 'above', other: '#phone' }),
+        check('placeholder', 'The placeholder is gone', `const p = $t.attr("#phone", "placeholder"); ${fail('p !== null', '"The field still has the placeholder: " + p')}`),
+        check('kind', 'The field has type="tel" and autocomplete="tel"', `for (const name of ["type", "autocomplete"]) { const v = $t.attr("#phone", name); ${fail('v !== "tel"', 'v ? "The " + name + " is: " + v : "The field has no " + name + " yet."')} }`),
+        check('button', 'The button says "Call me back"', fail('!/call me back/i.test($t.text("button"))', '"The button says: " + ($t.text("button") || "nothing")')),
+      ],
+      solutionAfterAttempts: 3,
+    },
     {
       kind: 'page',
       id: 'booking-form-lab',
@@ -893,15 +1199,15 @@ const formDesign: Lesson = {
         js: 'const form = document.querySelector("#booking");\nconst email = document.querySelector("#email");\nconst emailError = document.querySelector("#email-error");\nconst result = document.querySelector("#result");\n\nform.addEventListener("submit", (event) => {\n  event.preventDefault();\n\n  if (!email.value.includes("@")) {\n    emailError.textContent = "Add the @ sign, like ana@example.com";\n    result.textContent = "";\n  } else {\n    emailError.textContent = "";\n    result.textContent = "Your table is booked!";\n  }\n});\n',
       },
       tests: [
-        { id: 'labels', description: 'The name and email fields each have a linked label with words in it', assert: '["#name", "#email"].every((s) => { const f = $t.q(s); return f && f.labels.length === 1 && f.labels[0].textContent.trim() !== ""; })' },
-        { id: 'placeholders', description: 'No field uses a placeholder any more', assert: '$t.count("form input[placeholder]") === 0' },
-        { id: 'less', description: 'The fax number is gone, and only two fields are left', assert: '$t.count("#fax") === 0 && $t.count("form input") === 2' },
-        { id: 'email-kind', description: 'The email field has type="email" and autocomplete="email"', assert: '$t.count("#email[type=email][autocomplete=email]") === 1' },
-        { id: 'error-place', description: 'The error paragraph comes right after the email field, and is tied to it', assert: '(() => { const f = $t.q("#email"); const e = f && f.nextElementSibling; return !!e && e.id === "email-error" && (f.getAttribute("aria-describedby") || "").includes("email-error"); })()' },
-        { id: 'button', description: 'The button says "Book my table"', assert: '/book my table/i.test($t.text("form button"))' },
-        { id: 'helpful', description: 'An email without an @ shows a message about the @ sign, beside the field', assert: '(() => { $t.type("#name", "Ana"); $t.type("#email", "ana.example.com"); $t.click("form button"); return $t.count("#email-error") === 1 && $t.text("#email-error").includes("@") && !$t.text("#result").includes("Invalid"); })()' },
-        { id: 'kept', description: 'After an error, both answers are still in the form', assert: '(() => { $t.type("#name", "Ana"); $t.type("#email", "ana.example.com"); $t.click("form button"); return $t.q("#name").value === "Ana" && $t.q("#email").value === "ana.example.com"; })()' },
-        { id: 'fixed', description: 'Once the email is right, the error goes away and the table is booked', assert: '(() => { $t.type("#name", "Ana"); $t.type("#email", "ana.example.com"); $t.click("form button"); $t.type("#email", "ana@example.com"); $t.click("form button"); return $t.count("#email-error") === 1 && $t.text("#email-error").trim() === "" && $t.text("#result").includes("booked"); })()' },
+        check('labels', 'The name and email fields each have a linked label with words in it', `for (const s of ["name", "email"]) { const f = $t.q("#" + s); ${fail('!f', '"The field with the id " + s + " is missing."')} ${fail('f.labels.length !== 1', '"The " + s + " field needs one label. It has " + f.labels.length + "."')} ${fail('f.labels[0].textContent.trim() === ""', '"The label of the " + s + " field has no words."')} }`),
+        check('placeholders', 'No field uses a placeholder any more', fail('$t.count("form input[placeholder]") > 0', '"Fields that still have a placeholder: " + $t.count("form input[placeholder]")')),
+        check('less', 'The fax number is gone, and only two fields are left', `${fail('$t.count("#fax") > 0', '"The fax field is still there."')} ${fail('$t.count("form input") !== 2', '"The form should have two fields. It has " + $t.count("form input") + "."')}`),
+        check('email-kind', 'The email field has type="email" and autocomplete="email"', `for (const name of ["type", "autocomplete"]) { const v = $t.attr("#email", name); ${fail('v !== "email"', 'v ? "The " + name + " is: " + v : "The field has no " + name + " yet."')} }`),
+        check('error-place', 'The error paragraph comes right after the email field, and is tied to it', `const f = $t.q("#email"); ${fail('!f', '"The field with the id email is missing."')} const e = f.nextElementSibling; ${fail('!e || e.id !== "email-error"', '"The element right after the email field does not have the id email-error."')} ${fail('!(f.getAttribute("aria-describedby") || "").includes("email-error")', '"The email field has no aria-describedby=email-error yet."')}`),
+        check('button', 'The button says "Book my table"', fail('!/book my table/i.test($t.text("form button"))', '"The button says: " + ($t.text("form button") || "nothing")')),
+        check('helpful', 'An email without an @ shows a message about the @ sign, beside the field', `${BAD_EMAIL} ${fail('$t.count("#email-error") !== 1', '"There is no paragraph with the id email-error yet."')} ${fail('!$t.text("#email-error").includes("@")', '"After a wrong email, the error paragraph says: " + ($t.text("#email-error") || "nothing")')} ${fail('$t.text("#result").includes("Invalid")', '"The old message Invalid input still appears below the form."')}`),
+        check('kept', 'After an error, both answers are still in the form', `${BAD_EMAIL} ${fail('$t.q("#name").value !== "Ana" || $t.q("#email").value !== "ana.example.com"', '"The answers were cleared after the mistake."')}`),
+        check('fixed', 'Once the email is right, the error goes away and the table is booked', `${BAD_EMAIL} $t.type("#email", "ana@example.com"); $t.click("form button"); ${fail('$t.count("#email-error") !== 1', '"There is no paragraph with the id email-error yet."')} ${fail('$t.text("#email-error") !== ""', '"The email is right now, but the error still says: " + $t.text("#email-error")')} ${fail('!$t.text("#result").includes("booked")', '"The message below the form says: " + ($t.text("#result") || "nothing")')}`),
         { id: 'label-line', description: 'Each label is on its own line', render: { check: 'style', selector: 'label', property: 'display', equals: 'block', all: true } },
         { id: 'label-above', description: 'The email label sits above the email field', render: { check: 'relation', selector: 'label[for="email"]', relation: 'above', other: '#email' } },
         { id: 'label-gap', description: 'There are 16px above each label', render: { check: 'style', selector: 'label', property: 'margin-top', equals: '16px', all: true } },
@@ -1000,7 +1306,7 @@ const formDesign: Lesson = {
 /* ================================================================== */
 
 const usabilityTesting: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Explain why watching people beats asking for their opinion.' },
     { id: 'o2', text: 'Write a task that gives a goal without giving away the answer.' },
@@ -1099,6 +1405,13 @@ const usabilityTesting: Lesson = {
       body: 'Write each problem on its own note. Put the same problems together, and ask two questions about each group:\n\n- **How bad is it?** Did it stop people, slow them down, or only annoy them?\n- **How many people had it?** One of five, or four of five?\n\nFix first what stops many people. But do not ignore a problem because only one person had it. If one of five could not pay at all, many real people may not be able to pay either.\n\nWrite down what you **saw**, not what you guess. "Maya tapped the photo three times" is a fact. "Maya does not like buttons" is a guess.',
     },
     {
+      kind: 'code',
+      heading: 'Three notes and what to do about them',
+      language: 'text',
+      code: 'SAW:   Did not understand "Slots".\nHow:   stopped them, 4 of 5\nDo:    Fix it first. Call it "Free times".\n\nSAW:   Read the price twice, very close to the screen.\nHow:   slowed them down, 2 of 5\nDo:    Fix it next. Make the price bigger and darker.\n\nSAW:   Said that green is a boring colour.\nHow:   annoyed them, 1 of 5\nDo:    Nothing for now. It is a taste, and it stopped nobody.',
+      caption: 'Each fix is small and repairs one thing that you saw. In the next round, you check that it really helped.',
+    },
+    {
       kind: 'callout',
       tone: 'tip',
       title: 'A small test today beats a big test never',
@@ -1178,6 +1491,167 @@ const usabilityTesting: Lesson = {
         { id: 'c-menu', label: '"Try the menu in the top corner."', targetId: 'gives', wrongFeedback: 'Look at what the person learns from it: where to tap next.' },
         { id: 'c-how', label: '"How did you miss that? It is right there."', targetId: 'blames', wrongFeedback: 'Imagine hearing this. It says that you failed, not the design.' },
       ],
+    },
+    {
+      kind: 'page',
+      id: 'fair-test-sheet',
+      title: 'Write a Fair Test Sheet',
+      brief: 'This sheet is for testing a salon site, but its sentences blame people and give answers away. Rewrite the four sentences in your own words.',
+      difficulty: 2,
+      xp: 70,
+      hints: [
+        'Step 1 has a well-known sentence in the lesson: "We are testing the design, not you."',
+        'For step 2, ask a question, then say that they may stop: "May I take notes? You can stop at any time."',
+        'For step 3, give a reason and a goal: "You need a haircut before a wedding this Saturday. Show me how you would arrange it."',
+        'For step 4, ask something that fits every answer, such as "What are you looking for?"',
+      ],
+      starter: {
+        html: `<h1>Test sheet: the salon site</h1>
+
+<h2>Before we start</h2>
+<!-- 1. Say what you are testing, and what you are not testing. -->
+<p class="opening">We want to see if you are good with computers.</p>
+
+<!-- 2. Ask if you may take notes.
+        Say that the person can stop at any time. -->
+<p class="consent">I will write down everything you do.</p>
+
+<h2>The task</h2>
+<!-- 3. The site has a button "Book now" and a list "Slots".
+        Give a goal instead: a haircut, and a reason for it.
+        Do not use the words of the site. -->
+<p class="task">Click "Book now" and choose a slot.</p>
+
+<h2>When the person stops</h2>
+<!-- 4. Ask a neutral question. Begin with: What -->
+<p class="question">Is this page confusing?</p>
+`,
+      },
+      solution: {
+        html: `<h1>Test sheet: the salon site</h1>
+
+<h2>Before we start</h2>
+<p class="opening">We are testing the design, not you. You cannot do anything wrong.</p>
+
+<p class="consent">May I take notes while you work? You can stop at any time.</p>
+
+<h2>The task</h2>
+<p class="task">You need a haircut before a wedding this Saturday. Show me how you would arrange it.</p>
+
+<h2>When the person stops</h2>
+<p class="question">What are you looking for?</p>
+`,
+      },
+      tests: [
+        check('opening', 'The opening says that you test the design, not the person', `const t = $t.text(".opening"); ${fail('!/design|site|page/i.test(t)', '"It does not say what you are testing."')} ${fail('!/not (testing )?you/i.test(t)', '"It does not say that you are not testing the person. Use the words: not you"')}`),
+        check('consent', 'You ask before you take notes, and the person may stop', `const t = $t.text(".consent"); ${fail('!t.includes("?")', '"There is no question yet, so the person cannot say no."')} ${fail('!/note|write|record/i.test(t)', '"The question does not mention your notes."')} ${fail('!/stop/i.test(t)', '"It does not say that the person can stop."')}`),
+        check('task', 'The task gives a goal, without the words of the site', `const t = $t.text(".task"); const given = t.match(/book now|slots?|click|button/i); ${fail('given', '"This gives the answer away: " + given[0]')} ${fail('!/haircut/i.test(t)', '"It does not say what the person needs: a haircut."')} ${fail('t.split(" ").length < 8', '"Add a reason, such as a wedding on Saturday."')}`),
+        check('question', 'The question is neutral', `const t = $t.text(".question"); const push = t.match(/easy|confus[a-z]*|clear|difficult|hard|slots?|button|menu/i); ${fail('push', '"This word pushes the person towards an answer: " + push[0]')} ${fail('!/^what/i.test(t) || !t.includes("?")', '"Begin with What, and end with a question mark. It says: " + (t || "nothing")')}`),
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'page',
+      id: 'fix-after-test',
+      title: 'Fix What the Test Found',
+      brief: 'Five people have tried this salon page. Read your notes at the top of index.html, and fix what got in their way. Leave the matter of taste alone.',
+      difficulty: 2,
+      xp: 80,
+      hints: [
+        'Steps 1 and 2 change words in index.html. The tags stay as they are.',
+        'For step 3, write `background-color: rgb(22, 101, 52);` and `color: white;` in the `.book` rule.',
+        'For step 4, change the two values in `.price` to `18px` and `rgb(31, 41, 55)`.',
+        'The rule for `h1` stays as it is. One person found green boring, but it stopped nobody.',
+      ],
+      starter: {
+        html: `<!-- Your notes:
+       4 of 5  did not understand "Slots". They said "free times".
+       3 of 5  did not see that "Go" is a button.
+       2 of 5  could hardly read the price.
+       1 of 5  said that green is a boring colour.
+
+     1. Use the words that people said: Free times
+     2. Say what the button does: Book a haircut
+     Steps 3 and 4 are in styles.css. -->
+<h1>Hill Street Salon</h1>
+
+<h2>Haircut</h2>
+<p class="price">$25, about 40 minutes</p>
+
+<h2 class="times">Slots</h2>
+<p>Saturday: 9:00, 10:30 or 14:00</p>
+
+<button class="book">Go</button>
+`,
+        css: `body {
+  font-family: system-ui, sans-serif;
+}
+
+/* One person does not like green. Is that a reason to change it? */
+h1 {
+  color: rgb(22, 101, 52);
+}
+
+/* 3. This looks like plain text. Make it look like a button:
+      the background rgb(22, 101, 52), and white words. */
+.book {
+  padding: 12px 20px;
+  border: none;
+  background-color: white;
+  color: rgb(31, 41, 55);
+  font-size: 18px;
+}
+
+/* 4. Make the price 18px, in the dark colour rgb(31, 41, 55). */
+.price {
+  font-size: 11px;
+  color: rgb(190, 190, 190);
+}
+`,
+      },
+      solution: {
+        html: `<h1>Hill Street Salon</h1>
+
+<h2>Haircut</h2>
+<p class="price">$25, about 40 minutes</p>
+
+<h2 class="times">Free times</h2>
+<p>Saturday: 9:00, 10:30 or 14:00</p>
+
+<button class="book">Book a haircut</button>
+`,
+        css: `body {
+  font-family: system-ui, sans-serif;
+}
+
+h1 {
+  color: rgb(22, 101, 52);
+}
+
+.book {
+  padding: 12px 20px;
+  border: none;
+  background-color: rgb(22, 101, 52);
+  color: white;
+  font-size: 18px;
+}
+
+.price {
+  font-size: 18px;
+  color: rgb(31, 41, 55);
+}
+`,
+      },
+      tests: [
+        check('times', 'The heading uses the words that people said', fail('!/free times/i.test($t.text(".times"))', '"The heading says: " + ($t.text(".times") || "nothing")')),
+        check('button', 'The button says what it does', fail('!/book a haircut/i.test($t.text(".book"))', '"The button says: " + ($t.text(".book") || "nothing")')),
+        drawn('button-back', 'The button has the green background', { check: 'style', selector: '.book', property: 'background-color', equals: 'rgb(22, 101, 52)' }),
+        drawn('button-words', 'The words on the button are white', { check: 'style', selector: '.book', property: 'color', equals: 'rgb(255, 255, 255)' }),
+        drawn('price-size', 'The price is 18px', { check: 'style', selector: '.price', property: 'font-size', equals: '18px' }),
+        drawn('price-colour', 'The price has the dark colour', { check: 'style', selector: '.price', property: 'color', equals: 'rgb(31, 41, 55)' }),
+        drawn('taste', 'The title is still green, because that was only a taste', { check: 'style', selector: 'h1', property: 'color', equals: 'rgb(22, 101, 52)' }),
+      ],
+      solutionAfterAttempts: 3,
     },
     {
       kind: 'quiz',
@@ -1272,8 +1746,11 @@ const usabilityTesting: Lesson = {
 const tokensHtml = (saveClass: string, cancelClass: string, step: string) =>
   `<!DOCTYPE html>\n<html lang="en">\n  <head>\n    <title>Settings</title>\n  </head>\n  <body>\n    <article class="card">\n      <h2>Your profile</h2>\n      <p>Change your name or photo.</p>${step}\n      <button class="${saveClass}">Save</button>\n      <button class="${cancelClass}">Cancel</button>\n    </article>\n\n    <article class="card">\n      <h2>Your plan</h2>\n      <p>You are on the free plan.</p>\n      <button class="${saveClass}">Upgrade</button>\n    </article>\n  </body>\n</html>\n`;
 
+/** The learner's CSS without comments, and the tokens it should have. */
+const TOKENS = 'const css = $t.css.replace(/[/][*][^]*?[*][/]/g, ""); const names = ["--action", "--space-1", "--space-2", "--radius"];';
+
 const designSystems: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Explain what a design system is, and which problem it solves.' },
     { id: 'o2', text: 'Name your colours and sizes once, with CSS custom properties.' },
@@ -1325,6 +1802,13 @@ const designSystems: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'Without a name, and with one',
+      language: 'css',
+      code: '/* Without: the same blue, written twice */\na { color: #1d4ed8; }\n.join { background: #1d4ed8; }\n\n/* With: written once, used twice */\n:root { --action: #1d4ed8; }\na { color: var(--action); }\n.join { background: var(--action); }',
+      caption: 'Both ways look the same on the screen. The difference comes later. To change the blue, the first way needs two edits, and the second needs one.',
+    },
+    {
+      kind: 'code',
       heading: 'Tokens and a button made from them',
       language: 'css',
       code: '/* The tokens: every decision, once */\n:root {\n  --action: #1d4ed8;\n  --on-action: #ffffff;   /* text on top of --action */\n  --border: #52606d;\n  --space-1: 8px;\n  --space-2: 16px;\n  --radius: 8px;\n}\n\n/* The component: what every button shares */\n.button {\n  padding: var(--space-1) var(--space-2);\n  border: 1px solid var(--border);\n  border-radius: var(--radius);\n  background: white;\n  font: inherit;\n}\n\n/* A variant: only what is different */\n.button-main {\n  background: var(--action);\n  border-color: var(--action);\n  color: var(--on-action);\n}\n\n/* A state: keyboard users must see where they are */\n.button:focus-visible {\n  outline: 3px solid var(--action);\n  outline-offset: 2px;\n}',
@@ -1354,7 +1838,7 @@ const designSystems: Lesson = {
     {
       kind: 'text',
       heading: 'A part is more than its normal look',
-      body: 'You learned that a screen has states. A part has states too. For a button, plan at least these:\n\n- **Normal:** waiting for a tap.\n- **Hover:** the mouse is over it.\n- **Focus:** the keyboard is on it. Never hide this one.\n- **Busy:** "Saving…", so nobody presses twice.\n- **Off:** it cannot be used now, and the screen says why.\n\nYou plan them once. After that, every button on every screen has them for free. The same is true for good contrast and clear labels.',
+      body: 'You learned that a screen has states. A part has states too. For a button, plan at least these:\n\n- **Normal:** waiting for a tap.\n- **Hover:** the mouse is over it.\n- **Focus:** the keyboard is on it. Never hide this one.\n- **Busy:** "Saving…", so nobody presses twice.\n- **Off:** it cannot be used now, and the screen says why.\n\nIn CSS, `.button:hover` picks the hover state, and `.button:focus-visible` picks the focus state. An `outline` draws a line around the button and moves nothing.\n\nYou plan them once. After that, every button on every screen has them for free. The same is true for good contrast and clear labels.',
     },
     {
       kind: 'steps',
@@ -1397,6 +1881,94 @@ const designSystems: Lesson = {
   activities: [
     {
       kind: 'page',
+      id: 'first-tokens',
+      title: 'Warm-up: Your First Tokens',
+      brief: 'One name is ready, but no rule uses it yet. Add a second name, then use both. You can read the HTML, but not change it.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'For step 1, add the line `--radius: 8px;` below `--action`, inside the same curly brackets.',
+        'To use a name, write it inside var: `background: var(--action);`.',
+        'For step 3, both rules get the same line: `border-radius: var(--radius);`.',
+      ],
+      starter: {
+        html: `<div class="card">
+  <h2>Plant club</h2>
+  <p>We meet every Friday.</p>
+  <button class="join">Join</button>
+</div>
+`,
+        css: `/* 1. Add a second name here: --radius, with the value 8px. */
+:root {
+  --action: #1d4ed8;
+}
+
+body { font-family: system-ui, sans-serif; margin: 16px; }
+
+/* 2. Use --action for the background, in place of this pale blue. */
+.join {
+  background: #60a5fa;
+  border-radius: 2px;
+  padding: 8px 16px;
+  border: none;
+  color: white;
+  font: inherit;
+}
+
+.card {
+  border-radius: 13px;
+  padding: 16px;
+  background: #eef2f7;
+}
+
+/* 3. Use --radius for the corners of .join and of .card.
+   4. Did every check pass? Change the value of --radius to 24px,
+      look at the preview, and change it back. */
+`,
+      },
+      solution: {
+        html: `<div class="card">
+  <h2>Plant club</h2>
+  <p>We meet every Friday.</p>
+  <button class="join">Join</button>
+</div>
+`,
+        css: `:root {
+  --action: #1d4ed8;
+  --radius: 8px;
+}
+
+body { font-family: system-ui, sans-serif; margin: 16px; }
+
+.join {
+  background: var(--action);
+  border-radius: var(--radius);
+  padding: 8px 16px;
+  border: none;
+  color: white;
+  font: inherit;
+}
+
+.card {
+  border-radius: var(--radius);
+  padding: 16px;
+  background: #eef2f7;
+}
+`,
+      },
+      locked: ['html'],
+      tests: [
+        check('use-action', 'The button uses the name --action', fail('!/var[(] *--action *[)]/.test($t.css)', '"var(--action) is not in your CSS yet."')),
+        drawn('blue', 'The button has the blue of --action', { check: 'style', selector: '.join', property: 'background-color', equals: 'rgb(29, 78, 216)' }),
+        check('make-radius', 'There is a second name, --radius', fail('!/--radius *:/.test($t.css)', '"--radius has no value yet."')),
+        check('use-radius', 'Two rules use the name --radius', `const uses = ($t.css.match(/var[(] *--radius *[)]/g) || []).length; ${fail('uses < 2', '"var(--radius) should be there twice. It is there this many times: " + uses')}`),
+        drawn('join-corners', 'The button has 8px corners', { check: 'style', selector: '.join', property: 'border-top-left-radius', equals: '8px' }),
+        drawn('card-corners', 'The card has 8px corners', { check: 'style', selector: '.card', property: 'border-top-left-radius', equals: '8px' }),
+      ],
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'page',
       id: 'tokens-lab',
       title: 'Build a Tiny Design System',
       brief: 'This settings page repeats the same values, and its blues do not match. Name the values once, then make two buttons from them.',
@@ -1418,10 +1990,10 @@ const designSystems: Lesson = {
         css: ':root {\n  --action: #1d4ed8;\n  --space-1: 8px;\n  --space-2: 16px;\n  --radius: 8px;\n}\n\nbody { font-family: system-ui, sans-serif; margin: 16px; }\n\n.card {\n  padding: var(--space-2);\n  border-radius: var(--radius);\n  margin-bottom: 16px;\n  background: #eef2f7;\n}\n\n.button {\n  padding: var(--space-1) var(--space-2);\n  border-radius: var(--radius);\n  border: 1px solid #52606d;\n  background: white;\n  font: inherit;\n}\n\n.button-main {\n  background: var(--action);\n  color: white;\n}\n',
       },
       tests: [
-        { id: 'tokens', description: 'The four tokens are made: --action, --space-1, --space-2 and --radius', assert: '["--action", "--space-1", "--space-2", "--radius"].every((n) => new RegExp(n + "\\\\s*:\\\\s*[^;\\\\s]").test($t.css.replace(/\\/\\*[\\s\\S]*?\\*\\//g, "")))' },
-        { id: 'used', description: 'Each token is used at least once with var(...)', assert: '["--action", "--space-1", "--space-2", "--radius"].every((n) => new RegExp("var\\\\(\\\\s*" + n + "\\\\s*[,)]").test($t.css.replace(/\\/\\*[\\s\\S]*?\\*\\//g, "")))' },
-        { id: 'all-buttons', description: 'All three buttons share the class "button"', assert: '$t.count("button") === 3 && $t.count("button.button") === 3' },
-        { id: 'main-buttons', description: 'Save and Upgrade are main buttons, and Cancel is not', assert: '(() => { const m = $t.all("button.button-main").map((b) => b.textContent.trim()); return m.length === 2 && m.includes("Save") && m.includes("Upgrade"); })()' },
+        check('tokens', 'The four tokens are made: --action, --space-1, --space-2 and --radius', `${TOKENS} const missing = names.filter((n) => !new RegExp(n + "[ ]*:[ ]*[^; ]").test(css)); ${fail('missing.length > 0', '"No value yet for: " + missing.join(", ")')}`),
+        check('used', 'Each token is used at least once with var(...)', `${TOKENS} const unused = names.filter((n) => !new RegExp("var[(][ ]*" + n + "[ ]*[,)]").test(css)); ${fail('unused.length > 0', '"Not used with var yet: " + unused.join(", ")')}`),
+        check('all-buttons', 'All three buttons share the class "button"', `${fail('$t.count("button") !== 3', '"The page needs three buttons. It has " + $t.count("button") + "."')} const other = $t.all("button").filter((b) => !b.classList.contains("button")).map((b) => b.textContent.trim()); ${fail('other.length > 0', '"Without the class button: " + other.join(", ")')}`),
+        check('main-buttons', 'Save and Upgrade are main buttons, and Cancel is not', `const m = $t.all("button.button-main").map((b) => b.textContent.trim()); ${fail('m.length !== 2 || !m.includes("Save") || !m.includes("Upgrade")', '"Buttons with the class button-main: " + (m.join(", ") || "none")')}`),
         { id: 'card-padding', description: 'The cards have 16px of padding', render: { check: 'style', selector: '.card', property: 'padding-top', equals: '16px', all: true } },
         { id: 'card-radius', description: 'The cards have 8px corners', render: { check: 'style', selector: '.card', property: 'border-top-left-radius', equals: '8px', all: true } },
         { id: 'button-top', description: 'Every button has 8px of padding at the top', render: { check: 'style', selector: 'button', property: 'padding-top', equals: '8px', all: true } },

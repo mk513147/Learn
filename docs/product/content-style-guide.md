@@ -47,7 +47,7 @@ When you add a new idea to the curriculum, add it to the lexicon too.
 | Part | Section kind | Purpose |
 |---|---|---|
 | An everyday comparison | `analogy` | Connects the idea to something the learner already knows. Pairs each everyday thing with the idea it stands for. Its `limits` text says where the comparison stops working, so it doesn't mislead. |
-| Something to watch | `trace`, `diagram`, `sequence` or `pipeline` | A `trace` runs a short program one line at a time. It highlights the current line and shows the variables (changed values flash) and the output. A `diagram` is an interactive picture written as a component. A `sequence` shows messages travelling between 2–5 machines, one arrow per step; a `pipeline` steps through the stages of a process, each with a small text picture. Both are plain data, so a lesson needs no new component for them. |
+| Something to watch | `trace`, `diagram`, `sequence`, `pipeline`, `preview` or `devtools` | A `trace` runs a short program one line at a time. It highlights the current line and shows the variables (changed values flash) and the output. A `diagram` is an interactive picture written as a component. A `sequence` shows messages travelling between 2–5 machines, one arrow per step; a `pipeline` steps through the stages of a process, each with a small text picture. Both are plain data, so a lesson needs no new component for them. |
 | The few things to remember | `summary` | Three to five plain sentences. Shown as "In plain words". |
 
 A trace's steps must point at real lines of its code (checked). Hide the variables panel by leaving out `vars` before the Variables lesson.
@@ -55,6 +55,8 @@ A trace's steps must point at real lines of its code (checked). Hide the variabl
 A sequence's messages must go between its own lanes (checked). Keep each step's `label` short (it is drawn on the arrow) and put the explanation in its `note`. Mark failures with `tone: 'bad'` and successes with `tone: 'good'`.
 
 A `preview` section draws a short HTML page (with optional CSS) in the lesson, in a sandboxed frame. Use `variants` to let the learner switch between CSS versions; each has a short `label` and a `note` saying what changed. It counts as the "something to watch" part. Keep the HTML under about 20 lines.
+
+A `devtools` section draws the DevTools window of the browser, one step at a time: the open `panel`, its `rows` (errors, crossed-out styles, requests, paused lines), an optional `side` part and a `note` that says what to notice. Use the real wording of Chrome. `tone`, `here` and `breakpoint` mark rows. Follow it with a small practice page and steps to try the same in a real browser.
 
 Preview HTML and CSS, and page-lab files, are checked as *markup*: their words must be taught, but tag and property names are not read as code words and the sentence-length rule does not apply. Script inside `<script>` is checked as JavaScript.
 
@@ -76,7 +78,7 @@ Then add common mistakes (what goes wrong, why, and what to do instead), real-wo
 - Quizzes test understanding. They are not trivia. Prefer "what does this print?" and "what is wrong here?".
 - Every wrong option that a learner might pick gets `feedback` explaining why it is wrong.
 - Code labs give numbered steps in comments. Test names say what is checked, in plain words.
-- Every lesson of Programming Fundamentals, JavaScript & TypeScript and How the Web Works has at least one exercise in which the learner writes or repairs code **(checked)**. Reading and quizzes alone are not enough.
+- Every lesson has at least one exercise in which the learner writes or repairs something: code, a page, a project or commands **(checked)**. Reading and quizzes alone are not enough.
 - A topic that no lab can run for real (DNS, TCP, a server) gets a **small working model** in plain JavaScript: a few lines that follow the same rule as the real thing. The brief says that it is a model.
 - Start a hard topic with a **warm-up lab**: a few one-line jobs, `difficulty: 1`, about 50 XP, left out of `masteryRequires`.
 - Every objective is explained in the lesson, and every quiz answer can be found there. If a lab needs a tool such as `trim`, show the tool first.

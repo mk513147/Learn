@@ -1,4 +1,5 @@
-import type { Lesson, TopicId } from '../types';
+import type { CodeTest, Lesson, TopicId } from '../types';
+import { beCheck } from './be-kit';
 
 /**
  * Lessons for: sec.authn-vs-authz, sec.password-hashing, sec.cookies-sessions, sec.jwt, sec.brute-force, sec.secrets.
@@ -22,12 +23,30 @@ import type { Lesson, TopicId } from '../types';
  *   all, no Git commands, and words such as "server" and "Git" are new words.
  */
 
+/* Checks for the labs of this file. Each says in plain words what it found. */
+
+/** Each call (code) gives back exactly this value. */
+const gives = (id: string, description: string, ...pairs: [call: string, want: unknown][]): CodeTest =>
+  beCheck(id, description, pairs.map(([call, want]) => `gave(${JSON.stringify(call)}, ${call}, ${JSON.stringify(want)});`).join(' '));
+
+/** The token lab: acceptToken for a token (code) whose signature fits or not. */
+const accepts = (id: string, description: string, token: string, signatureFits: boolean, want: string): CodeTest =>
+  beCheck(id, description, `gave("acceptToken", acceptToken(${token}, 1000, EXPECTED, () => ${signatureFits}), "${want}");`);
+
+/** The token lab: verifyClaims for payloads (code) at a moment. */
+const claims = (id: string, description: string, ...cases: [payload: string, now: number, want: string][]): CodeTest =>
+  beCheck(id, description, cases.map(([payload, now, want]) => `{ const payload = ${payload}; gave("At time ${now}, for the payload " + show(payload) + ", verifyClaims", verifyClaims(payload, ${now}, EXPECTED), "${want}"); }`).join(' '));
+
+/** The sign-in limiter: failures are recorded in s (code), then somebody tries: [user, ip, now]. */
+const tries = (id: string, description: string, failures: string, ...cases: [args: string, want: string][]): CodeTest =>
+  beCheck(id, description, `const s = { failures: [] }; ${failures} ${cases.map(([args, want]) => `gave(${JSON.stringify(`attempt(state, ${args})`)}, attempt(s, ${args}), "${want}");`).join(' ')}`);
+
 /* ================================================================== */
 /* sec.authn-vs-authz                                                   */
 /* ================================================================== */
 
 const authnVsAuthz: Lesson = {
-  estimatedMinutes: 30,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Explain the difference between authentication (who you are) and authorization (what you may do).' },
     { id: 'o2', text: 'Choose between 401 and 403 for a refused request, and explain why their names are confusing.' },
@@ -122,6 +141,25 @@ const authnVsAuthz: Lesson = {
       body: 'A request can carry anything its sender types. A cookie can say role=admin. A body can say {"userId": "ada"}. A button hidden in the page can still be found and used.\n\nSo the server decides only from its own records. The session id leads to the session record. That record gives the user id. The user id leads to that user\'s permissions. Nothing the request says about itself counts.',
     },
     {
+      kind: 'code',
+      heading: 'May this user open this exact thing?',
+      language: 'js',
+      code: `// The server's own record of each invoice
+const invoices = {
+  43: { owner: "ada", total: 20 },
+  44: { owner: "bo", total: 95 },
+};
+
+function mayOpen(userId, number) {
+  return invoices[number].owner === userId;
+}
+
+// userId comes from the session, number comes from the address
+console.log(mayOpen("ada", 43));   // true: it is hers
+console.log(mayOpen("ada", 44));   // false: answer 403`,
+      caption: 'Ada may open invoices, but only her own. So a list of allowed actions is not always enough. The rule also looks at the thing itself: who owns it?',
+    },
+    {
       kind: 'callout',
       tone: 'warning',
       title: 'Signed in is not the same as allowed',
@@ -177,6 +215,66 @@ const authnVsAuthz: Lesson = {
     },
     {
       kind: 'code',
+      id: 'one-question',
+      title: 'Warm-Up: One Question at a Time',
+      brief: 'Three short functions: compare two proofs, choose a refusal, and protect one invoice.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: two proofs count when their kinds are different: `return first !== second;`.',
+        'Job 2: `if (signedIn) return 403;`. Below it: `return 401;`.',
+        'Job 3: `return invoice.owner === session.userId;`. The body of the request is not needed at all.',
+      ],
+      starterCode: `// 1. Each proof has a kind: "know", "have" or "are".
+//    Is this real multi-factor sign-in? Give back true or false.
+function isMultiFactor(first, second) {
+
+}
+
+// 2. The server says no. signedIn is true or false.
+//    Nobody is signed in: give back 401. Signed in, but not allowed: 403.
+function refusal(signedIn) {
+
+}
+
+// 3. Repair this check. It believes what the request says about itself.
+//    Use the user id from the session instead: session.userId.
+function mayOpen(invoice, session, body) {
+  return invoice.owner === body.userId;
+}
+
+// Try it:
+console.log(isMultiFactor("know", "have"), isMultiFactor("know", "know"));
+console.log(refusal(false), refusal(true));
+console.log(mayOpen({ owner: "ada" }, { userId: "bo" }, { userId: "ada" }));
+`,
+      tests: [
+        gives('t1', 'Two different kinds of proof are multi-factor, two of the same kind are not', ['isMultiFactor("know", "have")', true], ['isMultiFactor("are", "know")', true], ['isMultiFactor("know", "know")', false]),
+        gives('t2', 'A stranger gets 401, a known person gets 403', ['refusal(false)', 401], ['refusal(true)', 403]),
+        beCheck('t3', 'Bo cannot open Ada\'s invoice by claiming to be Ada', 'const got = mayOpen({ owner: "ada" }, { userId: "bo" }, { userId: "ada" }); must(got !== true, "Bo wrote \\"ada\\" in the body of his request, and the server believed him."); gave("mayOpen for Bo", got, false);'),
+        beCheck('t4', 'Ada can open her own invoice', 'gave("mayOpen for Ada", mayOpen({ owner: "ada" }, { userId: "ada" }, {}), true);'),
+      ],
+      solution: `function isMultiFactor(first, second) {
+  return first !== second;
+}
+
+function refusal(signedIn) {
+  if (signedIn) return 403;
+  return 401;
+}
+
+function mayOpen(invoice, session, body) {
+  return invoice.owner === session.userId;
+}
+
+console.log(isMultiFactor("know", "have"), isMultiFactor("know", "know"));
+console.log(refusal(false), refusal(true));
+console.log(mayOpen({ owner: "ada" }, { userId: "bo" }, { userId: "ada" }));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'decide-lab',
       title: 'The Two Checks',
       brief: 'Write `decide`, which answers every request with 401, 403 or 200. It is a small model of a real server: the session list and the permission lists are plain objects.',
@@ -189,12 +287,12 @@ const authnVsAuthz: Lesson = {
       ],
       starterCode: '// A small model of the checks a server makes on every request.\n// sessions: session id -> { userId }\n// rules:    user id -> list of actions that user may do\nconst sessions = {\n  "s-ada": { userId: "ada" },\n  "s-bo": { userId: "bo" },\n};\nconst rules = {\n  ada: ["read", "write"],\n  bo: ["read"],\n};\n\n// decide(request, sessions, rules) gives back a status code.\n// A request looks like { cookies: { sid: "s-bo" }, action: "write", body: { ... } }.\n// 1. Read the session id from request.cookies.sid.\n// 2. Look it up in sessions. Not there? Give back 401: we do not know who this is.\n// 3. Find the user\'s list in rules, using the session\'s userId.\n//    Never use request.body: anyone can write anything there.\n//    A user with no list may do nothing.\n// 4. The list does not include request.action? Give back 403.\n// 5. Otherwise give back 200.\nfunction decide(request, sessions, rules) {\n  return 200; // lets everyone do everything: replace this\n}\n\nconsole.log(decide({ cookies: {}, action: "read" }, sessions, rules));\nconsole.log(decide({ cookies: { sid: "s-bo" }, action: "write" }, sessions, rules));\nconsole.log(decide({ cookies: { sid: "s-ada" }, action: "write" }, sessions, rules));\n',
       tests: [
-        { id: 't1', description: 'A request with no session cookie gets 401', assert: 'decide({ cookies: {}, action: "read" }, sessions, rules) === 401' },
-        { id: 't2', description: 'A made-up session id gets 401', assert: 'decide({ cookies: { sid: "s-fake" }, action: "read" }, sessions, rules) === 401' },
-        { id: 't3', description: 'A known user doing an allowed action gets 200', assert: 'decide({ cookies: { sid: "s-ada" }, action: "write" }, sessions, rules) === 200 && decide({ cookies: { sid: "s-bo" }, action: "read" }, sessions, rules) === 200' },
-        { id: 't4', description: 'A known user doing an action that is not in their list gets 403', assert: 'decide({ cookies: { sid: "s-bo" }, action: "write" }, sessions, rules) === 403' },
-        { id: 't5', description: 'A signed-in user with no list at all gets 403, without crashing', assert: 'decide({ cookies: { sid: "s-cy" }, action: "read" }, { "s-cy": { userId: "cy" } }, rules) === 403' },
-        { id: 't6', description: 'What the request body claims is ignored: Bo claiming to be Ada still gets 403', assert: 'decide({ cookies: { sid: "s-bo" }, action: "write", body: { userId: "ada" } }, sessions, rules) === 403' },
+        beCheck('t1', 'A request with no session cookie gets 401', 'gave("A request with no cookie", decide({ cookies: {}, action: "read" }, sessions, rules), 401);'),
+        beCheck('t2', 'A made-up session id gets 401', 'gave("The session id s-fake", decide({ cookies: { sid: "s-fake" }, action: "read" }, sessions, rules), 401);'),
+        beCheck('t3', 'A known user doing an allowed action gets 200', 'gave("Ada wants to write, and", decide({ cookies: { sid: "s-ada" }, action: "write" }, sessions, rules), 200); gave("Bo wants to read, and", decide({ cookies: { sid: "s-bo" }, action: "read" }, sessions, rules), 200);'),
+        beCheck('t4', 'A known user doing an action that is not in their list gets 403', 'gave("Bo wants to write, and", decide({ cookies: { sid: "s-bo" }, action: "write" }, sessions, rules), 403);'),
+        beCheck('t5', 'A signed-in user with no list at all gets 403, without crashing', 'gave("Cy, who has no list,", decide({ cookies: { sid: "s-cy" }, action: "read" }, { "s-cy": { userId: "cy" } }, rules), 403);'),
+        beCheck('t6', 'What the request body claims is ignored: Bo claiming to be Ada still gets 403', 'gave("Bo, who claims to be Ada,", decide({ cookies: { sid: "s-bo" }, action: "write", body: { userId: "ada" } }, sessions, rules), 403);'),
       ],
       solution: 'const sessions = {\n  "s-ada": { userId: "ada" },\n  "s-bo": { userId: "bo" },\n};\nconst rules = {\n  ada: ["read", "write"],\n  bo: ["read"],\n};\n\nfunction decide(request, sessions, rules) {\n  const session = sessions[request.cookies.sid];\n  if (session === undefined) {\n    return 401; // we do not know who this is\n  }\n  const allowed = rules[session.userId]; // from the server\'s own records\n  if (allowed === undefined || !allowed.includes(request.action)) {\n    return 403; // known, but not allowed\n  }\n  return 200;\n}\n\nconsole.log(decide({ cookies: {}, action: "read" }, sessions, rules));\nconsole.log(decide({ cookies: { sid: "s-bo" }, action: "write" }, sessions, rules));\nconsole.log(decide({ cookies: { sid: "s-ada" }, action: "write" }, sessions, rules));\n',
       solutionAfterAttempts: 3,
@@ -285,7 +383,7 @@ const authnVsAuthz: Lesson = {
 /* ================================================================== */
 
 const passwordHashing: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 45,
   objectives: [
     { id: 'o1', text: 'Explain why passwords must never be stored as plain text or with encryption that can be undone.' },
     { id: 'o2', text: 'Describe how a salt makes equal passwords look different, and what a salt does not do.' },
@@ -354,6 +452,42 @@ const passwordHashing: Lesson = {
       kind: 'text',
       heading: 'Salt: different hashes for equal passwords',
       body: 'Without a salt, two users with the password "sunshine" get the same hash. A thief spots that at once. Worse, they can use a [[rainbow table]]: a ready-made list of common passwords and their hashes.\n\nA [[salt]] fixes both. The server makes a new random salt for every password, mixes it in, and stores it next to the hash. Equal passwords now give different hashes. Ready-made lists are useless, so each hash must be attacked on its own.\n\nThe salt is not secret, and it does not make a single guess any slower. That is the job of the [[work factor]].',
+    },
+    {
+      kind: 'trace',
+      heading: 'One password, two salts',
+      intro: 'This toy hash shows the idea. It is not safe for real passwords: it is fast and short.',
+      code: `function toyHash(text) {
+  let h = 7;
+  for (const letter of text) {
+    h = (h * 31 + letter.charCodeAt(0)) % 1000000;
+  }
+  return h;
+}
+console.log(toyHash("sunshine"));
+console.log(toyHash("sunshine"));
+console.log(toyHash("x9" + "sunshine"));
+console.log(toyHash("k3" + "sunshine"));`,
+      steps: [
+        { line: 1, say: 'A function that stirs a text into one number. You do not have to follow the sum.' },
+        { line: 4, say: '`charCodeAt(0)` gives the number that the computer uses for a letter. Each letter changes the result a little more.' },
+        { line: 8, say: 'Ada has the password "sunshine".', out: '429734' },
+        { line: 9, say: 'Bo has the same password, so he gets the same hash. A thief sees at once that the two are equal.', out: '429734' },
+        { line: 10, say: 'Now Ada gets a salt of her own, x9. It is put in front of the password before hashing.', out: '447911' },
+        { line: 11, say: 'Bo gets the salt k3. It is the same password, but the hash is completely different.', out: '134542' },
+      ],
+    },
+    {
+      kind: 'code',
+      heading: 'Salt and hash, stored together',
+      language: 'js',
+      code: `const record = "x9" + ":" + 447911;   // the salt, a colon, the hash
+console.log(record);                   // x9:447911
+
+const parts = record.split(":");       // cut the text at the colon
+console.log(parts[0]);                 // x9, the salt
+console.log(parts[1]);                 // 447911, the hash (a text now)`,
+      caption: 'At sign-in, the server needs the same salt again. So it is kept in front of the hash. `split` takes the two apart. Real hash strings work the same way, with `$` between the parts.',
     },
     {
       kind: 'text',
@@ -458,12 +592,12 @@ const passwordHashing: Lesson = {
       ],
       starterCode: '// A TOY hash function, for this lab only. It is NOT secure and NOT slow.\n// Real apps use Argon2id or bcrypt through a library.\n// The same text always gives the same result.\nfunction toyHash(text) {\n  let h = 7;\n  for (let i = 0; i < text.length; i++) {\n    h = (h * 31 + text.charCodeAt(i)) % 1000000007;\n  }\n  return "h" + h;\n}\n\n// 1. makeRecord(password, salt): give back salt + ":" + toyHash(salt + password).\n//    A real library makes the salt itself, from a secure random source.\n//    Here the tests pass the salt in, so the results can be checked.\n// 2. checkPassword(record, attempt): a record looks like "x9:h123456".\n//    Split it at ":" to get the salt and the stored hash.\n//    Hash salt + attempt. Give back true only if it equals the stored hash.\n\nfunction makeRecord(password, salt) {\n  return toyHash(password); // no salt yet: fix this\n}\n\nfunction checkPassword(record, attempt) {\n  return toyHash(attempt) === record; // fix this too\n}\n\nconst ada = makeRecord("sunshine", "x9");\nconst bo = makeRecord("sunshine", "k3");\nconsole.log(ada, bo);\nconsole.log(checkPassword(ada, "sunshine"));\n',
       tests: [
-        { id: 't1', description: 'The record starts with the salt and a colon', assert: 'makeRecord("sunshine", "x9").startsWith("x9:")' },
-        { id: 't2', description: 'The same password with two different salts gives two different records', assert: 'makeRecord("sunshine", "x9") !== makeRecord("sunshine", "k3")' },
-        { id: 't3', description: 'The hash part is toyHash of the salt followed by the password', assert: 'makeRecord("abc", "s1") === "s1:" + toyHash("s1abc")' },
-        { id: 't4', description: 'The record never contains the password itself', assert: '!makeRecord("sunshine", "x9").includes("sunshine")' },
-        { id: 't5', description: 'The right password is accepted, and a wrong one is refused', assert: 'checkPassword(makeRecord("sunshine", "x9"), "sunshine") === true && checkPassword(makeRecord("sunshine", "x9"), "sunshine!") === false' },
-        { id: 't6', description: 'The check uses the salt stored in the record', assert: 'checkPassword("q1:" + toyHash("q1moon"), "moon") === true && checkPassword("q1:" + toyHash("q1moon"), "sun") === false' },
+        beCheck('t1', 'The record starts with the salt and a colon', 'const r = makeRecord("sunshine", "x9"); must(String(r).startsWith("x9:"), "The record is " + show(r) + ". It should start with x9:");'),
+        beCheck('t2', 'The same password with two different salts gives two different records', 'const a = makeRecord("sunshine", "x9"); const b = makeRecord("sunshine", "k3"); must(a !== undefined, "makeRecord gave back undefined. Is there a return?"); must(a !== b, "Both records are " + show(a) + ".");'),
+        beCheck('t3', 'The hash part is toyHash of the salt followed by the password', 'gave("makeRecord(\\"abc\\", \\"s1\\")", makeRecord("abc", "s1"), "s1:" + toyHash("s1abc"));'),
+        beCheck('t4', 'The record never contains the password itself', 'const r = makeRecord("sunshine", "x9"); must(!String(r).includes("sunshine"), "Anybody can read the password in the record " + show(r) + ".");'),
+        beCheck('t5', 'The right password is accepted, and a wrong one is refused', 'const r = makeRecord("sunshine", "x9"); gave("With the right password, checkPassword", checkPassword(r, "sunshine"), true); gave("With a wrong password, checkPassword", checkPassword(r, "sunshine!"), false);'),
+        beCheck('t6', 'The check uses the salt stored in the record', 'const r = "q1:" + toyHash("q1moon"); gave("For a record with the salt q1 and the right password, checkPassword", checkPassword(r, "moon"), true); gave("For a record with the salt q1 and a wrong password, checkPassword", checkPassword(r, "sun"), false);'),
       ],
       solution: 'function toyHash(text) {\n  let h = 7;\n  for (let i = 0; i < text.length; i++) {\n    h = (h * 31 + text.charCodeAt(i)) % 1000000007;\n  }\n  return "h" + h;\n}\n\nfunction makeRecord(password, salt) {\n  return salt + ":" + toyHash(salt + password);\n}\n\nfunction checkPassword(record, attempt) {\n  const parts = record.split(":");\n  const salt = parts[0];\n  const storedHash = parts[1];\n  return toyHash(salt + attempt) === storedHash;\n}\n\nconst ada = makeRecord("sunshine", "x9");\nconst bo = makeRecord("sunshine", "k3");\nconsole.log(ada, bo);\nconsole.log(checkPassword(ada, "sunshine"));\n',
       solutionAfterAttempts: 3,
@@ -553,7 +687,7 @@ const passwordHashing: Lesson = {
 /* ================================================================== */
 
 const cookiesSessions: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Read a Set-Cookie header and say which attack each attribute stops.' },
     { id: 'o2', text: 'Explain session fixation, and fix it by making a new session id at sign-in.' },
@@ -613,7 +747,7 @@ const cookiesSessions: Lesson = {
     {
       kind: 'text',
       heading: 'The id itself',
-      body: 'The session id must be impossible to guess. Make it from at least 128 bits (16 bytes) of randomness, taken from a [[secure random generator]]. Many servers use 32 bytes.\n\nNever build it from the user\'s number, the time or Math.random. Those can be predicted.\n\nKeep the id out of addresses, such as /orders?sid=…. Addresses are saved in browser history and in server records. With loose settings, they can even be passed on to other sites when you follow a link.',
+      body: 'The session id must be impossible to guess. Make it from at least 16 random bytes, taken from a [[secure random generator]]. A byte is 8 bits, so that is 128 bits. There are far too many possible ids to try them all. Many servers use 32 bytes.\n\nNever build it from the user\'s number, the time or Math.random. Those can be predicted.\n\nKeep the id out of addresses, such as /orders?sid=…. Addresses are saved in browser history and in server records. With loose settings, they can even be passed on to other sites when you follow a link.',
     },
     {
       kind: 'sequence',
@@ -643,9 +777,44 @@ const cookiesSessions: Lesson = {
       body: 'Every session needs two clocks, kept on the server:\n\n- An **[[idle timeout]]** ends it after a quiet stretch. For example, 15 to 30 minutes for an ordinary site, and just a few minutes for a bank.\n- An **[[absolute timeout]]** ends it a fixed time after sign-in, such as 8 hours, even if the user is busy.\n\nAlso end sessions on the server at these moments:\n\n- **Sign-out**: delete the session, not just the cookie.\n- **Password change**: end every other session of that user.\n- **New rights**, such as becoming an admin: make a new id, just as at sign-in.',
     },
     {
+      kind: 'trace',
+      heading: 'Two clocks for one session',
+      intro: 'All times are in minutes since sign-in. The session ends after 30 quiet minutes, or after 480 minutes (8 hours).',
+      code: `const session = { startedAt: 0, lastSeen: 20 };
+function isOver(now) {
+  const quiet = now - session.lastSeen;
+  const age = now - session.startedAt;
+  return quiet >= 30 || age >= 480;
+}
+console.log(isOver(45));
+console.log(isOver(55));
+session.lastSeen = 470;
+console.log(isOver(485));`,
+      steps: [
+        { line: 1, say: 'Ada signed in at 0. Her last click came at 20.', vars: { session: '{ startedAt: 0, lastSeen: 20 }' } },
+        { line: 3, say: 'At 45, she has been quiet for 25 minutes.', vars: { session: '{ startedAt: 0, lastSeen: 20 }', now: '45', quiet: '25' } },
+        { line: 4, say: 'The session is 45 minutes old.', vars: { session: '{ startedAt: 0, lastSeen: 20 }', now: '45', quiet: '25', age: '45' } },
+        { line: 7, say: 'Both clocks are below their limits, so the session goes on.', vars: { session: '{ startedAt: 0, lastSeen: 20 }' }, out: 'false' },
+        { line: 8, say: 'At 55, the quiet time is 35 minutes. The idle timeout ends the session.', vars: { session: '{ startedAt: 0, lastSeen: 20 }' }, out: 'true' },
+        { line: 9, say: 'Now imagine a busy day instead: her last click came at 470.', vars: { session: '{ startedAt: 0, lastSeen: 470 }' } },
+        { line: 10, say: 'At 485 she was quiet for only 15 minutes, but the session is over 480 minutes old. The absolute timeout ends it.', vars: { session: '{ startedAt: 0, lastSeen: 470 }' }, out: 'true' },
+      ],
+    },
+    {
+      kind: 'code',
+      heading: 'Ending a session on the server',
+      language: 'js',
+      code: `const sessions = { abc: { userId: "ada" }, k81: { userId: "bo" } };
+
+delete sessions["abc"];          // take this entry out of the object
+console.log(sessions["abc"]);    // undefined: the id is worthless now
+console.log(sessions["k81"]);    // { userId: "bo" }: Bo stays signed in`,
+      caption: 'A copied cookie that still says abc finds nothing any more. Clearing the cookie in one browser would not achieve that.',
+    },
+    {
       kind: 'text',
       heading: 'Making a stolen session less useful',
-      body: 'Even with every setting right, an id can still leak: malware on a laptop, a shared computer, a bug. Layers limit the damage:\n\n- Use **HTTPS on every page**, so no request ever carries the cookie in the open.\n- Keep lifetimes **short**, so a stolen id soon dies.\n- Ask for **[[re-authentication]]** before risky actions, such as changing the email address, the password or payment details.\n- Show users their **signed-in devices**, and let them end any of those sessions.',
+      body: 'Even with every setting right, an id can still leak: a harmful program on a laptop, a shared computer, a bug. Layers limit the damage:\n\n- Use **HTTPS on every page**, so no request ever carries the cookie in the open.\n- Keep lifetimes **short**, so a stolen id soon dies.\n- Ask for **[[re-authentication]]** before risky actions, such as changing the email address, the password or payment details.\n- Show users their **signed-in devices**, and let them end any of those sessions.',
     },
     {
       kind: 'callout',
@@ -676,6 +845,74 @@ const cookiesSessions: Lesson = {
   ],
   activities: [
     {
+      kind: 'code',
+      id: 'front-desk',
+      title: 'Warm-Up: At the Front Desk',
+      brief: 'Write a safe cookie, check the two clocks, and sign somebody out.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return "__Host-sid=" + id + "; Path=/; Secure; HttpOnly; SameSite=Lax";`.',
+        'Job 2: the quiet time is `now - session.lastSeen`. The age is `now - session.startedAt`.',
+        'Job 2, complete: `return now - session.lastSeen >= IDLE || now - session.startedAt >= ABSOLUTE;`.',
+        'Job 3: `delete sessions[id];`.',
+      ],
+      starterCode: `const IDLE = 1800;       // 30 minutes, in seconds
+const ABSOLUTE = 28800;  // 8 hours, in seconds
+
+// 1. Repair this cookie. Its name should be __Host-sid, and after
+//    the id it needs: Path=/  Secure  HttpOnly  SameSite=Lax
+//    Put "; " between the parts.
+function cookieFor(id) {
+  return "sid=" + id;
+}
+
+// 2. session looks like { startedAt: 0, lastSeen: 600 }, in seconds.
+//    Give back true if it was quiet for IDLE seconds or more,
+//    or if it is ABSOLUTE seconds old or more. Otherwise false.
+function isOver(session, now) {
+
+}
+
+// 3. Sign out: take the session with this id out of the list.
+//    sessions looks like { abc: { userId: "ada" } }.
+function signOut(sessions, id) {
+
+}
+
+// Try it:
+console.log("Set-Cookie: " + cookieFor("Xq3v9b"));
+console.log(isOver({ startedAt: 0, lastSeen: 600 }, 700));
+`,
+      tests: [
+        beCheck('t1', 'The cookie is called __Host-sid and holds the id', 'const parts = String(cookieFor("Xq3v9b")).split(";").map((p) => p.trim()); same("The first part of the cookie", parts[0], "__Host-sid=Xq3v9b");'),
+        beCheck('t2', 'The cookie has Path=/, Secure, HttpOnly and SameSite=Lax', 'const parts = String(cookieFor("Xq3v9b")).split(";").map((p) => p.trim()); for (const p of ["Path=/", "Secure", "HttpOnly", "SameSite=Lax"]) must(parts.includes(p), "The cookie has no part " + p + ". It is: " + cookieFor("Xq3v9b"));'),
+        gives('t3', 'A busy, young session goes on', ['isOver({ startedAt: 0, lastSeen: 600 }, 700)', false]),
+        gives('t4', 'After 30 quiet minutes the session is over', ['isOver({ startedAt: 0, lastSeen: 600 }, 2400)', true]),
+        gives('t5', 'After 8 hours the session is over, even for a busy user', ['isOver({ startedAt: 0, lastSeen: 28790 }, 28800)', true]),
+        beCheck('t6', 'signOut removes this session, and no other', 'const list = { abc: { userId: "ada" }, k81: { userId: "bo" } }; signOut(list, "abc"); must(list.abc === undefined, "The id abc still finds a session."); must(list.k81 !== undefined, "Bo was signed out too.");'),
+      ],
+      solution: `const IDLE = 1800;       // 30 minutes, in seconds
+const ABSOLUTE = 28800;  // 8 hours, in seconds
+
+function cookieFor(id) {
+  return "__Host-sid=" + id + "; Path=/; Secure; HttpOnly; SameSite=Lax";
+}
+
+function isOver(session, now) {
+  return now - session.lastSeen >= IDLE || now - session.startedAt >= ABSOLUTE;
+}
+
+function signOut(sessions, id) {
+  delete sessions[id];
+}
+
+console.log("Set-Cookie: " + cookieFor("Xq3v9b"));
+console.log(isOver({ startedAt: 0, lastSeen: 600 }, 700));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
       kind: 'debug',
       id: 'fixation-debug',
       title: 'The Sign-In That Kept the Key',
@@ -699,11 +936,11 @@ const cookiesSessions: Lesson = {
       ],
       buggyCode: '// The server\'s session list: session id -> { userId, startedAt, lastSeen }.\n// userId is null for a visitor who has not signed in yet. Times are in seconds.\nconst sessions = {\n  abc: { userId: null, startedAt: 100, lastSeen: 100 },\n};\n\n// A stand-in for a secure random generator. A real server would use\n// crypto.randomBytes(32). These ids are predictable, so the tests can check them.\nlet counter = 0;\nfunction newId() {\n  counter = counter + 1;\n  return "id-" + counter;\n}\n\n// signIn runs after the password has been checked.\n// currentId is the id the browser sent, or undefined if it sent none.\n// It gives back the id to put in the new cookie.\nfunction signIn(currentId, userId, now) {\n  let id = currentId;\n  if (sessions[id] === undefined) {\n    id = newId();\n  }\n  sessions[id] = { userId: userId, startedAt: now, lastSeen: now };\n  return id;\n}\n\nconst id = signIn("abc", "ada", 900);\nconsole.log(id, sessions[id]);\nconsole.log("abc still works:", sessions.abc !== undefined);\n',
       tests: [
-        { id: 't1', description: 'Signing in with a planted id gives back a different id', assert: '(() => { sessions.p1 = { userId: null, startedAt: 1, lastSeen: 1 }; return signIn("p1", "ada", 10) !== "p1"; })()' },
-        { id: 't2', description: 'After sign-in, the planted id no longer finds a session', assert: '(() => { sessions.p2 = { userId: null, startedAt: 1, lastSeen: 1 }; signIn("p2", "ada", 10); return sessions.p2 === undefined; })()' },
-        { id: 't3', description: 'The new id belongs to the user who signed in, and starts now', assert: '(() => { const id = signIn(undefined, "bo", 20); return sessions[id].userId === "bo" && sessions[id].startedAt === 20; })()' },
-        { id: 't4', description: 'Two sign-ins give two different ids', assert: 'signIn(undefined, "cy", 30) !== signIn(undefined, "cy", 31)' },
-        { id: 't5', description: 'A made-up id from the browser is not used either', assert: '(() => { const id = signIn("made-up", "dee", 40); return id !== "made-up" && sessions["made-up"] === undefined; })()' },
+        beCheck('t1', 'Signing in with a planted id gives back a different id', 'sessions.p1 = { userId: null, startedAt: 1, lastSeen: 1 }; const got = signIn("p1", "ada", 10); must(got !== undefined, "signIn gave back undefined. Is there a return?"); must(got !== "p1", "Ada signed in with the planted id p1, and kept it.");'),
+        beCheck('t2', 'After sign-in, the planted id no longer finds a session', 'sessions.p2 = { userId: null, startedAt: 1, lastSeen: 1 }; signIn("p2", "ada", 10); must(sessions.p2 === undefined, "The planted id p2 still finds a session: " + show(sessions.p2) + ".");'),
+        beCheck('t3', 'The new id belongs to the user who signed in, and starts now', 'const id = signIn(undefined, "bo", 20); must(sessions[id] !== undefined, "There is no session for the id " + show(id) + "."); same("The userId", sessions[id].userId, "bo"); same("startedAt", sessions[id].startedAt, 20);'),
+        beCheck('t4', 'Two sign-ins give two different ids', 'const a = signIn(undefined, "cy", 30); const b = signIn(undefined, "cy", 31); must(a !== b, "Both sign-ins got the id " + show(a) + ".");'),
+        beCheck('t5', 'A made-up id from the browser is not used either', 'const id = signIn("made-up", "dee", 40); must(id !== "made-up" && sessions["made-up"] === undefined, "The id \\"made-up\\", which the browser invented, was used.");'),
       ],
       rootCause: 'signIn reused the id the browser sent whenever that id already existed. So the attacker\'s planted visitor id, abc, became Ada\'s signed-in session, and the attacker still held it. The fix deletes any earlier session and always makes a new random id at sign-in.',
       solution: 'const sessions = {\n  abc: { userId: null, startedAt: 100, lastSeen: 100 },\n};\n\nlet counter = 0;\nfunction newId() {\n  counter = counter + 1;\n  return "id-" + counter;\n}\n\nfunction signIn(currentId, userId, now) {\n  if (currentId !== undefined) {\n    delete sessions[currentId]; // the old id must stop working\n  }\n  const id = newId(); // always a fresh id at sign-in\n  sessions[id] = { userId: userId, startedAt: now, lastSeen: now };\n  return id;\n}\n\nconst id = signIn("abc", "ada", 900);\nconsole.log(id, sessions[id]);\nconsole.log("abc still works:", sessions.abc !== undefined);\n',
@@ -830,7 +1067,7 @@ const cookiesSessions: Lesson = {
 /* ================================================================== */
 
 const jwtSecurity: Lesson = {
-  estimatedMinutes: 40,
+  estimatedMinutes: 60,
   objectives: [
     { id: 'o1', text: 'Say what a JWT\'s signature proves, and why its payload must never hold secrets.' },
     { id: 'o2', text: 'Spot the classic checking mistakes: alg "none", algorithm confusion, decode without verify, and missing exp, iss or aud checks.' },
@@ -892,6 +1129,11 @@ const jwtSecurity: Lesson = {
     },
     {
       kind: 'text',
+      heading: 'One shared secret, or a pair of keys',
+      body: 'The alg in the header names the way the signature was made. Two are common:\n\n- **[[HS256]]** uses one shared secret. The same secret makes signatures and checks them. So everybody who can check a token can also make one.\n- **[[RS256]]** uses a pair of keys. Only the login server has the **private key**, which makes signatures. The **public key** can check a signature, but it can never make one that fits.\n\nThink of a wax seal. Only the king has the ring that presses the seal. But everybody may know what the seal looks like, and compare.\n\nSo a public key is no secret. The next pitfalls show what happens when a careless app mixes the two up.',
+    },
+    {
+      kind: 'text',
       heading: 'Pitfall 1: alg "none"',
       body: 'The JWT rules include an "unsecured" token, with alg "none" and an empty signature. It was meant for cases where something else already protects the token.\n\nSome early libraries read the header and obeyed it. An attacker wrote any payload, set alg to "none" and left the signature empty. The library skipped the check and accepted the token. Most current libraries refuse "none" unless you allow it. Never allow it.',
     },
@@ -925,7 +1167,28 @@ const jwtSecurity: Lesson = {
       heading: 'Checking a token with a library',
       language: 'js',
       code: 'try {\n  const payload = jwt.verify(token, LOGIN_PUBLIC_KEY, {\n    algorithms: ["RS256"],                 // the token cannot choose\n    issuer: "https://login.shop.example",  // iss must match\n    audience: "shop-orders",               // aud must name this app\n  });\n  user = { id: payload.sub };              // only now trust the claims\n} catch (err) {\n  // bad signature, wrong algorithm, expired, wrong iss or aud: reply 401\n}',
-      caption: 'This is the jsonwebtoken library for JavaScript. verify also checks exp by itself, and stops with an error when any check fails. Never use jwt.decode to decide who someone is: it reads the payload without checking anything.',
+      caption: 'This is the jsonwebtoken library for JavaScript. verify also checks exp by itself, if the token has one. It stops with an error when any check fails. Never use jwt.decode to decide who someone is: it reads the payload without checking anything.',
+    },
+    {
+      kind: 'trace',
+      heading: 'What verify asks about the claims',
+      intro: 'A small model, for after the signature was checked. `now` is the current Unix time, shortened to 1000 here. aud may hold one name, or a list of names.',
+      code: `const payload = { sub: "7", exp: 2000, aud: ["shop-admin", "shop-orders"] };
+const now = 1000;
+console.log(payload.exp !== undefined);
+console.log(now < payload.exp);
+console.log(Array.isArray(payload.aud));
+console.log(payload.aud.includes("shop-orders"));
+console.log(payload.aud.includes("shop-blog"));`,
+      steps: [
+        { line: 1, say: 'The claims of a token: about user 7, good until 2000, and made for two apps.', vars: { payload: '{ sub: "7", exp: 2000, aud: ["shop-admin", "shop-orders"] }' } },
+        { line: 2, say: 'The time right now.', vars: { now: '1000' } },
+        { line: 3, say: 'Is there an exp at all? A token without one would be good forever, so a careful app refuses it.', vars: { now: '1000' }, out: 'true' },
+        { line: 4, say: '1000 comes before 2000, so the token is still good. At exactly 2000 it would be over.', vars: { now: '1000' }, out: 'true' },
+        { line: 5, say: '`Array.isArray` asks: is this a list? Here it is. For aud: "shop-orders" it would say false.', vars: { now: '1000' }, out: 'true' },
+        { line: 6, say: 'In a list, our app must be one of the names. It is.', vars: { now: '1000' }, out: 'true' },
+        { line: 7, say: 'The app shop-blog would have to refuse this token.', vars: { now: '1000' }, out: 'false' },
+      ],
     },
     {
       kind: 'text',
@@ -936,6 +1199,24 @@ const jwtSecurity: Lesson = {
       kind: 'text',
       heading: 'You cannot take a JWT back',
       body: 'A server keeps no record of a JWT, so it cannot cancel one early. A stolen token works until its exp. Three habits limit the harm:\n\n- **Short [[access token|access tokens]].** Give them 5 to 15 minutes.\n- **[[refresh token|Refresh tokens]] that rotate.** The server records each refresh token. Each time one is used, it is swapped for a new one, and the old one stops working. If an old one ever comes back, someone copied it. Cancel the whole chain and ask the user to sign in.\n- **A [[cancel list]], if you need one.** Store the jti of each cancelled token until its exp, and check the list on every request. It works, but it brings back the lookup that JWTs were meant to avoid.',
+    },
+    {
+      kind: 'sequence',
+      heading: 'A copied refresh token gives itself away',
+      intro: 'A thief has copied Ada\'s refresh token, R1. Watch what rotation does.',
+      lanes: [
+        { id: 'ada', label: 'Ada\'s browser', icon: '🖥️', sub: 'the real user' },
+        { id: 'login', label: 'Login server', icon: '🔑', sub: 'records refresh tokens' },
+        { id: 'thief', label: 'Thief', icon: '😈', sub: 'has a copy of R1' },
+      ],
+      steps: [
+        { from: 'ada', to: 'login', label: 'R1, please', note: 'Ada\'s access token has ended. Her browser asks for a new one, and shows the refresh token R1.' },
+        { from: 'login', to: 'ada', label: 'new access token + R2', note: 'The server hands out a new pair. It notes that R1 has been used, and that R2 takes its place.', tone: 'good' },
+        { from: 'thief', to: 'login', label: 'R1, please', note: 'Later, the thief tries the copy.', tone: 'bad' },
+        { from: 'login', label: 'R1 was used before!', note: 'Somebody must have copied it. The server cannot tell who is real, so it cancels R2 as well.' },
+        { from: 'login', to: 'thief', label: '401', note: 'The thief gets nothing.', tone: 'good' },
+        { from: 'login', to: 'ada', label: 'Please sign in again', note: 'At her next refresh, Ada has to sign in once more. That is a small price.' },
+      ],
     },
     {
       kind: 'text',
@@ -972,6 +1253,87 @@ const jwtSecurity: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'four-questions',
+      title: 'Warm-Up: Four Questions for a Wristband',
+      brief: 'Write one short check for each question. The tokens are decoded already, and a library has checked the signature.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `return header.alg === "RS256";`.',
+        'Job 2: `return payload.exp !== undefined && now < payload.exp;`.',
+        'Job 3: `return payload.aud === "shop-orders";`.',
+        'Job 4: ask all three with `&&`: `if (algorithmOk(token.header) && stillGood(token.payload, now) && forThisApp(token.payload)) return token.payload.sub;`. Below it: `return null;`.',
+      ],
+      starterCode: `// A decoded token looks like this:
+const token = {
+  header: { alg: "RS256" },
+  payload: { sub: "7", aud: "shop-orders", exp: 2000 },
+};
+
+// 1. Is the algorithm the one we chose, "RS256"? Give back true or false.
+function algorithmOk(header) {
+
+}
+
+// 2. Is the token still good? It needs an exp, and now must come before it.
+function stillGood(payload, now) {
+
+}
+
+// 3. Was the token made for our app, "shop-orders"?
+function forThisApp(payload) {
+
+}
+
+// 4. If all three answers are yes, give back payload.sub.
+//    Otherwise give back null: we do not know who is asking.
+function whoIsAsking(token, now) {
+
+}
+
+// Try it:
+console.log(whoIsAsking(token, 1000));
+console.log(whoIsAsking(token, 3000));
+`,
+      tests: [
+        gives('t1', 'Only RS256 is accepted, not "none" and not HS256', ['algorithmOk({ alg: "RS256" })', true], ['algorithmOk({ alg: "none" })', false], ['algorithmOk({ alg: "HS256" })', false]),
+        gives('t2', 'A token is good before exp, but not at exp or later', ['stillGood({ exp: 2000 }, 1999)', true], ['stillGood({ exp: 2000 }, 2000)', false], ['stillGood({ exp: 2000 }, 3000)', false]),
+        gives('t3', 'A token without exp is not good', ['stillGood({}, 1000)', false]),
+        gives('t4', 'A token for another app is not for us', ['forThisApp({ aud: "shop-orders" })', true], ['forThisApp({ aud: "shop-admin" })', false]),
+        gives('t5', 'whoIsAsking gives back the user of a good token', ['whoIsAsking({ header: { alg: "RS256" }, payload: { sub: "7", aud: "shop-orders", exp: 2000 } }, 1000)', '7']),
+        gives('t6', 'whoIsAsking gives back null when one answer is no', ['whoIsAsking({ header: { alg: "none" }, payload: { sub: "1", aud: "shop-orders", exp: 2000 } }, 1000)', null], ['whoIsAsking({ header: { alg: "RS256" }, payload: { sub: "7", aud: "shop-orders", exp: 2000 } }, 3000)', null], ['whoIsAsking({ header: { alg: "RS256" }, payload: { sub: "7", aud: "shop-admin", exp: 2000 } }, 1000)', null]),
+      ],
+      solution: `const token = {
+  header: { alg: "RS256" },
+  payload: { sub: "7", aud: "shop-orders", exp: 2000 },
+};
+
+function algorithmOk(header) {
+  return header.alg === "RS256";
+}
+
+function stillGood(payload, now) {
+  return payload.exp !== undefined && now < payload.exp;
+}
+
+function forThisApp(payload) {
+  return payload.aud === "shop-orders";
+}
+
+function whoIsAsking(token, now) {
+  if (algorithmOk(token.header) && stillGood(token.payload, now) && forThisApp(token.payload)) {
+    return token.payload.sub;
+  }
+  return null;
+}
+
+console.log(whoIsAsking(token, 1000));
+console.log(whoIsAsking(token, 3000));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'jwt-checks-lab',
       title: 'The Careful Door Guard',
       brief: 'Write the checks that decide whether to accept a token. Tokens arrive already decoded, and the signature check is a stand-in function, as a library would provide.',
@@ -984,14 +1346,14 @@ const jwtSecurity: Lesson = {
       ],
       starterCode: '// Each token arrives already split and decoded:\n//   { header: { alg: "RS256" }, payload: { sub, iss, aud, exp }, signature: "..." }\n// verifySignature(token) stands in for the library\'s real signature check.\n// It gives back true or false. Your code decides everything else.\nconst EXPECTED = { alg: "RS256", iss: "https://login.shop.example", aud: "shop-orders" };\n\n// 1. verifyClaims(payload, now, expected): now is the current Unix time.\n//    Give back the first problem you find, as one word:\n//    - "expired"         when there is no exp, or now is exp or later\n//    - "wrong-issuer"    when payload.iss is not expected.iss\n//    - "wrong-audience"  when payload.aud is not expected.aud.\n//                        aud may also be a list: then expected.aud must be in it.\n//    - "ok"              when there is no problem\nfunction verifyClaims(payload, now, expected) {\n  if (now >= payload.exp) return "expired";\n  return "ok";\n}\n\n// 2. acceptToken(token, now, expected, verifySignature):\n//    - "wrong-alg" when token.header.alg is not expected.alg. Check this FIRST,\n//      before the signature: it stops "none" and algorithm confusion.\n//    - "bad-signature" when verifySignature(token) gives back false\n//    - otherwise, whatever verifyClaims says\nfunction acceptToken(token, now, expected, verifySignature) {\n  if (!verifySignature(token)) return "bad-signature";\n  return verifyClaims(token.payload, now, expected);\n}\n\nconst forged = { header: { alg: "none" }, payload: { sub: "1", iss: EXPECTED.iss, aud: "shop-orders", exp: 2000 }, signature: "" };\nconst carelessCheck = () => true; // a careless library that accepts any signature\nconsole.log(acceptToken(forged, 1000, EXPECTED, carelessCheck));\n',
       tests: [
-        { id: 't1', description: 'A good token, before exp, is "ok"', assert: 'acceptToken({ header: { alg: "RS256" }, payload: { sub: "7", iss: "https://login.shop.example", aud: "shop-orders", exp: 2000 }, signature: "s" }, 1000, EXPECTED, () => true) === "ok"' },
-        { id: 't2', description: 'A token is "expired" exactly at exp, and when it has no exp at all', assert: 'verifyClaims({ iss: EXPECTED.iss, aud: "shop-orders", exp: 2000 }, 2000, EXPECTED) === "expired" && verifyClaims({ iss: EXPECTED.iss, aud: "shop-orders" }, 5, EXPECTED) === "expired"' },
-        { id: 't3', description: 'A token from another issuer is "wrong-issuer"', assert: 'verifyClaims({ iss: "https://evil.example", aud: "shop-orders", exp: 2000 }, 1000, EXPECTED) === "wrong-issuer"' },
-        { id: 't4', description: 'A token for another app is "wrong-audience"', assert: 'verifyClaims({ iss: EXPECTED.iss, aud: "shop-admin", exp: 2000 }, 1000, EXPECTED) === "wrong-audience"' },
-        { id: 't5', description: 'aud may be a list: it is fine when the list names this app, and wrong when it does not', assert: 'verifyClaims({ iss: EXPECTED.iss, aud: ["shop-admin", "shop-orders"], exp: 2000 }, 1000, EXPECTED) === "ok" && verifyClaims({ iss: EXPECTED.iss, aud: ["shop-admin"], exp: 2000 }, 1000, EXPECTED) === "wrong-audience"' },
-        { id: 't6', description: 'alg "none" is refused, even when the signature check would say yes', assert: 'acceptToken({ header: { alg: "none" }, payload: { sub: "1", iss: EXPECTED.iss, aud: "shop-orders", exp: 2000 }, signature: "" }, 1000, EXPECTED, () => true) === "wrong-alg"' },
-        { id: 't7', description: 'alg "HS256" is refused before the signature is even checked', assert: '(() => { let called = false; const spy = () => { called = true; return true; }; const r = acceptToken({ header: { alg: "HS256" }, payload: { sub: "1", iss: EXPECTED.iss, aud: "shop-orders", exp: 2000 }, signature: "x" }, 1000, EXPECTED, spy); return r === "wrong-alg" && called === false; })()' },
-        { id: 't8', description: 'A bad signature is "bad-signature", and it is checked before the claims', assert: 'acceptToken({ header: { alg: "RS256" }, payload: { sub: "7", iss: "https://evil.example", aud: "x", exp: 1 }, signature: "s" }, 1000, EXPECTED, () => false) === "bad-signature"' },
+        accepts('t1', 'A good token, before exp, is "ok"', '{ header: { alg: "RS256" }, payload: { sub: "7", iss: EXPECTED.iss, aud: "shop-orders", exp: 2000 }, signature: "s" }', true, 'ok'),
+        claims('t2', 'A token is "expired" exactly at exp, and when it has no exp at all', ['{ iss: EXPECTED.iss, aud: "shop-orders", exp: 2000 }', 2000, 'expired'], ['{ iss: EXPECTED.iss, aud: "shop-orders" }', 5, 'expired']),
+        claims('t3', 'A token from another issuer is "wrong-issuer"', ['{ iss: "https://evil.example", aud: "shop-orders", exp: 2000 }', 1000, 'wrong-issuer']),
+        claims('t4', 'A token for another app is "wrong-audience"', ['{ iss: EXPECTED.iss, aud: "shop-admin", exp: 2000 }', 1000, 'wrong-audience']),
+        claims('t5', 'aud may be a list: it is fine when the list names this app, and wrong when it does not', ['{ iss: EXPECTED.iss, aud: ["shop-admin", "shop-orders"], exp: 2000 }', 1000, 'ok'], ['{ iss: EXPECTED.iss, aud: ["shop-admin"], exp: 2000 }', 1000, 'wrong-audience']),
+        accepts('t6', 'alg "none" is refused, even when the signature check would say yes', '{ header: { alg: "none" }, payload: { sub: "1", iss: EXPECTED.iss, aud: "shop-orders", exp: 2000 }, signature: "" }', true, 'wrong-alg'),
+        beCheck('t7', 'alg "HS256" is refused before the signature is even checked', 'let called = false; const spy = () => { called = true; return true; }; const r = acceptToken({ header: { alg: "HS256" }, payload: { sub: "1", iss: EXPECTED.iss, aud: "shop-orders", exp: 2000 }, signature: "x" }, 1000, EXPECTED, spy); gave("acceptToken for an HS256 token", r, "wrong-alg"); must(called === false, "verifySignature was called first. Check the algorithm before it.");'),
+        accepts('t8', 'A bad signature is "bad-signature", and it is checked before the claims', '{ header: { alg: "RS256" }, payload: { sub: "7", iss: "https://evil.example", aud: "x", exp: 1 }, signature: "s" }', false, 'bad-signature'),
       ],
       solution: 'const EXPECTED = { alg: "RS256", iss: "https://login.shop.example", aud: "shop-orders" };\n\nfunction verifyClaims(payload, now, expected) {\n  if (payload.exp === undefined || now >= payload.exp) return "expired";\n  if (payload.iss !== expected.iss) return "wrong-issuer";\n  if (Array.isArray(payload.aud)) {\n    if (!payload.aud.includes(expected.aud)) return "wrong-audience";\n  } else if (payload.aud !== expected.aud) {\n    return "wrong-audience";\n  }\n  return "ok";\n}\n\nfunction acceptToken(token, now, expected, verifySignature) {\n  if (token.header.alg !== expected.alg) return "wrong-alg"; // the token never chooses\n  if (!verifySignature(token)) return "bad-signature";\n  return verifyClaims(token.payload, now, expected);\n}\n\nconst forged = { header: { alg: "none" }, payload: { sub: "1", iss: EXPECTED.iss, aud: "shop-orders", exp: 2000 }, signature: "" };\nconst carelessCheck = () => true;\nconsole.log(acceptToken(forged, 1000, EXPECTED, carelessCheck));\n',
       solutionAfterAttempts: 3,
@@ -1092,7 +1454,7 @@ const jwtSecurity: Lesson = {
 /* ================================================================== */
 
 const bruteForce: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 50,
   objectives: [
     { id: 'o1', text: 'Tell brute force, password spraying and credential stuffing apart from what an attacker does.' },
     { id: 'o2', text: 'Explain why sign-in limits must count per account and per IP address, and why lockouts can backfire.' },
@@ -1164,6 +1526,22 @@ const bruteForce: Lesson = {
     },
     {
       kind: 'code',
+      heading: 'Delays that double',
+      language: 'js',
+      code: `// The wait, in seconds, after this many failures in a row
+function delayAfter(failures) {
+  if (failures === 0) return 0;
+  return Math.pow(2, failures - 1);   // 2 times itself, again and again
+}
+
+console.log(delayAfter(1));    // 1
+console.log(delayAfter(2));    // 2
+console.log(delayAfter(3));    // 4
+console.log(delayAfter(11));   // 1024, about 17 minutes`,
+      caption: 'Two typing mistakes cost a real person three seconds. A program that wants to try a thousand passwords never gets there. Most sites also set a longest wait, such as 15 minutes.',
+    },
+    {
+      kind: 'code',
       heading: 'Turning a caller away',
       language: 'http',
       code: 'HTTP/1.1 429 Too Many Requests\nRetry-After: 60\nContent-Type: application/json\n\n{"error": "Too many attempts. Please try again in a minute."}',
@@ -1177,7 +1555,24 @@ const bruteForce: Lesson = {
     {
       kind: 'text',
       heading: 'Checking for leaked passwords without sending them',
-      body: 'Services such as Have I Been Pwned keep huge lists of leaked passwords. Sending a user\'s password to them would be a leak of its own. Instead, they use [[k-anonymity]]:\n\n1. Your server makes a SHA-1 hash of the password.\n2. It sends only the first 5 characters of that hash.\n3. The service replies with the rest of every leaked hash that starts with those 5 characters: hundreds of them.\n4. Your server looks for the full hash in that list, by itself.\n\nThe service never learns the password, or even its full hash. SHA-1 is fine for this lookup, but never for storing passwords.',
+      body: 'Services such as Have I Been Pwned keep huge lists of leaked passwords. Sending a user\'s password to them would be a leak of its own. Instead, they use [[k-anonymity]]:\n\n1. Your server makes a SHA-1 hash of the password.\n2. It sends only the first 5 characters of that hash.\n3. The service replies with the rest of every leaked hash that starts with those 5 characters: hundreds of them.\n4. Your server looks for the full hash in that list, by itself.\n\nThe service never learns the password, or even its full hash. SHA-1 is an old, fast hash function. It is fine for this lookup, but never for storing passwords.',
+    },
+    {
+      kind: 'code',
+      heading: 'The leak check in code',
+      language: 'js',
+      code: `// The SHA-1 hash of the password "password"
+const hash = "5BAA61E4C9B93F3F0682250B6CF8331B7EE68FD8";
+
+const prefix = hash.slice(0, 5);   // characters 0 to 4: only this is sent
+const rest = hash.slice(5);        // everything after them: this stays here
+console.log(prefix);               // 5BAA6
+
+// The service answers with the rest of every leaked hash that starts
+// with 5BAA6. Here are two of the many:
+const answer = ["003D68EB55068C33ACE09247EE4C639306B", "1E4C9B93F3F0682250B6CF8331B7EE68FD8"];
+console.log(answer.includes(rest));   // true: this password has leaked`,
+      caption: 'The service only learns that somebody asked about 5BAA6. Hundreds of leaked passwords share that beginning, and so do countless others.',
     },
     {
       kind: 'callout',
@@ -1209,6 +1604,81 @@ const bruteForce: Lesson = {
   activities: [
     {
       kind: 'code',
+      id: 'small-locks',
+      title: 'Warm-Up: Four Small Locks',
+      brief: 'Write or repair four short functions. Each is one of the defences from this lesson.',
+      difficulty: 1,
+      xp: 50,
+      hints: [
+        'Job 1: `if (failures === 0) return 0;`. Below it: `return Math.pow(2, failures - 1);`.',
+        'Job 2: keep the recent times with `filter`, then count them: `return times.filter((t) => t > now - 60).length;`.',
+        'Job 3: both cases need the same text, so one line is enough: `return "Email or password is wrong";`.',
+        'Job 4: `return rests.includes(hash.slice(5));`.',
+      ],
+      starterCode: `// 1. The wait in seconds after this many failures:
+//    0 failures: 0.  1: 1 second.  2: 2.  3: 4.  4: 8, and so on.
+function delayAfter(failures) {
+
+}
+
+// 2. times is a list of seconds at which a sign-in failed.
+//    How many of them lie in the last 60 seconds before now?
+//    Count those with t > now - 60.
+function recentFailures(times, now) {
+
+}
+
+// 3. Repair this. It tells an attacker which emails have accounts.
+//    Always give back: Email or password is wrong
+function message(userExists) {
+  if (!userExists) return "No account has this email";
+  return "Wrong password";
+}
+
+// 4. rests is the answer of the leak service: the ends of leaked hashes.
+//    Has this hash leaked? Compare everything after its first
+//    5 characters. Give back true or false.
+function hasLeaked(hash, rests) {
+
+}
+
+// Try it:
+console.log(delayAfter(3), recentFailures([10, 20, 70], 75));
+console.log(message(true), "/", message(false));
+console.log(hasLeaked("5BAA61E4C9", ["1E4C9", "77F02"]));
+`,
+      tests: [
+        gives('t1', 'The waits are 0, 1, 2, 4 and 8 seconds', ['delayAfter(0)', 0], ['delayAfter(1)', 1], ['delayAfter(2)', 2], ['delayAfter(3)', 4], ['delayAfter(4)', 8]),
+        gives('t2', 'Only the failures of the last 60 seconds are counted', ['recentFailures([10, 20, 70], 75)', 2], ['recentFailures([10, 20, 70], 200)', 0]),
+        gives('t3', 'The message is the same whether or not the account exists', ['message(true)', 'Email or password is wrong'], ['message(false)', 'Email or password is wrong']),
+        gives('t4', 'A hash whose end is in the list has leaked', ['hasLeaked("5BAA61E4C9", ["77F02", "1E4C9"])', true]),
+        gives('t5', 'A hash whose end is not in the list has not leaked', ['hasLeaked("5BAA6AAAAA", ["77F02", "1E4C9"])', false]),
+      ],
+      solution: `function delayAfter(failures) {
+  if (failures === 0) return 0;
+  return Math.pow(2, failures - 1);
+}
+
+function recentFailures(times, now) {
+  return times.filter((t) => t > now - 60).length;
+}
+
+function message(userExists) {
+  return "Email or password is wrong";
+}
+
+function hasLeaked(hash, rests) {
+  return rests.includes(hash.slice(5));
+}
+
+console.log(delayAfter(3), recentFailures([10, 20, 70], 75));
+console.log(message(true), "/", message(false));
+console.log(hasLeaked("5BAA61E4C9", ["1E4C9", "77F02"]));
+`,
+      solutionAfterAttempts: 3,
+    },
+    {
+      kind: 'code',
       id: 'limiter-lab',
       title: 'The Slow Door',
       brief: 'Write `attempt`, which decides whether a sign-in try may go ahead. It counts recent failures per account and per IP address, so old failures stop counting by themselves.',
@@ -1221,14 +1691,14 @@ const bruteForce: Lesson = {
       ],
       starterCode: '// A small model of a sign-in limiter. Times are in seconds.\n// state.failures is a list of failed sign-ins: { user, ip, at }.\nconst LIMITS = { perUser: 5, perIp: 20, window: 600 }; // 600 seconds = 10 minutes\n\n// Given: record one failed sign-in.\nfunction recordFailure(state, user, ip, now) {\n  state.failures.push({ user: user, ip: ip, at: now });\n}\n\n// attempt(state, user, ip, now): may this sign-in try go ahead?\n// Count only failures from the last 600 seconds: those with at > now - LIMITS.window.\n// 1. This user has LIMITS.perUser (5) or more recent failures? Give back "wait-account".\n// 2. Otherwise, this ip has LIMITS.perIp (20) or more? Give back "wait-ip".\n// 3. Otherwise give back "allow".\n// Old failures drop out of the window by themselves: that is the cooldown.\n// (The person sees the same 429 reply either way.)\nfunction attempt(state, user, ip, now) {\n  return "allow"; // never slows anyone down: replace this\n}\n\nconst state = { failures: [] };\nfor (let i = 0; i < 5; i++) recordFailure(state, "ada", "198.51.100.4", 100 + i);\nconsole.log(attempt(state, "ada", "203.0.113.9", 110));\nconsole.log(attempt(state, "ada", "198.51.100.4", 800));\n',
       tests: [
-        { id: 't1', description: 'With no failures, a try is allowed', assert: 'attempt({ failures: [] }, "ada", "198.51.100.4", 50) === "allow"' },
-        { id: 't2', description: 'Four recent failures still allow a fifth try', assert: '(() => { const s = { failures: [] }; for (let i = 0; i < 4; i++) recordFailure(s, "bo", "10.0.0." + i, 100); return attempt(s, "bo", "10.0.0.9", 110) === "allow"; })()' },
-        { id: 't3', description: 'Five recent failures on one account give "wait-account", even from a new IP address', assert: '(() => { const s = { failures: [] }; for (let i = 0; i < 5; i++) recordFailure(s, "ada", "198.51.100.4", 100 + i); return attempt(s, "ada", "203.0.113.9", 110) === "wait-account"; })()' },
-        { id: 't4', description: 'Failures older than 600 seconds no longer count: the cooldown is over', assert: '(() => { const s = { failures: [] }; for (let i = 0; i < 5; i++) recordFailure(s, "ada", "198.51.100.4", 100); return attempt(s, "ada", "198.51.100.4", 701) === "allow" && attempt(s, "ada", "198.51.100.4", 699) === "wait-account"; })()' },
-        { id: 't5', description: 'A failure exactly 600 seconds ago has dropped out', assert: '(() => { const s = { failures: [] }; for (let i = 0; i < 5; i++) recordFailure(s, "ada", "198.51.100.4", 100); return attempt(s, "ada", "198.51.100.4", 700) === "allow"; })()' },
-        { id: 't6', description: 'Twenty failures from one IP address, on twenty accounts, give "wait-ip" for a new account', assert: '(() => { const s = { failures: [] }; for (let i = 0; i < 20; i++) recordFailure(s, "user" + i, "203.0.113.9", 100); return attempt(s, "newcomer", "203.0.113.9", 110) === "wait-ip"; })()' },
-        { id: 't7', description: 'Another IP address is not slowed down by that address\'s failures', assert: '(() => { const s = { failures: [] }; for (let i = 0; i < 20; i++) recordFailure(s, "user" + i, "203.0.113.9", 100); return attempt(s, "newcomer", "198.51.100.4", 110) === "allow"; })()' },
-        { id: 't8', description: 'When both limits are reached, the account check comes first', assert: '(() => { const s = { failures: [] }; for (let i = 0; i < 20; i++) recordFailure(s, "ada", "203.0.113.9", 100); return attempt(s, "ada", "203.0.113.9", 110) === "wait-account"; })()' },
+        tries('t1', 'With no failures, a try is allowed', '', ['"ada", "198.51.100.4", 50', 'allow']),
+        tries('t2', 'Four recent failures still allow a fifth try', 'for (let i = 0; i < 4; i++) recordFailure(s, "bo", "10.0.0." + i, 100);', ['"bo", "10.0.0.9", 110', 'allow']),
+        tries('t3', 'Five recent failures on one account give "wait-account", even from a new IP address', 'for (let i = 0; i < 5; i++) recordFailure(s, "ada", "198.51.100.4", 100 + i);', ['"ada", "203.0.113.9", 110', 'wait-account']),
+        tries('t4', 'Failures older than 600 seconds no longer count: the cooldown is over', 'for (let i = 0; i < 5; i++) recordFailure(s, "ada", "198.51.100.4", 100);', ['"ada", "198.51.100.4", 701', 'allow'], ['"ada", "198.51.100.4", 699', 'wait-account']),
+        tries('t5', 'A failure exactly 600 seconds ago has dropped out', 'for (let i = 0; i < 5; i++) recordFailure(s, "ada", "198.51.100.4", 100);', ['"ada", "198.51.100.4", 700', 'allow']),
+        tries('t6', 'Twenty failures from one IP address, on twenty accounts, give "wait-ip" for a new account', 'for (let i = 0; i < 20; i++) recordFailure(s, "user" + i, "203.0.113.9", 100);', ['"newcomer", "203.0.113.9", 110', 'wait-ip']),
+        tries('t7', 'Another IP address is not slowed down by that address\'s failures', 'for (let i = 0; i < 20; i++) recordFailure(s, "user" + i, "203.0.113.9", 100);', ['"newcomer", "198.51.100.4", 110', 'allow']),
+        tries('t8', 'When both limits are reached, the account check comes first', 'for (let i = 0; i < 20; i++) recordFailure(s, "ada", "203.0.113.9", 100);', ['"ada", "203.0.113.9", 110', 'wait-account']),
       ],
       solution: 'const LIMITS = { perUser: 5, perIp: 20, window: 600 };\n\nfunction recordFailure(state, user, ip, now) {\n  state.failures.push({ user: user, ip: ip, at: now });\n}\n\nfunction attempt(state, user, ip, now) {\n  const recent = state.failures.filter((f) => f.at > now - LIMITS.window);\n  const forUser = recent.filter((f) => f.user === user).length;\n  if (forUser >= LIMITS.perUser) return "wait-account";\n  const forIp = recent.filter((f) => f.ip === ip).length;\n  if (forIp >= LIMITS.perIp) return "wait-ip";\n  return "allow";\n}\n\nconst state = { failures: [] };\nfor (let i = 0; i < 5; i++) recordFailure(state, "ada", "198.51.100.4", 100 + i);\nconsole.log(attempt(state, "ada", "203.0.113.9", 110));\nconsole.log(attempt(state, "ada", "198.51.100.4", 800));\n',
       solutionAfterAttempts: 3,
@@ -1328,7 +1798,7 @@ const bruteForce: Lesson = {
 /* ================================================================== */
 
 const secrets: Lesson = {
-  estimatedMinutes: 35,
+  estimatedMinutes: 40,
   objectives: [
     { id: 'o1', text: 'Spot the secrets in a project, and explain why they must never be saved in code or in Git history.' },
     { id: 'o2', text: 'Move a secret out of a project file into a .env file that .gitignore keeps out of Git.' },
@@ -1382,6 +1852,20 @@ const secrets: Lesson = {
       language: 'shell',
       code: '# .gitignore tells Git never to save .env. Write it first.\necho ".env" >> .gitignore\n\n# .env holds the real values. It stays on this computer only.\necho "PAYMENT_KEY=demo-pay-7f3a9c0e2b41" > .env\n\n# .env.example lists the names, with no values. This one is safe to share.\necho "PAYMENT_KEY=" > .env.example',
       caption: 'The key here is a made-up example. A teammate copies .env.example to .env and fills in their own value.',
+    },
+    {
+      kind: 'code',
+      heading: 'Moving a secret out of the way',
+      language: 'shell',
+      code: `# Somebody left a key in a file called mail.txt.
+cat mail.txt                 # prints MAIL_KEY=demo-mail-51c0
+
+echo ".env" > .gitignore     # first: Git must never save .env
+mv mail.txt .env             # mv gives the file a new name
+
+ls                           # .gitignore
+ls -a                        # .env  .gitignore`,
+      caption: 'After `mv`, mail.txt is gone and .env holds the key. A plain `ls` leaves out names that start with a dot, and `ls -a` shows all of them. Here `>` makes a new .gitignore. If you have one already, use `>>`, which adds a line at the end.',
     },
     {
       kind: 'text',

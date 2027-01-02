@@ -8,26 +8,33 @@
  *   npm run check:page-labs                  every page lab
  *   npm run check:page-labs -- fe.flexbox    only topics whose id starts with this
  *
- * Runs the Vite dev server in-process (no build needed) on a free port.
+ * Builds the small harness page into a temporary folder (a few seconds) and serves it on a
+ * free port. The lessons come from load-content.mjs.
  */
-import { createServer } from 'vite';
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { build, preview } from 'vite';
 import { chromium } from 'playwright-core';
+import { loadContent } from './load-content.mjs';
 
 const filters = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const verbose = process.argv.includes('--verbose');
 const t0 = Date.now();
 const trace = (m) => { if (verbose) console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s] ${m}`); };
 
-const server = await createServer({ server: { port: 0, host: '127.0.0.1', strictPort: false }, logLevel: 'error', clearScreen: false });
-await server.listen();
-trace(`dev server at ${server.resolvedUrls.local[0]}`);
+const dir = mkdtempSync(join(tmpdir(), 'odyssey-page-labs-'));
+await build({ logLevel: 'error', build: { outDir: dir, emptyOutDir: true, rolldownOptions: { input: 'scripts/page-lab-harness.html' } } });
+// Beside sandbox.html, which the page looks for in its own folder.
+copyFileSync(join(dir, 'scripts', 'page-lab-harness.html'), join(dir, 'page-lab-harness.html'));
+const server = await preview({ logLevel: 'error', build: { outDir: dir }, preview: { port: 0, host: '127.0.0.1', strictPort: false } });
 const base = server.resolvedUrls.local[0];
+trace(`harness built and served at ${base}`);
 let failed = 0;
 let checked = 0;
 let browser;
 try {
-  const { topics } = await server.ssrLoadModule('/src/content/registry.ts');
-  const { pageToRun } = await server.ssrLoadModule('/src/engine/project/carry.ts');
+  const { topics, pageToRun } = await loadContent();
   trace('lessons loaded');
   const labs = topics.flatMap((t) => (t.lesson?.activities ?? [])
     .filter((a) => a.kind === 'page' && (filters.length === 0 || filters.some((f) => t.id.startsWith(f))))
@@ -40,7 +47,7 @@ try {
     const consoleErrors = [];
     page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
     page.on('pageerror', (e) => consoleErrors.push(e.message));
-    await page.goto(`${base}scripts/page-lab-harness.html`);
+    await page.goto(`${base}page-lab-harness.html`);
     await page.waitForFunction(() => window.harnessReady === true, null, { timeout: 30_000 });
     trace('harness ready');
     consoleErrors.length = 0; // the harness page's own loading (its favicon) is not part of any lab
@@ -68,6 +75,7 @@ try {
 } finally {
   await browser?.close();
   await server.close();
+  rmSync(dir, { recursive: true, force: true });
 }
 console.log(`\n${checked - failed}/${checked} page labs correct`);
 process.exit(failed ? 1 : 0);
